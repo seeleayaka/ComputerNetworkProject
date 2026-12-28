@@ -9,7 +9,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from netsim.hardware import CONTRACTS, catalog
+from netsim.core.topology import assemble
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
+from netsim.runner.provider import StackProvider
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 
 HOST = "127.0.0.1"
@@ -77,13 +79,14 @@ async def receive(ws):
     return loads_json(text)
 
 
-async def run_project(project: dict, key: str) -> dict:
+async def run_project(project: dict, key: str, *, provider: StackProvider | None = None) -> dict:
     """Run an explicitly trusted project. Return exactly one v1 terminal message."""
     from netsim.runner.worker import WorkerError, execute
 
     try:
-        prepare(project)
-        result = await execute(project)
+        if provider is None:
+            prepare(project)
+        result = await execute(project, simulator=provider)
         return message("run.completed", key, **result)
     except WorkerError as exc:
         return message("run.error", key, **exc.payload)
@@ -104,7 +107,7 @@ async def _stop(task):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def playback(ws, state, wait, trusted_local):
+async def playback(ws, state, wait, trusted_local, provider):
     used = set()
     current = computation = pending = None
     try:
@@ -147,13 +150,14 @@ async def playback(ws, state, wait, trusted_local):
             warnings = ["D1 合成样例，无源码执行"]
             if trusted_local:
                 try:
-                    _, warnings = prepare(project)
+                    _, warnings = (prepare if provider is None else assemble)(project)
                 except WireError as problem:
                     await ws.send_json(error(key, problem))
                     continue
             state.active = current = key
             await ws.send_json(message("run.accepted", key, warnings=warnings))
-            action = run_project(project, key) if trusted_local else _preview(project, key, wait)
+            action = (run_project(project, key, provider=provider) if trusted_local
+                      else _preview(project, key, wait))
             computation = asyncio.create_task(action)
     finally:
         await _stop(pending)
@@ -162,8 +166,10 @@ async def playback(ws, state, wait, trusted_local):
             state.active = None
 
 
-def create_app(*, delay=0.2, trusted_local=False):
-    build = LIVE_BUILD if trusted_local else BUILD
+def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None = None):
+    if provider is not None and (not trusted_local or not isinstance(provider, StackProvider)):
+        raise ValueError("仅可信本地模式可以指定已注册的协议包")
+    build = provider.build if provider is not None else (LIVE_BUILD if trusted_local else BUILD)
     state = LocalSession()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -200,7 +206,7 @@ def create_app(*, delay=0.2, trusted_local=False):
             if hello["type"] != "session.open" or not state.consume(hello["payload"]["token"]):
                 return await ws.close(code=1008)
             await ws.send_json(message("session.ready", build=build, limits=LIMITS))
-            await playback(ws, state, delay, trusted_local)
+            await playback(ws, state, delay, trusted_local, provider)
         except WebSocketDisconnect:
             pass
         except (WireError, TimeoutError):

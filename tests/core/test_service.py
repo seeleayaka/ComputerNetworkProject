@@ -17,14 +17,14 @@ from netsim.wire import validate_message
 
 
 @contextmanager
-def loopback(trusted_local=False):
+def loopback(trusted_local=False, provider=None):
     with socket.socket() as listener, pytest.MonkeyPatch.context() as patch:
         listener.bind((app.HOST, 0))
         authority = f"{app.HOST}:{listener.getsockname()[1]}"
         patch.setattr(app, "AUTHORITY", authority)
         patch.setattr(app, "ORIGIN", "http://" + authority)
         server = uvicorn.Server(uvicorn.Config(
-            app.create_app(delay=0.3, trusted_local=trusted_local), log_level="warning",
+            app.create_app(delay=0.3, trusted_local=trusted_local, provider=provider), log_level="warning",
         ))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
@@ -198,3 +198,60 @@ def test_live_cancel_disconnect_and_release():
         start(other, "recovered")
         assert read(other)["type"] == "run.accepted"
         assert read(other, 20)["type"] == "run.completed"
+
+
+def register_test_router(registry, settings):
+    """Importable function executed in the worker. No global topology needed."""
+    from netsim.runner.provider import RunSettings
+
+    assert settings == RunSettings(3000, False, 2000)
+    assert not hasattr(settings, "dropOnce")
+
+    class Router:
+        def __init__(self, ctx, bindings):
+            assert set(bindings) == {"rip"}
+            self.ctx = ctx
+
+        def on_start(self):
+            row = dict(prefix="192.168.1.0/24", metric=1, via=None, portId="eth0",
+                       direct=True, updatedMs=self.ctx.now_ms)
+            self.ctx.emit("ROUTE", dict(
+                prefix=row["prefix"], before=None, after=row, reason="direct",
+                patch=[{"path": f"/nodes/{self.ctx.node_id}/routes", "value": [row]}],
+            ))
+
+        def on_send(self, *args): pass
+        def on_timer(self, key): pass
+        def on_link(self, port_id, up): pass
+        def on_frame(self, port_id, raw): pass
+
+    registry.register("router", Router)
+
+
+def test_registered_stack_is_chosen_locally_and_never_from_project_source():
+    from netsim.runner.provider import StackProvider
+
+    request = app.sample("run.start.json")
+    data = request["payload"]["project"]
+    data["settings"].update(periodMs=3000, coldArp=False, warmupMs=2000)
+    data["nodes"] = [dict(data["nodes"][0], type="router", bindings={"rip": "rip-v1"})]
+    data["links"], data["flows"] = [], []
+    data["programs"] = [dict(id="rip-v1", slot="rip", name="rip", revision=1,
+                            source="class Program:\n    def on_entry(self, *args): pass\n")]
+    with loopback(trusted_local=True), session() as ws:
+        ws.send(json.dumps(request))
+        rejected = read(ws)
+        assert rejected["type"] == "run.error"
+        assert rejected["payload"]["path"] == "/nodes/0/type"
+    provider = StackProvider("test-router-v1", register_test_router)
+    with pytest.raises(ValueError):
+        app.create_app(provider=provider)
+    with loopback(trusted_local=True, provider=provider), session() as ws:
+        assert get("/api/v1/health")["build"] == "test-router-v1"
+        ws.send(json.dumps(request))
+        assert read(ws)["type"] == "run.accepted"
+        result = read(ws, 20)
+        assert result["type"] == "run.completed"
+        assert result["payload"]["build"] == "test-router-v1"
+        assert result["payload"]["initial"]["nodes"]["A"]["routes"][0]["updatedMs"] == -2000
+        assert result["payload"]["endMs"] == 3500
