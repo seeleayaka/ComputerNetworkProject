@@ -131,6 +131,44 @@ dialog{color:var(--ink);border:0;border-radius:16px;padding:21px 24px;width:min(
 dialog::backdrop{background:#0a213675}
 dialog .heading{padding:0;margin-bottom:15px}
 #reader{width:min(760px,95vw)}
+#reader .heading{position:sticky;top:-10px;background:white;z-index:5;padding:10px 0;border-bottom:1px solid var(--light)}
+#reader .heading h2{min-width:0;overflow-wrap:anywhere}
+#reader{padding-top:10px}
+#readBody{line-height:1.65}
+.message-brief,.frame-selector,.decision-card .between{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.message-brief{margin:8px 0;padding:10px 12px;border-radius:9px;background:var(--soft)}
+.message-brief b{color:var(--blue)}
+.message-brief span,.frame-foot{color:var(--muted);font-family:var(--num);font-size:13px}
+.frame-foot{margin-top:10px}
+.frame-selector{margin-bottom:14px}
+.frame-selector select{max-width:100%;font-size:13px}
+.frame-summary,.decision-line{display:grid;gap:4px;margin:12px 0}
+.frame-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.frame-summary>div,.decision-line>span,.rip-fields>div,.frame-format>div{padding:8px;background:var(--soft);text-align:center}
+.frame-summary b,.decision-line b{display:block;font-size:15px;color:var(--ink)}
+.frame-summary>div:last-child,.decision-line>span:last-child{background:var(--mint);color:var(--teal)}
+.frame-summary>div:last-child b,.decision-line>span:last-child b,.frame-equation{color:var(--teal)}
+.frame-equation{font:700 16px/1.7 var(--num);margin-bottom:4px}
+.frame-format,.rip-fields{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}
+.frame-format>div,.rip-fields>div{flex:1 0 auto;border-top:2px solid #83a9c6}
+.frame-format>div:nth-child(5),.rip-fields>div:nth-child(6){background:var(--mint);border-color:var(--teal)}
+.frame-format small,.rip-fields small{display:block}
+.frame-format code,.rip-fields code{font-size:13px;font-weight:600}
+.frame-log .scroll{max-height:225px}
+.frame-log th{position:sticky;top:0}
+.frame-log tr:has([aria-pressed=true]) td{background:var(--mint)}
+.frame-log td button,.frame-log td:last-child{white-space:nowrap}
+.decision-line{grid-template-columns:1fr 1.4fr 1fr;font-size:12px;color:var(--muted)}
+.decision-card{padding:10px 0 12px;border-bottom:1px solid var(--light)}
+.decision-card h3{margin:3px 0;font-size:15px}
+.decision-card p{font-size:13px}
+.event-raw summary{cursor:pointer;color:var(--blue);padding:10px 0}
+.rip-controls{margin-bottom:8px}
+.scroll+.rip-controls{margin-top:11px}
+#detail .rip-controls select{min-width:65px;max-width:100%;font-size:12px}
+#detail .group:has([data-trace]){gap:4px}
+#detail .group:has([data-trace]) button{padding-inline:6px}
+#sample{max-width:52%;text-align:right}
 .replay{padding:14px 0;border-block:1px solid var(--light)}
 .replay>.between{flex-wrap:wrap;gap:6px}
 #replayTime{color:var(--blue);font:600 14px var(--num)}
@@ -273,4 +311,15 @@ input[type="checkbox"]{accent-color:var(--teal);width:16px;height:16px}
   .checks{grid-template-columns:1fr}
   footer span:last-child{display:none}
   #readBody{font-size:13px}
+  #reader .heading{gap:4px}
+  #reader .heading h2{max-width:75%;font-size:15px}
+  .frame-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .decision-line{grid-template-columns:1fr 1fr}
+  .decision-line>span:nth-child(2){grid-row:2;grid-column:1/span 2}
+  .frame-format>div,.rip-fields>div{padding:6px}
+  .frame-selector .group{gap:4px}
+  .frame-selector .compact{padding-inline:6px}
+  .actions .flat{padding-left:0}
+  .actions #analysis{margin-left:auto}
+  .rip-controls .group{gap:4px}
 }

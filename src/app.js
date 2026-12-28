@@ -4,6 +4,7 @@
   let lab=new C.Lab().advance(350), playing=false, tab='packet', pin=null, device='R1', selectedRip=null;
   let filter='关键事件', frame=null, startWall=0, startAt=0, messageTimer=null;
   let mapKey='', detailKey='', samples=null;
+  let ripRouter='R1', ripPrefix=C.DEST;
   let stopReplay=null;
   function clearReplay() {
     if (stopReplay) stopReplay();
@@ -25,16 +26,16 @@
     $('reader').scrollTop=0;
   }
   function renderDetail(row,force=false) {
-    const key=[tab,device,filter,selectedRip,pin,lab.log.length,row?.seq].join(':');
+    const key=[tab,device,filter,ripRouter,ripPrefix,selectedRip,pin,lab.log.length,row?.seq].join(':');
     if (!force && detailKey===key) return;
     detailKey=key;
     const top=$('detail').scrollTop;
     const focus=document.activeElement?.id;
     const body=tab==='packet'?V.packetView(row,pin!==null):tab==='device'?V.deviceView(lab,device):
-      tab==='rip'?V.ripView(lab,selectedRip):V.logView(lab,filter);
+      tab==='rip'?C.Control.view(lab,selectedRip,ripRouter,ripPrefix):V.logView(lab,filter);
     set('detail',body);
     $('detail').scrollTop=force?0:top;
-    if (focus && ['filter','deviceChoice','ripChoice'].includes(focus)) $(focus)?.focus({preventScroll:true});
+    if (focus && ['filter','deviceChoice','ripChoice','ripRouter','ripPrefix'].includes(focus)) $(focus)?.focus({preventScroll:true});
   }
   function render(force=false) {
     const cfg=lab.config, r=V.activeRoute(lab), via=r?.peer==='R2', done=lab.done;
@@ -68,7 +69,9 @@
       b.setAttribute('aria-pressed',String(id===row?.seq));
     }
     set('stats',V.statView(lab.stats()));
-    $('sample').textContent='每 500 ms 发一包　原报 '+cfg.size+' B'+(cfg.df?'　DF 开启':'')+(cfg.cold?'　冷启动':'')+(cfg.loss?'　丢第二片':'');
+    const modes=['df','cold','loss','skipRip','bitError'].filter(k=>cfg[k]);
+    const labels={df:'DF 开启',cold:'冷启动',loss:'丢第二片',skipRip:'漏一次 RIP',bitError:'PPP 单帧误码'};
+    $('sample').textContent=['每 500 ms 发一包','原报 '+cfg.size+' B',...modes.map(k=>labels[k])].join('　');
     const last=lab.log.at(-1);
     $('last').textContent=(done?'已结束':playing?'运行中':'已暂停')+'　'+(last?V.fmt(last.t)+'　'+last.node+'　'+last.message:'');
   }
@@ -81,6 +84,7 @@
     playing=false;
     if (frame!==null) cancelAnimationFrame(frame);
     frame=null; lab=l; pin=seq; tab=which; selectedRip=null; detailKey=''; mapKey='';
+    ripRouter='R1'; ripPrefix=C.DEST;
     $('message').hidden=true; render(true);
   }
   function tick(timestamp) {
@@ -133,7 +137,22 @@
     if (!row) return;
     const h=key==='source'?row.events[0].header:key.startsWith('hop')?lab.log[+key.slice(3)].fragments[0]:
       row.events.find(e=>e.kind==='SPLIT').fragments[+key];
-    showReader('原报 #'+row.seq+'　'+(h.mf || h.off?'分片首部':'IPv4 首部'),V.headerView(h));
+    showReader('原报 #'+row.seq+'　'+(h.mf || h.off?'分片首部':'IPv4 首部'),C.Header.view(h));
+    C.Header.bind($('readBody'));
+  }
+  function inspectFrame(n) {
+    const row=activeRow();
+    if (!row) return;
+    showReader('原报 #'+row.seq+'　链路帧',C.Frames.view(row,n));
+  }
+  function analysis() {
+    showReader('收发与路由变化',C.Analysis.view(lab));
+  }
+  function saveFile(content,type,ext) {
+    const url=URL.createObjectURL(new Blob([content],{type}));
+    const a=document.createElement('a');
+    a.href=url; a.download='campus-mtu-'+lab.config.mtu+'-'+lab.now+'ms.'+ext;
+    a.click(); setTimeout(()=>URL.revokeObjectURL(url),3000);
   }
   function changeTab(name) { tab=name; render(true); }
   document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=V.icon(e.dataset.icon));
@@ -168,18 +187,35 @@
     }
     $('config').close(); replace(new C.Lab(cfg));
   };
+  $('analysis').onclick=analysis;
+  $('loadSession').onclick=()=>{ pause(); $('sessionFile').click(); };
+  $('sessionFile').onchange=async e=>{
+    const file=e.target.files[0];
+    if (!file) return;
+    e.target.value='';
+    const previous=lab, t=lab.now, n=lab.log.length;
+    try {
+      C.check(file.size<=C.Session.maxBytes,'日志不能超过 32 MiB');
+      const restored=C.Session.restoreText(await file.text());
+      C.check(lab===previous && lab.now===t && lab.log.length===n,'当前实验发生变化，请重新选择文件');
+      replace(restored);
+      message('已按参数与操作复算，恢复至 '+V.fmt(lab.now)+'。');
+    } catch (err) { message('未导入。'+err.message); }
+  };
   $('download').onclick=()=>{
-    pause();
-    const url=URL.createObjectURL(new Blob([JSON.stringify(lab.result(),null,2)],{type:'application/json'}));
-    const a=document.createElement('a');
-    a.href=url; a.download='campus-mtu-'+lab.config.mtu+'-'+lab.now+'ms.json';
-    a.click(); setTimeout(()=>URL.revokeObjectURL(url),3000);
+    pause(); saveFile(JSON.stringify(lab.result(),null,2),'application/json','json');
   };
   $('compare').onclick=compare;
   document.addEventListener('change',e=>{
     if (e.target.id==='filter') filter=e.target.value;
     else if (e.target.id==='deviceChoice') device=e.target.value;
+    else if (e.target.id==='ripRouter') {
+      ripRouter=e.target.value; selectedRip=null;
+      ripPrefix=ripRouter==='R4'?'192.168.10.0/24':C.DEST;
+    }
+    else if (e.target.id==='ripPrefix') { ripPrefix=e.target.value; selectedRip=null; }
     else if (e.target.id==='ripChoice') selectedRip=Number(e.target.value);
+    else if (e.target.id==='frameChoice') { inspectFrame(Number(e.target.value)); return; }
     else return;
     render(true);
   });
@@ -199,6 +235,12 @@
     else if (x.go) jump(x.go);
     else if (x.seq) {pause();pin=Number(x.seq);changeTab('packet');}
     else if ('follow' in x) {pin=null;changeTab('packet');}
+    else if ('analysisExport' in x) saveFile(C.Analysis.csv(lab),'text/csv;charset=utf-8','csv');
+    else if ('analyzeFinish' in x) { lab.advance(C.endTime); render(true); analysis(); }
+    else if ('analysisSeq' in x) {
+      $('reader').close(); pin=Number(x.analysisSeq); changeTab('packet');
+    }
+    else if ('frame' in x) inspectFrame(x.frame===''?null:Number(x.frame));
     else if (x.header) inspectHeader(x.header);
     else if ('trace' in x) {
       const row=activeRow();
@@ -208,12 +250,14 @@
       }
     } else if (x.ripdetail) {
       const r=lab.log[Number(x.ripdetail)];
-      showReader('RIP 响应报文','<p>'+V.fmt(r.t)+'　'+r.src+' → '+r.dst+'　UDP 520</p>'+
-        V.code(r.hex)+V.note('前 4 B 为命令、版本和保留位。每个表项 20 B，按地址族、路由标记、前缀地址、掩码、下一跳、度量的顺序编码。下一跳字段为零时采用发送方地址。'));
+      showReader('RIP 响应报文与路由决策',C.Control.message(lab,r));
     } else if ('event' in x) {
       const r=lab.log[Number(x.event)],back=$('reader').open;
-      showReader('事件 #'+r.n+'　'+r.kind, (back?'<button data-trace>← 逐跳记录</button>':'')+
-        V.code(JSON.stringify(r,null,2)));
+      const detail=r.kind==='RIP_RX'?C.Control.message(lab,r):
+        r.kind==='TX'?C.Frames.frameView(r,lab.log.find(e=>e.kind==='WIRE_DROP' && e.tx===r.n)):'';
+      const raw=V.code(JSON.stringify(r,null,2));
+      showReader('事件 #'+r.n+'　'+r.kind,(back?'<button data-trace>← 逐跳记录</button>':'')+
+        (detail?detail+'<details class="event-raw"><summary>原始事件字段</summary>'+raw+'</details>':raw));
     } else if ('sample' in x) {
       const l=samples[Number(x.sample)].model;
       const row=l.packets().find(r=>r.hops.some(h=>h.link==='R1-R2'));

@@ -59,6 +59,11 @@
       html+='<p class="outgoing">'+tx.from+' → '+tx.to+'　'+(tx.proto==='ICMP'?'ICMP':'业务数据')+
         '　'+frames.length+(tx.smac?' 帧':' 个数据报')+'　'+frames.reduce((n,f)=>n+f.bytes,0)+' B'+
         (tx.smac?'（含帧头和 FCS）':'（含 IPv4 首部）')+'</p>';
+      if (tx.proto==='DATA') {
+        const size=frames.reduce((n,f)=>n+(f.frameBytes??f.bytes),0);
+        html+='<button class="compact" data-frame="'+tx.n+'">查看 '+(tx.medium==='p2p'?'PPP':'以太网')+
+          ' 帧　共 '+size+' B ↗</button>';
+      }
     }
     if (buffers.length) {
       const b=buffers.at(-1), total=orig.len-20;

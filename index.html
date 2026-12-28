@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>校园网实验台　RIP 路由与 IPv4 分片</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="header.css">
+  <link rel="stylesheet" href="analysis.css">
   <script defer src="src/wire.js"></script>
   <script defer src="src/ppp.js"></script>
   <script defer src="src/ipv4.js"></script>
@@ -14,6 +16,10 @@
   <script defer src="src/lab.js"></script>
   <script defer src="src/session.js"></script>
   <script defer src="src/view.js"></script>
+  <script defer src="src/frames.js"></script>
+  <script defer src="src/control.js"></script>
+  <script defer src="src/header.js"></script>
+  <script defer src="src/analysis.js"></script>
   <script defer src="src/replay.js"></script>
   <script defer src="src/app.js"></script>
 </head>
@@ -31,8 +37,11 @@
       </div>
       <div class="group actions">
         <a class="flat" href="系统设计说明书.pdf" target="_blank" rel="noopener">设计说明书 ↗</a>
+        <button id="loadSession" title="读取本机 JSON 文件，重新计算并恢复仿真">导入日志</button>
+        <input id="sessionFile" type="file" accept=".json,application/json" hidden>
         <button id="download">导出日志</button>
         <button id="settings"><span data-icon="settings"></span>实验参数</button>
+        <button id="analysis" class="primary">阶段分析 ↗</button>
       </div>
     </div>
   </header>
@@ -93,7 +102,7 @@
     <footer><span id="last"></span><span>离散事件仿真　无真实网络流量</span></footer>
     <div id="message" role="status" hidden></div>
   </main>
-  <dialog id="config">
+  <dialog id="config" aria-label="实验参数">
     <form id="params">
       <div class="heading"><h2>实验参数</h2><button class="flat" type="button" data-close>关闭</button></div>
       <div class="formgrid">
@@ -116,7 +125,7 @@
       <div class="group"><button type="button" id="default">填入默认值</button><button class="primary" type="submit">应用并复位</button></div>
     </form>
   </dialog>
-  <dialog id="reader">
+  <dialog id="reader" aria-labelledby="readTitle">
     <div class="heading"><h2 id="readTitle"></h2><button class="flat" data-close>关闭</button></div>
     <div id="readBody"></div>
   </dialog>

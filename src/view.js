@@ -132,11 +132,13 @@
     const headerButton=(label,id)=>'<button class="textBtn" data-header="'+id+'">'+label+'</button>';
     let s='<div class="between"><h2>原报 #'+row.seq+'　'+p.len+' B</h2>'+tag(stateText[status],status==='loss'?'bad':status==='via'?'alt':'')+
       '<div class="group"><button class="compact" data-trace>逐跳记录 ↗</button>'+
+      (row.hops.length?'<button class="compact" data-frame="">链路帧</button>':'')+
       (pinned?'<button class="compact" data-follow>跟随最新</button>':'')+'</div></div>';
     s+='<p class="path">'+row.path.join(' → ')+'</p><div class="sub">'+fmt(row.sent)+' 发出　标识 0x'+C.hex(p.id)+'　DF '+Number(p.df)+'　TTL '+p.ttl+
       (end?' → '+row.ttl:'')+'</div>';
     if (drop || row.wireFault) {
-      s+=note((drop?drop.node+'　'+drop.message:row.wireFault)+(icmp?'。A 收到 ICMP '+icmp.type+'/'+icmp.code+
+      const cause=[row.wireFault,drop?drop.node+'　'+drop.message:row.reason].filter(Boolean).join('，');
+      s+=note(cause+(icmp?'。A 收到 ICMP '+icmp.type+'/'+icmp.code+
         (icmp.mtu?'，下一跳 MTU '+icmp.mtu+' B':''):'')+(waiting && !drop?'。B 等待缺片，尚未结算。':''),'bad');
     }
     if (split) {
@@ -148,7 +150,7 @@
         headerButton('0x'+C.hex(f.sum),i)]));
       const count=waiting?.ranges.length||0;
       s+=note('B 已收 '+count+'/'+parts.length+' 片。'+(end?fmt(end.t)+' 重组并校验通过，交付 '+end.payload+' B 应用数据。':
-        drop?'未交付此原报。':'按偏移 × 8 归位，等待载荷连续覆盖。'));
+        row.reason?'未交付此原报。':'按偏移 × 8 归位，等待载荷连续覆盖。'));
     } else {
       s+='<p>源网段 '+orig.local+'，目的网段 '+orig.remote+'。首帧交给 '+orig.target+'。</p>';
       s+='<h3>逐跳首部变化</h3>'+table(['发送方','出接口','总长 B','TTL','校验和 ↗'],
@@ -179,22 +181,6 @@
     if (d.routes) s+='<h3>接口</h3>'+table(['名称','地址','MTU','状态'],[...d.ports.values()].map(p=>[p.name,p.ip+'/'+p.bits,p.mtu,p.up?'连接':'断开']));
     return s;
   }
-  function ripView(lab,idx) {
-    const changes=lab.stats().routes;
-    const rec=lab.log.filter(e=>e.kind==='RIP_RX' && e.node==='R1' && e.entries.some(x=>x.net==='192.168.20.0')).reverse();
-    const learned=lab.log.filter(e=>e.kind==='ROUTE' && e.node==='R1' && e.prefix===C.DEST && e.next.metric<16).at(-1);
-    const m=rec.find(e=>e.n===idx) || rec.find(e=>learned && learned.t===e.t && learned.next.peer===e.peer) || rec[0];
-    let s='<h2>R1 → '+C.DEST+'</h2>';
-    s+=table(['仿真时刻','下一跳','距 R4','本地度量'],changes.map(r=>[fmt(r.t),r.metric===16?'不可达':r.peer,
-      r.metric===16?'—':(r.metric-1)+' 跳',r.metric]));
-    if (!m) return s;
-    s+='<div class="between"><h3>收到的通告</h3><button class="compact" data-ripdetail="'+m.n+'">报文字节</button><select id="ripChoice" aria-label="选择 R1 收到的通告">'+
-      rec.map(e=>opt(fmt(e.t)+'　'+e.peer+' → R1',e.n,e===m)).join('')+'</select></div>';
-    s+='<p>响应 2　版本 2　UDP 520　源 '+m.src+'</p>';
-    s+=table(['目的网段','通告值','加 1 后候选'],m.entries.map(x=>[x.net+'/'+x.bits,x.metric,Math.min(16,x.metric+1)]));
-    s+='<p>直连网段代价为 1，16 表示不可达。负时间对应预热阶段。</p>';
-    return s;
-  }
   const filters={'关键事件':['LINK','ROUTE','SPLIT','DROP','DELIVER','WIRE_DROP','INVALID'],'地址解析':['ARP','ARP_TIMEOUT','LEARN','SWITCH'],
     '路由交换':['LINK','ROUTE','RIP_RX','RIP_TX','GC'],'数据转发':['SEND','FORWARD','SPLIT','BUFFER','DELIVER','REASSEMBLED'],
     '丢包与差错':['DROP','WIRE_DROP','INVALID','ICMP_TX','ICMP_RX'],'全部事件':null};
@@ -204,18 +190,6 @@
       Object.keys(filters).map(x=>opt(x,x,x===filter)).join('')+'</select></div><p>最新在前，点击记录查看字段。负时间为预热。</p>'+
       list.slice(0,120).map(e=>'<button class="entry" data-event="'+e.n+'"><time>'+fmt(e.t)+'</time><b>'+e.node+'</b><span>'+
         (e.seq?'#'+e.seq+'　':'')+escape(e.message)+'</span></button>').join('')+(list.length>120?note('只显示最近 120 条，可导出完整日志。'):'');
-  }
-  function headerView(h) {
-    const bytes=Uint8Array.from(h.hex.split(' '),s=>parseInt(s,16));
-    const verified=C.checksum(bytes)===0;
-    const trace=[];
-    bytes[10]=bytes[11]=0;
-    const computed=C.checksum(bytes,trace);
-    return '<p>'+h.src+' → '+h.dst+'　协议 '+h.proto+'　TTL '+h.ttl+'</p>'+code(h.hex)+
-      table(['版本 / IHL','总长','标识','DF','MF','偏移','载荷起点'],[['4 / 5',h.len,'0x'+C.hex(h.id),+h.df,+h.mf,h.off,h.off*8+' B']])+
-      '<h3>IPv4 首部校验和</h3><p>从 0 起算，把偏移 10、11 的字节置零，按网络字节序逐个相加，回卷进位后取反。</p>'+
-      table(['字节偏移','16 位字','相加结果','回卷后'],trace.map(t=>[t.offset+'–'+(t.offset+1),C.hex(t.word),C.hex(t.raw,5),C.hex(t.sum)]))+
-      note('计算结果 0x'+C.hex(computed)+'。'+(verified?'含校验和字段的折叠和为 0xFFFF，校验通过。':'校验失败。'));
   }
   function traceView(row) {
     return '<h3>原始事件</h3><p>按时间和队列顺序排列。点开单条记录可核对地址、帧长与完整首部。</p>'+
@@ -230,5 +204,5 @@
       '<p>选路耗时取 R1 到目的网段的最后一次有效变化，需再观察一个周期确认稳定。最长漏收估算以断链窗口内连续丢失的原报数乘 0.5 秒。</p>';
   }
   C.UI={fmt,escape,code,table,opt,dl,icon,note,activeRoute,state,stateText,mapView,inFlight,markerView,routerStrip,statView,packetView,
-    deviceView,ripView,logView,headerView,traceView,compareView};
+    deviceView,logView,traceView,compareView};
 })();
