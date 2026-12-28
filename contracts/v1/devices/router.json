@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "type": "router",
+  "label": "路由器",
+  "physical": {
+    "minPorts": 0,
+    "maxPorts": null,
+    "media": [
+      "ethernet",
+      "ppp"
+    ],
+    "portFields": [
+      "id",
+      "medium",
+      "mtu",
+      "ip",
+      "bits",
+      "mac"
+    ]
+  },
+  "software": {
+    "protocols": [
+      "ethernet",
+      "arp",
+      "ppp",
+      "ipv4",
+      "icmp",
+      "udp",
+      "rip"
+    ],
+    "slots": [
+      {
+        "id": "rip",
+        "callback": "on_entry",
+        "inputs": [
+          "ingress",
+          "neighbor_ip",
+          "entry",
+          "current",
+          "now_ms"
+        ],
+        "outputs": [
+          "action",
+          "metric",
+          "reason"
+        ],
+        "event": "RIP_RX"
+      }
+    ]
+  },
+  "tables": [
+    "arp",
+    "routes"
+  ],
+  "events": [
+    "ARP",
+    "ROUTE",
+    "RIP_TX",
+    "RIP_RX",
+    "FORWARD",
+    "SPLIT",
+    "ICMP",
+    "TX",
+    "RX",
+    "WIRE_DROP",
+    "DROP"
+  ]
+}

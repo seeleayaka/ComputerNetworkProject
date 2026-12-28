@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "label": "链路",
+  "endpoints": [
+    "a",
+    "b"
+  ],
+  "fields": [
+    "id",
+    "a",
+    "b",
+    "rateKbps",
+    "delayMs",
+    "up"
+  ],
+  "media": [
+    "ethernet",
+    "ppp"
+  ],
+  "duplex": "full",
+  "queue": "fifo-per-direction",
+  "events": [
+    "LINK",
+    "TX",
+    "RX",
+    "WIRE_DROP"
+  ],
+  "runtime": [
+    "up",
+    "epoch"
+  ]
+}

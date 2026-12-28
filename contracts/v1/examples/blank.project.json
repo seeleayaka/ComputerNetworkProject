@@ -1,0 +1,10 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [],
+  "links": [],
+  "programs": [],
+  "flows": [],
+  "actions": [],
+  "settings": {"periodMs": 2000, "coldArp": true, "warmupMs": 0}
+}

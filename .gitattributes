@@ -15,3 +15,7 @@ workbench/*.html text eol=lf
 workbench/examples/*.json text eol=lf
 workbench/examples/*.svg text eol=lf
 workbench/tools/*.cjs text eol=lf
+contracts/**/*.json text eol=lf
+netsim/**/*.py text eol=lf
+tests/core/*.py text eol=lf
+requirements-dev.lock text eol=lf

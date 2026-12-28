@@ -1,0 +1,518 @@
+{
+  "v": 1,
+  "type": "run.completed",
+  "runId": "sample-lan3",
+  "payload": {
+    "initial": {
+      "nodes": {
+        "A": {
+          "ports": {
+            "eth0": {
+              "medium": "ethernet",
+              "mtu": 1500,
+              "mac": "02:00:00:00:00:0a",
+              "ip": "192.168.1.10",
+              "bits": 24,
+              "gateway": null,
+              "up": true
+            }
+          },
+          "fdb": [],
+          "arp": [],
+          "routes": [],
+          "reassembly": []
+        },
+        "B": {
+          "ports": {
+            "eth0": {
+              "medium": "ethernet",
+              "mtu": 1500,
+              "mac": "02:00:00:00:00:14",
+              "ip": "192.168.1.20",
+              "bits": 24,
+              "gateway": null,
+              "up": true
+            }
+          },
+          "fdb": [],
+          "arp": [],
+          "routes": [],
+          "reassembly": []
+        },
+        "C": {
+          "ports": {
+            "eth0": {
+              "medium": "ethernet",
+              "mtu": 1500,
+              "mac": "02:00:00:00:00:1e",
+              "ip": "192.168.1.30",
+              "bits": 24,
+              "gateway": null,
+              "up": true
+            }
+          },
+          "fdb": [],
+          "arp": [],
+          "routes": [],
+          "reassembly": []
+        },
+        "S1": {
+          "ports": {
+            "p1": {"medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null, "up": true},
+            "p2": {"medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null, "up": true},
+            "p3": {"medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null, "up": true}
+          },
+          "fdb": [],
+          "arp": [],
+          "routes": [],
+          "reassembly": []
+        }
+      },
+      "links": {"LA": {"up": true, "epoch": 0}, "LB": {"up": true, "epoch": 0}, "LC": {"up": true, "epoch": 0}}
+    },
+    "events": [
+      {
+        "seq": 1, "tMs": 250, "kind": "SEND", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": null,
+        "data": {
+          "flowId": "flow-B-A",
+          "ordinal": 1,
+          "packetId": 1,
+          "src": "192.168.1.20",
+          "dst": "192.168.1.10",
+          "ipBytes": 128,
+          "ttl": 64,
+          "df": false
+        }
+      },
+      {
+        "seq": 2, "tMs": 250, "kind": "SUBNET", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 1,
+        "data": {
+          "ip": "192.168.1.20",
+          "mask": "255.255.255.0",
+          "localNet": "192.168.1.0",
+          "targetNet": "192.168.1.0",
+          "nextHop": "192.168.1.10"
+        }
+      },
+      {
+        "seq": 3, "tMs": 250, "kind": "ARP", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 2,
+        "data": {"op": "request", "targetIp": "192.168.1.10", "portId": "eth0", "outcome": "sent"}
+      },
+      {
+        "seq": 4, "tMs": 250, "kind": "TX", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 3,
+        "data": {
+          "frameId": "frame-1", "linkId": "LB", "epoch": 0,
+          "from": {"nodeId": "B", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p2"},
+          "medium": "ethernet", "frameBytes": 64, "queuedMs": 0, "txMs": 1, "delayMs": 10, "arrivalMs": 261,
+          "frameHex": "ffffffffffff02000000001408060001080006040001020000000014c0a80114000000000000c0a8010a000000000000000000000000000000000000faeb68d1"
+        }
+      },
+      {
+        "seq": 5, "tMs": 261, "kind": "RX", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-1", "parentSeq": 4,
+        "data": {
+          "frameId": "frame-1",
+          "linkId": "LB",
+          "epoch": 0,
+          "from": {"nodeId": "B", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p2"},
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 6, "tMs": 261, "kind": "SWITCH", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-1", "parentSeq": 5,
+        "data": {
+          "srcMac": "02:00:00:00:00:14",
+          "dstMac": "ff:ff:ff:ff:ff:ff",
+          "ingress": "p2",
+          "outputs": ["p1", "p3"],
+          "learn": true,
+          "programId": "bridge-learn-v1",
+          "reason": "广播或未知目的，泛洪",
+          "patch": [{"path": "/nodes/S1/fdb", "value": [{"mac": "02:00:00:00:00:14", "portId": "p2", "learnedMs": 261}]}]
+        }
+      },
+      {
+        "seq": 7, "tMs": 261, "kind": "TX", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-1", "parentSeq": 6,
+        "data": {
+          "frameId": "frame-2", "linkId": "LA", "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p1"},
+          "to": {"nodeId": "A", "portId": "eth0"},
+          "medium": "ethernet", "frameBytes": 64, "queuedMs": 0, "txMs": 1, "delayMs": 10, "arrivalMs": 272,
+          "frameHex": "ffffffffffff02000000001408060001080006040001020000000014c0a80114000000000000c0a8010a000000000000000000000000000000000000faeb68d1"
+        }
+      },
+      {
+        "seq": 8, "tMs": 261, "kind": "TX", "nodeId": "S1",
+        "portId": "p3", "traceId": "udp-1", "parentSeq": 6,
+        "data": {
+          "frameId": "frame-3", "linkId": "LC", "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p3"},
+          "to": {"nodeId": "C", "portId": "eth0"},
+          "medium": "ethernet", "frameBytes": 64, "queuedMs": 0, "txMs": 1, "delayMs": 10, "arrivalMs": 272,
+          "frameHex": "ffffffffffff02000000001408060001080006040001020000000014c0a80114000000000000c0a8010a000000000000000000000000000000000000faeb68d1"
+        }
+      },
+      {
+        "seq": 9, "tMs": 272, "kind": "RX", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 7,
+        "data": {
+          "frameId": "frame-2",
+          "linkId": "LA",
+          "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p1"},
+          "to": {"nodeId": "A", "portId": "eth0"},
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 10, "tMs": 272, "kind": "ARP", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 9,
+        "data": {
+          "op": "request",
+          "targetIp": "192.168.1.10",
+          "portId": "eth0",
+          "outcome": "learned",
+          "patch": [
+            {
+              "path": "/nodes/A/arp",
+              "value": [{"ip": "192.168.1.20", "mac": "02:00:00:00:00:14", "portId": "eth0", "expiresMs": 60272}]
+            }
+          ]
+        }
+      },
+      {
+        "seq": 11, "tMs": 272, "kind": "ARP", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 10,
+        "data": {"op": "reply", "targetIp": "192.168.1.20", "portId": "eth0", "outcome": "sent"}
+      },
+      {
+        "seq": 12, "tMs": 272, "kind": "RX", "nodeId": "C",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 8,
+        "data": {
+          "frameId": "frame-3",
+          "linkId": "LC",
+          "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p3"},
+          "to": {"nodeId": "C", "portId": "eth0"},
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 13, "tMs": 272, "kind": "ARP", "nodeId": "C",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 12,
+        "data": {"op": "request", "targetIp": "192.168.1.10", "portId": "eth0", "outcome": "ignored"}
+      },
+      {
+        "seq": 14, "tMs": 272, "kind": "TX", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 11,
+        "data": {
+          "frameId": "frame-4", "linkId": "LA", "epoch": 0,
+          "from": {"nodeId": "A", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p1"},
+          "medium": "ethernet", "frameBytes": 64, "queuedMs": 0, "txMs": 1, "delayMs": 10, "arrivalMs": 283,
+          "frameHex": "02000000001402000000000a0806000108000604000202000000000ac0a8010a020000000014c0a8011400000000000000000000000000000000000047d1355c"
+        }
+      },
+      {
+        "seq": 15, "tMs": 283, "kind": "RX", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-1", "parentSeq": 14,
+        "data": {
+          "frameId": "frame-4",
+          "linkId": "LA",
+          "epoch": 0,
+          "from": {"nodeId": "A", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p1"},
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 16, "tMs": 283, "kind": "SWITCH", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-1", "parentSeq": 15,
+        "data": {
+          "srcMac": "02:00:00:00:00:0a",
+          "dstMac": "02:00:00:00:00:14",
+          "ingress": "p1",
+          "outputs": ["p2"],
+          "learn": true,
+          "programId": "bridge-learn-v1",
+          "reason": "已知目的，单播",
+          "patch": [
+            {
+              "path": "/nodes/S1/fdb",
+              "value": [
+                {"mac": "02:00:00:00:00:0a", "portId": "p1", "learnedMs": 283},
+                {"mac": "02:00:00:00:00:14", "portId": "p2", "learnedMs": 261}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "seq": 17, "tMs": 283, "kind": "TX", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-1", "parentSeq": 16,
+        "data": {
+          "frameId": "frame-5", "linkId": "LB", "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p2"},
+          "to": {"nodeId": "B", "portId": "eth0"},
+          "medium": "ethernet", "frameBytes": 64, "queuedMs": 0, "txMs": 1, "delayMs": 10, "arrivalMs": 294,
+          "frameHex": "02000000001402000000000a0806000108000604000202000000000ac0a8010a020000000014c0a8011400000000000000000000000000000000000047d1355c"
+        }
+      },
+      {
+        "seq": 18, "tMs": 294, "kind": "RX", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 17,
+        "data": {
+          "frameId": "frame-5",
+          "linkId": "LB",
+          "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p2"},
+          "to": {"nodeId": "B", "portId": "eth0"},
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 19, "tMs": 294, "kind": "ARP", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 18,
+        "data": {
+          "op": "reply",
+          "targetIp": "192.168.1.20",
+          "portId": "eth0",
+          "outcome": "learned",
+          "patch": [
+            {
+              "path": "/nodes/B/arp",
+              "value": [{"ip": "192.168.1.10", "mac": "02:00:00:00:00:0a", "portId": "eth0", "expiresMs": 60294}]
+            }
+          ]
+        }
+      },
+      {
+        "seq": 20, "tMs": 294, "kind": "TX", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 19,
+        "data": {
+          "frameId": "frame-6", "linkId": "LB", "epoch": 0,
+          "from": {"nodeId": "B", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p2"},
+          "medium": "ethernet", "frameBytes": 146, "queuedMs": 0, "txMs": 2, "delayMs": 10, "arrivalMs": 306,
+          "frameHex": "02000000000a020000000014080045000080000100004011f6fdc0a80114c0a8010a9c402328006c647500000001596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c2c1fcf12"
+        }
+      },
+      {
+        "seq": 21, "tMs": 306, "kind": "RX", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-1", "parentSeq": 20,
+        "data": {
+          "frameId": "frame-6",
+          "linkId": "LB",
+          "epoch": 0,
+          "from": {"nodeId": "B", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p2"},
+          "medium": "ethernet",
+          "frameBytes": 146
+        }
+      },
+      {
+        "seq": 22, "tMs": 306, "kind": "SWITCH", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-1", "parentSeq": 21,
+        "data": {
+          "srcMac": "02:00:00:00:00:14",
+          "dstMac": "02:00:00:00:00:0a",
+          "ingress": "p2",
+          "outputs": ["p1"],
+          "learn": true,
+          "programId": "bridge-learn-v1",
+          "reason": "已知目的，单播",
+          "patch": [
+            {
+              "path": "/nodes/S1/fdb",
+              "value": [
+                {"mac": "02:00:00:00:00:0a", "portId": "p1", "learnedMs": 283},
+                {"mac": "02:00:00:00:00:14", "portId": "p2", "learnedMs": 306}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "seq": 23, "tMs": 306, "kind": "TX", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-1", "parentSeq": 22,
+        "data": {
+          "frameId": "frame-7", "linkId": "LA", "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p1"},
+          "to": {"nodeId": "A", "portId": "eth0"},
+          "medium": "ethernet", "frameBytes": 146, "queuedMs": 0, "txMs": 2, "delayMs": 10, "arrivalMs": 318,
+          "frameHex": "02000000000a020000000014080045000080000100004011f6fdc0a80114c0a8010a9c402328006c647500000001596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c2c1fcf12"
+        }
+      },
+      {
+        "seq": 24, "tMs": 318, "kind": "RX", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 23,
+        "data": {
+          "frameId": "frame-7",
+          "linkId": "LA",
+          "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p1"},
+          "to": {"nodeId": "A", "portId": "eth0"},
+          "medium": "ethernet",
+          "frameBytes": 146
+        }
+      },
+      {
+        "seq": 25, "tMs": 318, "kind": "DELIVER", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-1", "parentSeq": 24,
+        "data": {"dst": "192.168.1.10", "ipBytes": 128}
+      },
+      {
+        "seq": 26, "tMs": 1250, "kind": "SEND", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": null,
+        "data": {
+          "flowId": "flow-A-B",
+          "ordinal": 1,
+          "packetId": 2,
+          "src": "192.168.1.10",
+          "dst": "192.168.1.20",
+          "ipBytes": 128,
+          "ttl": 64,
+          "df": false
+        }
+      },
+      {
+        "seq": 27, "tMs": 1250, "kind": "SUBNET", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": 26,
+        "data": {
+          "ip": "192.168.1.10",
+          "mask": "255.255.255.0",
+          "localNet": "192.168.1.0",
+          "targetNet": "192.168.1.0",
+          "nextHop": "192.168.1.20"
+        }
+      },
+      {
+        "seq": 28, "tMs": 1250, "kind": "ARP", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": 27,
+        "data": {"op": "lookup", "targetIp": "192.168.1.20", "portId": "eth0", "outcome": "hit"}
+      },
+      {
+        "seq": 29, "tMs": 1250, "kind": "TX", "nodeId": "A",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": 28,
+        "data": {
+          "frameId": "frame-8", "linkId": "LA", "epoch": 0,
+          "from": {"nodeId": "A", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p1"},
+          "medium": "ethernet", "frameBytes": 146, "queuedMs": 0, "txMs": 2, "delayMs": 10, "arrivalMs": 1262,
+          "frameHex": "02000000001402000000000a080045000080000200004011f6fcc0a8010ac0a801149c402328006c7385000000027e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a374451ed02734e"
+        }
+      },
+      {
+        "seq": 30, "tMs": 1262, "kind": "RX", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-2", "parentSeq": 29,
+        "data": {
+          "frameId": "frame-8",
+          "linkId": "LA",
+          "epoch": 0,
+          "from": {"nodeId": "A", "portId": "eth0"},
+          "to": {"nodeId": "S1", "portId": "p1"},
+          "medium": "ethernet",
+          "frameBytes": 146
+        }
+      },
+      {
+        "seq": 31, "tMs": 1262, "kind": "SWITCH", "nodeId": "S1",
+        "portId": "p1", "traceId": "udp-2", "parentSeq": 30,
+        "data": {
+          "srcMac": "02:00:00:00:00:0a",
+          "dstMac": "02:00:00:00:00:14",
+          "ingress": "p1",
+          "outputs": ["p2"],
+          "learn": true,
+          "programId": "bridge-learn-v1",
+          "reason": "已知目的，单播",
+          "patch": [
+            {
+              "path": "/nodes/S1/fdb",
+              "value": [
+                {"mac": "02:00:00:00:00:0a", "portId": "p1", "learnedMs": 1262},
+                {"mac": "02:00:00:00:00:14", "portId": "p2", "learnedMs": 306}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "seq": 32, "tMs": 1262, "kind": "TX", "nodeId": "S1",
+        "portId": "p2", "traceId": "udp-2", "parentSeq": 31,
+        "data": {
+          "frameId": "frame-9", "linkId": "LB", "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p2"},
+          "to": {"nodeId": "B", "portId": "eth0"},
+          "medium": "ethernet", "frameBytes": 146, "queuedMs": 0, "txMs": 2, "delayMs": 10, "arrivalMs": 1274,
+          "frameHex": "02000000001402000000000a080045000080000200004011f6fcc0a8010ac0a801149c402328006c7385000000027e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a374451ed02734e"
+        }
+      },
+      {
+        "seq": 33, "tMs": 1274, "kind": "RX", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": 32,
+        "data": {
+          "frameId": "frame-9",
+          "linkId": "LB",
+          "epoch": 0,
+          "from": {"nodeId": "S1", "portId": "p2"},
+          "to": {"nodeId": "B", "portId": "eth0"},
+          "medium": "ethernet",
+          "frameBytes": 146
+        }
+      },
+      {
+        "seq": 34, "tMs": 1274, "kind": "DELIVER", "nodeId": "B",
+        "portId": "eth0", "traceId": "udp-2", "parentSeq": 33,
+        "data": {"dst": "192.168.1.20", "ipBytes": 128}
+      }
+    ],
+    "metrics": {
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "packets": [
+        {
+          "traceId": "udp-1",
+          "flowId": "flow-B-A",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 318,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": ["B", "S1", "A"]
+        },
+        {
+          "traceId": "udp-2",
+          "flowId": "flow-A-B",
+          "ordinal": 1,
+          "sentMs": 1250,
+          "doneMs": 1274,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": ["A", "S1", "B"]
+        }
+      ]
+    },
+    "endMs": 3750,
+    "build": "d1-synthetic",
+    "warnings": ["D1 教学模拟数据，仅用于契约联调，未运行协议栈。"]
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "A",
+      "type": "host",
+      "x": 160,
+      "y": 90,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:0a",
+          "ip": "192.168.1.10",
+          "bits": 24,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "B",
+      "type": "host",
+      "x": 390,
+      "y": 360,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:14",
+          "ip": "192.168.1.20",
+          "bits": 24,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "C",
+      "type": "host",
+      "x": 620,
+      "y": 90,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:1e",
+          "ip": "192.168.1.30",
+          "bits": 24,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "S1",
+      "type": "switch",
+      "x": 390,
+      "y": 180,
+      "ports": [
+        {"id": "p1", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null},
+        {"id": "p2", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null},
+        {"id": "p3", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}
+      ],
+      "bindings": {"bridge": "bridge-learn-v1"}
+    }
+  ],
+  "links": [
+    {
+      "id": "LA",
+      "a": {"nodeId": "A", "portId": "eth0"},
+      "b": {"nodeId": "S1", "portId": "p1"},
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    },
+    {
+      "id": "LB",
+      "a": {"nodeId": "B", "portId": "eth0"},
+      "b": {"nodeId": "S1", "portId": "p2"},
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    },
+    {
+      "id": "LC",
+      "a": {"nodeId": "C", "portId": "eth0"},
+      "b": {"nodeId": "S1", "portId": "p3"},
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    }
+  ],
+  "programs": [
+    {
+      "id": "bridge-learn-v1",
+      "slot": "bridge",
+      "name": "D1 教学示例 · 学习交换",
+      "revision": 1,
+      "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        port = fdb.get(frame[\"dst\"])\n        if port not in ports:\n            outputs = [p for p in ports if p != ingress]\n            reason = \"广播或未知目的，泛洪\"\n        elif port == ingress:\n            outputs = []\n            reason = \"同端口过滤\"\n        else:\n            outputs = [port]\n            reason = \"已知目的，单播\"\n        return {\"learn\": True, \"outputs\": outputs, \"reason\": reason}\n"
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow-B-A",
+      "source": "B",
+      "target": "A",
+      "startMs": 250,
+      "intervalMs": 1000,
+      "count": 1,
+      "ipBytes": 128,
+      "ttl": 64,
+      "df": false
+    },
+    {
+      "id": "flow-A-B",
+      "source": "A",
+      "target": "B",
+      "startMs": 1250,
+      "intervalMs": 1000,
+      "count": 1,
+      "ipBytes": 128,
+      "ttl": 64,
+      "df": false
+    }
+  ],
+  "actions": [],
+  "settings": {"periodMs": 2000, "coldArp": true, "warmupMs": 0}
+}

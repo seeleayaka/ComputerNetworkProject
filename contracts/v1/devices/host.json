@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "type": "host",
+  "label": "PC",
+  "physical": {
+    "minPorts": 1,
+    "maxPorts": 1,
+    "media": [
+      "ethernet"
+    ],
+    "portFields": [
+      "id",
+      "medium",
+      "mac",
+      "ip",
+      "bits",
+      "gateway",
+      "mtu"
+    ]
+  },
+  "software": {
+    "protocols": [
+      "ethernet",
+      "arp",
+      "ipv4",
+      "icmp",
+      "udp"
+    ],
+    "slots": []
+  },
+  "tables": [
+    "arp",
+    "reassembly"
+  ],
+  "events": [
+    "SEND",
+    "SUBNET",
+    "ARP",
+    "REASSEMBLED",
+    "ICMP",
+    "DELIVER",
+    "LOST",
+    "TX",
+    "RX",
+    "WIRE_DROP",
+    "DROP"
+  ]
+}

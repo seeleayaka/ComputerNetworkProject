@@ -1,0 +1,116 @@
+"""V1 WebSocket envelopes. Session and run lifecycle belong to the service."""
+
+import re
+from typing import Annotated, Literal
+
+from pydantic import Field, PositiveInt, TypeAdapter, ValidationError, field_validator
+
+from .common import LIMITS, Id, Model, Text, Version, WireError, check_size, model_error
+from .project import Project, check_project, check_version
+from .result import Completed, check_completed
+
+
+class Open(Model):
+    token: Text = Field(repr=False)
+
+
+class Limits(Model):
+    maxNodes: PositiveInt
+    maxLinks: PositiveInt
+    maxPackets: PositiveInt
+    maxTasks: PositiveInt
+    maxEvents: PositiveInt
+    maxInputBytes: PositiveInt
+    maxResultBytes: PositiveInt
+    timeoutMs: PositiveInt
+
+
+class Ready(Model):
+    build: Text
+    limits: Limits
+
+
+class Start(Model):
+    project: Project
+    trusted: Literal[True]
+
+
+class Accepted(Model):
+    warnings: list[str]
+
+
+class Cancelled(Model):
+    reason: Text
+
+
+ProjectPath = Annotated[
+    str, Field(pattern=r"^/(format|version|nodes|links|programs|flows|actions|settings)(/[A-Za-z0-9_-]+)*$")
+]
+
+
+class Failure(Model):
+    code: Literal[
+        "VERSION", "INVALID_PROJECT", "UNTRUSTED", "BUSY", "RUN_ID_REUSED",
+        "PROGRAM_SYNTAX", "PROGRAM_RUNTIME", "BAD_DECISION", "LIMIT", "TIMEOUT", "INTERNAL",
+    ]
+    message: str = Field(min_length=1, max_length=512, pattern=r"^[^\x00-\x1f]*$")
+    path: ProjectPath | None
+    nodeId: Id | None
+    programId: Id | None
+    line: PositiveInt | None
+    column: PositiveInt | None
+
+    @field_validator("message")
+    @classmethod
+    def no_diagnostics(cls, value):
+        if re.search(r"(?i)traceback|[a-z]:[\\/]|\\\\|/[^/\s]+/", value):
+            raise ValueError("错误消息不得包含路径或堆栈")
+        return value
+
+
+class Envelope[Kind, Key, Payload](Model):
+    v: Version
+    type: Kind
+    runId: Key
+    payload: Payload
+
+
+type RunId = Annotated[str, Field(min_length=1, max_length=128)]
+
+Message = Annotated[
+    Envelope[Literal["session.open"], None, Open]
+    | Envelope[Literal["session.ready"], None, Ready]
+    | Envelope[Literal["run.start"], RunId, Start]
+    | Envelope[Literal["run.accepted"], RunId, Accepted]
+    | Envelope[Literal["run.cancel"], RunId, Model]
+    | Envelope[Literal["run.completed"], RunId, Completed]
+    | Envelope[Literal["run.cancelled"], RunId, Cancelled]
+    | Envelope[Literal["run.error"], RunId, Failure],
+    Field(discriminator="type"),
+]
+MESSAGE = TypeAdapter(Message)
+
+
+def validate_message(data: dict) -> Message:
+    if not isinstance(data, dict):
+        raise WireError(None, "消息必须是对象")
+    kind = data.get("type")
+    limit = "maxInputBytes" if kind in ("session.open", "run.start", "run.cancel") else "maxResultBytes"
+    check_size(data, LIMITS[limit])
+    if type(data.get("v")) is not int or data["v"] != 1:
+        raise WireError(None, "消息版本不兼容", "VERSION")
+    payload = data.get("payload")
+    if kind == "run.start" and isinstance(payload, dict):
+        # Literal[True] alone would also match the integer 1 in Python.
+        if payload.get("trusted") is not True:
+            raise WireError(None, "请先确认信任本轮程序", "UNTRUSTED")
+        check_version(payload.get("project"))
+    try:
+        message = MESSAGE.validate_python(data)
+    except ValidationError as exc:
+        raise model_error(exc, message=True) from None
+    if message.type == "run.start":
+        check_project(message.payload.project, for_run=True)
+    elif message.type == "run.completed":
+        check_completed(message.payload)
+    return message

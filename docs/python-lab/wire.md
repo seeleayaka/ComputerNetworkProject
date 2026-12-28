@@ -50,6 +50,8 @@ A 维护本契约和后续 `contracts/v1/` 样例，B、C、E 共同验证。首
 
 ## 2. 本机服务与消息
 
+D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，专供合成样例。新增 `GET /api/v1/catalog` 返回三种设备及独立链路的描述。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。实际运行和程序执行由后续工作进程接入。
+
 单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板为同源只读静态资源。服务不提供远程文件执行地址。
 
 `/api/v1/ws` 使用文本 WebSocket。消息统一为 `{v, type, runId, payload}`，v 固定 1；会话消息的 runId 为空，运行消息使用前端为每轮生成的唯一字符串。握手检查 Host、Origin 和路径，连接后 5 秒内校验首条消息。首周服务同时只接收一轮计算。

@@ -1,0 +1,96 @@
+{
+  "v": 1,
+  "description": "D1 教学模拟数据。bridge 使用 S1 每次决策前的本机快照，rip 为彼此独立的假设输入。",
+  "bridge": [
+    {
+      "name": "S1 261 ms",
+      "inputs": {
+        "ingress": "p2",
+        "frame": {"src": "02:00:00:00:00:14", "dst": "ff:ff:ff:ff:ff:ff", "ether_type": 2054},
+        "ports": ["p1", "p2", "p3"],
+        "fdb": {},
+        "now_ms": 261
+      },
+      "expected": {"learn": true, "outputs": ["p1", "p3"], "reason": "广播或未知目的，泛洪"}
+    },
+    {
+      "name": "S1 283 ms",
+      "inputs": {
+        "ingress": "p1",
+        "frame": {"src": "02:00:00:00:00:0a", "dst": "02:00:00:00:00:14", "ether_type": 2054},
+        "ports": ["p1", "p2", "p3"],
+        "fdb": {"02:00:00:00:00:14": "p2"},
+        "now_ms": 283
+      },
+      "expected": {"learn": true, "outputs": ["p2"], "reason": "已知目的，单播"}
+    },
+    {
+      "name": "S1 306 ms",
+      "inputs": {
+        "ingress": "p2",
+        "frame": {"src": "02:00:00:00:00:14", "dst": "02:00:00:00:00:0a", "ether_type": 2048},
+        "ports": ["p1", "p2", "p3"],
+        "fdb": {"02:00:00:00:00:14": "p2", "02:00:00:00:00:0a": "p1"},
+        "now_ms": 306
+      },
+      "expected": {"learn": true, "outputs": ["p1"], "reason": "已知目的，单播"}
+    },
+    {
+      "name": "S1 1262 ms",
+      "inputs": {
+        "ingress": "p1",
+        "frame": {"src": "02:00:00:00:00:0a", "dst": "02:00:00:00:00:14", "ether_type": 2048},
+        "ports": ["p1", "p2", "p3"],
+        "fdb": {"02:00:00:00:00:14": "p2", "02:00:00:00:00:0a": "p1"},
+        "now_ms": 1262
+      },
+      "expected": {"learn": true, "outputs": ["p2"], "reason": "已知目的，单播"}
+    }
+  ],
+  "rip": [
+    {
+      "name": "R2 通告可达网段",
+      "inputs": {
+        "ingress": "ppp12",
+        "neighbor_ip": "10.0.12.2",
+        "entry": {"prefix": "192.168.20.0/24", "metric": 3},
+        "current": null,
+        "now_ms": 6053
+      },
+      "expected": {"action": "install", "metric": 4, "reason": "候选度量为 4，安装首条可达路由"}
+    },
+    {
+      "name": "R2 重发相同通告",
+      "inputs": {
+        "ingress": "ppp12",
+        "neighbor_ip": "10.0.12.2",
+        "entry": {"prefix": "192.168.20.0/24", "metric": 3},
+        "current": {"prefix": "192.168.20.0/24", "metric": 4, "via": "10.0.12.2", "port": "ppp12", "direct": false},
+        "now_ms": 8053
+      },
+      "expected": {"action": "refresh", "metric": null, "reason": "当前下一跳和度量均未变"}
+    },
+    {
+      "name": "R2 宣告不可达",
+      "inputs": {
+        "ingress": "ppp12",
+        "neighbor_ip": "10.0.12.2",
+        "entry": {"prefix": "192.168.20.0/24", "metric": 16},
+        "current": {"prefix": "192.168.20.0/24", "metric": 4, "via": "10.0.12.2", "port": "ppp12", "direct": false},
+        "now_ms": 10053
+      },
+      "expected": {"action": "invalidate", "metric": 16, "reason": "当前下一跳已撤销该网段"}
+    },
+    {
+      "name": "R1 已从 R4 获得更短路径",
+      "inputs": {
+        "ingress": "ppp12",
+        "neighbor_ip": "10.0.12.2",
+        "entry": {"prefix": "192.168.20.0/24", "metric": 3},
+        "current": {"prefix": "192.168.20.0/24", "metric": 2, "via": "10.0.14.2", "port": "ppp14", "direct": false},
+        "now_ms": 12053
+      },
+      "expected": {"action": "ignore", "metric": null, "reason": "现有度量 2 优于候选度量 4"}
+    }
+  ]
+}

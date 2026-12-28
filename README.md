@@ -1,10 +1,14 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
-## Python 可编程网络实验平台 · 设计阶段
+## Python 可编程网络实验平台 · D1 联调
+
+**[接口总览与启动命令](contracts/v1/README.md)** · [B 读取回放样例](contracts/v1/examples/README.md) · [C 接入 Python 回调](netsim/api/README.md)
+
+A 已提供 v1 设备描述、工程及消息校验、三主机合成事件和本机 WebSocket 样例服务。D1 仅供联调，不执行工程脚本。当前可直接做真实仿真实验的版本仍为下方 JavaScript 工作台。
 
 **[从这里阅读完整方案](docs/python-lab/README.md)** · [五人分工与七天排期](docs/python-lab/team.md) · [三个 Codex 的协作约定](AGENTS.md) · [验收与答辩](docs/python-lab/acceptance.md)
 
-新方案以课题二「网络层工作机制分析」为主线。学生在一台电脑的一个页面上从空白画布开始，自选设备种类和数量，逐端口接线、编写 Python 程序，观察交换、选路、分片和交付过程。这次提交只增加设计文档。下方工作台是仍可使用的 JavaScript 版本，其运行说明、实验数据和旧分支流程只适用于原版。
+新方案以课题二「网络层工作机制分析」为主线。学生在一台电脑的一个页面上从空白画布开始，自选 PC、交换机和路由器的数量，逐端口接线、编写 Python 程序，观察交换、选路、分片和交付过程。下方工作台的运行说明、实验数据和旧分支流程只适用于原版。
 
 新方案在 `feature/rogersherlock` 集成。后续开发从该分支拉出各自的任务分支，合并请求也先回到这里。
 

@@ -9,3 +9,12 @@ packet-tracer/**/__pycache__/
 packet-tracer/**/*.pyc
 workbench/**/__pycache__/
 workbench/**/*.pyc
+
+# Python lab local environments, bytecode and packaging output
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+build/
+*.egg-info/

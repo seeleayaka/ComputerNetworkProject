@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "run.error",
+  "runId": "sample-script",
+  "payload": {
+    "code": "PROGRAM_SYNTAX",
+    "message": "S1 的 bridge 程序在 if 条件后缺少冒号。",
+    "path": "/programs/1/source",
+    "nodeId": "S1",
+    "programId": "bridge-learn-v2",
+    "line": 4,
+    "column": 29
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "run.error",
+  "runId": "sample-invalid-port",
+  "payload": {
+    "code": "INVALID_PROJECT",
+    "message": "端口不存在",
+    "path": "/links/1/a/portId",
+    "nodeId": "B",
+    "programId": null,
+    "line": null,
+    "column": null
+  }
+}

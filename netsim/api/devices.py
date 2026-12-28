@@ -1,0 +1,178 @@
+"""Public device contracts and per-run assembly for pre-instantiated local policies."""
+
+import inspect
+from collections.abc import Mapping
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Literal, Protocol, cast, runtime_checkable
+
+from . import _fields
+from .decisions import (
+    BridgeDecision, BridgeProgram, Frame, RipDecision, RipEntry, RipProgram,
+    Route, check_bridge, check_rip,
+)
+
+DeviceType = Literal["host", "switch", "router"]
+EventKind = Literal[
+    "SUBNET", "ARP", "SWITCH", "RIP_TX", "RIP_RX", "ROUTE", "FORWARD", "SPLIT",
+    "REASSEMBLED", "ICMP", "DROP", "DELIVER",
+]
+type Bindings = Mapping[str, BridgeProgram | RipProgram]
+
+
+@dataclass(frozen=True, slots=True)
+class Port:
+    id: str
+    medium: Literal["ethernet", "ppp"]
+    up: bool
+    mac: str | None = None
+    ip: str | None = None
+    bits: int | None = None
+    gateway: str | None = None
+    mtu: int = 1500
+
+    def __post_init__(self) -> None:
+        _fields.identifier(self.id)
+        if self.medium not in ("ethernet", "ppp") or type(self.up) is not bool:
+            raise ValueError("端口介质或通断状态无效")
+        _fields.integer(self.mtu, "mtu", 68, 1500)
+        if self.mac is not None:
+            _fields.mac(self.mac)
+            if self.medium != "ethernet" or int(self.mac[:2], 16) & 1:
+                raise ValueError("仅以太网可设置单播 MAC")
+        if (self.ip is None) != (self.bits is None):
+            raise ValueError("运行时 IPv4 地址与前缀长度需成对提供")
+        if self.ip is not None:
+            _fields.ipv4(self.ip)
+            _fields.integer(self.bits, "bits", 0, 32)
+        if self.gateway is not None:
+            _fields.ipv4(self.gateway)
+            if self.medium != "ethernet":
+                raise ValueError("仅以太网主机可设置网关")
+
+
+class TraceHandle:
+    """Opaque device-local handle. No protocol or packet fields are exposed."""
+
+    __slots__ = ()
+
+
+@runtime_checkable
+class DeviceContext(Protocol):
+    @property
+    def node_id(self) -> str: ...
+    @property
+    def now_ms(self) -> int: ...
+    @property
+    def ports(self) -> Mapping[str, Port]: ...
+
+    def send(self, port_id: str, raw: bytes) -> None: ...
+    def after(self, key: str, delay_ms: int) -> None: ...
+    def cancel(self, key: str) -> None: ...
+    def emit(self, kind: EventKind, data: Mapping[str, object]) -> None: ...
+    def capture(self) -> TraceHandle: ...
+    def resume(self, handle: TraceHandle) -> AbstractContextManager[None]: ...
+
+
+@runtime_checkable
+class DeviceStack(Protocol):
+    def on_start(self) -> None: ...
+    def on_link(self, port_id: str, up: bool) -> None: ...
+    def on_frame(self, port_id: str, raw: bytes) -> None: ...
+    def on_timer(self, key: str) -> None: ...
+    def on_send(self, flow_id: str, ordinal: int, packet_id: int, dst_ip: str,
+                ip_bytes: int, ttl: int, df: bool) -> None: ...
+
+
+class DeviceFactory(Protocol):
+    def __call__(self, ctx: DeviceContext, bindings: Bindings, /) -> DeviceStack: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _Bridge:
+    ctx: DeviceContext
+    program: BridgeProgram
+
+    def on_frame(self, ingress: str, frame: Frame, ports: tuple[str, ...],
+                 fdb: Mapping[str, str], now_ms: int) -> BridgeDecision:
+        if set(ports) != {p.id for p in self.ctx.ports.values() if p.up}:
+            raise ValueError("ports 应与本机在线口一致")
+        return check_bridge(self.program, ingress, frame, ports, fdb, now_ms)
+
+
+@dataclass(frozen=True, slots=True)
+class _Rip:
+    ctx: DeviceContext
+    program: RipProgram
+
+    def on_entry(self, ingress: str, neighbor_ip: str, entry: RipEntry,
+                 current: Route | None, now_ms: int) -> RipDecision:
+        port = self.ctx.ports.get(ingress)
+        if port is None or not port.up or port.medium != "ppp":
+            raise ValueError("RIP 入口必须是本机在线 PPP 端口")
+        if current is not None and current.get("port") not in self.ctx.ports:
+            raise ValueError("当前路由出口必须属于本机")
+        return check_rip(self.program, ingress, neighbor_ip, entry, current, now_ms)
+
+
+def _signature(callback: object, name: str, count: int) -> None:
+    if (not callable(callback) or inspect.iscoroutinefunction(callback)
+            or inspect.isgeneratorfunction(callback) or inspect.isasyncgenfunction(callback)):
+        raise TypeError(f"{name} 必须是同步回调")
+    try:
+        inspect.signature(callback).bind(*([None] * count))
+    except (TypeError, ValueError) as exc:
+        raise TypeError(f"{name} 应接受 {count} 个位置参数") from exc
+
+
+def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings) -> Bindings:
+    if kind == "host" and len(ctx.ports) != 1:
+        raise ValueError("主机必须有且仅有一个端口")
+    for name, port in ctx.ports.items():
+        if name != port.id or (port.medium == "ppp" and kind != "router"):
+            raise ValueError("端口标识或介质与设备不符")
+        if (kind != "host" and port.gateway is not None) or (kind == "switch" and port.ip is not None):
+            raise ValueError("设备端口地址不适用")
+    slot = {"switch": "bridge", "router": "rip"}.get(kind)
+    if set(bindings) != ({slot} if slot else set()):
+        raise ValueError(f"{kind} 的程序槽与 v1 不符")
+    if slot is None:
+        return MappingProxyType({})
+    program = bindings[slot]
+    if inspect.isclass(program):
+        raise TypeError("bindings 应包含每台设备独立的 Program 实例")
+    if slot == "bridge":
+        _signature(getattr(program, "on_frame", None), "Program.on_frame", 5)
+        return MappingProxyType({slot: _Bridge(ctx, cast(BridgeProgram, program))})
+    _signature(getattr(program, "on_entry", None), "Program.on_entry", 5)
+    return MappingProxyType({slot: _Rip(ctx, cast(RipProgram, program))})
+
+
+class Registry:
+    """Runner-owned factory collection. Construct a fresh registry for isolated tests."""
+
+    def __init__(self) -> None:
+        self._factories: dict[DeviceType, DeviceFactory] = {}
+
+    def register(self, type: DeviceType, factory: DeviceFactory) -> None:
+        if type not in ("host", "switch", "router") or type in self._factories:
+            raise ValueError("设备类型未知或重复注册")
+        _signature(factory, "factory", 2)
+        self._factories[type] = factory
+
+    def build(self, type: DeviceType, ctx: DeviceContext, bindings: Bindings) -> DeviceStack:
+        if type not in self._factories:
+            raise ValueError("尚未注册该设备类型")
+        stack = self._factories[type](ctx, _bind(type, ctx, bindings))
+        for name, count in (
+            ("on_start", 0), ("on_link", 2), ("on_frame", 2), ("on_timer", 1), ("on_send", 7)
+        ):
+            _signature(getattr(stack, name, None), name, count)
+        return stack
+
+
+# The production runner starts one interpreter per round.
+_registry = Registry()
+register = _registry.register
+build = _registry.build

@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "type": "switch",
+  "label": "交换机",
+  "physical": {
+    "minPorts": 0,
+    "maxPorts": null,
+    "media": [
+      "ethernet"
+    ],
+    "portFields": [
+      "id",
+      "medium",
+      "mtu"
+    ]
+  },
+  "software": {
+    "protocols": [
+      "ethernet",
+      "bridge"
+    ],
+    "slots": [
+      {
+        "id": "bridge",
+        "callback": "on_frame",
+        "inputs": [
+          "ingress",
+          "frame",
+          "ports",
+          "fdb",
+          "now_ms"
+        ],
+        "outputs": [
+          "learn",
+          "outputs",
+          "reason"
+        ],
+        "event": "SWITCH"
+      }
+    ]
+  },
+  "tables": [
+    "fdb"
+  ],
+  "events": [
+    "SWITCH",
+    "TX",
+    "RX",
+    "WIRE_DROP",
+    "DROP"
+  ]
+}
