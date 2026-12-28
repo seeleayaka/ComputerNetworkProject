@@ -1,3 +1,4 @@
 * text=auto
 *.csv text eol=crlf
+examples/verification.txt text eol=lf
 *.pdf binary
