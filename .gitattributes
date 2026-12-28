@@ -2,9 +2,16 @@
 *.csv text eol=crlf
 examples/verification.txt text eol=lf
 *.pdf binary
+*.docx binary
 *.pkt binary
 *.pcap binary
 packet-tracer/config/*.txt text eol=crlf
 packet-tracer/expansion/*.txt text eol=crlf
 packet-tracer/companion/measures.js text eol=lf
 packet-tracer/环境配置说明.txt text eol=crlf
+workbench/*.cmd text eol=crlf
+workbench/*.txt text eol=crlf
+workbench/*.html text eol=lf
+workbench/examples/*.json text eol=lf
+workbench/examples/*.svg text eol=lf
+workbench/tools/*.cjs text eol=lf

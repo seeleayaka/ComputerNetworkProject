@@ -11,8 +11,9 @@
     const sent=clock.now-port.link.delay;
     for (let i=clock.log.length-1;i>=0;i--) {
       const m=clock.log[i];
-      if (m.t<sent) break;
-      if (m.t===sent && m.kind==='RIP_TX' && m.node===port.peer && m.peer===port.owner.name &&
+      // A queued announcement predates both serialization and propagation.
+      if (!port.link.kbps && m.t<sent) break;
+      if ((port.link.kbps || m.t===sent) && m.kind==='RIP_TX' && m.node===port.peer && m.peer===port.owner.name &&
         m.src===p.src && m.id===p.id && m.hex===hex) return m;
     }
     return null;

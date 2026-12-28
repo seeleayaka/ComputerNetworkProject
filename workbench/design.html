@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>核心算法与代码导读 · 校园网实验台</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#20354a;--muted:#586c81;--border:#cbd5de;--blue:#1e5b96;--soft:#f2f6fa;color-scheme:light}
+html{scroll-padding-top:65px}
+body{margin:0;background:var(--soft);color:var(--ink);font:15px/1.85 "Microsoft YaHei","PingFang SC",sans-serif}
+header{background:white;position:sticky;top:0;border-bottom:1px solid var(--border);z-index:2}
+.bar{max-width:1180px;height:52px;margin:auto;display:flex;align-items:center;gap:14px;padding:0 22px}
+.bar b{font-weight:600;color:var(--blue)}
+.bar span{border-left:1px solid var(--border);padding-left:15px}
+button{font:inherit;font-size:13px;color:var(--blue);border:1px solid #aac0d4;background:#f9fbfd;cursor:pointer;padding:3px 11px;border-radius:2px}
+button:hover,summary:hover{background:#e7f0fa}
+#all{margin-left:auto}
+main{display:grid;max-width:1180px;margin:20px auto;grid-template-columns:225px minmax(0,1fr);gap:20px;padding:0 22px}
+nav{position:sticky;top:72px;align-self:start;background:white;border:1px solid var(--border);padding:10px 0;max-height:calc(100vh - 90px);overflow:auto}
+nav a{display:block;text-decoration:none;color:var(--ink);padding:7px 12px;font-size:14px;border-inline-start:3px solid transparent}
+nav a:hover,nav a.current{background:#e8f1fa;border-inline-start-color:var(--blue);color:var(--blue)}
+nav small,h2 small{color:var(--blue);margin-right:9px;font:14px Consolas,monospace}
+article{min-width:0;background:white;border:1px solid var(--border);padding:26px 38px;overflow-wrap:anywhere}
+h1,h2,h3{font-weight:600;line-height:1.52}
+h1{font-size:25px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 22px}
+h2{font-size:20px;margin:0 0 16px;border-top:1px solid var(--border);padding-top:22px}
+h2 small{font-size:17px}
+h3{font-size:16px;margin:22px 0 8px}
+p{margin:10px 0 15px}
+section{margin:0 0 28px}
+ol,ul{padding-left:24px}
+li{margin:8px 0}
+.intro{font-size:16px}
+.diagram{display:flex;align-items:center;justify-content:space-between;background:#f6f9fc;border:1px solid #dae3eb;padding:15px 8px;margin:18px 0;gap:4px}
+.diagram span{flex:1;text-align:center;font-weight:600}
+.diagram small,.hex small{display:block;color:var(--muted);font:13px/1.8 "Microsoft YaHei",sans-serif}
+.diagram i{font-style:normal;color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:14px 0 18px;line-height:1.65}
+section#map tr>:first-child{width:136px}section#map tr>:nth-child(2){width:31%}td,th{border:1px solid var(--border);padding:7px 10px;text-align:left;vertical-align:top}
+th{font-weight:600;background:#edf3f8}tr:nth-child(odd) td{background:#fcfdff}
+.call,.formula,.hex{border-inline-start:3px solid #5282ae;background:#f1f6fa;margin:16px 0;padding:12px 16px}
+code,pre,.formula{font-family:Consolas,"Microsoft YaHei",monospace;color:#1b4d7a}
+.hex code{letter-spacing:.03em;word-break:keep-all}
+details{border:1px solid var(--border);margin:8px 0;background:#f8fafc;min-width:0}
+summary{padding:7px 12px;cursor:pointer;font-size:14px;color:#274761}
+summary b{font-weight:500}summary code{font-size:13px}
+pre{padding:12px 14px;font-size:13px;line-height:1.7;border:1px solid var(--border);background:#f6f8fa;overflow:auto;color:#20374f}
+details pre{border-width:1px 0 0;margin:0;max-height:480px;background:#fff}
+.ln{display:inline-block;width:28px;text-align:right;user-select:none;color:#738397;font-size:12px;margin-right:6px;border-right:1px solid #dce4ec;padding-right:6px}
+@media(max-width:920px){
+main{display:block;padding:0 9px;margin:10px auto}nav{position:static;max-height:none;display:grid;grid-template-columns:1fr 1fr;margin-bottom:10px}
+nav a{padding:4px 8px;font-size:13px}article{padding:18px}td,th{padding:6px}table{font-size:13px}
+}
+@media(max-width:580px){
+.bar{padding:0 12px;gap:6px}.bar span{display:none}
+.diagram{display:grid;grid-template-columns:1fr 1fr;gap:14px 4px}.diagram i{display:none}
+h1{font-size:21px}article{padding:15px 12px}.wide{overflow:auto}table{min-width:500px}summary code{display:block;padding-left:18px}
+}
+@media print{
+@page{size:A4;margin:16mm}
+body{font-size:11pt;background:white}header,nav,details{display:none}main,article{display:block;margin:0;padding:0;border:0}
+h1,h2,h3{break-after:avoid}tr,.diagram,.formula,.hex,.call{break-inside:avoid}pre{white-space:pre-wrap}table{font-size:10pt}section{margin-bottom:18px}
+}
+</style>
+</head>
+<body>
+<header><div class="bar"><b>校园网实验台</b><span>算法与源码</span><button id="all">展开全部代码</button><button id="print" title="打印原理、公式和实验表，不含源代码">打印原理</button></div></header>
+<main>
+<nav aria-label="章节目录"><a href="#map"><small>01</small>如何解释自主实现</a><a href="#topology"><small>02</small>从画布生成设备</a><a href="#clock"><small>03</small>时钟与链路排队</a><a href="#lan"><small>04</small>子网、ARP 和交换</a><a href="#rip"><small>05</small>距离向量与逐跳选路</a><a href="#checksum"><small>06</small>首部与校验和</a><a href="#fragments"><small>07</small>分片与目的端重组</a><a href="#backend"><small>08</small>独立后端和动画接口</a><a href="#evidence"><small>09</small>对照实验和数据口径</a><a href="#demo"><small>10</small>三天排期与现场演示</a></nav>
+<article>
+<h1>校园网链路自愈与 IPv4 分片</h1>
+<p class="sub">核心算法与代码导读　·　标准校园网　·　各节末可展开源码，行号对应源码包</p>
+<section id="map"><h2><small>01</small>如何解释自主实现</h2>
+<p class="intro">在画布上改变拓扑或 MTU，系统重新生成设备、交换报文、执行转发，产生有时间戳的事件。每个移动信封都对应一条发送记录。关闭浏览器，命令行仍能复算完全相同的事件。</p>
+<div class="diagram"><span>工程输入<small>设备 · 参数 · 操作</small></span><i>→</i><span>仿真后端<small>时钟 · RIP · 协议栈</small></span><i>→</i><span>事件记录<small>帧 · 路由 · 重组</small></span><i>→</i><span>动画与统计<small>游标 · 表格 · 曲线</small></span></div>
+<h3>课程要求怎样落到程序里</h3>
+<div class="wide"><table><tr><th>原文位置</th><th>考核重点</th><th>可以现场操作的证据</th></tr>
+<tr><td>§3.2 课题二</td><td>IP 首部、校验和、子网、路由转发、RIP、分片过程</td><td>点“分片”，点空中第二个信封，打开首部布局并逐字演算。改变 MTU 后复算。</td></tr>
+<tr><td>表 4.1</td><td>架构、仿真、动画、后端和文档的成员分工</td><td>用同一个输入分别运行浏览器和独立 Node.js 后端，解释两个入口共用的内核。</td></tr>
+<tr><td>表 4.2 目标 2</td><td>交换机与路由器关键问题的设计、实现和原理解释，权重 0.7</td><td>从空缓存看 ARP 与 MAC 学习。关闭 RIPv2，比较同网段与跨网段通信。</td></tr>
+<tr><td>§4.2、§5.2.2</td><td>现场考核 40%，报告 60%。正文用原理、公式和图表阐述</td><td>保留自己的工程、逐包 CSV 和实验曲线，写明实验条件与指标口径。代码导读用于理解和调试。</td></tr></table></div>
+<p>分工表没有限定必须使用 Web 服务器。工作台提供独立 Node.js 计算服务和命令行，离线版也能直接计算。Packet Tracer 工程可以复核路径和分片，Cisco 设备内部算法归属该软件。工作台不加载 .pkt 或预录实验结果。</p>
+<div class="call">一次有区分力的验证是将 R2 → R3 的 MTU 改成 1500 B。等价拓扑仍要绕行，分片数随之变为零。接着关闭 RIP，两个远端网络失去通告，只有本地网络仍可交付。</div>
+</section>
+<section id="topology"><h2><small>02</small>从画布生成设备</h2>
+<p>设备记录包含编号、类型和位置。链路记录包含两个端点、传播时延、初始状态与两侧的出口 MTU。坐标只影响绘图。增加或删除连线时，构建器检查端口占用、重复地址与非法回路，再创建 Host、Switch、Router、Port 和 Link 实例。</p>
+<h3>怎样让新增设备参与计算</h3>
+<p>把交换机与主机视作并查集节点，沿以太网连线合并，路由器终止广播域。若一条新线把同一集合再次连起来，会构成二层环路。当前实现未模拟生成树，在运行前拒绝该连线。每个局域网至多使用一个路由器接口，多台交换机可以级联。路由器间自动生成 /30 点对点子网。</p>
+<p>先保留手工设置的地址，再为缺省主机分配空闲地址，生成网卡和端口。自动分配发生在建模时，未模拟 DHCP 报文。新增设备后可在左栏选择新主机为源端，用“跟踪一包”检查真实转发。</p>
+<details class="listing"><summary><b>广播域划分与拓扑校验</b>　<code>workbench/network.js　L47–113</code></summary><pre><span class="ln">47</span> function inspectTopology(topology) {
+<span class="ln">48</span>   check(Array.isArray(topology?.nodes) &amp;&amp; Array.isArray(topology.links),'拓扑需要设备和链路数组');
+<span class="ln">49</span>   const devices=new Map(), names=new Set(), pairs=new Set(), parent=new Map();
+<span class="ln">50</span>   const edges=[], wired=new Set();
+<span class="ln">51</span>   function register(id) {
+<span class="ln">52</span>     check(validId(id),'编号须由字母开头，仅含字母、数字、下划线或短横线，最多 24 位，且不能使用保留名');
+<span class="ln">53</span>     check(!names.has(id),'设备或链路编号重复：'+id);
+<span class="ln">54</span>     names.add(id);
+<span class="ln">55</span>   }
+<span class="ln">56</span>   function root(id) {
+<span class="ln">57</span>     while (id!==parent.get(id)) {
+<span class="ln">58</span>       parent.set(id,parent.get(parent.get(id)));
+<span class="ln">59</span>       id=parent.get(id);
+<span class="ln">60</span>     }
+<span class="ln">61</span>     return id;
+<span class="ln">62</span>   }
+<span class="ln">63</span>   for (const n of topology.nodes) {
+<span class="ln">64</span>     register(n?.id);
+<span class="ln">65</span>     check(types.includes(n.type),n.id+' 的设备类型无效');
+<span class="ln">66</span>     devices.set(n.id,n);
+<span class="ln">67</span>     if (n.type!=='router') parent.set(n.id,n.id);
+<span class="ln">68</span>   }
+<span class="ln">69</span>   // Routers terminate broadcast domains. Union only bridges and hosts, even on down links.
+<span class="ln">70</span>   for (const edge of topology.links) {
+<span class="ln">71</span>     register(edge?.id);
+<span class="ln">72</span>     const {id,a,b,up=true,delay=60,mtu=1500,backMtu=1500}=edge;
+<span class="ln">73</span>     check(devices.has(a) &amp;&amp; devices.has(b),id+' 指向不存在的设备');
+<span class="ln">74</span>     check(a!==b,id+' 不能连接设备自身');
+<span class="ln">75</span>     const pair=[a,b].sort().join('/');
+<span class="ln">76</span>     check(!pairs.has(pair),id+' 与已有连线重复');
+<span class="ln">77</span>     pairs.add(pair);
+<span class="ln">78</span>     check(typeof up==='boolean',id+' 链路状态必须为布尔值');
+<span class="ln">79</span>     check(range(delay,10,100),id+' 时延须为 10 到 100 毫秒的整数');
+<span class="ln">80</span>     check(range(mtu,68,1500) &amp;&amp; range(backMtu,68,1500),id+' 双向 MTU 须为 68 到 1500 的整数');
+<span class="ln">81</span>     for (const d of [a,b]) {
+<span class="ln">82</span>       check(devices.get(d).type!=='host' || !wired.has(d),d+' 是单网卡主机，只能连接一条线');
+<span class="ln">83</span>       wired.add(d);
+<span class="ln">84</span>     }
+<span class="ln">85</span>     if (parent.has(a) &amp;&amp; parent.has(b)) {
+<span class="ln">86</span>       const x=root(a), y=root(b);
+<span class="ln">87</span>       check(x!==y,id+' 会形成二层环路，请移除重复的交换机路径');
+<span class="ln">88</span>       parent.set(x,y);
+<span class="ln">89</span>     }
+<span class="ln">90</span>     const serial=!parent.has(a) &amp;&amp; !parent.has(b);
+<span class="ln">91</span>     edges.push({id,a,b,mtu:serial?mtu:1500,backMtu:serial?backMtu:1500,delay,up,
+<span class="ln">92</span>       medium:serial?'p2p':'lan',net:serial?edge.net:undefined});
+<span class="ln">93</span>   }
+<span class="ln">94</span>   const domains=new Map();
+<span class="ln">95</span>   for (const [id,n] of devices) {
+<span class="ln">96</span>     if (n.type==='router') continue;
+<span class="ln">97</span>     const key=root(id);
+<span class="ln">98</span>     if (!domains.has(key)) domains.set(key,{hosts:[],edges:[],router:null});
+<span class="ln">99</span>     if (n.type==='host') domains.get(key).hosts.push(n);
+<span class="ln">100</span>   }
+<span class="ln">101</span>   for (const e of edges) {
+<span class="ln">102</span>     if (e.medium==='p2p') continue;
+<span class="ln">103</span>     const group=domains.get(root(parent.has(e.a)?e.a:e.b));
+<span class="ln">104</span>     const router=[e.a,e.b].find(id=&gt;!parent.has(id));
+<span class="ln">105</span>     if (router) {
+<span class="ln">106</span>       check(!group.router,'同一二层广播域只能接入一个路由器端口，不能同时连接 '+group.router+' 和 '+router);
+<span class="ln">107</span>       group.router=router;
+<span class="ln">108</span>     }
+<span class="ln">109</span>     group.edges.push(e);
+<span class="ln">110</span>   }
+<span class="ln">111</span>   return {devices,edges,domains:[...domains.values()]};
+<span class="ln">112</span> }
+<span class="ln">113</span></pre></details>
+<details class="listing"><summary><b>生成设备和链路</b>　<code>workbench/network.js　L205–250</code></summary><pre><span class="ln">205</span> function buildNetwork(topology,clock) {
+<span class="ln">206</span>   check(clock instanceof C.Clock,'请传入实验仿真时钟');
+<span class="ln">207</span>   const {devices,edges,domains}=inspectTopology(topology);
+<span class="ln">208</span>   const plan={nodes:{},links:{},warnings:[]};
+<span class="ln">209</span>   for (const {id,type} of devices.values()) plan.nodes[id]={id,type,ports:[]};
+<span class="ln">210</span>   const gateways=assignAddresses(domains,edges,plan);
+<span class="ln">211</span>   const nodes={}, links={}, hosts=[], routers=[], switches=[];
+<span class="ln">212</span>   let serial=0;
+<span class="ln">213</span>   const mac=()=&gt;('0200'+C.hex(++serial,8)).match(/../g).join(':');
+<span class="ln">214</span>   for (const {id,type} of devices.values()) {
+<span class="ln">215</span>     const n=plan.nodes[id];
+<span class="ln">216</span>     if (type==='host') hosts.push(nodes[id]=new Host(clock,id,{ip:n.ip,bits:n.bits,mac:mac()},n.gateway));
+<span class="ln">217</span>     if (type==='router') routers.push(nodes[id]=new Router(clock,id));
+<span class="ln">218</span>     if (type==='switch') switches.push(nodes[id]=new C.Switch(clock,id));
+<span class="ln">219</span>   }
+<span class="ln">220</span>   function connect(e,left) {
+<span class="ln">221</span>     const id=left?e.a:e.b, peer=left?e.b:e.a, mtu=left?e.mtu:e.backMtu;
+<span class="ln">222</span>     const device=nodes[id], info=plan.nodes[id];
+<span class="ln">223</span>     let p;
+<span class="ln">224</span>     if (info.type==='host') p=device.nic;
+<span class="ln">225</span>     else if (info.type==='switch') p=device.port('p'+(device.ports.size+1),{mac:mac()});
+<span class="ln">226</span>     else {
+<span class="ln">227</span>       const name='g0/'+device.ports.size;
+<span class="ln">228</span>       if (e.medium==='p2p') {
+<span class="ln">229</span>         const net=C.addr(e.net);
+<span class="ln">230</span>         p=device.addPort(name,{ip:C.ip(net+(left?1:2)),bits:30,peer,mtu,
+<span class="ln">231</span>           neighborIp:C.ip(net+(left?2:1))});
+<span class="ln">232</span>       } else {
+<span class="ln">233</span>         p=device.addPort(name,{ip:gateways.get(e.id),bits:24,mac:mac()});
+<span class="ln">234</span>         if (!e.up) device.routes.get(e.net+'/24').metric=16;
+<span class="ln">235</span>       }
+<span class="ln">236</span>     }
+<span class="ln">237</span>     info.ports.push({name:p.name,ip:p.ip??null,bits:p.bits??null,mac:p.mac??null,mtu,link:e.id,peer});
+<span class="ln">238</span>     return p;
+<span class="ln">239</span>   }
+<span class="ln">240</span>   for (const e of edges) {
+<span class="ln">241</span>     const a=connect(e,true), b=connect(e,false);
+<span class="ln">242</span>     links[e.id]=new C.Link(e.id,a,b,e.medium,e.up,e.delay);
+<span class="ln">243</span>     plan.links[e.id]={...e,aPort:a.name,bPort:b.name};
+<span class="ln">244</span>   }
+<span class="ln">245</span>   for (const h of hosts) if (!h.nic.link) {
+<span class="ln">246</span>     const {name,ip,bits,mac,mtu}=h.nic;
+<span class="ln">247</span>     plan.nodes[h.name].ports.push({name,ip,bits,mac,mtu,link:null,peer:null});
+<span class="ln">248</span>   }
+<span class="ln">249</span>   return {nodes,links,hosts,routers,switches,plan};
+<span class="ln">250</span> }</pre></details>
+<h3>为什么拓扑改了以后还能演示自愈</h3>
+<p>校园网只是一份初始工程。故障操作使用链路编号，设备不读取任何“主路答案”或“备用路径”。默认工程让较长分支先建立，再接通标为 warmLast 的主路，以便等价路径保留先前下一跳。选中其他故障点不会重新指定预热顺序。</p>
+</section>
+<section id="clock"><h2><small>03</small>时钟与链路排队</h2>
+<p>时钟把发送、接收、RIP 周期更新、超时、断链等任务按整数毫秒排序。同一时刻的任务按插入顺序执行。入队用二分定位，数组插入和出队移动元素，适合本实验的小规模设备。单次时钟事件可能产生多条日志。界面“单步”推进到下一个有记录的时刻。</p>
+<div class="formula">发送起点 = max(报文就绪时刻, 该方向发送器空闲时刻)<br>序列化时延 / ms = ceil(8 × 帧字节数 / 链路速率 kbps)<br>到达时刻 = 发送起点 + 序列化时延 + 传播时延</div>
+<p>每个方向有自己的先进先出队列。点对点接口先对 PPP 帧做字节转义和 FCS 校验码封装，再使用实际帧长计时。关闭链路时递增代次，先前排队或传输中的帧即使在恢复后才到达也不能复活。</p>
+<div class="wide"><table><tr><th>#13 在 R2 发出</th><th>IP 总长</th><th>实际 PPP 帧</th><th>排队</th><th>序列化</th><th>到达 R3</th></tr>
+<tr><td>6.474 s</td><td>620 B</td><td>633 B</td><td>0 ms</td><td>20 ms</td><td>6.544 s</td></tr><tr><td>6.494 s</td><td>620 B</td><td>632 B</td><td>20 ms</td><td>20 ms</td><td>6.564 s</td></tr><tr><td>6.514 s</td><td>300 B</td><td>310 B</td><td>40 ms</td><td>10 ms</td><td>6.574 s</td></tr></table></div>
+<p>两片 IP 长度相同，实际帧长可能相差一个字节，因为 PPP 会对内容中的特殊字节做转义。默认 PPP 为 256 kb/s，局域网为 1000 kb/s，每条线的传播时延为 50 ms。</p>
+<details class="listing"><summary><b>按时刻入队与出队</b>　<code>src/kernel.js　L5–43</code></summary><pre><span class="ln">5</span> class Clock {
+<span class="ln">6</span>   constructor(start = 0) {
+<span class="ln">7</span>     this.now = start; this.order = 0;
+<span class="ln">8</span>     this.queue = []; this.log = [];
+<span class="ln">9</span>   }
+<span class="ln">10</span>   at(t, kind, action) {
+<span class="ln">11</span>     C.check(Number.isSafeInteger(t) &amp;&amp; t &gt;= this.now, '仿真时间不可回退');
+<span class="ln">12</span>     const job = { t, kind, order: this.order++, action };
+<span class="ln">13</span>     let a=0, b=this.queue.length;
+<span class="ln">14</span>     while (a &lt; b) {
+<span class="ln">15</span>       const i = (a+b) &gt;&gt;&gt; 1;
+<span class="ln">16</span>       if (this.queue[i].t &lt;= t) a=i+1; else b=i;
+<span class="ln">17</span>     }
+<span class="ln">18</span>     this.queue.splice(a,0,job);
+<span class="ln">19</span>     return job;
+<span class="ln">20</span>   }
+<span class="ln">21</span>   after(delay, kind, action) { return this.at(this.now + delay, kind, action); }
+<span class="ln">22</span>   step() {
+<span class="ln">23</span>     const job = this.queue.shift();
+<span class="ln">24</span>     if (!job) return null;
+<span class="ln">25</span>     this.now = job.t;
+<span class="ln">26</span>     job.action();
+<span class="ln">27</span>     return {t:job.t, order:job.order, kind:job.kind};
+<span class="ln">28</span>   }
+<span class="ln">29</span>   run(t) {
+<span class="ln">30</span>     C.check(Number.isSafeInteger(t) &amp;&amp; t &gt;= this.now, '仿真时间不可回退');
+<span class="ln">31</span>     let count = 0;
+<span class="ln">32</span>     while (this.queue.length &amp;&amp; this.queue[0].t &lt;= t) {
+<span class="ln">33</span>       C.check(++count &lt; 100000, '事件数超限，请检查周期或环路');
+<span class="ln">34</span>       this.step();
+<span class="ln">35</span>     }
+<span class="ln">36</span>     this.now = t;
+<span class="ln">37</span>   }
+<span class="ln">38</span>   record(kind, node, message, details = {}) {
+<span class="ln">39</span>     const e = Object.freeze({n:this.log.length,t:this.now,kind,node,message,...details});
+<span class="ln">40</span>     this.log.push(e);
+<span class="ln">41</span>     return e;
+<span class="ln">42</span>   }
+<span class="ln">43</span> }</pre></details>
+<details class="listing"><summary><b>全双工发送和到达回调</b>　<code>src/kernel.js　L111–141</code></summary><pre><span class="ln">111</span> const ready=this.clock.now;
+<span class="ln">112</span> const start=Math.max(ready,this.freeAt.get(from)??ready);
+<span class="ln">113</span> if (this.kbps) {
+<span class="ln">114</span>   const duration=Math.ceil(frame.length*8/this.kbps);
+<span class="ln">115</span>   this.freeAt.set(from,start+duration);
+<span class="ln">116</span>   Object.assign(info,{queued:start-ready,serialization:duration,delay:this.delay+duration,
+<span class="ln">117</span>     propagation:this.delay,frameBytes:frame.length,kbps:this.kbps});
+<span class="ln">118</span> }
+<span class="ln">119</span> const depart=()=&gt;{
+<span class="ln">120</span>   if (!this.up || epoch!==this.epoch) { drop('排队期间链路中断'); return; }
+<span class="ln">121</span>   const tx=this.clock.record('TX',from.owner.name,info.from+' → '+info.to+'　'+info.bytes+' B',info);
+<span class="ln">122</span>   if (serial) this.frameFault?.(frame,tx);
+<span class="ln">123</span>   const arrival=this.clock.after(info.delay,'RX '+to.owner.name,()=&gt;{
+<span class="ln">124</span>     if (!this.up || epoch!==this.epoch) { drop('传输期间链路中断',{tx:tx.n}); return; }
+<span class="ln">125</span>     let payload=frame;
+<span class="ln">126</span>     if (serial) {
+<span class="ln">127</span>       try { payload=C.readPpp(frame).data; }
+<span class="ln">128</span>       catch (err) {
+<span class="ln">129</span>         drop(err.message,{tx:tx.n,receivedHead:C.dump(frame.subarray(0,16))});
+<span class="ln">130</span>         return;
+<span class="ln">131</span>       }
+<span class="ln">132</span>     }
+<span class="ln">133</span>     to.owner.receive(to,payload);
+<span class="ln">134</span>   });
+<span class="ln">135</span>   if (this.kbps &amp;&amp; info.proto!=='RIP') arrival.frame=info;
+<span class="ln">136</span> };
+<span class="ln">137</span> if (start===ready) depart();
+<span class="ln">138</span> else {
+<span class="ln">139</span>   const queued=this.clock.at(start,'DEQUEUE '+this.name,depart);
+<span class="ln">140</span>   if (info.proto!=='RIP') queued.frame=info;
+<span class="ln">141</span> }</pre></details>
+<details class="listing"><summary><b>PPP 封装和字节转义</b>　<code>src/ppp.js　L17–41</code></summary><pre><span class="ln">17</span> function ppp(data,meta) {
+<span class="ln">18</span>   C.check(data instanceof Uint8Array,'PPP 载荷格式错误');
+<span class="ln">19</span>   const raw=new Uint8Array(data.length+6), d=C.view(raw);
+<span class="ln">20</span>   raw[0]=0xff; raw[1]=0x03; d.setUint16(2,IPV4);
+<span class="ln">21</span>   raw.set(data,4);
+<span class="ln">22</span>   const fcs=fcs16(raw.subarray(0,-2));
+<span class="ln">23</span>   d.setUint16(raw.length-2,fcs,true);
+<span class="ln">24</span>
+<span class="ln">25</span>   // Stuff the entire frame body, including both FCS octets.
+<span class="ln">26</span>   const wire=new Uint8Array(2*raw.length+2);
+<span class="ln">27</span>   let n=0;
+<span class="ln">28</span>   wire[n++]=FLAG;
+<span class="ln">29</span>   for (const byte of raw) {
+<span class="ln">30</span>     if (byte===FLAG || byte===ESC) {
+<span class="ln">31</span>       wire[n++]=ESC; wire[n++]=byte^0x20;
+<span class="ln">32</span>     } else wire[n++]=byte;
+<span class="ln">33</span>   }
+<span class="ln">34</span>   wire[n++]=FLAG;
+<span class="ln">35</span>   const frame=wire.subarray(0,n);
+<span class="ln">36</span>   if (meta) Object.assign(meta,{frameBytes:n,frameEscapes:n-raw.length-2,
+<span class="ln">37</span>     frameProtocol:C.hex(IPV4),frameFcs:C.hex(fcs),
+<span class="ln">38</span>     frameHead:C.dump(frame.subarray(0,16)),frameTail:C.dump(frame.subarray(-8))});
+<span class="ln">39</span>   return frame;
+<span class="ln">40</span> }
+<span class="ln">41</span></pre></details>
+</section>
+<section id="lan"><h2><small>04</small>子网、ARP 和交换</h2>
+<div class="formula">本地网络号 = 源地址 AND 源掩码<br>目的网络号 = 目的地址 AND 同一掩码</div>
+<p>源主机 PC-A 使用 192.168.10.10/24。访问图书馆主机 192.168.20.10 时，两个网络号分别是 192.168.10.0 和 192.168.20.0。因此下一跳是网关 192.168.10.1，IP 目的仍是 PC-B。若把 PC-A 错设成 /16，两者都得到 192.168.0.0，主机会在宿舍网段寻找 PC-B 的 MAC 并等待到超时。</p>
+<p>ARP 缓存未命中时先缓存待发 IP 字节、广播请求，收到合法应答后再发送。交换机用入帧的源 MAC 学习端口，用目的 MAC 决定单播、泛洪或同端口过滤。点对点 PPP 直接发给邻居，链路上不广播 ARP。</p>
+<p>在“协议计算 → 逐跳封装”点击同一原报的不同行，可以对照两段以太网的源和目的 MAC，并查看中间 PPP 的帧首、FCS 与排队时长。点击“定位到拓扑”可将游标移到该帧的实际发送时间。</p>
+<details class="listing"><summary><b>主机生成 UDP 和 IP 数据报</b>　<code>src/lan.js　L118–127</code></summary><pre><span class="ln">118</span> send(seq,dst,size,ttl,df) {
+<span class="ln">119</span>   const p=this.nic;
+<span class="ln">120</span>   const local=C.network(p.ip,p.bits), remote=C.network(dst,p.bits);
+<span class="ln">121</span>   const target=local===remote?dst:this.gateway;
+<span class="ln">122</span>   const payload=C.udp(p.ip,dst,40000,9000,appBytes(seq,size-28));
+<span class="ln">123</span>   const bytes=C.pack({src:p.ip,dst,id:seq,ttl,df,data:payload});
+<span class="ln">124</span>   this.log('SEND','发送 #'+seq+'　'+size+' B，下一跳 '+target,
+<span class="ln">125</span>     {seq,header:C.fields(C.parse(bytes)),target,local,remote,mask:C.ip(C.mask(p.bits))});
+<span class="ln">126</span>   this.sendIp(p,target,bytes);
+<span class="ln">127</span> }</pre></details>
+<details class="listing"><summary><b>按 MAC 转发</b>　<code>src/lan.js　L4–33</code></summary><pre><span class="ln">4</span> class Switch extends C.Device {
+<span class="ln">5</span>   constructor(clock,name) {
+<span class="ln">6</span>     super(clock,name);
+<span class="ln">7</span>     this.fdb=new Map();
+<span class="ln">8</span>   }
+<span class="ln">9</span>   age() {
+<span class="ln">10</span>     for (const [mac,r] of this.fdb) if (this.clock.now-r.time &gt;= 300000) this.fdb.delete(mac);
+<span class="ln">11</span>   }
+<span class="ln">12</span>   linkChanged(port,up) {
+<span class="ln">13</span>     if (!up) for (const [m,e] of this.fdb) if (e.port===port.name) this.fdb.delete(m);
+<span class="ln">14</span>   }
+<span class="ln">15</span>   receive(inPort,bytes) {
+<span class="ln">16</span>     let f;
+<span class="ln">17</span>     try { f=C.readEthernet(bytes); }
+<span class="ln">18</span>     catch (err) { this.log('INVALID',err.message); return; }
+<span class="ln">19</span>     this.age();
+<span class="ln">20</span>     if (!(parseInt(f.src.slice(0,2),16)&amp;1)) {
+<span class="ln">21</span>       const prev=this.fdb.get(f.src);
+<span class="ln">22</span>       this.fdb.set(f.src,{port:inPort.name,time:this.clock.now});
+<span class="ln">23</span>       if (prev?.port!==inPort.name) this.log('LEARN','学习 '+f.src+' → '+inPort.name,{mac:f.src,port:inPort.name});
+<span class="ln">24</span>     }
+<span class="ln">25</span>     const known=this.fdb.get(f.dst);
+<span class="ln">26</span>     const outputs=[...this.ports.values()].filter(p=&gt;p!==inPort &amp;&amp; p.up &amp;&amp; (!known || p.name===known.port));
+<span class="ln">27</span>     const action=!known?'泛洪':outputs.length?'单播':'同端口过滤';
+<span class="ln">28</span>     this.log('SWITCH',action+'　'+inPort.name+' → '+(outputs.map(p=&gt;p.name).join('、')||'无'),
+<span class="ln">29</span>       {src:f.src,dst:f.dst,action,...(this.clock.annotate?{input:inPort.name,outputs:outputs.map(p=&gt;p.name)}:{})});
+<span class="ln">30</span>     for (const p of outputs) p.send(bytes);
+<span class="ln">31</span>   }
+<span class="ln">32</span> }
+<span class="ln">33</span></pre></details>
+<details class="listing"><summary><b>ARP 等待队列与缓存</b>　<code>src/lan.js　L40–72</code></summary><pre><span class="ln">40</span> resolve(port,target,packet) {
+<span class="ln">41</span>   const key = port.name+'/'+target;
+<span class="ln">42</span>   const hit = this.cache.get(key);
+<span class="ln">43</span>   if (hit &amp;&amp; hit.expires&gt;this.clock.now) {
+<span class="ln">44</span>     if (packet) port.send(C.ethernet(port.mac,hit.mac,0x800,packet));
+<span class="ln">45</span>     return;
+<span class="ln">46</span>   }
+<span class="ln">47</span>   this.cache.delete(key);
+<span class="ln">48</span>   const batch=this.pending.get(key);
+<span class="ln">49</span>   if (batch) { if (packet) batch.push(packet.slice()); return; }
+<span class="ln">50</span>   const wait=packet?[packet.slice()]:[];
+<span class="ln">51</span>   this.pending.set(key,wait);
+<span class="ln">52</span>   this.log('ARP','广播请求　谁拥有 '+target+'？',{target,port:port.name});
+<span class="ln">53</span>   port.send(C.ethernet(port.mac,C.BROADCAST,0x806,C.arp(1,port.mac,port.ip,target)));
+<span class="ln">54</span>   this.clock.after(this.clock.arpTimeout??500,'ARP_TIMEOUT',()=&gt;{
+<span class="ln">55</span>     if (this.pending.get(key)!==wait) return;
+<span class="ln">56</span>     this.pending.delete(key);
+<span class="ln">57</span>     this.log('ARP_TIMEOUT',target+' 解析超时',{target});
+<span class="ln">58</span>     for (const b of wait) {
+<span class="ln">59</span>       const p=C.parse(b);
+<span class="ln">60</span>       if (p.proto===17) this.log('DROP','ARP 解析超时',{seq:p.id});
+<span class="ln">61</span>     }
+<span class="ln">62</span>   });
+<span class="ln">63</span> }
+<span class="ln">64</span> learn(port,a) {
+<span class="ln">65</span>   const key=port.name+'/'+a.spa;
+<span class="ln">66</span>   this.cache.set(key,{port:port.name,ip:a.spa,mac:a.sha,expires:this.clock.now+60000});
+<span class="ln">67</span>   this.log('ARP','缓存 '+a.spa+' → '+a.sha,{port:port.name,ip:a.spa,mac:a.sha});
+<span class="ln">68</span>   const wait=this.pending.get(key);
+<span class="ln">69</span>   if (!wait) return;
+<span class="ln">70</span>   this.pending.delete(key);
+<span class="ln">71</span>   for (const b of wait) port.send(C.ethernet(port.mac,a.sha,0x800,b));
+<span class="ln">72</span> }</pre></details>
+</section>
+<section id="rip"><h2><small>05</small>距离向量与逐跳选路</h2>
+<h3>RIP 维护表，转发时再查表</h3>
+<p>每台路由器只掌握本机直连网和邻居通告。以距离向量算法为基础，对邻居 v 声明的网络 N 增加本地接口代价 1。上限 16 表示不可达。本模型将直连局域网的度量记为 1，故本地 R1 到 PC-B 的目标网络包含最后一段局域网，读数与仅数路由器之间的跳数相差 1。</p>
+<div class="formula">候选距离 D(N, v) = min(16, 邻居通告值 + 1)<br>有效出口 = 活动端口上匹配目的地址、前缀最长的可达路由</div>
+<p>同一下一跳上报变差也要接受，否则会一直使用故障路径。其他邻居必须严格更优才替代现有路径。等价时保留旧下一跳。路由器向学到路由的接口回告 16，避免二节点互相重复学习，这称为毒性逆转。变化立即触发通告，周期通告也能刷新与恢复路由。</p>
+<div class="wide"><table><tr><th>仿真时刻</th><th>R1 去 192.168.20.0/24</th><th>度量</th><th>原因</th></tr>
+<tr><td>0.000 s</td><td>R4 · 10.0.14.2</td><td>2</td><td>预热完成，直达 R4</td></tr><tr><td>5.000 s</td><td>不可达</td><td>16</td><td>R1—R4 断开，本地立即撤销</td></tr><tr><td>6.053 s</td><td>R2 · 10.0.12.2</td><td>4</td><td>R2 声明 3，加 1 得 4</td></tr><tr><td>11.053 s</td><td>R4 · 10.0.14.2</td><td>2</td><td>R4 重连并通告 1，更短</td></tr></table></div>
+<h3>为什么在 6.053 s 改道</h3>
+<p>主链路在 5 s 断开，R2 已经有经 R3 的可达路由。第 6 s 的 R2 周期更新经 PPP 发送和传播，53 ms 后到达 R1。事件 #224 将报文逐项解码。第一项对宿舍网毒性逆转，第二项通告图书馆网的度量 3。收到 16 的具体原因需要结合发送端日志判断，单看报文字节无法区分。</p>
+<div class="hex"><small>R2 → R1　UDP 520 → 520　组地址 224.0.0.9　TTL 1　RIPv2 Response</small><code>02 02 00 00<br>00 02 00 00 C0 A8 0A 00 FF FF FF 00 00 00 00 00 00 00 00 10<br>00 02 00 00 C0 A8 14 00 FF FF FF 00 00 00 00 00 00 00 00 03</code></div>
+<p>首部 4 B，命令和版本均为 2。每项 20 B 依次为地址族 2 B、路由标记 2 B、网络地址 4 B、掩码 4 B、下一跳 4 B 和度量 4 B。报文内下一跳为 0，接收端采用邻居地址。每报最多 25 项，还受出口 MTU 限制。</p>
+<details class="listing"><summary><b>RIPv2 编码与解码</b>　<code>src/wire.js　L109–131</code></summary><pre><span class="ln">109</span> function rip(entries) {
+<span class="ln">110</span>   check(entries.length &gt; 0 &amp;&amp; entries.length &lt;= 25, 'RIP 条数错误');
+<span class="ln">111</span>   const b = new Uint8Array(4 + 20 * entries.length), d = view(b);
+<span class="ln">112</span>   b[0] = 2; b[1] = 2;
+<span class="ln">113</span>   for (const [i,e] of entries.entries()) {
+<span class="ln">114</span>     const j = 4 + i * 20;
+<span class="ln">115</span>     d.setUint16(j,2); d.setUint32(j+4,addr(e.net)); d.setUint32(j+8,mask(e.bits));
+<span class="ln">116</span>     d.setUint32(j+16,e.metric);
+<span class="ln">117</span>   }
+<span class="ln">118</span>   return b;
+<span class="ln">119</span> }
+<span class="ln">120</span> function readRip(b) {
+<span class="ln">121</span>   const d = view(b), entries = [];
+<span class="ln">122</span>   check(b[0] === 2 &amp;&amp; b[1] === 2 &amp;&amp; b.length &gt;= 24 &amp;&amp; b.length &lt;= 504 &amp;&amp;
+<span class="ln">123</span>     (b.length - 4) % 20 === 0 &amp;&amp; d.getUint16(2) === 0, 'RIP 响应格式错误');
+<span class="ln">124</span>   for (let j = 4; j &lt; b.length; j += 20) {
+<span class="ln">125</span>     const bits = prefix(d.getUint32(j+8)), net = ip(d.getUint32(j+4)), metric = d.getUint32(j+16);
+<span class="ln">126</span>     check(d.getUint16(j) === 2 &amp;&amp; d.getUint32(j+12) === 0 &amp;&amp; net === network(net,bits) &amp;&amp;
+<span class="ln">127</span>       metric &gt;= 1 &amp;&amp; metric &lt;= 16, 'RIP 表项不在本模型支持范围内');
+<span class="ln">128</span>     entries.push({ net, bits, metric });
+<span class="ln">129</span>   }
+<span class="ln">130</span>   return entries;
+<span class="ln">131</span> }</pre></details>
+<details class="listing"><summary><b>周期通告、触发通告与毒性逆转</b>　<code>src/rip.js　L51–74</code></summary><pre><span class="ln">51</span> announce(reason,changed=null,onlyPort=null) {
+<span class="ln">52</span>   for (const port of this.ports.values()) {
+<span class="ln">53</span>     if (!port.peer || !port.up || (onlyPort &amp;&amp; onlyPort!==port)) continue;
+<span class="ln">54</span>     const entries=[];
+<span class="ln">55</span>     for (const r of this.routes.values()) {
+<span class="ln">56</span>       if (!r.exportable || (changed &amp;&amp; !changed.has(keyOf(r)))) continue;
+<span class="ln">57</span>       const reverse=r.metric&lt;16 &amp;&amp; !r.direct &amp;&amp; r.port===port.name;
+<span class="ln">58</span>       entries.push({net:r.net,bits:r.bits,metric:reverse?16:r.metric,reverse});
+<span class="ln">59</span>     }
+<span class="ln">60</span>     if (!entries.length) continue;
+<span class="ln">61</span>     // Bound each response by the egress MTU and the 25-entry RIPv2 limit.
+<span class="ln">62</span>     const capacity=Math.min(25,Math.floor((port.mtu-20-8-4)/20));
+<span class="ln">63</span>     C.check(capacity&gt;0,'MTU 无法容纳一个 RIP 路由项');
+<span class="ln">64</span>     for (let i=0;i&lt;entries.length;i+=capacity) {
+<span class="ln">65</span>       const part=entries.slice(i,i+capacity);
+<span class="ln">66</span>       const data=C.rip(part), id=this.controlId++ &amp; 65535;
+<span class="ln">67</span>       const pkt=C.pack({src:port.ip,dst:GROUP,id,ttl:1,
+<span class="ln">68</span>         data:C.udp(port.ip,GROUP,520,520,data)});
+<span class="ln">69</span>       this.log('RIP_TX',reason+'通告 → '+port.peer,{port:port.name,peer:port.peer,src:port.ip,
+<span class="ln">70</span>         dst:GROUP,id,reason,entries:part,hex:C.dump(data)});
+<span class="ln">71</span>       port.send(pkt);
+<span class="ln">72</span>     }
+<span class="ln">73</span>   }
+<span class="ln">74</span> }</pre></details>
+<details class="listing"><summary><b>逐项比较候选路径，安装或撤销</b>　<code>src/rip.js　L100–142</code></summary><pre><span class="ln">100</span> applyEntry(port,src,e) {
+<span class="ln">101</span>   const prefix=keyOf(e), current=this.routes.get(prefix), prev=brief(current);
+<span class="ln">102</span>   const reported=e.metric, candidate=Math.min(16,reported+1);
+<span class="ln">103</span>   const same=current &amp;&amp; current.via===src &amp;&amp; current.port===port.name;
+<span class="ln">104</span>   let action,reason,changed=false;
+<span class="ln">105</span>   if (current?.direct) {
+<span class="ln">106</span>     action='direct'; reason='保留本机直连路由。';
+<span class="ln">107</span>   } else if (candidate===16 &amp;&amp; (!current || current.metric===16 || !same)) {
+<span class="ln">108</span>     if (!current) {
+<span class="ln">109</span>       action='unreachable'; reason='本机无该路由，不学习不可达项。';
+<span class="ln">110</span>     } else if (current.metric===16) {
+<span class="ln">111</span>       action='stale'; reason='路由已失效，重复通告不重置清理计时。';
+<span class="ln">112</span>     } else {
+<span class="ln">113</span>       action='unreachable'; reason='通告来自其他邻居，保留当前可达路由。';
+<span class="ln">114</span>     }
+<span class="ln">115</span>   } else if (current &amp;&amp; !same &amp;&amp; candidate&gt;=current.metric) {
+<span class="ln">116</span>     if (candidate===current.metric) {
+<span class="ln">117</span>       action='equal'; reason='候选度量相同，保留原下一跳。';
+<span class="ln">118</span>     } else {
+<span class="ln">119</span>       action='worse'; reason='其他邻居的路径更长，保留原下一跳。';
+<span class="ln">120</span>     }
+<span class="ln">121</span>   } else {
+<span class="ln">122</span>     if (!current) {
+<span class="ln">123</span>       action='learn'; reason='首次学习该前缀，安装可达路由。';
+<span class="ln">124</span>     } else if (current.metric===16) {
+<span class="ln">125</span>       action='recover'; reason='原路由已失效，采用新收到的可达路径。';
+<span class="ln">126</span>     } else if (!same) {
+<span class="ln">127</span>       action='replace'; reason='其他邻居的路径更短，替换下一跳。';
+<span class="ln">128</span>     } else if (candidate===16) {
+<span class="ln">129</span>       action='withdraw'; reason='经当前下一跳已不可达，撤销路由并开始清理计时。';
+<span class="ln">130</span>     } else if (candidate===current.metric) {
+<span class="ln">131</span>       action='refresh'; reason='当前下一跳的度量不变，刷新超时计时。';
+<span class="ln">132</span>     } else if (candidate&lt;current.metric) {
+<span class="ln">133</span>       action='improve'; reason='当前下一跳的路径变短，更新度量。';
+<span class="ln">134</span>     } else {
+<span class="ln">135</span>       action='worsen'; reason='当前下一跳的路径变长，按新度量更新。';
+<span class="ln">136</span>     }
+<span class="ln">137</span>     const route={net:e.net,bits:e.bits,metric:candidate,port:port.name,peer:port.peer,via:src,
+<span class="ln">138</span>       direct:false,exportable:true};
+<span class="ln">139</span>     changed=this.install(route,same?'原邻居更新':current?'更优通告':'首次学习',reported);
+<span class="ln">140</span>   }
+<span class="ln">141</span>   return {prefix,reported,candidate,prev,next:brief(this.routes.get(prefix)),action,changed,reason};
+<span class="ln">142</span> }</pre></details>
+<details class="listing"><summary><b>超时失效与垃圾回收</b>　<code>src/rip.js　L75–99</code></summary><pre><span class="ln">75</span> install(route,reason,reported=null) {
+<span class="ln">76</span>   const key=keyOf(route), old=this.routes.get(key), now=this.clock.now;
+<span class="ln">77</span>   const next={...route,updated:now};
+<span class="ln">78</span>   this.routes.set(key,next);
+<span class="ln">79</span>   const changed=!old || old.metric!==next.metric || old.via!==next.via || old.port!==next.port;
+<span class="ln">80</span>   if (changed) {
+<span class="ln">81</span>     const action=next.metric===16?'不可达':'经 '+next.peer+'，度量 '+next.metric;
+<span class="ln">82</span>     this.log('ROUTE',key+' '+action+'（'+reason+'）',
+<span class="ln">83</span>       {prefix:key,prev:brief(old),next:brief(next),reason,reported});
+<span class="ln">84</span>   }
+<span class="ln">85</span>   if (next.metric&lt;16) {
+<span class="ln">86</span>     this.clock.after(12000,'RIP_TIMEOUT',()=&gt;{
+<span class="ln">87</span>       if (this.routes.get(key)!==next) return;
+<span class="ln">88</span>       this.install({...next,metric:16},'通告超时');
+<span class="ln">89</span>       this.announce('触发',new Set([key]));
+<span class="ln">90</span>     });
+<span class="ln">91</span>   } else {
+<span class="ln">92</span>     this.clock.after(8000,'RIP_GC',()=&gt;{
+<span class="ln">93</span>       if (this.routes.get(key)!==next) return;
+<span class="ln">94</span>       this.routes.delete(key);
+<span class="ln">95</span>       this.log('GC',key+' 失效项清除',{prefix:key});
+<span class="ln">96</span>     });
+<span class="ln">97</span>   }
+<span class="ln">98</span>   return changed;
+<span class="ln">99</span> }</pre></details>
+<details class="listing"><summary><b>最长前缀匹配</b>　<code>src/rip.js　L38–45</code></summary><pre><span class="ln">38</span> lookup(dst) {
+<span class="ln">39</span>   let best=null;
+<span class="ln">40</span>   for (const r of this.routes.values()) {
+<span class="ln">41</span>     if (r.metric&gt;=16 || !this.ports.get(r.port).up || C.network(dst,r.bits)!==r.net) continue;
+<span class="ln">42</span>     if (!best || r.bits&gt;best.bits || (r.bits===best.bits &amp;&amp; r.metric&lt;best.metric)) best=r;
+<span class="ln">43</span>   }
+<span class="ln">44</span>   return best;
+<span class="ln">45</span> }</pre></details>
+<details class="listing"><summary><b>查出口，调用 IPv4 转发和封装</b>　<code>src/rip.js　L195–212</code></summary><pre><span class="ln">195</span>   handleIp(port,p) {
+<span class="ln">196</span>     if (p.dst===GROUP) { this.receiveRip(port,p); return; }
+<span class="ln">197</span>     if ([...this.ports.values()].some(x=&gt;x.ip===p.dst)) return;
+<span class="ln">198</span>     const r=this.lookup(p.dst);
+<span class="ln">199</span>     if (!r) { this.reject(p,'无可用路由',3,0); return; }
+<span class="ln">200</span>     const out=this.ports.get(r.port);
+<span class="ln">201</span>     const result=C.forward(p,out.mtu);
+<span class="ln">202</span>     if (result.error) { this.reject(p,result.error,result.type,result.code,result.mtu); return; }
+<span class="ln">203</span>     if (p.proto===17) {
+<span class="ln">204</span>       const fragments=result.packets.map(b=&gt;C.fields(C.parse(b)));
+<span class="ln">205</span>       const split=fragments.length&gt;1;
+<span class="ln">206</span>       this.log(split?'SPLIT':'FORWARD',keyOf(r)+' → '+(r.peer||p.dst)+'　TTL '+p.ttl+' → '+
+<span class="ln">207</span>         (p.ttl-1)+(split?'，分为 '+fragments.length+' 片':''),
+<span class="ln">208</span>         {seq:p.id,inPort:port.name,out:out.name,route:brief(r),mtu:out.mtu,header:C.fields(p),fragments});
+<span class="ln">209</span>     }
+<span class="ln">210</span>     for (const b of result.packets) this.sendIp(out,r.via||p.dst,b);
+<span class="ln">211</span>   }
+<span class="ln">212</span> }</pre></details>
+</section>
+<section id="checksum"><h2><small>06</small>首部与校验和</h2>
+<p>数据报使用 Uint8Array 储存字节，用 DataView 按网络字节序写入。原报 1500 B 由 20 B 无选项 IPv4 首部、8 B UDP 首部和 1472 B 应用数据构成。路由器收到报文先验证首部，再查表。每转发一跳只减一次 TTL，随后为每个输出包单独生成首部和校验和。</p>
+<h3>#13 第二片的 20 B 首部</h3>
+<div class="hex"><small>R2 → R3　总长 620 B　标识 13　TTL 62　偏移 75　MF 1</small><code>45 00 02 6C 00 0D 20 4B 3E 11 BA C4 C0 A8 0A 0A C0 A8 14 0A</code></div>
+<p>将校验和位置清零。按 16 位大端字依次求和，把越过 16 位的进位加回低 16 位，最后逐位取反。接收端连同校验和一起求和应为 0xFFFF，取反后结果为零。这里仅覆盖 IPv4 首部，UDP 另做校验。</p>
+<div class="formula">折叠和 = (临时和 AND 0xFFFF) + (临时和右移 16 位)<br>校验和 = 逐位取反(最终折叠和) AND 0xFFFF</div>
+<div class="wide"><table><tr><th>字节位置</th><th>16 位字</th><th>进位前</th><th>回卷后</th></tr>
+<tr><td>0–1</td><td>0x4500</td><td>0x4500</td><td>0x4500</td></tr><tr><td>2–3</td><td>0x026C</td><td>0x476C</td><td>0x476C</td></tr><tr><td>4–5</td><td>0x000D</td><td>0x4779</td><td>0x4779</td></tr><tr><td>6–7</td><td>0x204B</td><td>0x67C4</td><td>0x67C4</td></tr><tr><td>8–9</td><td>0x3E11</td><td>0xA5D5</td><td>0xA5D5</td></tr><tr><td>10–11</td><td>0x0000</td><td>0xA5D5</td><td>0xA5D5</td></tr><tr><td>12–13</td><td>0xC0A8</td><td>0x1667D</td><td>0x667E</td></tr><tr><td>14–15</td><td>0x0A0A</td><td>0x7088</td><td>0x7088</td></tr><tr><td>16–17</td><td>0xC0A8</td><td>0x13130</td><td>0x3131</td></tr><tr><td>18–19</td><td>0x140A</td><td>0x453B</td><td>0x453B</td></tr></table></div>
+<div class="call">原首部计算得到 0xBAC4。将 TTL 从 62 改成 61，保留旧校验和，验证失败。用新首部重算得到 0xBBC4。在“协议计算 → IPv4 首部”可随时重做，试算只操作首部副本。</div>
+<details class="listing"><summary><b>序列化首部与接收校验</b>　<code>src/ipv4.js　L6–35</code></summary><pre><span class="ln">6</span> function pack({src, dst, id, ttl=64, proto=17, df=false, mf=false, off=0, tos=0, data}) {
+<span class="ln">7</span>   check(data instanceof Uint8Array &amp;&amp; data.length &lt;= 65515, 'IPv4 载荷过长');
+<span class="ln">8</span>   check(Number.isInteger(ttl) &amp;&amp; ttl &gt;= 0 &amp;&amp; ttl &lt;= 255 &amp;&amp; Number.isInteger(id) &amp;&amp;
+<span class="ln">9</span>     id &gt;= 0 &amp;&amp; id &lt;= 65535 &amp;&amp; Number.isInteger(off) &amp;&amp; off &gt;= 0 &amp;&amp; off &lt;= 8191, 'IPv4 字段超界');
+<span class="ln">10</span>   check(!(df &amp;&amp; (mf || off)) &amp;&amp; (!mf || (data.length &amp;&amp; data.length % 8 === 0)) &amp;&amp;
+<span class="ln">11</span>     off * 8 + data.length &lt;= 65515, '分片边界异常');
+<span class="ln">12</span>   const b = new Uint8Array(20 + data.length), d = view(b);
+<span class="ln">13</span>   b[0] = 0x45; b[1] = tos;
+<span class="ln">14</span>   d.setUint16(2,b.length); d.setUint16(4,id);
+<span class="ln">15</span>   d.setUint16(6,(df ? 0x4000 : 0) | (mf ? 0x2000 : 0) | off);
+<span class="ln">16</span>   b[8] = ttl; b[9] = proto;
+<span class="ln">17</span>   d.setUint32(12,addr(src)); d.setUint32(16,addr(dst));
+<span class="ln">18</span>   d.setUint16(10,checksum(b.subarray(0,20)));
+<span class="ln">19</span>   b.set(data,20);
+<span class="ln">20</span>   return b;
+<span class="ln">21</span> }
+<span class="ln">22</span> function parse(b) {
+<span class="ln">23</span>   check(b instanceof Uint8Array &amp;&amp; b.length &gt;= 20, 'IPv4 首部不足 20 字节');
+<span class="ln">24</span>   const d = view(b), len = d.getUint16(2), flags = d.getUint16(6);
+<span class="ln">25</span>   check((b[0] &gt;&gt;&gt; 4) === 4 &amp;&amp; (b[0] &amp; 15) === 5, '仅支持无选项 IPv4');
+<span class="ln">26</span>   check(len &gt;= 20 &amp;&amp; len &lt;= b.length, 'IPv4 总长度错误');
+<span class="ln">27</span>   check(checksum(b.subarray(0,20)) === 0, 'IPv4 首部校验错误');
+<span class="ln">28</span>   const df = !!(flags &amp; 0x4000), mf = !!(flags &amp; 0x2000), off = flags &amp; 8191;
+<span class="ln">29</span>   check(!(flags &amp; 0x8000) &amp;&amp; !(df &amp;&amp; (off || mf)), 'IPv4 标志异常');
+<span class="ln">30</span>   check((!mf || (len - 20) % 8 === 0) &amp;&amp; (!(mf || off) || len &gt; 20) &amp;&amp;
+<span class="ln">31</span>     off * 8 + len - 20 &lt;= 65515, '分片边界异常');
+<span class="ln">32</span>   return { src: ip(d.getUint32(12)), dst: ip(d.getUint32(16)), id: d.getUint16(4), len,
+<span class="ln">33</span>     ttl: b[8], proto: b[9], tos: b[1], sum: d.getUint16(10), df, mf, off,
+<span class="ln">34</span>     header: b.slice(0,20), data: b.slice(20,len) };
+<span class="ln">35</span> }</pre></details>
+<details class="listing"><summary><b>逐字反码加法</b>　<code>src/wire.js　L43–52</code></summary><pre><span class="ln">43</span> function checksum(bytes, trace) {
+<span class="ln">44</span>   let sum = 0;
+<span class="ln">45</span>   for (let i = 0; i &lt; bytes.length; i += 2) {
+<span class="ln">46</span>     const word = bytes[i] * 256 + (bytes[i + 1] || 0);
+<span class="ln">47</span>     const raw = sum + word;
+<span class="ln">48</span>     sum = (raw &amp; 65535) + (raw &gt;&gt;&gt; 16);
+<span class="ln">49</span>     if (trace) trace.push({ offset: i, word, raw, sum });
+<span class="ln">50</span>   }
+<span class="ln">51</span>   return (~sum) &amp; 65535;
+<span class="ln">52</span> }</pre></details>
+<details class="listing"><summary><b>界面如何复用校验函数试算</b>　<code>workbench/model.js　L273–284</code></summary><pre><span class="ln">273</span> function headerMath(header,ttl=header.ttl) {
+<span class="ln">274</span>   const bytes=Uint8Array.from(header.hex.split(' '),b=&gt;parseInt(b,16));
+<span class="ln">275</span>   check(bytes.length===20,'IPv4 首部须为 20 字节');
+<span class="ln">276</span>   integer(ttl,1,255,'TTL');
+<span class="ln">277</span>   bytes[8]=ttl;
+<span class="ln">278</span>   const valid=C.checksum(bytes)===0;
+<span class="ln">279</span>   const old=C.view(bytes).getUint16(10);
+<span class="ln">280</span>   bytes[10]=bytes[11]=0;
+<span class="ln">281</span>   const steps=[],sum=C.checksum(bytes,steps);
+<span class="ln">282</span>   C.view(bytes).setUint16(10,sum);
+<span class="ln">283</span>   return {steps,sum,old,valid,bytes:C.dump(bytes),residue:C.checksum(bytes)};
+<span class="ln">284</span> }</pre></details>
+</section>
+<section id="fragments"><h2><small>07</small>分片与目的端重组</h2>
+<p>6.250 s，PC-A 发原报 #13。沿 PC-A → S1 → R1 → R2 → R3 → R4 → S2 → PC-B 转发。R1 通过 MTU 1500 的出口交给 R2。到 6.474 s，R2 的下一跳为 10.0.23.2，出接口 MTU 仅 620 B。此时 DF=0，才发生分片。接收端凭源、目的、协议、标识四元组归组。</p>
+<div class="formula">原 IPv4 载荷 = 1500 − 20 = 1480 B<br>非末片载荷上限 = floor((620 − 20) / 8) × 8 = 600 B<br>片偏移字段 = 在原始 IP 载荷中的起始字节 / 8</div>
+<div class="wide"><table><tr><th>分片</th><th>原载荷范围</th><th>载荷</th><th>总长</th><th>偏移</th><th>MF</th><th>首部校验和</th></tr>
+<tr><td>1</td><td>0–599</td><td>600 B</td><td>620 B</td><td>0</td><td>1</td><td>0xBB0F</td></tr><tr><td>2</td><td>600–1199</td><td>600 B</td><td>620 B</td><td>75</td><td>1</td><td>0xBAC4</td></tr><tr><td>3</td><td>1200–1479</td><td>280 B</td><td>300 B</td><td>150</td><td>0</td><td>0xDBB9</td></tr></table></div>
+<p>同一原报的三片沿用标识 13。三片总长 1540 B，多出两个 20 B 首部。若后面出口仍更小，可对已有分片继续切分，新偏移要加上旧偏移，子片的最后一片继承原 MF。</p>
+<h3>知道最后一片就能交付吗</h3>
+<p>收到 MF 为 0 的片只能知道总边界。PC-B 按偏移排好区间，要求从 0 到末端连续无洞，忽略内容一致的重复片，遇到冲突或重叠就丢弃整组。完整后重建 IP 首部、验证 UDP 和应用载荷，6.750 s 仅向应用交付一次。缺片时从首个到达片起等 1000 ms，超时释放。</p>
+<p>若 DF 为 1 且报文超长，转发设备丢包并尝试返回 ICMP 3/4，携带下一跳 MTU。转发前 TTL ≤ 1 则为 ICMP 11/0。无反向路由时差错报文可能无法返回。点击“丢弃首组的第 2 片”可观察等待和超时。</p>
+<details class="listing"><summary><b>TTL、DF 与分片切割</b>　<code>src/ipv4.js　L41–57</code></summary><pre><span class="ln">41</span> function forward(p, mtu) {
+<span class="ln">42</span>   check(Number.isInteger(mtu) &amp;&amp; mtu &gt;= 68 &amp;&amp; mtu &lt;= 65535, '出口 MTU 不合法');
+<span class="ln">43</span>   if (p.ttl &lt;= 1) return {error: 'TTL 到期', type:11, code:0};
+<span class="ln">44</span>   if (p.len &gt; mtu &amp;&amp; p.df) return {error:'DF 禁止分片', type:3, code:4, mtu};
+<span class="ln">45</span>   const next = {...p, ttl:p.ttl-1};
+<span class="ln">46</span>   if (p.len &lt;= mtu) return {packets:[pack(next)]};
+<span class="ln">47</span>   const block = Math.floor((mtu-20)/8)*8, packets = [];
+<span class="ln">48</span>   let start = 0;
+<span class="ln">49</span>   while (start &lt; p.data.length) {
+<span class="ln">50</span>     const end = p.data.length - start &lt;= mtu-20 ? p.data.length : start+block;
+<span class="ln">51</span>     packets.push(pack({...next, off:p.off+start/8, mf:p.mf || end &lt; p.data.length,
+<span class="ln">52</span>       data:p.data.slice(start,end)}));
+<span class="ln">53</span>     start = end;
+<span class="ln">54</span>   }
+<span class="ln">55</span>   return {packets};
+<span class="ln">56</span> }
+<span class="ln">57</span></pre></details>
+<details class="listing"><summary><b>区间归组、重复与冲突检测</b>　<code>src/ipv4.js　L58–101</code></summary><pre><span class="ln">58</span> const keyOf = p =&gt; [p.src,p.dst,p.proto,p.id].join('/');
+<span class="ln">59</span> class Reassembly {
+<span class="ln">60</span>   constructor() { this.groups = new Map(); }
+<span class="ln">61</span>   add(p) {
+<span class="ln">62</span>     const key = keyOf(p), start = p.off * 8, end = start + p.data.length;
+<span class="ln">63</span>     let g = this.groups.get(key);
+<span class="ln">64</span>     const fresh = !g;
+<span class="ln">65</span>     if (!g) {
+<span class="ln">66</span>       g = {parts:[], total:null, first:null};
+<span class="ln">67</span>       this.groups.set(key,g);
+<span class="ln">68</span>     }
+<span class="ln">69</span>     const result = (status,extra={}) =&gt; ({status, key, fresh, token:g, total:g.total,
+<span class="ln">70</span>       ranges:g.parts.map(x=&gt;[x.start,x.end]), ...extra});
+<span class="ln">71</span>     const reject = reason =&gt; {
+<span class="ln">72</span>       this.groups.delete(key);
+<span class="ln">73</span>       return result('reject',{reason});
+<span class="ln">74</span>     };
+<span class="ln">75</span>     for (const prev of g.parts) {
+<span class="ln">76</span>       if (start === prev.start &amp;&amp; end === prev.end &amp;&amp; p.mf === prev.mf &amp;&amp; equal(p.data,prev.data))
+<span class="ln">77</span>         return result('duplicate');
+<span class="ln">78</span>       if (start &lt; prev.end &amp;&amp; end &gt; prev.start) return reject('分片重叠或内容冲突');
+<span class="ln">79</span>     }
+<span class="ln">80</span>     if ((!p.mf &amp;&amp; g.total !== null) || (g.total !== null &amp;&amp; end &gt;= g.total) ||
+<span class="ln">81</span>         (!p.mf &amp;&amp; g.parts.some(prev =&gt; prev.end &gt; end))) return reject('末片边界冲突');
+<span class="ln">82</span>     if (!p.mf) g.total = end;
+<span class="ln">83</span>     if (!start) g.first = p;
+<span class="ln">84</span>     g.parts.push({start,end,mf:p.mf,data:p.data.slice()});
+<span class="ln">85</span>     g.parts.sort((a,b) =&gt; a.start-b.start);
+<span class="ln">86</span>     let cursor = 0;
+<span class="ln">87</span>     for (const part of g.parts) {
+<span class="ln">88</span>       if (part.start !== cursor) return result('waiting');
+<span class="ln">89</span>       cursor = part.end;
+<span class="ln">90</span>     }
+<span class="ln">91</span>     if (!g.first || cursor !== g.total) return result('waiting');
+<span class="ln">92</span>     const bytes = pack({...g.first, mf:false, off:0, data:join(...g.parts.map(x=&gt;x.data))});
+<span class="ln">93</span>     this.groups.delete(key);
+<span class="ln">94</span>     return result('complete',{bytes});
+<span class="ln">95</span>   }
+<span class="ln">96</span>   expire(key,token) {
+<span class="ln">97</span>     if (this.groups.get(key) !== token) return false;
+<span class="ln">98</span>     this.groups.delete(key);
+<span class="ln">99</span>     return true;
+<span class="ln">100</span>   }
+<span class="ln">101</span> }</pre></details>
+<details class="listing"><summary><b>目的主机超时与完整交付</b>　<code>src/lan.js　L128–166</code></summary><pre><span class="ln">128</span>   handleIp(port,p) {
+<span class="ln">129</span>     if (p.dst!==port.ip) return;
+<span class="ln">130</span>     if (p.proto===1) {
+<span class="ln">131</span>       try {
+<span class="ln">132</span>         const msg=C.readIcmp(p.data);
+<span class="ln">133</span>         this.log('ICMP_RX','收到 ICMP '+msg.type+'/'+msg.code+'，对应 #'+msg.id,
+<span class="ln">134</span>           {seq:msg.id,...msg,src:p.src});
+<span class="ln">135</span>       } catch (err) { this.log('INVALID',err.message); }
+<span class="ln">136</span>       return;
+<span class="ln">137</span>     }
+<span class="ln">138</span>     if (p.proto!==17) return;
+<span class="ln">139</span>     const seq=p.id;
+<span class="ln">140</span>     if (p.off || p.mf) {
+<span class="ln">141</span>       const r=this.reassembly.add(p);
+<span class="ln">142</span>       this.log('BUFFER','分片偏移 '+p.off+'，已缓存 '+r.ranges.length+' 段',
+<span class="ln">143</span>         {seq,header:C.fields(p),ranges:r.ranges,total:r.total,status:r.status,key:r.key});
+<span class="ln">144</span>       if (r.fresh) this.clock.after(1000,'REASSEMBLY_TIMEOUT',()=&gt;{
+<span class="ln">145</span>         if (this.reassembly.expire(r.key,r.token)) this.log('DROP','重组超时，仍有缺片',{seq});
+<span class="ln">146</span>       });
+<span class="ln">147</span>       if (r.status==='reject') { this.log('DROP',r.reason,{seq}); return; }
+<span class="ln">148</span>       if (r.status!=='complete') return;
+<span class="ln">149</span>       p=C.parse(r.bytes);
+<span class="ln">150</span>       this.log('REASSEMBLED','按偏移重组为 '+p.len+' B',{seq,header:C.fields(p)});
+<span class="ln">151</span>     }
+<span class="ln">152</span>     let u;
+<span class="ln">153</span>     try {
+<span class="ln">154</span>       u=C.readUdp(p.src,p.dst,p.data);
+<span class="ln">155</span>       C.check(u.dport===9000 &amp;&amp; u.data.length&gt;=4,'应用端口或长度错误');
+<span class="ln">156</span>       const businessId=C.view(u.data).getUint32(0);
+<span class="ln">157</span>       C.check(businessId===p.id &amp;&amp; C.equal(appBytes(businessId,u.data.length),u.data),'应用数据不匹配');
+<span class="ln">158</span>     } catch(err) {
+<span class="ln">159</span>       this.log('DROP',err.message,{seq}); return;
+<span class="ln">160</span>     }
+<span class="ln">161</span>     if (this.received.has(seq)) { this.log('DUPLICATE','重复交付已抑制',{seq}); return; }
+<span class="ln">162</span>     this.received.set(seq,u.data);
+<span class="ln">163</span>     this.log('DELIVER','交付 #'+seq+'，应用数据 '+u.data.length+' B，校验通过',
+<span class="ln">164</span>       {seq,header:C.fields(p),udpSum:u.sum,payload:u.data.length});
+<span class="ln">165</span>   }
+<span class="ln">166</span> }</pre></details>
+</section>
+<section id="backend"><h2><small>08</small>独立后端和动画接口</h2>
+<p>运行入口是 <code>simulate(spec)</code>。同一份纯计算模块既可在浏览器离线执行，也可由 Node.js 进程运行。独立版在本机 127.0.0.1 的 8791 端口提供静态界面和计算接口，前端将工程送到 <code>POST /api/run</code>。服务每次从工程重新建网，不共享上一轮设备，也不要求数据库或网络设备。</p>
+<div class="wide"><table><tr><th>数据</th><th>字段与用途</th></tr>
+<tr><td>输入</td><td>version、topology.nodes / links、settings、actions。工程由自己编辑或从文件打开。服务接收 UTF-8 application/json，大小上限 1 MiB。</td></tr>
+<tr><td>返回</td><td>spec 为规范化输入，plan 为编址与端口，initial 为预热快照，context 为统计上下文，end 是终点毫秒数。events 为有序事件流，metrics 为整轮统计。</td></tr>
+<tr><td>事件</td><td>每条都有 n、t、kind、node、message。TX 带链路、收发端、延时与首部。RIP_RX 带报文字节、决策和发送端事件号。SPLIT、BUFFER、DELIVER 通过 seq 关联原报。</td></tr>
+<tr><td>独立复算</td><td>从源码根目录打开终端，执行下行命令。对照结果的 metrics 与界面“运行到底”。可用自己的工程替换 campus.json。</td></tr></table></div>
+<pre>node workbench/server.cjs --run workbench/examples/campus.json &gt; result.json</pre>
+<h3>一条发送记录怎样变成动画</h3>
+<p>引擎一次算完本轮。前端用时间游标截取已经发生的事件，叠加初始路由、ARP 和 MAC 快照。回退时从快照重算，避免提前显示未来的交付结果。暂停修改物理参数会重新执行，单纯拖动设备只改变坐标。</p>
+<div class="formula">进度 u = clamp((游标毫秒数 − TX 时刻) / TX 时延, 0, 1)<br>绘制位置 = 起点 + u × (终点 − 起点)</div>
+<p>信封在图标边缘之间插值，断链会清除在途显示。颜色标识当前转发表推导的通路，实际转发由逐跳日志证明。动画按浏览器刷新帧绘制，倍速只推进游标。小信封可能在高倍速下一闪而过，可暂停、单步或用“分片”定位。</p>
+<details class="listing"><summary><b>Node.js 加载与浏览器一致的核心模块</b>　<code>workbench/server.cjs　L17–26</code></summary><pre><span class="ln">17</span> function loadCore() {
+<span class="ln">18</span>   for (const name of base) require('../src/'+name+'.js');
+<span class="ln">19</span>   for (const name of engine) require('./'+name+'.js');
+<span class="ln">20</span>   return globalThis.Campus;
+<span class="ln">21</span> }
+<span class="ln">22</span> function simulator() {
+<span class="ln">23</span>   const core=loadCore();
+<span class="ln">24</span>   if (typeof core.simulate!=='function') throw Error('未找到仿真入口，请检查工作台文件是否完整');
+<span class="ln">25</span>   return spec=&gt;core.simulate(spec);
+<span class="ln">26</span> }</pre></details>
+<details class="listing"><summary><b>独立计算接口</b>　<code>workbench/server.cjs　L97–108</code></summary><pre><span class="ln">97</span> if (url==='/api/run') {
+<span class="ln">98</span>   if (req.method!=='POST') return reject(405,'仿真接口仅接受 POST',{Allow:'POST'});
+<span class="ln">99</span>   if (!/^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?$/i.test(req.headers['content-type']||'')) {
+<span class="ln">100</span>     return reject(415,'请使用 application/json 提交工程');
+<span class="ln">101</span>   }
+<span class="ln">102</span>   try {
+<span class="ln">103</span>     send(200,await run(await readBody(req),simulate));
+<span class="ln">104</span>   } catch (err) {
+<span class="ln">105</span>     if (!res.destroyed) reject(err?.code==='INPUT_TOO_LARGE'?413:400,reason(err));
+<span class="ln">106</span>   }
+<span class="ln">107</span>   return;
+<span class="ln">108</span> }</pre></details>
+<details class="listing"><summary><b>一次实验的预热、发送、故障注入与排空</b>　<code>workbench/model.js　L102–213</code></summary><pre><span class="ln">102</span> function simulate(input) {
+<span class="ln">103</span>   const spec=cleanProject(input), s=spec.settings;
+<span class="ln">104</span>   const clock=new C.Clock(-5200);
+<span class="ln">105</span>   const net=C.buildNetwork(spec.topology,clock), {plan,routers,links,nodes,hosts}=net;
+<span class="ln">106</span>   const source=s.source===null?null:nodes[s.source], target=s.target===null?null:nodes[s.target];
+<span class="ln">107</span>   const ready=!!source &amp;&amp; !!target;
+<span class="ln">108</span>   const same=ready &amp;&amp; C.sameNet(source.nic.ip,target.nic.ip,source.nic.bits);
+<span class="ln">109</span>   const gateway=ready &amp;&amp; !same ? routers.find(r=&gt;[...r.ports.values()].some(p=&gt;p.ip===source.gateway)) : null;
+<span class="ln">110</span>   if (!ready) plan.warnings.push('至少放置两台主机，再连接设备并选择通信端点');
+<span class="ln">111</span>   for (const link of Object.values(links)) link.kbps=link.medium==='p2p'?s.kbps:1000;
+<span class="ln">112</span>   const lanCount=Object.values(links).filter(l=&gt;l.medium==='lan').length;
+<span class="ln">113</span>   clock.arpTimeout=Math.max(1500,lanCount*210);
+<span class="ln">114</span>   clock.annotate=true;
+<span class="ln">115</span>   const outstanding=new Set();
+<span class="ln">116</span>   const waiting=()=&gt;[...routers,...hosts].flatMap(d=&gt;[...d.pending.values()].flat());
+<span class="ln">117</span>   // A bridge cannot infer a lost datagram from one flooded branch. Finish the
+<span class="ln">118</span>   // probe only once there are no live copies or unresolved packets anywhere.
+<span class="ln">119</span>   function settle(job) {
+<span class="ln">120</span>     if (!outstanding.size || !job.frame) return;
+<span class="ln">121</span>     const active=new Set(clock.queue.filter(j=&gt;j.frame?.proto==='DATA').map(j=&gt;j.frame.seq));
+<span class="ln">122</span>     for (const p of waiting()) if (p[9]===17) active.add(C.view(p).getUint16(4));
+<span class="ln">123</span>     for (const key of target.reassembly.groups.keys()) active.add(Number(key.split('/').at(-1)));
+<span class="ln">124</span>     for (const seq of outstanding) if (!active.has(seq)) {
+<span class="ln">125</span>       const last=clock.log.at(-1);
+<span class="ln">126</span>       const why=last?.kind==='SWITCH' &amp;&amp; !last.outputs.length?'交换机无可用出口':
+<span class="ln">127</span>         last?.kind==='WIRE_DROP'?last.message:'无后续可用转发路径';
+<span class="ln">128</span>       clock.record('DROP',job.frame.to,why,{seq});
+<span class="ln">129</span>     }
+<span class="ln">130</span>   }
+<span class="ln">131</span>   let visits=0;
+<span class="ln">132</span>   const step=()=&gt;{
+<span class="ln">133</span>     check(++visits&lt;=44000 &amp;&amp; clock.log.length&lt;48000,'仿真事件过多，请减少设备或发送次数');
+<span class="ln">134</span>     const job=clock.queue[0];
+<span class="ln">135</span>     clock.step();
+<span class="ln">136</span>     settle(job);
+<span class="ln">137</span>   };
+<span class="ln">138</span>   const go=t=&gt;{
+<span class="ln">139</span>     while (clock.queue[0]?.t&lt;=t) step();
+<span class="ln">140</span>     clock.run(t);
+<span class="ln">141</span>   };
+<span class="ln">142</span>   // Arm a one-shot drop at the first real split, even when the small MTU moves.
+<span class="ln">143</span>   let pending=null;
+<span class="ln">144</span>   const record=clock.record.bind(clock);
+<span class="ln">145</span>   clock.record=(kind,node,text,details={})=&gt;{
+<span class="ln">146</span>     const event=record(kind,node,text,details);
+<span class="ln">147</span>     if (kind==='SEND') outstanding.add(event.seq);
+<span class="ln">148</span>     if (kind==='DELIVER' || kind==='DROP') outstanding.delete(event.seq);
+<span class="ln">149</span>     if (kind==='SPLIT' &amp;&amp; s.lose &amp;&amp; !pending) {
+<span class="ln">150</span>       pending={from:node,seq:details.seq,out:details.out,off:details.fragments[1].off};
+<span class="ln">151</span>     }
+<span class="ln">152</span>     return event;
+<span class="ln">153</span>   };
+<span class="ln">154</span>   if (s.lose) for (const link of Object.values(links)) {
+<span class="ln">155</span>     link.filter=(_bytes,info)=&gt;{
+<span class="ln">156</span>       if (pending &amp;&amp; !pending.used &amp;&amp; info.proto==='DATA' &amp;&amp; info.from===pending.from &amp;&amp;
+<span class="ln">157</span>           info.out===pending.out &amp;&amp; info.seq===pending.seq &amp;&amp; info.header.off===pending.off) {
+<span class="ln">158</span>         pending.used=true;
+<span class="ln">159</span>         return false;
+<span class="ln">160</span>       }
+<span class="ln">161</span>       return true;
+<span class="ln">162</span>     };
+<span class="ln">163</span>   }
+<span class="ln">164</span>   // Learn the alternative first so that equal-cost paths have a stable tie break.
+<span class="ln">165</span>   for (const edge of spec.topology.links) if (edge.warmLast &amp;&amp; links[edge.id].up &amp;&amp; links[edge.id].medium==='p2p') {
+<span class="ln">166</span>     const primary=links[edge.id];
+<span class="ln">167</span>     primary.up=false;
+<span class="ln">168</span>     clock.at(-2700,'WARM_PRIMARY',()=&gt;primary.set(true,'预热'));
+<span class="ln">169</span>   }
+<span class="ln">170</span>   for (const r of routers) {
+<span class="ln">171</span>     if (s.rip) r.start(s.period);
+<span class="ln">172</span>     else r.announce=()=&gt;{};
+<span class="ln">173</span>   }
+<span class="ln">174</span>   if (!s.cold) clock.at(-1650,'WARM_ARP',()=&gt;{
+<span class="ln">175</span>     for (const h of hosts) {
+<span class="ln">176</span>       if (!h.nic.up) continue;
+<span class="ln">177</span>       if (h===source &amp;&amp; same &amp;&amp; C.network(h.nic.ip,24)===C.network(target.nic.ip,24)) {
+<span class="ln">178</span>         h.resolve(h.nic,target.nic.ip);
+<span class="ln">179</span>       } else if (routers.some(r=&gt;[...r.ports.values()].some(p=&gt;p.mac &amp;&amp; p.ip===h.gateway))) {
+<span class="ln">180</span>         h.resolve(h.nic,h.gateway);
+<span class="ln">181</span>       }
+<span class="ln">182</span>     }
+<span class="ln">183</span>   });
+<span class="ln">184</span>   go(-1);
+<span class="ln">185</span>   const initial=snapshot(net);
+<span class="ln">186</span>   clock.log=[];
+<span class="ln">187</span>   const actions=s.auto?[{t:s.down,link:s.fault,up:false,source:'定时'},
+<span class="ln">188</span>     {t:s.up,link:s.fault,up:true,source:'定时'}]:[];
+<span class="ln">189</span>   for (const a of spec.actions) actions.push({...a,source:'手动'});
+<span class="ln">190</span>   actions.sort((a,b)=&gt;a.t-b.t);
+<span class="ln">191</span>   for (const a of actions) clock.at(a.t,'ACTION',()=&gt;links[a.link].set(a.up,a.source));
+<span class="ln">192</span>   const last=250+(s.count-1)*s.interval;
+<span class="ln">193</span>   let end=Math.min(96000,Math.ceil(Math.max(ready?last+2500:3000,(actions.at(-1)?.t??0)+s.period+500)/1000)*1000);
+<span class="ln">194</span>   if (ready) for (let i=0;i&lt;s.count;i++) {
+<span class="ln">195</span>     const seq=i+1;
+<span class="ln">196</span>     clock.at(250+i*s.interval,'SEND #'+seq,()=&gt;{
+<span class="ln">197</span>       source.send(seq,target.nic.ip,s.size,s.ttl,s.df);
+<span class="ln">198</span>     });
+<span class="ln">199</span>   }
+<span class="ln">200</span>   go(end);
+<span class="ln">201</span>   while (outstanding.size || clock.queue.some(job=&gt;job.frame) || waiting().length ||
+<span class="ln">202</span>       hosts.some(h=&gt;h.reassembly.groups.size)) {
+<span class="ln">203</span>     check(end&lt;120000,'业务尚未排空，请提高链路速率或减少数据报数量');
+<span class="ln">204</span>     end+=500;
+<span class="ln">205</span>     go(end);
+<span class="ln">206</span>   }
+<span class="ln">207</span>   const events=clock.log;
+<span class="ln">208</span>   const context={now:end,period:s.period,source:s.source,target:s.target,fault:s.fault,
+<span class="ln">209</span>     gateway:gateway?.name??null,destination:target?.nic.ip??null,initial:initial.routes[gateway?.name]??[]};
+<span class="ln">210</span>   const metrics=C.analyzeRun(events,context);
+<span class="ln">211</span>   return {spec,plan,initial,context,end,events,metrics};
+<span class="ln">212</span> }
+<span class="ln">213</span></pre></details>
+<details class="listing"><summary><b>从日志重建指定毫秒的设备状态</b>　<code>workbench/model.js　L215–259</code></summary><pre><span class="ln">215</span> function stateAt(run,time) {
+<span class="ln">216</span>   const t=Math.min(Math.max(Math.floor(time),0),run.end);
+<span class="ln">217</span>   const {plan,initial}=run;
+<span class="ln">218</span>   const routes={},arp={},fdb={},up={};
+<span class="ln">219</span>   for (const [id,rows] of Object.entries(initial.routes)) routes[id]=new Map(rows.map(r=&gt;[r.prefix,r]));
+<span class="ln">220</span>   for (const [id,rows] of Object.entries(initial.arp)) arp[id]=new Map(rows.map(r=&gt;[r.port+'/'+r.ip,r]));
+<span class="ln">221</span>   for (const [id,rows] of Object.entries(initial.fdb)) fdb[id]=new Map(rows.map(r=&gt;[r.mac,r]));
+<span class="ln">222</span>   for (const link of Object.values(plan.links)) up[link.id]=link.up;
+<span class="ln">223</span>   const flying=[], recent=[];
+<span class="ln">224</span>   for (const e of run.events) {
+<span class="ln">225</span>     if (e.t&gt;t) break;
+<span class="ln">226</span>     const id=e.node;
+<span class="ln">227</span>     if (e.kind==='LINK') {
+<span class="ln">228</span>       up[id]=e.up;
+<span class="ln">229</span>       const l=plan.links[id];
+<span class="ln">230</span>       if (!e.up) {
+<span class="ln">231</span>         for (let i=flying.length-1;i&gt;=0;i--) if (flying[i].link===id) flying.splice(i,1);
+<span class="ln">232</span>         for (const [sw,port] of [[l.a,l.aPort],[l.b,l.bPort]]) if (fdb[sw]) {
+<span class="ln">233</span>           for (const [mac,row] of fdb[sw]) if (row.port===port) fdb[sw].delete(mac);
+<span class="ln">234</span>         }
+<span class="ln">235</span>       }
+<span class="ln">236</span>     }
+<span class="ln">237</span>     if (e.kind==='TX' &amp;&amp; t&lt;e.t+e.delay) flying.push(e);
+<span class="ln">238</span>     if (e.kind==='LEARN') fdb[id].set(e.mac,{mac:e.mac,port:e.port,time:e.t});
+<span class="ln">239</span>     if (e.kind==='SWITCH' &amp;&amp; e.input) fdb[id].set(e.src,{mac:e.src,port:e.input,time:e.t});
+<span class="ln">240</span>     if (e.kind==='ARP' &amp;&amp; e.mac) arp[id].set(e.port+'/'+e.ip,{port:e.port,ip:e.ip,mac:e.mac,expires:e.t+60000});
+<span class="ln">241</span>     if (e.kind==='ROUTE') routes[id].set(e.prefix,e.next);
+<span class="ln">242</span>     if (e.kind==='GC') routes[id].delete(e.prefix);
+<span class="ln">243</span>     if (e.kind==='RIP_RX') for (const d of e.decisions) {
+<span class="ln">244</span>       if (d.next &amp;&amp; d.action==='refresh') routes[id].set(d.prefix,d.next);
+<span class="ln">245</span>     }
+<span class="ln">246</span>     if (e.t&gt;=t-350 &amp;&amp; ['DROP','SPLIT','REASSEMBLED','DELIVER','WIRE_DROP'].includes(e.kind)) recent.push(e);
+<span class="ln">247</span>   }
+<span class="ln">248</span>   for (const [id,entries] of Object.entries(routes)) {
+<span class="ln">249</span>     routes[id]=[...entries.values()].map(r=&gt;{
+<span class="ln">250</span>       const port=plan.nodes[id].ports.find(p=&gt;p.name===r.port);
+<span class="ln">251</span>       return {...r,active:r.metric&lt;16 &amp;&amp; !!up[port?.link]};
+<span class="ln">252</span>     });
+<span class="ln">253</span>   }
+<span class="ln">254</span>   for (const id of Object.keys(fdb)) fdb[id]=[...fdb[id].values()];
+<span class="ln">255</span>   for (const id of Object.keys(arp)) arp[id]=[...arp[id].values()].filter(r=&gt;r.expires&gt;t);
+<span class="ln">256</span>   const metrics=C.analyzeRun(run.events,{...run.context,now:t});
+<span class="ln">257</span>   return {t,up,flying,recent,routes,arp,fdb,metrics};
+<span class="ln">258</span> }
+<span class="ln">259</span></pre></details>
+<details class="listing"><summary><b>前端工程装载和后端调用</b>　<code>workbench/ui.js　L244–287</code></summary><pre><span class="ln">244</span> async function load(spec,options={}) {
+<span class="ln">245</span>   if (S.busy) return false;
+<span class="ln">246</span>   pause();
+<span class="ln">247</span>   S.busy=true;document.body.classList.add('busy');
+<span class="ln">248</span>   try {
+<span class="ln">249</span>     let run;
+<span class="ln">250</span>     if (online) {
+<span class="ln">251</span>       const response=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(spec)});
+<span class="ln">252</span>       const body=await response.json();
+<span class="ln">253</span>       if (!response.ok) throw Error(body.error||'仿真服务未返回有效结果');
+<span class="ln">254</span>       run=body;
+<span class="ln">255</span>     } else {
+<span class="ln">256</span>       run=C.simulate(spec);
+<span class="ln">257</span>     }
+<span class="ln">258</span>     if (options.remember!==false) savePrevious();
+<span class="ln">259</span>     S.run=run;
+<span class="ln">260</span>     S.time=Math.max(0,Math.min(options.time??S.time,run.end));
+<span class="ln">261</span>     S.live=C.stateAt(run,S.time);
+<span class="ln">262</span>     if ('selected' in options) S.selected=options.selected;
+<span class="ln">263</span>     if (!run.plan.nodes[S.selected] &amp;&amp; !run.plan.links[S.selected]) S.selected=null;
+<span class="ln">264</span>     if ('outlet' in options) S.outlet=options.outlet;
+<span class="ln">265</span>     if (options.fit) {
+<span class="ln">266</span>       S.router=run.context.gateway??S.selected;
+<span class="ln">267</span>       S.canvas.fit();
+<span class="ln">268</span>     }
+<span class="ln">269</span>     $('engine').textContent=online?'Node.js 本机后端':'离线仿真内核';
+<span class="ln">270</span>     S.busy=false;
+<span class="ln">271</span>     clearFocus();updateFields();setTool('select');
+<span class="ln">272</span>     render();
+<span class="ln">273</span>     if (options.note) msg(options.note);
+<span class="ln">274</span>     return true;
+<span class="ln">275</span>   } catch (e) {
+<span class="ln">276</span>     if (!(e instanceof Error) || e.name==='TypeError' || e.name==='ReferenceError') console.error(e);
+<span class="ln">277</span>     if (S.run) updateFields();
+<span class="ln">278</span>     const text=e.message==='Failed to fetch'?'无法连接本机后端，请重新启动服务，或直接打开离线版。':e.message;
+<span class="ln">279</span>     if (dlg.open &amp;&amp; $('form-error')) $('form-error').textContent=text;
+<span class="ln">280</span>     else msg(text,true);
+<span class="ln">281</span>     if (!S.run) {$('notice').textContent=text;$('engine').textContent='仿真未就绪';}
+<span class="ln">282</span>     return false;
+<span class="ln">283</span>   } finally {
+<span class="ln">284</span>     S.busy=false;document.body.classList.remove('busy');
+<span class="ln">285</span>     if (S.live) buttons();
+<span class="ln">286</span>   }
+<span class="ln">287</span> }</pre></details>
+<details class="listing"><summary><b>播放与时间游标</b>　<code>workbench/ui.js　L174–182</code></summary><pre><span class="ln">174</span> function frame(now) {
+<span class="ln">175</span>   if (!S.playing) return;
+<span class="ln">176</span>   const limit=stopTime??S.run.end;
+<span class="ln">177</span>   S.time=Math.min(limit,S.time+Math.min(100,Math.max(0,now-lastFrame))*Number($('speed').value));
+<span class="ln">178</span>   lastFrame=now;
+<span class="ln">179</span>   if (S.time&gt;=limit) {pause();render();return;}
+<span class="ln">180</span>   render(false);
+<span class="ln">181</span>   nextFrame=requestAnimationFrame(frame);
+<span class="ln">182</span> }</pre></details>
+<details class="listing"><summary><b>按原报关联链路帧与首部字段</b>　<code>workbench/inspect.js　L308–332</code></summary><pre><span class="ln">308</span> function frames(p) {
+<span class="ln">309</span>   if (!p) return empty('还没有数据报。')+btn('定位首包','first','packet','plain');
+<span class="ln">310</span>   const sent=events(p).filter(e=&gt;e.kind==='TX' &amp;&amp; e.proto==='DATA');
+<span class="ln">311</span>   if (!sent.length) return empty(p.reason||'数据报正在等待出口。可检查下方 ARP / MAC 事件，或单步推进。');
+<span class="ln">312</span>   const chosen=S.run.events[S.chosen];
+<span class="ln">313</span>   const item=sent.find(e=&gt;e.n===S.chosen)??(chosen?.kind==='SPLIT' &amp;&amp; chosen.seq===p.seq?
+<span class="ln">314</span>     sent.find(e=&gt;e.from===chosen.node &amp;&amp; e.n&gt;chosen.n &amp;&amp; e.header.off===chosen.fragments[S.part]?.off):null)??sent.at(-1);
+<span class="ln">315</span>   const h=item.header,lan=item.medium==='lan',sender=S.run.plan.nodes[item.from];
+<span class="ln">316</span>   const list=sent.map(e=&gt;tr([fmt(e.t),e.from+' → '+e.to,e.medium==='lan'?'以太网':'PPP',e.header.ttl,
+<span class="ln">317</span>     e.header.off,e.header.len,e.frameBytes,e.queued],choice('frame',e.n,e.n===item.n)));
+<span class="ln">318</span>   const explanation=lan?(sender.type==='switch'?'交换机按 MAC 表转发，保留原帧地址和 IP 首部。':
+<span class="ln">319</span>     sender.type==='host'?'主机以 ARP 解析下一跳，生成以太网帧。':'路由器按下一跳重新封装以太网帧。'):
+<span class="ln">320</span>     '路由器间使用 PPP，协议字段 0x'+item.frameProtocol+' 表示 IPv4，无需 ARP 或以太网 MAC 地址。';
+<span class="ln">321</span>   const details=lan?'源 MAC '+item.smac+'　→　目的 MAC '+item.dmac+'　·　FCS 0x'+item.fcs:
+<span class="ln">322</span>     '帧首 '+item.frameHead+' …　转义 '+item.frameEscapes+' B　·　FCS 0x'+item.frameFcs;
+<span class="ln">323</span>   return h3('原报 #'+p.seq+'　'+item.from+' / '+item.out+' → '+item.to+' / '+item.into,
+<span class="ln">324</span>     '&lt;div class="row"&gt;'+btn('查看首部','frameip',item.n)+btn('定位到拓扑','locate',item.n,'plain')+'&lt;/div&gt;')+
+<span class="ln">325</span>     '&lt;div class="minor"&gt;IP '+h.src+' → '+h.dst+'　·　TTL '+h.ttl+'　·　偏移 '+h.off+'　·　首部校验和 '+hex(h.sum)+'&lt;/div&gt;'+
+<span class="ln">326</span>     '&lt;div class="hexline"&gt;&lt;code&gt;'+details+'&lt;/code&gt;&lt;/div&gt;'+
+<span class="ln">327</span>     '&lt;div class="formula"&gt;'+item.frameBytes+' B × 8 / '+item.kbps+' kb/s　向上取整为 '+item.serialization+
+<span class="ln">328</span>     ' ms　+　传播 '+item.propagation+' ms　=　'+item.delay+' ms&lt;/div&gt;'+
+<span class="ln">329</span>     '&lt;p class="minor"&gt;'+explanation+' 实际发送前排队 '+item.queued+' ms，排队时长单列。&lt;/p&gt;'+
+<span class="ln">330</span>     '&lt;div class="scroll"&gt;'+table(['发送 / s','发送方向','封装','TTL','片偏移','IP / B','帧 / B','队列 / ms'],list)+'&lt;/div&gt;'+
+<span class="ln">331</span>     hint('点击任一行检查当时的封装。表中仅列当前时刻前已经发出的数据帧，是否送达请核对目的端记录。');
+<span class="ln">332</span> }</pre></details>
+<details class="listing"><summary><b>将事件插值成可点击的 SVG 信封</b>　<code>workbench/canvas.js　L169–191</code></summary><pre><span class="ln">169</span> function animate() {
+<span class="ln">170</span>   const enabled=$('control').checked;
+<span class="ln">171</span>   const active=S.live.flying.filter(e=&gt;e.proto!=='RIP' || enabled);
+<span class="ln">172</span>   $('traffic').innerHTML=active.map(e=&gt;{
+<span class="ln">173</span>     const ratio=Math.max(0,Math.min(1,(S.time-e.t)/e.delay)),a=pos(e.from),b=pos(e.to);
+<span class="ln">174</span>     if (!a || !b) return '';
+<span class="ln">175</span>     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+<span class="ln">176</span>     const inset=Math.min(.32,27/d),q=inset+ratio*(1-inset*2);
+<span class="ln">177</span>     const shift=e.proto==='RIP'?13:e.proto==='ARP'?-11:0;
+<span class="ln">178</span>     const x=a.x+q*dx-shift*dy/d,y=a.y+q*dy+shift*dx/d;
+<span class="ln">179</span>     let shape;
+<span class="ln">180</span>     if (e.proto==='DATA') {
+<span class="ln">181</span>       const split=e.header.off || e.header.mf;
+<span class="ln">182</span>       shape='&lt;use href="#envelope"/&gt;';
+<span class="ln">183</span>       if (split) shape+='&lt;g transform="translate(0 17)"&gt;&lt;rect x="-14" y="-8" width="28" height="14" rx="2" fill="#fff" stroke="#9cb2cb"/&gt;&lt;text text-anchor="middle" font-size="11" font-weight="600" fill="#174776" y="3"&gt;'+e.header.off+'&lt;/text&gt;&lt;/g&gt;';
+<span class="ln">184</span>     } else {
+<span class="ln">185</span>       const fail=e.proto==='ICMP',c=fail?'#a43c32':'#52657d';
+<span class="ln">186</span>       shape='&lt;rect x="-19" y="-9" width="38" height="18" rx="3" fill="white" stroke="'+c+'" stroke-width="1.4"/&gt;&lt;text font-size="11" font-weight="600" text-anchor="middle" fill="'+c+'" y="4"&gt;'+e.proto+'&lt;/text&gt;';
+<span class="ln">187</span>     }
+<span class="ln">188</span>     return '&lt;g data-proto="'+e.proto+'" data-flight="'+e.n+'" transform="translate('+x.toFixed(2)+' '+y.toFixed(2)+')"&gt;&lt;title&gt;'+
+<span class="ln">189</span>       esc(e.proto==='DATA'?'原报 #'+e.seq+' · 偏移 '+e.header.off+' · 点击检查':e.proto+' · '+e.from+' → '+e.to)+'&lt;/title&gt;'+shape+'&lt;/g&gt;';
+<span class="ln">190</span>   }).join('');
+<span class="ln">191</span> }</pre></details>
+</section>
+<section id="evidence"><h2><small>09</small>对照实验和数据口径</h2>
+<p>标准工程从 0.250 s 开始每 500 ms 发一次，持续 30 包。定位“运行到底 → 实验曲线”。下表由生成本页时的仿真程序直接复算。结果对应固定输入，修改工程后应使用新导出的数据。</p>
+<div class="wide"><table><tr><th>按发送时刻分组</th><th>发送</th><th>交付</th><th>丢失</th><th>生成片数</th></tr>
+<tr><td>正常　t &lt; 5 s</td><td>10</td><td>10</td><td>0</td><td>0</td></tr><tr><td>断链　5 ≤ t &lt; 11 s</td><td>12</td><td>10</td><td>2</td><td>30</td></tr><tr><td>恢复　t ≥ 11 s</td><td>8</td><td>8</td><td>0</td><td>0</td></tr>
+<tr><th>合计</th><th>30</th><th>28</th><th>2</th><th>30</th></tr></table></div>
+<ul>
+<li><b>路由稳定耗时</b>从链路事件到源网关对目的地址最后一次切换到可达路由，并观察至少一个完整通告周期确认稳定。断开后 1053 ms，恢复后 53 ms。该数值只代表此网关和目的地址。</li>
+<li><b>采样业务中断</b>从本阶段首次失败原报的发送到其后首次成功交付。这里为 6.750 − 5.250 = 1.500 s。受发包频率与传输时间影响。缺少完整样本时留空。</li>
+<li><b>丢包率</b>按丢失原报 / 发送原报计算，整轮为 2 / 30 ≈ 6.67%。待决单列。分片数按每次分片动作生成的子片累加，普通整包计 0，逐跳重复转发不重复计数。</li>
+</ul>
+<h3>一次只改变一个条件</h3>
+<div class="wide"><table><tr><th>实验条件</th><th>交付</th><th>丢失</th><th>片数</th><th>观察结果</th></tr>
+<tr><td>标准校园网</td><td>28</td><td>2</td><td>30</td><td>主链故障期间第 11、12 号原报无路由</td></tr><tr><td>R2 → R3 出口 MTU 1500 B</td><td>28</td><td>2</td><td>0</td><td>路径仍改变，整包通过</td></tr><tr><td>DF 设为 1</td><td>18</td><td>12</td><td>0</td><td>改道后超长的 10 包另被丢弃，尝试报告 ICMP 3/4</td></tr><tr><td>丢弃首组第 2 片</td><td>27</td><td>3</td><td>30</td><td>第 13 号原报缺片，重组超时</td></tr><tr><td>关闭 RIP 学习</td><td>0</td><td>30</td><td>0</td><td>R1 没有去远端局域网的路由</td></tr><tr><td>初始 TTL 设为 1</td><td>0</td><td>30</td><td>0</td><td>到第一台路由器即过期，ICMP 11/0</td></tr></table></div>
+<p>“导出曲线 SVG”按当前游标生成路由、时延与收发时间线，适合插入报告。要导出全程，先选“查看整轮”。逐包 CSV 能在表格软件中重画曲线。事件 JSON 可复核报文字段和先后次序。可编辑工程只保存输入，打开时不读入先前的路由表或统计结果。</p>
+<details class="listing"><summary><b>以同一原报为单位连接收发时刻</b>　<code>workbench/charts.js　L55–87</code></summary><pre><span class="ln">55</span> function timeline() {
+<span class="ln">56</span>   const m=S.live.metrics,w=736,h=119,bottom=94;
+<span class="ln">57</span>   const x=t=&gt;58+658*t/S.run.end;
+<span class="ln">58</span>   let html='&lt;svg class="graph" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="原报发送和交付时间线"&gt;';
+<span class="ln">59</span>   for (let i=0;i&lt;=6;i++) {
+<span class="ln">60</span>     const t=i*S.run.end/6;
+<span class="ln">61</span>     html+=line(x(t),10,x(t),bottom,'#e2e6ec')+text(x(t),bottom+16,(+(t/1000).toFixed(1))+(i===6?' s':''),i===0?'start':i===6?'end':'middle');
+<span class="ln">62</span>   }
+<span class="ln">63</span>   for (const q of m.intervals) {
+<span class="ln">64</span>     if (!q.up) html+='&lt;rect x="'+x(q.t)+'" y="10" width="'+(x(q.until)-x(q.t))+'" height="84" fill="#657b92" opacity=".08"/&gt;';
+<span class="ln">65</span>   }
+<span class="ln">66</span>   for (const [v,y] of [['发送',21],['交付',53],['丢失',85]]) {
+<span class="ln">67</span>     html+=line(58,y,716,y)+text(45,y+4,v,'end');
+<span class="ln">68</span>   }
+<span class="ln">69</span>   for (const p of m.packets) {
+<span class="ln">70</span>     const tx=x(p.sent),lost=!!p.reason;
+<span class="ln">71</span>     const failed=lost?p.events.map(i=&gt;S.run.events[i]).findLast(e=&gt;e.kind==='DROP'||e.kind==='WIRE_DROP')?.t:null;
+<span class="ln">72</span>     const end=lost?failed:p.delivered,y=lost?85:53;
+<span class="ln">73</span>     const label='#'+p.seq+'　发送 '+fmt(p.sent)+' s　'+(end==null?'待决':(lost?'丢失 ':'交付 ')+fmt(end)+' s');
+<span class="ln">74</span>     html+='&lt;g data-seq="'+p.seq+'" class="hit"&gt;&lt;title&gt;'+esc(label)+'&lt;/title&gt;';
+<span class="ln">75</span>     if (end!=null) {
+<span class="ln">76</span>       const rx=x(end);
+<span class="ln">77</span>       html+=line(tx,21,rx,y,lost?'#a64837':'#7192b4',lost?'3 2':'');
+<span class="ln">78</span>       html+=lost?'&lt;path d="M'+(rx-4)+' '+(y-4)+'l8 8m0-8l-8 8" stroke="#a53a30" stroke-width="2"/&gt;':
+<span class="ln">79</span>         '&lt;circle cx="'+rx+'" cy="'+y+'" r="3.5" fill="#245e98"/&gt;';
+<span class="ln">80</span>       html+='&lt;circle cx="'+rx+'" cy="'+y+'" r="7" fill="transparent"/&gt;';
+<span class="ln">81</span>     }
+<span class="ln">82</span>     html+='&lt;circle cx="'+tx+'" cy="21" r="3" fill="#fff" stroke="#375e86" stroke-width="1.4"/&gt;'+
+<span class="ln">83</span>       '&lt;circle cx="'+tx+'" cy="21" r="7" fill="transparent"/&gt;&lt;/g&gt;';
+<span class="ln">84</span>   }
+<span class="ln">85</span>   return html+line(x(S.time),9,x(S.time),95,'#45688c','3 3')+'&lt;/svg&gt;';
+<span class="ln">86</span> }
+<span class="ln">87</span></pre></details>
+<details class="listing"><summary><b>按发送阶段归组与迟到事件回填</b>　<code>workbench/metrics.js　L79–147</code></summary><pre><span class="ln">79</span> function analyzeRun(events,context) {
+<span class="ln">80</span>   const {now,period,source,target,fault,destination}=context;
+<span class="ln">81</span>   const {routes,update}=routeHistory(context);
+<span class="ln">82</span>   const packets=[],bySeq=new Map(),intervals=[],starts=[];
+<span class="ln">83</span>   let phase='normal',interval=null;
+<span class="ln">84</span>   // Consume the log in its original order, including same-millisecond manual actions.
+<span class="ln">85</span>   for (const e of events) {
+<span class="ln">86</span>     if (e.t&gt;now) break;
+<span class="ln">87</span>     if (e.t&lt;0) continue;
+<span class="ln">88</span>     if (e.kind==='LINK' &amp;&amp; fault!=null &amp;&amp; e.node===fault) {
+<span class="ln">89</span>       if (interval) interval.until=e.t;
+<span class="ln">90</span>       phase=e.up?'up':'down';
+<span class="ln">91</span>       interval={t:e.t,up:e.up,until:now,routeMs:null,confirmed:false,
+<span class="ln">92</span>         outageMs:null,firstFailed:null,firstDelivered:null};
+<span class="ln">93</span>       intervals.push(interval);
+<span class="ln">94</span>       starts.push(packets.length);
+<span class="ln">95</span>     } else if (e.kind==='ROUTE' || e.kind==='GC') {
+<span class="ln">96</span>       const changed=update(e);
+<span class="ln">97</span>       if (interval &amp;&amp; changed) interval.routeMs=changed.metric&lt;16?e.t-interval.t:null;
+<span class="ln">98</span>     } else if (e.kind==='SEND') {
+<span class="ln">99</span>       if (e.node!==source || (e.header?.dst &amp;&amp; e.header.dst!==destination)) continue;
+<span class="ln">100</span>       const packet={seq:e.seq,sent:e.t,delivered:null,reason:null,parts:0,path:[source],
+<span class="ln">101</span>         events:[e.n],phase,icmp:null};
+<span class="ln">102</span>       packets.push(packet);
+<span class="ln">103</span>       bySeq.set(e.seq,{packet,leaves:1,missing:new Set(),frontier:new Set(),failedLastHop:new Set(),
+<span class="ln">104</span>         paths:new Map([[source,packet.path]])});
+<span class="ln">105</span>     } else if (e.seq!=null) {
+<span class="ln">106</span>       const state=bySeq.get(e.seq);
+<span class="ln">107</span>       if (state) packetEvent(state,e,source,target);
+<span class="ln">108</span>     }
+<span class="ln">109</span>   }
+<span class="ln">110</span>
+<span class="ln">111</span>   // Partial loss waits for an explicit reassembly timeout or another terminal event.
+<span class="ln">112</span>   for (const {packet:p,leaves,missing,frontier,failedLastHop,wireReason} of bySeq.values()) {
+<span class="ln">113</span>     // Each host has one NIC. Once its final link fails, sibling copies cannot reach it.
+<span class="ln">114</span>     const allLost=missing.size===leaves &amp;&amp; (!frontier.size || failedLastHop.size===leaves);
+<span class="ln">115</span>     if (p.delivered===null &amp;&amp; p.reason===null &amp;&amp; allLost) {
+<span class="ln">116</span>       p.reason=p.parts?'全部分片均在链路层丢失':wireReason;
+<span class="ln">117</span>     }
+<span class="ln">118</span>   }
+<span class="ln">119</span>
+<span class="ln">120</span>   const phases=Object.keys(phaseNames).map(phase=&gt;({phase,sent:0,received:0,lost:0,pending:0,fragments:0}));
+<span class="ln">121</span>   const totals={sent:0,received:0,lost:0,pending:0,fragments:0};
+<span class="ln">122</span>   for (const p of packets) {
+<span class="ln">123</span>     const group=phases.find(g=&gt;g.phase===p.phase);
+<span class="ln">124</span>     const key=p.delivered!==null?'received':p.reason!==null?'lost':'pending';
+<span class="ln">125</span>     group.sent++;
+<span class="ln">126</span>     group[key]++;
+<span class="ln">127</span>     group.fragments+=p.parts;
+<span class="ln">128</span>     totals.sent++;
+<span class="ln">129</span>     totals[key]++;
+<span class="ln">130</span>     totals.fragments+=p.parts;
+<span class="ln">131</span>   }
+<span class="ln">132</span>
+<span class="ln">133</span>   // Resolve each window only after late timeouts and deliveries have been attributed to SENDs.
+<span class="ln">134</span>   for (const [i,w] of intervals.entries()) {
+<span class="ln">135</span>     w.confirmed=w.routeMs!==null &amp;&amp; w.until-w.t-w.routeMs&gt;=period;
+<span class="ln">136</span>     const end=starts[i+1]??packets.length;
+<span class="ln">137</span>     for (let j=starts[i];j&lt;end;j++) {
+<span class="ln">138</span>       const p=packets[j];
+<span class="ln">139</span>       if (p.reason!==null) w.firstFailed??=p.sent;
+<span class="ln">140</span>       if (w.firstFailed!==null &amp;&amp; p.delivered!==null &amp;&amp;
+<span class="ln">141</span>           (w.firstDelivered===null || p.delivered&lt;w.firstDelivered)) w.firstDelivered=p.delivered;
+<span class="ln">142</span>     }
+<span class="ln">143</span>     if (w.firstDelivered!==null) w.outageMs=w.firstDelivered-w.firstFailed;
+<span class="ln">144</span>   }
+<span class="ln">145</span>   return {...totals,packets,phases,routes,intervals};
+<span class="ln">146</span> }
+<span class="ln">147</span></pre></details>
+</section>
+<section id="demo"><h2><small>10</small>三天排期与现场演示</h2>
+<h3>三分钟操作顺序</h3>
+<ol><li>打开“文件 → 标准校园网”，演示可拖动设备、连线、删除与撤销。左栏设置源端、目的端和出口参数，在“协议计算”说明两台主机的网络号与默认网关。</li>
+<li>点“主路”和“断链”。看 R1 的路由表和底部 RIP 更新。点“分片”，打开“协议计算 → RIP 选路”，解释 R2 上报的 3 为什么变成本机的 4。</li>
+<li>回到网络拓扑，点击第二个信封。用 600 ÷ 8 解释 75，打开 IPv4 首部，试减 TTL。切回分片与重组，按“下一次接收”到完整交付。</li>
+<li>点“回切”和“运行到底”，查看曲线并导出。保持故障计划，改 R2 → R3 的出口 MTU 为 1500，再跑一轮。请听众判断路径与分片数各会怎样变化。</li></ol>
+<div class="wide"><table><tr><th>成员与模块</th><th>第 1 天　读代码与基线</th><th>第 2 天　独立改动和对照</th><th>第 3 天　验收和留证</th></tr>
+<tr><td>1　架构与后端</td><td>复跑接口和时钟</td><td>调整速率与传播时延</td><td>提交工程、命令和对账结果</td></tr>
+<tr><td>2　拓扑与二层</td><td>复现接线与地址分配</td><td>加交换机和主机，改掩码</td><td>对照 MAC、ARP 与失败日志</td></tr>
+<tr><td>3　RIP 选路</td><td>手算报文和距离向量</td><td>改周期，分别断开不同链路</td><td>给出路由变化时间线</td></tr>
+<tr><td>4　IPv4</td><td>复核首部和校验和</td><td>改 MTU、DF，注入一次缺片</td><td>核对各片和重组缓存</td></tr>
+<tr><td>5　动画与统计</td><td>对齐事件和画面</td><td>核对分阶段 CSV 和图</td><td>组织演示、报告和分工签名</td></tr></table></div>
+<p>建议每人留下自己实际修改和测试的记录。以上只作分工计划，报告署名、分工签字和学号需按实际情况填写。</p>
+<h3>模型边界</h3>
+<p>单源单目的 UDP 业务，最多 32 台设备、48 条链路、60 份原报。每台主机一个网口，一个局域网至多一个路由器接口，PPP 作为路由器间链路。默认 ARP 和路由预热，RIP 周期 2 s、超时 12 s、垃圾回收 8 s，采用立即触发、只通告局域网前缀、每前缀单一路由。没有实现认证、全套请求处理、生成树、拥塞控制协议或 IPv4 选项。时间为教学仿真值，与 Packet Tracer 或实体设备分别计量。</p>
+<p>设备和报文在内存中运行。只需普通电脑、键鼠及现代 Edge 或 Chrome。浏览器离线版无需安装依赖，独立进程使用 Node.js 22 或更新版本。具体启动步骤见环境配置说明。</p>
+<h3>设计依据与延伸阅读</h3>
+<p>《计算机网络课程设计动员+成绩评定标准》§3.2、§4.1、§4.2、§5.2.2、表 4.1 和表 4.2。《计算机网络课程设计课题六七八参考资料》阅读器页序 2–3、42–48，参考字段组织和计算方法。代码清单从本地工程源码截取。</p>
+<p>协议规范可查 RFC 791 §3.1–3.2（IPv4）、RFC 792（ICMP）、RFC 826（ARP）、RFC 1071（反码校验）、RFC 1662（PPP 帧）、RFC 2453 §3.4–3.10 和第 4 节（RIPv2）。本页和工作台均可离线使用。</p>
+</section>
+</article></main>
+<script>
+const all=document.getElementById('all'),items=Array.from(document.querySelectorAll('details'));
+function sync(){all.textContent=items.every(d=>d.open)?'折叠全部代码':'展开全部代码';}
+all.onclick=()=>{const show=items.some(d=>!d.open);items.forEach(d=>d.open=show);sync();};
+items.forEach(d=>d.addEventListener('toggle',sync));
+document.getElementById('print').onclick=()=>window.print();
+const links=Array.from(document.querySelectorAll('nav a')),sections=Array.from(document.querySelectorAll('section'));
+function highlight(){
+  const y=document.documentElement.scrollHeight-innerHeight-scrollY;
+  const id=y<2?sections.length-1:Math.max(0,sections.findLastIndex(s=>s.getBoundingClientRect().top<=110));
+  links.forEach((link,i)=>link.classList.toggle('current',i===id));
+}
+window.addEventListener('scroll',highlight,{passive:true});highlight();
+</script>
+</body></html>

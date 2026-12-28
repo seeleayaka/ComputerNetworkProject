@@ -7,3 +7,5 @@ Thumbs.db
 *.log
 packet-tracer/**/__pycache__/
 packet-tracer/**/*.pyc
+workbench/**/__pycache__/
+workbench/**/*.pyc

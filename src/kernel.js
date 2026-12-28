@@ -79,6 +79,8 @@
     constructor(name,a,b,medium,up=true,delay=10) {
       C.check(!a.link && !b.link && a.owner.clock===b.owner.clock,'端口连接错误');
       Object.assign(this,{name,a,b,medium,up,delay,epoch:0,clock:a.owner.clock});
+      this.kbps=0;
+      this.freeAt=new Map();
       this.filter=null;
       this.frameFault=null;
       a.link=b.link=this;
@@ -86,6 +88,7 @@
     set(up, source='手动') {
       if (this.up === up) return;
       this.up=up; this.epoch++;
+      this.freeAt.clear();
       this.clock.record('LINK',this.name,(up?'连接建立':'链路断开')+'（'+source+'）',{up,source});
       for (const port of [this.a,this.b]) port.owner.linkChanged?.(port,up);
     }
@@ -103,20 +106,39 @@
       // Keep the IP length for MTU inspection. Only the encoded frame crosses the serial link.
       const serial=this.medium==='p2p';
       const frame=serial ? C.ppp(copy,info).slice() : copy;
-      const tx=this.clock.record('TX',from.owner.name,info.from+' → '+info.to+'　'+info.bytes+' B',info);
-      if (serial) this.frameFault?.(frame,tx);
-      this.clock.after(this.delay,'RX '+to.owner.name,()=>{
-        if (!this.up || epoch!==this.epoch) { drop('传输期间链路中断'); return; }
-        let payload=frame;
-        if (serial) {
-          try { payload=C.readPpp(frame).data; }
-          catch (err) {
-            drop(err.message,{tx:tx.n,receivedHead:C.dump(frame.subarray(0,16))});
-            return;
+      // In the workbench each direction has its own FIFO transmitter. A bit per
+      // millisecond is a decimal kilobit per second. Legacy labs use zero cost.
+      const ready=this.clock.now;
+      const start=Math.max(ready,this.freeAt.get(from)??ready);
+      if (this.kbps) {
+        const duration=Math.ceil(frame.length*8/this.kbps);
+        this.freeAt.set(from,start+duration);
+        Object.assign(info,{queued:start-ready,serialization:duration,delay:this.delay+duration,
+          propagation:this.delay,frameBytes:frame.length,kbps:this.kbps});
+      }
+      const depart=()=>{
+        if (!this.up || epoch!==this.epoch) { drop('排队期间链路中断'); return; }
+        const tx=this.clock.record('TX',from.owner.name,info.from+' → '+info.to+'　'+info.bytes+' B',info);
+        if (serial) this.frameFault?.(frame,tx);
+        const arrival=this.clock.after(info.delay,'RX '+to.owner.name,()=>{
+          if (!this.up || epoch!==this.epoch) { drop('传输期间链路中断',{tx:tx.n}); return; }
+          let payload=frame;
+          if (serial) {
+            try { payload=C.readPpp(frame).data; }
+            catch (err) {
+              drop(err.message,{tx:tx.n,receivedHead:C.dump(frame.subarray(0,16))});
+              return;
+            }
           }
-        }
-        to.owner.receive(to,payload);
-      });
+          to.owner.receive(to,payload);
+        });
+        if (this.kbps && info.proto!=='RIP') arrival.frame=info;
+      };
+      if (start===ready) depart();
+      else {
+        const queued=this.clock.at(start,'DEQUEUE '+this.name,depart);
+        if (info.proto!=='RIP') queued.frame=info;
+      }
       return true;
     }
   }

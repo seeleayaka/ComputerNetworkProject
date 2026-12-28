@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>校园网实验台 · RIP 与 IPv4</title>
+  <link rel="stylesheet" href="ui.css">
+  <script defer src="../src/wire.js"></script>
+  <script defer src="../src/ipv4.js"></script>
+  <script defer src="../src/ppp.js"></script>
+  <script defer src="../src/kernel.js"></script>
+  <script defer src="../src/lan.js"></script>
+  <script defer src="../src/rip.js"></script>
+  <script defer src="network.js"></script>
+  <script defer src="metrics.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="canvas.js"></script>
+  <script defer src="inspect.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="ui.js"></script>
+</head>
+<body>
+  <header class="titlebar">
+    <span class="brand"><i data-icon="network"></i>校园网实验台</span>
+    <span class="title">RIP 链路故障恢复与 IPv4 分片</span>
+    <span class="flex"></span>
+    <span class="engine" id="engine">正在加载内核</span>
+    <button id="help" title="实验说明与快捷键（F1）"><i data-icon="help"></i>实验说明</button>
+    <a href="design.html" id="design" target="_blank" rel="noopener"><i data-icon="book"></i>算法与源码</a>
+  </header>
+  <nav id="ribbon" aria-label="工作台工具">
+    <button class="file" id="file" aria-expanded="false">文件<i data-icon="down"></i></button>
+    <div class="tools">
+      <button data-do="open" title="打开本地工程（Ctrl+O）"><i data-icon="open"></i>打开</button>
+      <button data-do="save" title="保存可编辑工程（Ctrl+S）"><i data-icon="save"></i>保存</button>
+      <button data-do="undo" title="撤销编辑（Ctrl+Z）"><i data-icon="undo"></i>撤销</button>
+      <button data-do="redo" title="重做编辑（Ctrl+Y）"><i data-icon="redo"></i>重做</button>
+    </div>
+    <div class="tools">
+      <button data-tool="select" title="选择或拖动设备，双击编辑属性（Esc）" aria-pressed="true"><i data-icon="cursor"></i>选择</button>
+      <button draggable="true" data-tool="host" title="点击后在画布放置主机，或直接拖入"><i data-icon="host"></i>主机</button>
+      <button draggable="true" data-tool="switch" title="点击放置或拖入交换机"><i data-icon="switch"></i>交换机</button>
+      <button draggable="true" data-tool="router" title="点击放置或拖入路由器"><i data-icon="router"></i>路由器</button>
+      <button data-tool="wire" title="依次点击两台设备连线（L）"><i data-icon="wire"></i>连线</button>
+      <button data-do="remove" title="删除选中对象及其连线（Delete），可撤销"><i data-icon="trash"></i>删除</button>
+    </div>
+    <div class="tools">
+      <button id="toggle" title="切换选中链路或故障链路"><i data-icon="cut"></i><span>断开链路</span></button>
+      <button id="one" title="播放到下一份原报完成或丢失"><i data-icon="mail"></i>跟踪一包</button>
+      <button id="complete" title="直接运行至实验结束"><i data-icon="finish"></i>运行到底</button>
+      <button data-do="csv" title="导出本轮逐包记录 CSV"><i data-icon="export"></i>导出数据</button>
+    </div>
+    <div class="flex"></div>
+    <button class="sidebtn" id="leftbtn" title="显示或隐藏参数栏" aria-label="切换参数栏"><i data-icon="leftpanel"></i></button>
+    <button class="sidebtn" id="rightbtn" title="显示或隐藏检查栏" aria-label="切换检查栏"><i data-icon="rightpanel"></i></button>
+  </nav>
+  <div id="menu" hidden>
+    <button data-do="campus">标准校园网</button><button data-do="teaching">教学楼扩容</button>
+    <button data-do="lan">同网段与 ARP</button><button data-do="blank">新建空白拓扑</button>
+    <hr><button data-do="open">打开工程 JSON</button><button data-do="save">保存工程 JSON</button>
+    <button data-do="csv">导出逐包 CSV</button><button data-do="trace">导出仿真事件 JSON</button>
+  </div>
+  <input type="file" id="upload" accept=".json" hidden>
+  <div id="work">
+    <aside id="left" class="pane">
+      <h2>输入与参数<button class="square" data-do="closeleft" title="收起参数栏"><i data-icon="collapse"></i></button></h2>
+      <div class="fields">
+        <details open><summary>通信设置</summary>
+          <div class="inner">
+            <label>源主机<select data-set="source" id="source"></select></label>
+            <label>目的主机<select data-set="target" id="target"></select></label>
+            <label>IP 总长<span><input type="number" min="32" max="1500" data-set="size" id="size"> B</span></label>
+            <label>初始 TTL<input type="number" min="1" max="255" data-set="ttl" id="ttl"></label>
+            <label>发送间隔<span><input type="number" min="200" max="1250" data-set="interval" id="interval"> ms</span></label>
+            <label>发送数量<span><input type="number" min="1" max="60" data-set="count" id="count"> 个</span></label>
+            <label class="tick"><input type="checkbox" data-set="df" id="df">禁止分片（DF）</label>
+          </div>
+        </details>
+        <details open><summary>链路故障</summary>
+          <div class="inner">
+            <label>故障链路<select data-set="fault" id="fault"></select></label>
+            <label class="tick"><input type="checkbox" id="auto" data-set="auto">定时断开与恢复</label>
+            <label>断开时刻<span><input type="number" min="0" max="85" step="0.001" data-set="down" id="down"> s</span></label>
+            <label>恢复时刻<span><input type="number" min="0.001" max="89" step="0.001" data-set="up" id="up"> s</span></label>
+          </div>
+        </details>
+        <details open><summary>路由与分片</summary>
+          <div class="inner">
+            <label>PPP 出口<select id="bottleneck"></select></label>
+            <label>出口 MTU<span><input type="number" min="68" max="1500" id="mtu"> B</span></label>
+            <label>RIP 周期<span><input type="number" min="1" max="4" step="0.001" id="period" data-set="period"> s</span></label>
+            <label>PPP 速率<span><input type="number" min="64" max="10000" id="kbps" data-set="kbps"> kb/s</span></label>
+          </div>
+        </details>
+        <details><summary>对照实验</summary>
+          <div class="inner">
+            <label class="tick"><input type="checkbox" id="rip" data-set="rip">启用 RIPv2 学习</label>
+            <label class="tick"><input type="checkbox" id="cold" data-set="cold">从空 ARP 缓存开始</label>
+            <label class="tick"><input type="checkbox" id="lose" data-set="lose">丢弃首组的第 2 片</label>
+            <button data-do="clear" class="plain">清除手动断链记录</button>
+          </div>
+        </details>
+        <div id="hints" class="hint"></div>
+      </div>
+    </aside>
+    <main>
+      <section id="view">
+        <div class="tabs" id="views">
+          <button data-view="topo" aria-selected="true">网络拓扑</button>
+          <button data-view="calc">协议计算</button>
+          <button data-view="plots">实验曲线</button>
+          <div class="flex"></div>
+          <div id="scalers">
+            <button data-do="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+            <button data-do="scale" id="scale" title="缩放到 100%">100%</button>
+            <button data-do="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+            <button data-do="fit" title="适应画布（F）" aria-label="适应画布"><i data-icon="fit"></i></button>
+          </div>
+        </div>
+        <div id="plane">
+          <svg id="scene" viewBox="0 0 1000 440" aria-label="可编辑网络拓扑" tabindex="0">
+            <defs id="symbols"></defs>
+            <g id="wires"></g><g id="devices"></g><g id="traffic"></g><g id="preview"></g>
+          </svg>
+          <div id="canvas-guide" hidden></div>
+          <div class="key">
+            <span><b></b>转发路径</span><span><b class="spare"></b>其他链路</span><span><b class="fault"></b>断开</span>
+            <label><input type="checkbox" id="control">显示 RIP 报文</label>
+          </div>
+        </div>
+        <article id="calc" hidden></article>
+        <article id="plots" hidden></article>
+      </section>
+      <div id="player">
+        <div class="playbuttons">
+          <button id="reset" title="复位到零时刻（Home）" aria-label="复位"><i data-icon="reset"></i></button>
+          <button id="prev" title="上一个事件时刻（←）" aria-label="上一个事件"><i data-icon="prev"></i></button>
+          <button id="play" title="运行或暂停（空格）"><i data-icon="play"></i><span>运行</span></button>
+          <button id="step" title="下一个事件时刻（→）" aria-label="单步"><i data-icon="step"></i></button>
+        </div>
+        <select id="speed" title="动画速度，不改变仿真结果" aria-label="动画速度">
+          <option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+        </select>
+        <output id="clock">0.000 s</output>
+        <div id="seekbox"><div id="marks"></div><input type="range" min="0" max="18000" value="0" step="1" id="seek" aria-label="仿真时间"></div>
+        <div id="jumps">
+          <button data-jump="normal">主路</button><button data-jump="down">断链</button>
+          <button data-jump="split">分片</button><button data-jump="up">回切</button>
+        </div>
+      </div>
+      <div id="divider" role="separator" aria-label="调整记录栏高度"></div>
+      <section id="bottom">
+        <div class="tabs" id="logs">
+          <button aria-selected="true" data-log="events">事件列表</button><button data-log="packets">数据报</button>
+          <button data-log="rip">RIP 更新</button><button data-log="routes">路由表</button>
+          <div class="flex"></div>
+          <select id="filter" aria-label="事件筛选"><option value="key">关键事件</option><option value="all">全部事件</option><option value="data">数据转发</option><option value="lan">ARP / MAC</option><option value="bad">故障与丢包</option></select>
+          <select id="which" aria-label="查看哪台路由器" hidden></select>
+          <button data-do="maximize" class="square" title="展开或还原记录栏"><i data-icon="expand"></i></button>
+        </div>
+        <div id="logbox"></div>
+      </section>
+    </main>
+    <aside class="pane" id="right">
+      <div class="tabs" id="checks">
+        <button aria-selected="true" data-check="device">设备与链路</button>
+        <button data-check="packet">数据报</button>
+        <div class="flex"></div><button class="square" data-do="closeright" title="收起属性栏"><i data-icon="expandright"></i></button>
+      </div>
+      <div id="properties"></div>
+      <div id="live"></div>
+    </aside>
+  </div>
+  <footer><span id="state"></span><span id="notice" role="status"></span><div class="flex"></div><span id="sums"></span></footer>
+  <dialog id="dialog"><div class="dialogtitle"><h2 id="dt"></h2><button aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div id="db"></div></dialog>
+  <div id="toast" hidden role="alert"></div>
+</body>
+</html>

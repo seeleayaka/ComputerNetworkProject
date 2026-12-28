@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "topology": {
+    "nodes": [
+      {
+        "id": "PC-A",
+        "type": "host",
+        "x": 61,
+        "y": 102,
+        "ip": "192.168.10.10",
+        "bits": 24,
+        "gateway": "192.168.10.1"
+      },
+      {
+        "id": "S1",
+        "type": "switch",
+        "x": 192,
+        "y": 102
+      },
+      {
+        "id": "R1",
+        "type": "router",
+        "x": 325,
+        "y": 102
+      },
+      {
+        "id": "R2",
+        "type": "router",
+        "x": 348,
+        "y": 300
+      },
+      {
+        "id": "R3",
+        "type": "router",
+        "x": 652,
+        "y": 300
+      },
+      {
+        "id": "R4",
+        "type": "router",
+        "x": 675,
+        "y": 102
+      },
+      {
+        "id": "S2",
+        "type": "switch",
+        "x": 808,
+        "y": 102
+      },
+      {
+        "id": "PC-B",
+        "type": "host",
+        "x": 939,
+        "y": 102,
+        "ip": "192.168.20.10",
+        "bits": 24,
+        "gateway": "192.168.20.1"
+      },
+      {
+        "id": "R5",
+        "type": "router",
+        "x": 228,
+        "y": 300
+      },
+      {
+        "id": "S3",
+        "type": "switch",
+        "x": 139,
+        "y": 300
+      },
+      {
+        "id": "PC-C",
+        "type": "host",
+        "x": 50,
+        "y": 300,
+        "ip": "192.168.30.10",
+        "bits": 24,
+        "gateway": "192.168.30.1"
+      }
+    ],
+    "links": [
+      {
+        "id": "PC-A-S1",
+        "a": "PC-A",
+        "b": "S1",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "S1-R1",
+        "a": "S1",
+        "b": "R1",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "R1-R4",
+        "a": "R1",
+        "b": "R4",
+        "delay": 50,
+        "mtu": 1500,
+        "net": "10.0.14.0",
+        "warmLast": true
+      },
+      {
+        "id": "R1-R2",
+        "a": "R1",
+        "b": "R2",
+        "delay": 50,
+        "mtu": 1500,
+        "net": "10.0.12.0"
+      },
+      {
+        "id": "R2-R3",
+        "a": "R2",
+        "b": "R3",
+        "delay": 50,
+        "mtu": 620,
+        "net": "10.0.23.0"
+      },
+      {
+        "id": "R3-R4",
+        "a": "R3",
+        "b": "R4",
+        "delay": 50,
+        "mtu": 1500,
+        "net": "10.0.34.0"
+      },
+      {
+        "id": "R4-S2",
+        "a": "R4",
+        "b": "S2",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "S2-PC-B",
+        "a": "S2",
+        "b": "PC-B",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "R2-R5",
+        "a": "R2",
+        "b": "R5",
+        "delay": 50,
+        "mtu": 1500,
+        "net": "10.0.25.0"
+      },
+      {
+        "id": "R5-S3",
+        "a": "R5",
+        "b": "S3",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "S3-PC-C",
+        "a": "S3",
+        "b": "PC-C",
+        "delay": 50,
+        "mtu": 1500
+      }
+    ]
+  },
+  "settings": {
+    "size": 1500,
+    "ttl": 64,
+    "df": false,
+    "cold": false,
+    "lose": false,
+    "auto": true,
+    "rip": true,
+    "down": 5000,
+    "up": 11000,
+    "period": 2000,
+    "interval": 500,
+    "count": 30,
+    "kbps": 256,
+    "source": "PC-A",
+    "target": "PC-B",
+    "fault": "R1-R4"
+  },
+  "actions": []
+}

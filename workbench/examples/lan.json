@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "topology": {
+    "nodes": [
+      {
+        "id": "PC-A",
+        "type": "host",
+        "x": 200,
+        "y": 210,
+        "ip": "192.168.10.10",
+        "bits": 24,
+        "gateway": "192.168.10.1"
+      },
+      {
+        "id": "S1",
+        "type": "switch",
+        "x": 500,
+        "y": 210
+      },
+      {
+        "id": "PC-B",
+        "type": "host",
+        "x": 800,
+        "y": 210,
+        "ip": "192.168.10.11",
+        "bits": 24,
+        "gateway": "192.168.10.1"
+      }
+    ],
+    "links": [
+      {
+        "id": "PC-A-S1",
+        "a": "PC-A",
+        "b": "S1",
+        "delay": 50,
+        "mtu": 1500
+      },
+      {
+        "id": "S1-PC-B",
+        "a": "S1",
+        "b": "PC-B",
+        "delay": 50,
+        "mtu": 1500
+      }
+    ]
+  },
+  "settings": {
+    "size": 1500,
+    "ttl": 64,
+    "df": false,
+    "cold": true,
+    "lose": false,
+    "auto": false,
+    "rip": true,
+    "down": 5000,
+    "up": 11000,
+    "period": 2000,
+    "interval": 500,
+    "count": 30,
+    "kbps": 256,
+    "source": "PC-A",
+    "target": "PC-B",
+    "fault": "S1-PC-B"
+  },
+  "actions": []
+}

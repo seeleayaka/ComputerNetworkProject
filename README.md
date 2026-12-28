@@ -1,5 +1,14 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
+## 自研校园网实验台
+
+本地自研版请打开 [workbench/index.html](workbench/index.html)。需要独立仿真后端时，在安装 Node.js 22 及以上版本的电脑上双击 [启动仿真后端.cmd](workbench/启动仿真后端.cmd)。浏览器离线版和独立进程共用协议实现。
+
+- [使用与源码入口](workbench/README.md) · [核心算法与实际源码](workbench/design.html) · [项目计划书与核心设计](workbench/项目计划书与核心设计.docx) · [环境说明](workbench/环境配置说明.txt)
+- [标准工程](workbench/examples/campus.json) · [本版逐包数据](workbench/examples/packets.csv) · [路由与收发曲线](workbench/examples/measurements.svg)
+
+打开后可自由增删和移动设备。从“分片”定位第 13 号原报，点击中间的信封，依次核对首部、逐跳封装和目的端重组。默认工作台的路由切换时刻是 6.053 s 和 11.053 s。下方 Cisco 工程与早期仿真器仅供独立对照，计时与流量模型分别说明。
+
 ## Cisco Packet Tracer 校园网实验台
 
 **要拖动、增删主机、交换机和路由器，请先打开 [自由布局版 Campus-Free.pkt](packet-tracer/Campus-Free.pkt)。** 现场演示从 [主工程 Campus-RIP.pkt](packet-tracer/Campus-RIP.pkt) 开始。在此分支选择 **Code → Download ZIP**，完整解压后进入 [packet-tracer](packet-tracer/) 目录。五份工程均已在 Cisco Packet Tracer 9.0.1.0858 中验证。

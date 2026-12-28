@@ -26,7 +26,7 @@
       const outputs=[...this.ports.values()].filter(p=>p!==inPort && p.up && (!known || p.name===known.port));
       const action=!known?'泛洪':outputs.length?'单播':'同端口过滤';
       this.log('SWITCH',action+'　'+inPort.name+' → '+(outputs.map(p=>p.name).join('、')||'无'),
-        {src:f.src,dst:f.dst,action});
+        {src:f.src,dst:f.dst,action,...(this.clock.annotate?{input:inPort.name,outputs:outputs.map(p=>p.name)}:{})});
       for (const p of outputs) p.send(bytes);
     }
   }
@@ -51,7 +51,7 @@
       this.pending.set(key,wait);
       this.log('ARP','广播请求　谁拥有 '+target+'？',{target,port:port.name});
       port.send(C.ethernet(port.mac,C.BROADCAST,0x806,C.arp(1,port.mac,port.ip,target)));
-      this.clock.after(500,'ARP_TIMEOUT',()=>{
+      this.clock.after(this.clock.arpTimeout??500,'ARP_TIMEOUT',()=>{
         if (this.pending.get(key)!==wait) return;
         this.pending.delete(key);
         this.log('ARP_TIMEOUT',target+' 解析超时',{target});
