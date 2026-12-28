@@ -2,12 +2,30 @@
 
 ## 自研校园网实验台
 
-本地自研版请打开 [workbench/index.html](workbench/index.html)。需要独立仿真后端时，在安装 Node.js 22 及以上版本的电脑上双击 [启动仿真后端.cmd](workbench/启动仿真后端.cmd)。浏览器离线版和独立进程共用协议实现。
+**[下载工作台分支 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/feature/simulation-workbench.zip)**　[观看或下载 71 秒演示](workbench/media/demo.mp4)　[查看源码分工与实验步骤](workbench/README.md)
+
+完整解压后用 Edge 或 Chrome 打开 **[workbench/index.html](workbench/index.html)**。点“分片”，再点偏移为 75 的信封，即可查看第 13 号数据报的首部、分片和重组。初次演示无需安装依赖。
+
+![校园网实验台中主链路断开，R2 正将三个 IPv4 分片发送给 R3](workbench/media/workbench.png)
+
+### 参与开发
+
+已有本地仓库的同学可以先执行 `git fetch origin`，再从 `origin/feature/simulation-workbench` 新建个人分支。首次下载可在终端执行以下命令。
+
+```sh
+git clone --branch feature/simulation-workbench https://github.com/seeleayaka/ComputerNetworkProject.git
+cd ComputerNetworkProject
+git switch -c my-lab-change
+```
+
+拓扑与界面在 [workbench](workbench/)，共享协议实现在 [src](src/)。如果要运行独立后端，请安装 Node.js 22 或更新版本，执行 `npm run studio`，也可在 Windows 双击 [启动仿真后端.cmd](workbench/启动仿真后端.cmd)。改完源码后运行 `npm run build:studio` 更新代码导读与样例，再用 `npm run test:studio` 复测。
+
+推送个人分支后，请将合并请求的目标选为 `feature/simulation-workbench`。没有原仓库写权限时可先 Fork，取消仅复制默认分支的选项，在个人仓库中修改后提交合并请求。
 
 - [使用与源码入口](workbench/README.md) · [核心算法与实际源码](workbench/design.html) · [项目计划书与核心设计](workbench/项目计划书与核心设计.docx) · [环境说明](workbench/环境配置说明.txt)
 - [标准工程](workbench/examples/campus.json) · [本版逐包数据](workbench/examples/packets.csv) · [路由与收发曲线](workbench/examples/measurements.svg)
 
-打开后可自由增删和移动设备。从“分片”定位第 13 号原报，点击中间的信封，依次核对首部、逐跳封装和目的端重组。默认工作台的路由切换时刻是 6.053 s 和 11.053 s。下方 Cisco 工程与早期仿真器仅供独立对照，计时与流量模型分别说明。
+默认工作台的路由切换时刻是 6.053 s 和 11.053 s。下方 Cisco 工程与早期仿真器仅供独立对照，计时与流量模型分别说明。
 
 ## Cisco Packet Tracer 校园网实验台
 
