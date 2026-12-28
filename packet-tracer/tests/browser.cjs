@@ -161,8 +161,22 @@ async function check(browser,width,height) {
     await snap('guide');
     assert.equal(await q('#labs a').count(),5);
     if (width===1366) {
-      const guide=await file('#guide a[href$="handbook.pdf"]');
-      assert.deepEqual(guide,fs.readFileSync(path.join(root,'handbook.pdf')));
+      // Local PDF viewers can ignore download attributes. Preserve the unsaved measurement form.
+      for (const name of ['handbook.html','handbook.pdf']) {
+        const [tab]=await Promise.all([
+          page.waitForEvent('popup'),
+          click('#guide a[href$="'+name+'"]')
+        ]);
+        await tab.waitForLoadState('load');
+        assert.equal(tab.url(),pathToFileURL(path.join(root,name)).href);
+        if (name.endsWith('.html')) {
+          assert.equal(await tab.locator('.sheet').count(),6);
+          assert.ok(await tab.locator('img').evaluate(img=>img.complete && img.naturalWidth>0));
+        }
+        await tab.close();
+        assert.equal(await q('#m-0-sent').inputValue(),'4');
+        assert.equal(await q('#m-0-received').inputValue(),'3');
+      }
       for (const name of await q('#labs a').evaluateAll(links=>links.map(a=>a.download||a.getAttribute('href').split('/').pop()))) {
         const bytes=await file('#labs a[href$="/'+name+'"]');
         assert.deepEqual(bytes,fs.readFileSync(path.join(root,name)));
