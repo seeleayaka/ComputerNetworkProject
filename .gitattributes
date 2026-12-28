@@ -2,3 +2,9 @@
 *.csv text eol=crlf
 examples/verification.txt text eol=lf
 *.pdf binary
+*.pkt binary
+*.pcap binary
+packet-tracer/config/*.txt text eol=crlf
+packet-tracer/expansion/*.txt text eol=crlf
+packet-tracer/companion/measures.js text eol=lf
+packet-tracer/环境配置说明.txt text eol=crlf

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>校园网实验台 · Packet Tracer 观测记录</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="measures.js"></script>
+  <script defer src="gateways.js"></script>
+  <script defer src="traces.js"></script>
+  <script defer src="frames.js"></script>
+  <script defer src="observations.js"></script>
+  <script defer src="topology.js"></script>
+  <script defer src="subnet.js"></script>
+  <script defer src="checksum.js"></script>
+  <script defer src="rip-pdus.js"></script>
+  <script defer src="protocols.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mark" viewBox="0 0 36 36"><g fill="none" stroke="currentColor" stroke-width="2.6"><path d="m7.6 24 8.6-15m3.6 0 8.6 15M10 28h16m-8-18v13"/><circle cx="18" cy="5.5" r="4"/><circle cx="6" cy="28" r="4"/><circle cx="18" cy="28" r="4"/><circle cx="30" cy="28" r="4"/></g></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M3 4h6q3 0 3 3 0-3 3-3h6v15h-6q-3 0-3 2 0-2-3-2H3zm9 3v14"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="split" viewBox="0 0 24 24"><path d="M4 12h13M4 12c7 0 1-8 9-8h4M4 12c7 0 1 8 9 8h4M17 2l3 2-3 2m0 4 3 2-3 2m0 4 3 2-3 2"/></symbol>
+    <symbol id="print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM17 11h1"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap header-inner">
+      <a class="brand" href="#monitor"><svg aria-hidden="true"><use href="#mark"/></svg>校园网实验台</a>
+      <nav aria-label="实验页面">
+        <a href="#monitor">故障时间线</a><a href="#routes">路由变化</a><a href="#trace">逐跳回放</a><a href="#protocols">子网与 RIP</a><a href="#fragments">分片实验</a><a href="#record">我的记录</a>
+      </nav>
+      <button class="guide-open" id="help"><svg class="ic"><use href="#book"/></svg>工程指南</button>
+    </div>
+  </header>
+  <noscript>请在浏览器中启用 JavaScript。搭建拓扑请直接打开同目录上一级的 Campus-RIP.pkt。</noscript>
+  <main class="wrap">
+    <section id="monitor">
+      <div class="heading">
+        <div><div class="eyebrow">PACKET TRACER <b>／</b> 周期探测实录</div>
+          <h1>校园网链路故障与恢复</h1>
+          <p>PC-A → PC-B　·　IPv4 总长 1500 B　·　每 5 仿真秒一次</p>
+        </div>
+        <div class="tools"><button class="btn minor print"><svg class="ic"><use href="#print"/></svg>打印</button>
+          <a class="btn" href="../evidence/probes.csv" download><svg class="ic"><use href="#download"/></svg>导出探测表</a></div>
+      </div>
+      <article class="card sample-grid">
+        <div class="map-panel">
+          <div class="bar">
+            <div class="bar"><h2 id="scene"></h2><span id="scene-status" class="chip"></span></div>
+            <div class="seg" id="direction"><button data-side="path">去程</button><button data-side="back">回程</button></div>
+          </div>
+          <div class="network" id="sample-map"></div>
+          <div id="path-desc" class="path-desc"></div>
+        </div>
+        <aside class="reading" aria-live="polite">
+          <h2 id="result-title"></h2>
+          <div class="metrics"><div><span>往返 RTT</span><strong id="result-rtt"></strong></div><div><span>生成分片</span><strong id="result-frags"></strong></div></div>
+          <p id="result-note"></p>
+          <button class="link" id="explore">查看稳态逐跳记录<svg class="ic"><use href="#right"/></svg></button>
+        </aside>
+      </article>
+      <article class="card block">
+        <div class="bar"><h2>三阶段收发时间线</h2>
+          <div class="legend"><span class="direct"><svg class="ic"><use href="#tick"/></svg>主路</span><span class="detour"><svg class="ic"><use href="#split"/></svg>绕行分片</span><span class="fail"><svg class="ic"><use href="#cross"/></svg>未送达</span></div>
+        </div>
+        <div class="matrix" id="matrix" aria-label="点选任一次探测查看路径"></div>
+        <p class="hint">点选任一格查看该次探测。每行独立计时，成功要求 PC-B 收到请求且 Echo Reply 返回 PC-A。</p>
+      </article>
+      <article class="card block">
+        <div class="bar"><h2>断链后，路由和业务何时恢复？</h2><a class="link" href="../evidence/periodic-events.csv" download>下载逐跳事件 CSV</a></div>
+        <ol class="milestones" id="milestones"></ol>
+        <p class="hint">20.016 秒是首个失败请求到首个正常应答的观测间隔，受 5 秒采样间隔影响。18.375 秒只标志 R1 收到备用通告，全网收敛需要另行观测。</p>
+        <details><summary>查看所选探测周期内的全部可见事件</summary>
+          <p class="hint" id="event-title"></p><div class="scroll maxrows"><table><thead><tr><th>阶段内时间 / s</th><th>上一设备</th><th>当前设备</th></tr></thead><tbody id="event-rows"></tbody></table></div>
+        </details>
+      </article>
+    </section>
+    <section id="routes" hidden>
+      <div class="heading"><div><div class="eyebrow">CAMPUS-RIP.PKT <b>／</b> 独立路由表实验</div>
+        <h1>两端何时都能找到对方？</h1><p>同一仿真时钟下跟踪两条业务路由。此轮与周期探测分开计时。</p></div>
+        <a class="btn" href="../evidence/gateways.csv" download><svg class="ic"><use href="#download"/></svg>导出路由快照</a>
+      </div>
+      <article class="card block">
+        <div class="bar"><h2>双向路由状态</h2>
+          <div class="seg" id="operation"><button data-op="down">关闭主路</button><button data-op="up">恢复主路</button></div>
+        </div>
+        <div id="route-bars"></div>
+        <p class="hint" id="route-caption"></p>
+      </article>
+      <article class="card block">
+        <div class="bar"><h2>两个网关的路由表</h2><span id="route-clock" class="chip"></span></div>
+        <div class="slider-row">
+          <button class="btn minor compact" id="route-prev">上一帧</button>
+          <input type="range" id="route-index" aria-label="按采样次序逐帧查看两侧路由表" min="0" step="1">
+          <button class="btn minor compact" id="route-next">下一帧</button>
+        </div>
+        <div class="scroll"><table><thead><tr><th>网关</th><th>目标前缀</th><th>来源</th><th>出口</th><th>下一跳</th><th>距离 / 跳数</th></tr></thead><tbody id="route-snapshot"></tbody></table></div>
+        <div id="route-message" class="math" role="status"></div>
+        <p class="hint">滑块按记录顺序排列，采样间隔不等。断链前，两端均使用 G0/1，经对端直连网关学习一跳 RIP 路由。</p>
+      </article>
+      <article class="card block">
+        <h2>怎么判断路由稳定？</h2>
+        <p class="hint">记下 R1 到图书馆与 R4 到宿舍区首次选中预期路径的时刻，在后续一轮更新后核对。若两条路由均保持不变，取较晚的时刻作为双向稳定观测值。这一指标只覆盖两个前缀。</p>
+        <p class="hint">在 Simulation 仅筛选 RIP，按 I 后依次点两台设备的 Routing Table。按 Esc 回到选择工具，切换 R1 的 G0/1 并逐步前进。注意滚动到路由表末尾。</p>
+      </article>
+    </section>
+    <section id="trace" hidden>
+      <div class="heading"><div><div class="eyebrow">PACKET TRACER <b>／</b> 单次探测实录</div>
+        <h1>逐跳转发与重组</h1><p>三个稳态各发一次。单独计时，回放速度与实际仿真耗时分开。</p></div>
+        <a class="btn minor" href="../evidence/events.csv" download><svg class="ic"><use href="#download"/></svg>导出单发记录</a>
+      </div>
+      <div class="bar trace-head"><div id="route-options" class="seg"></div><p class="route" id="route-info"></p></div>
+      <div class="card sample-grid">
+        <div class="map-panel">
+          <div class="bar"><h2>ICMP · 逐毫秒回放</h2><span id="step-phase" class="chip"></span></div>
+          <div class="network" id="trace-map"></div>
+          <div class="slider-row"><output id="cursor" for="range"></output><input aria-label="单发仿真毫秒" type="range" id="range" min="0" step="1"><span id="duration"></span></div>
+          <div class="playback"><button class="btn minor" id="prev">上一步</button><button class="btn" id="play">播放</button><button class="btn minor" id="next">下一步</button></div>
+        </div>
+        <aside class="reading" aria-live="polite"><h2 id="step-title"></h2><div id="step-list"></div><p id="step-tip"></p><button id="calc" class="link">核算出口分片<svg class="ic"><use href="#right"/></svg></button></aside>
+      </div>
+      <article class="card block"><div class="bar"><h2>单发事件列表</h2><span class="hint">点击时间定位到同一毫秒的所有事件</span></div><div id="steps"></div></article>
+    </section>
+    <section id="protocols" hidden>
+      <div class="heading"><div><div class="eyebrow">IPv4 <b>／</b> 网络层工作机制</div>
+        <h1>主机找谁，路由器怎么选路？</h1><p>上半页计算本地网段与 ARP 目标，下半页核对 Packet Tracer 周期实验中的 RIP 报文。</p></div>
+      </div>
+      <article class="card block">
+        <div class="bar"><h2>主机的按位与运算</h2><div class="tools" id="subnet-presets">
+          <button class="btn minor compact">跨区访问</button><button class="btn minor compact">同区新增 PC</button><button class="btn minor compact">错配 /16</button></div></div>
+        <form id="subnet-form" class="params">
+          <label>源 IPv4<input name="src" value="192.168.10.10" maxlength="15"></label>
+          <label>目的 IPv4<input name="dst" value="192.168.20.10" maxlength="15"></label>
+          <label>默认网关<input name="gw" value="192.168.10.1" maxlength="15"></label>
+          <label>前缀长度<input name="prefix" type="number" min="8" max="30" value="24"></label>
+        </form>
+        <div class="scroll"><table><thead><tr><th>参与运算的字段</th><th>点分十进制</th><th>网络位与主机位</th></tr></thead><tbody id="decisions"></tbody></table></div>
+        <div class="math" id="arp" role="status"></div>
+        <p class="hint">深绿色标出网络位。两次运算都使用源主机的掩码。此处计算单播下一跳，不连接真实网卡。用 Inspect 看 PC 的 ARP Table 和 S1 的 MAC Table 可核验邻居解析与源 MAC 学习。</p>
+      </article>
+      <article class="card block">
+        <div class="bar"><h2>RIPv2 报文与路由项</h2><span class="chip" id="rip-time"></span></div>
+        <div class="tools" id="rip-options"></div>
+        <div class="bytes" id="rip-summary"></div>
+        <div class="scroll"><table><thead><tr><th>地址族</th><th>路由标记</th><th>目的网络</th><th>掩码</th><th>下一跳</th><th>度量</th></tr></thead><tbody id="rip-items"></tbody></table></div>
+        <div class="math" id="rip-detail"></div>
+        <p class="hint" id="rip-length"></p>
+      </article>
+    </section>
+    <section id="fragments" hidden>
+      <div class="heading"><div><div class="eyebrow">IPv4 <b>／</b> 独立计算</div><h1>一个包如何变成三片？</h1>
+        <p>主路取 R1 出口，备用取 R2 出口。修改只在本页生效，不会改写 .pkt 工程。</p></div>
+        <button id="pcap" class="btn"><svg class="ic"><use href="#download"/></svg>导出合成 PCAP</button>
+      </div>
+      <article class="card block">
+        <div class="bar"><h2>分片参数</h2><div class="tools"><button class="btn minor compact" id="big-mtu">主路 MTU 1500</button><button class="btn minor compact" id="small-mtu">还原备用实验</button></div></div>
+        <form id="params" class="params">
+          <label>IPv4 总长 / B<input id="total" type="number" min="28" max="65535" required value="1500"></label>
+          <label>出口 IP MTU / B<input id="mtu" type="number" min="68" max="65535" required value="620"></label>
+          <label>出口 TTL<input id="ttl" type="number" min="1" max="255" required value="30"></label>
+          <label class="check"><input type="checkbox" id="df">禁止分片 DF</label>
+        </form>
+        <p class="hint">本页固定 20 B IPv4 首部、标识 0x0008 和 8 B ICMP 首部。Packet Tracer 的 PING Size 只填数据部分。<span id="payload"></span></p>
+        <div id="notice" role="status"></div>
+        <div id="parts" aria-label="按载荷比例展示的分片"></div>
+        <div class="bar" id="verify-row"><strong id="verify"></strong><label class="check"><input type="checkbox" id="omit">模拟选中片丢失</label></div>
+      </article>
+      <article id="fragment-detail" class="card block">
+        <div class="bar"><h2 id="piece-title">逐片核对</h2><span class="hint">选择一行查看合成首部</span></div>
+        <div class="scroll maxrows"><table id="pieces"><thead><tr><th>序号</th><th>总长 / B</th><th>数据 / B</th><th>字节位置</th><th>片偏移（单位 8 B）</th><th>MF</th><th>首部校验和</th></tr></thead><tbody></tbody></table></div>
+        <div class="bytes" id="bytes"></div>
+        <p id="explain"></p>
+      </article>
+      <article class="card block" id="checksum-panel">
+        <div class="bar"><h2>首部校验和怎么算？</h2>
+        <div class="tools"><button id="subtract-ttl" class="btn minor compact">试减 TTL</button><button id="sum-reset" class="btn minor compact">恢复所选片</button></div></div>
+        <p class="hint">当前选中报文的首部以两个字节为一组。第 6 个字先置零，最高位进位回加到低 16 位。最后按位取反。试减只改计算副本，不影响导出的合成报文。</p>
+        <div class="math" id="sum-results" role="status"></div>
+        <div class="slider-row"><button id="sum-prev" class="btn minor compact">上一步</button>
+          <input id="sum-index" type="range" aria-label="选择累加的 16 位字" min="0" max="9" value="4">
+          <button id="sum-next" class="btn minor compact">下一步</button>
+        </div>
+        <div class="bytes" id="sum-values"></div>
+        <p id="sum-work"></p>
+        <details><summary>展开十步反码加法</summary>
+          <div class="scroll"><table><thead><tr><th>字序</th><th>对应字段</th><th>前次和</th><th>加数</th><th>原始和</th><th>进位</th><th>回加后</th></tr></thead><tbody id="sum-rows"></tbody></table></div>
+        </details>
+      </article>
+      <p class="hint">本页生成的是离线合成报文。校验和、载荷和 PCAP 时间戳由本页计算，未经真实网卡或 Packet Tracer 抓取。PCAP 只包含勾选条件下收到的报文。</p>
+    </section>
+    <section id="record" hidden>
+      <div class="heading"><div><div class="eyebrow">实验工作表 <b>／</b> 自行复测</div><h1>核对路由与实验指标</h1>
+        <p>输入仅在当前窗口处理。CSV 只保存测量表，不含粘贴的路由文本。</p></div>
+        <button id="save-record" class="btn"><svg class="ic"><use href="#download"/></svg>导出我的记录</button>
+      </div>
+      <article class="card block">
+        <div class="bar"><h2>R1 到图书馆网段的 RIP 路由</h2><div class="tools"><button id="fill-primary" class="btn minor compact">主路示例</button><button id="fill-backup" class="btn minor compact">备用示例</button></div></div>
+        <label for="cli" class="hint">粘贴 R1 上最近一次 show ip route 的输出，匹配 192.168.20.0/24。</label>
+        <textarea id="cli" spellcheck="false" rows="3" placeholder="R1#show ip route"></textarea>
+        <output id="cli-result" for="cli"></output>
+      </article>
+      <article class="card block">
+        <div class="bar"><h2>三阶段测量</h2><button id="fill-record" class="btn minor compact">载入本轮探测样本</button></div>
+        <p class="hint">时间以仿真秒计。未测项留空。一次分成三片就填 3，未分片填 0。收到数只计有效应答。</p>
+        <div class="scroll"><table class="inputs"><thead><tr><th>阶段</th><th>发送</th><th>收到</th><th>分片</th><th>首个失败</th><th>首个应答¹</th><th>路由起点</th><th>确认稳定</th></tr></thead><tbody id="data-rows"></tbody></table></div>
+        <p class="hint">¹ 指中断后第一个正常应答。路由稳定需独立核实，不能用 RIP 报文到达时间代填。</p>
+        <div id="form-status" role="status"></div>
+        <div class="scroll"><table><thead><tr><th>阶段</th><th>丢失</th><th>丢包率</th><th>生成分片</th><th>中断观测 / s</th><th>路由收敛 / s</th></tr></thead><tbody id="derived"></tbody></table></div>
+      </article>
+    </section>
+  </main>
+  <footer class="wrap"><span>记录来自 Cisco Packet Tracer 9.0.1.0858　·　离线分析</span><button id="open-labs" class="link">在 .pkt 工程中移动或增删设备 →</button></footer>
+  <dialog id="guide" aria-labelledby="guide-title"><div class="bar"><h2 id="guide-title">打开原生校园网实验台</h2><form method="dialog"><button class="btn minor compact">关闭</button></form></div>
+    <p>完整解压后，用 Cisco Packet Tracer 打开下列文件。浏览器若弹出下载，保存后再双击 .pkt。</p>
+    <div id="labs">
+      <a href="../Campus-RIP.pkt" download><strong>主工程</strong>中文分区、故障点与预置大包</a>
+      <a href="../Campus-Free.pkt" download><strong>自由布局</strong>移除固定底图，便于改造拓扑</a>
+      <a href="../Campus-RIP-Teaching.pkt" download><strong>教学楼扩容</strong>增加 R5、S3、PC-C 和第三个校园子网</a>
+      <a href="../Campus-Failover.pkt" download><strong>预置断链</strong>直接验证备用路径与三片重组</a>
+      <a href="../Campus-Measure.pkt" download><strong>周期探测</strong>以 5 秒间隔复测故障恢复</a>
+    </div>
+    <ol>
+      <li>按 Ctrl+U 缩小视图。选 Select 拖动设备，左下角添加设备，用 Connections 选线、接端口。修改前先另存副本。</li>
+      <li>在 Realtime 等端口变绿。选 Scenario 0，双击 PDU 列表的 Fire，首次失败再试。主工程中取消 R1 → Config → GigabitEthernet0/1 → Port Status 的 On。</li>
+      <li>等 R1 改经 10.0.12.2。切到 Simulation，筛选 ICMP 和 RIP。再双击 Fire，点 Capture / Forward，看 R3 三条入站和 PC-B 最后一片。勾回 On 恢复主链路。</li>
+      <li>预置断链版已关闭主路。周期探测版会自动发送，可在 Simulation 直接切换端口，保留切换过程。</li>
+    </ol>
+    <p class="hint">本页展示的是采集后保存的记录，不会随 Packet Tracer 改线自动更新。复测后可在“我的记录”填入结果。</p>
+    <p class="bar">
+      <a class="link" href="../handbook.html" target="_blank" rel="noopener">查看接线与实验手册 →</a>
+      <a class="link" href="../handbook.pdf" download>下载六页 PDF</a>
+    </p>
+  </dialog>
+</body>
+</html>

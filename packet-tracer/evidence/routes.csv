@@ -1,0 +1,4 @@
+stage,router,type,network,port,next_hop,metric
+normal,R1,R,192.168.20.0/24,GigabitEthernet0/1,10.0.14.2,120/1
+backup,R1,R,192.168.20.0/24,GigabitEthernet0/2,10.0.12.2,120/3
+recovered,R1,R,192.168.20.0/24,GigabitEthernet0/1,10.0.14.2,120/1

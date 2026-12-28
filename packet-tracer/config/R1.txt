@@ -1,0 +1,30 @@
+hostname R1
+!
+ip dhcp excluded-address 192.168.10.1 192.168.10.99
+ip dhcp pool CAMPUS-10
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+!
+interface GigabitEthernet0/0
+ description LAN-10
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+!
+interface GigabitEthernet0/1
+ description PRIMARY-R1-R4
+ ip address 10.0.14.1 255.255.255.252
+ no shutdown
+!
+interface GigabitEthernet0/2
+ description BACKUP-TO-R2
+ ip address 10.0.12.1 255.255.255.252
+ no shutdown
+!
+router rip
+ version 2
+ no auto-summary
+ network 10.0.0.0
+ network 192.168.10.0
+ passive-interface GigabitEthernet0/0
+!
+end

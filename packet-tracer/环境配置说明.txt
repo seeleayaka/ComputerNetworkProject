@@ -1,0 +1,32 @@
+基于 RIP 的校园网链路故障恢复与 IPv4 分片可视化仿真系统
+适用目录为“源程序”或“可直接运行程序”。请完整解压到可写目录。
+
+一、课堂运行
+1. 一台能正常运行 Cisco Packet Tracer 的电脑即可完成演示。建议 Windows 10/11 64 位、8 GB 内存、1920 × 1080 显示器或投影仪。这些是演示建议。无需实体交换机、路由器、额外网卡或独立服务器。
+2. 工程已用 Windows 版 Cisco Packet Tracer 9.0.1.0858 验证。建议使用相同版本，较旧版本可能无法读取。可从 Cisco Networking Academy 官方渠道安装，提前完成软件要求的登录。软件安装与首次登录可能需要网络，安装包和账号均不随项目分发。
+3. 打开 Campus-RIP.pkt，在 Realtime 等端口变绿。可点 Fast Forward Time 预热，按 Ctrl+U 缩小，Ctrl+T 恢复默认缩放。右下 Scenario 0 双击 Fire 图标。首次可能等待 ARP，复测至 Successful。
+4. 需要自定义数量或位置时请打开 Campus-Free.pkt 并另存副本。用 Select 拖动设备，左下设备栏增添设备，Connections 接线。扩容演示选 Campus-RIP-Teaching.pkt 的 Scenario 1。
+5. 可选用新版 Edge 或 Chrome 打开 companion/index.html。HTML、JS、CSS 及其相对目录需保留。无需启动 Web 服务。页面可以离线使用，不会读取 Packet Tracer 的运行内存。复测后可填写“我的记录”并导出 CSV。
+6. 课堂运行不需要 Node.js、Python、Wireshark 或数据库。查阅 handbook.pdf 获取端口表、三组实验及答辩流程。手册的 HTML 源文档与 atlas/topology.svg 应放在原有相对位置。
+
+二、复测
+1. 关闭 R1 → Config → GigabitEthernet0/1 → Port Status 的 On，等 R1 到 192.168.20.0/24 的下一跳从 10.0.14.2 变为 10.0.12.2。
+2. 切到 Simulation，筛选 ICMP 和 RIP，再双击 Fire，按 Capture / Forward。R3 应收到 620、620、300 B 的三片。在 PC-B 最后一条入站事件核对重组。重新勾选 On，确认恢复 1 跳。
+3. 若等待时间较长可打开 Campus-Failover.pkt，预热后观察备用路径。用 Campus-Measure.pkt 测量周期探测，详见 evidence/transitions.md。具体测量值随协议计时相位而异。
+4. 若文件关联失效，在 Packet Tracer 中用 File → Open 选择 .pkt。若需要从空拓扑搭建，查看 BUILD.md。不要把实验配置导入真实网络设备。
+
+三、仅限开发和复核
+在源程序目录使用 Node.js 22 或以上版本。以下两项不需要下载第三方包。
+  node tools/measure.cjs --check
+  node --test "tests/*.test.cjs"
+
+可选的浏览器回归和讲义排版需要 Playwright 与 Microsoft Edge，重绘标注底图需要 sharp。安装时需联网。若本地没有这些模块，可在源程序目录运行下列命令。
+  npm install --no-save --package-lock=false playwright sharp
+  node tests/browser.cjs
+  node tools/print.cjs
+  node atlas/board.cjs
+
+可选的提交包工具使用 Python 3.9 或以上版本标准库。命令从源程序目录执行，输出目录在源程序之外。已有同名 ZIP 时请指定不同的目录。
+  python -B tests/test_submission.py
+  python -B tools/submission.py --out ../交付
+默认生成 学号+姓名.zip。可用 --name 选项在本机指定实际目录名。个人信息、签名和评分仅用于校内提交。

@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1300" height="530" viewBox="0 0 1300 530" role="img" aria-labelledby="title description">
+  <title id="title">校园网断链与 IPv4 分片拓扑示意图</title>
+  <desc id="description">从宿舍区 PC-A 向图书馆 PC-B 发送总长 1500 字节的 IPv4 数据报。R1 G0/1 断开后，R1 到图书馆的路由从经 R4 的 1 跳改为经 R2、R3、R4 的 3 跳。仅 R2 向 R3 的 G0/1 出口设置 620 字节 IP MTU。三片总长分别为 620、620、300 字节，MF 为 1、1、0，片偏移为 0、75、150。PC-B 完成重组。主链路恢复后回到 1 跳。</desc>
+  <defs>
+    <style>
+      text {
+        font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+        fill: #12324e;
+        font-size: 21px;
+        font-weight: 500;
+      }
+      .title { font-size: 32px; font-weight: 700; }
+      .section { font-size: 24px; font-weight: 700; }
+      .strong { font-weight: 700; }
+      .muted { fill: #45627a; }
+      .teal { fill: #006c63; }
+      .amber { fill: #984300; }
+      .subnet { font-size: 19px; font-weight: 600; }
+      .center { text-anchor: middle; }
+      .light { fill: #ffffff; }
+      .mint { fill: #80efda; }
+      .rule { stroke-linecap: round; stroke-linejoin: round; fill: none; }
+    </style>
+    <g id="pc" stroke="#143958" stroke-linejoin="round">
+      <rect x="-32" y="-25" width="64" height="44" rx="5" fill="#ffffff" stroke-width="4"/>
+      <rect x="-26" y="-19" width="52" height="32" rx="1" fill="#d9effa" stroke="none"/>
+      <path d="M-6 20h12l2 9H-8z" fill="#143958"/>
+      <path d="M-17 29h34" class="rule" stroke-width="4"/>
+    </g>
+    <g id="switch">
+      <rect x="-34" y="-20" width="68" height="40" rx="6" fill="#153d5e"/>
+      <path d="M-22-8h18l-4-4m30 4H4l4 4" class="rule" stroke="#92f1dd" stroke-width="3"/>
+      <path d="M-25 4h10v8h-10zm13 0h10v8h-10zM1 4h10v8H1zm13 0h10v8H14z" fill="#ffffff"/>
+    </g>
+    <g id="router">
+      <circle r="37"/>
+      <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-16-14l-5-6m0 7v-7h7M16-14l5-6m0 7v-7h-7"/>
+        <path d="M-16 14l-5 6m0-7v7h7M16 14l5 6m0-7v7h-7"/>
+      </g>
+    </g>
+    <g id="arrow">
+      <path d="M-9-10 11 0-9 10z" stroke-linejoin="round" stroke-width="2"/>
+    </g>
+  </defs>
+
+  <rect width="1300" height="530" fill="#ffffff"/>
+  <text x="31" y="47" class="title">校园网断链与 IPv4 分片</text>
+  <text x="413" y="45" class="muted">拓扑示意图</text>
+  <text x="738" y="45" class="strong">RIPv2 · R1 到图书馆</text>
+  <g class="center">
+    <text x="993" y="46" class="section">1 跳</text>
+    <text x="1114" y="46" class="section teal">3 跳</text>
+    <text x="1235" y="46" class="section">1 跳</text>
+  </g>
+  <path d="M1035 37h34l-7-7m7 7-7 7m94-7h34l-7-7m7 7-7 7" class="rule" stroke="#607c90" stroke-width="3"/>
+  <path d="M28 69h1244" stroke="#d6e2ed" stroke-width="2"/>
+
+  <!-- Access networks -->
+  <rect x="26" y="91" width="302" height="195" rx="16" fill="#eff6fc" stroke="#c9deed" stroke-width="2"/>
+  <rect x="972" y="91" width="302" height="195" rx="16" fill="#edf9f6" stroke="#c0e6de" stroke-width="2"/>
+  <text x="47" y="128" class="section">宿舍区</text>
+  <text x="306" y="127" class="subnet" text-anchor="end">192.168.10.0/24</text>
+  <text x="993" y="128" class="section teal">图书馆</text>
+  <text x="1252" y="127" class="subnet teal" text-anchor="end">192.168.20.0/24</text>
+  <path d="M111 184H410M890 184h299" stroke="#496b83" stroke-width="5"/>
+  <use xlink:href="#pc" x="111" y="184"/>
+  <use xlink:href="#switch" x="262" y="184"/>
+  <use xlink:href="#switch" x="1038" y="184"/>
+  <use xlink:href="#pc" x="1189" y="184"/>
+  <path d="M98 179h24m-8-8 9 8-9 8" class="rule" stroke="#143958" stroke-width="3.8"/>
+  <path d="M1177 179l8 8 16-16" class="rule" stroke="#006c63" stroke-width="4"/>
+  <g class="center">
+    <text x="111" y="242" class="strong">PC-A 发送</text>
+    <text x="262" y="242" class="strong">S1</text>
+    <text x="1038" y="242" class="strong">S2</text>
+    <text x="1189" y="242" class="strong">PC-B 重组</text>
+    <text x="111" y="270" class="subnet muted">192.168.10.10</text>
+    <text x="1189" y="270" class="subnet muted">192.168.20.10</text>
+  </g>
+
+  <!-- The fault marker belongs to R1 G0/1, not the backup port. -->
+  <path d="M410 184h480" fill="none" stroke="#153a59" stroke-width="6"/>
+  <use xlink:href="#arrow" x="823" y="184" fill="#153a59"/>
+  <circle cx="504" cy="184" r="20" fill="#fff1d9" stroke="#ffffff" stroke-width="5"/>
+  <path d="M496 176l16 16m0-16-16 16" class="rule" stroke="#b94b08" stroke-width="5"/>
+  <g class="center">
+    <text x="650" y="116" class="section">主链路 · 10.0.14.0/30</text>
+    <text x="504" y="154" class="strong amber">R1 G0/1 断点</text>
+    <text x="779" y="154" class="strong">IP MTU 1500 B</text>
+  </g>
+
+  <!-- Request direction on the three-hop route -->
+  <path d="M410 184v147h480V184" class="rule" stroke="#00796b" stroke-width="6"/>
+  <use xlink:href="#arrow" transform="translate(410 260) rotate(90)" fill="#00796b"/>
+  <use xlink:href="#arrow" transform="translate(890 260) rotate(-90)" fill="#00796b"/>
+  <use xlink:href="#arrow" x="823" y="331" fill="#00796b"/>
+  <text x="346" y="338" class="teal strong" text-anchor="end">10.0.12.0/30</text>
+  <text x="954" y="338" class="teal strong">10.0.34.0/30</text>
+  <g class="center">
+    <text x="650" y="244" class="section teal">断链后走备用路径</text>
+    <rect x="471" y="263" width="358" height="46" rx="10" fill="#fff1d9"/>
+    <text x="650" y="294" class="strong amber">仅 R2 G0/1 出口 · IP MTU 620 B</text>
+    <text x="650" y="366" class="teal strong">10.0.23.0/30</text>
+  </g>
+
+  <g fill="#133653">
+    <use xlink:href="#router" x="410" y="184"/>
+    <use xlink:href="#router" x="890" y="184"/>
+  </g>
+  <g fill="#006e62">
+    <use xlink:href="#router" x="410" y="331"/>
+    <use xlink:href="#router" x="890" y="331"/>
+  </g>
+  <g class="center">
+    <text x="410" y="192" class="section light">R1</text>
+    <text x="890" y="192" class="section light">R4</text>
+    <text x="410" y="339" class="section light">R2</text>
+    <text x="890" y="339" class="section light">R3</text>
+  </g>
+
+  <!-- Lengths include each 20-byte IPv4 header. Offsets are in units of 8 bytes. -->
+  <rect x="26" y="391" width="1248" height="119" rx="16" fill="#102f4b"/>
+  <path d="M357 413v75m301-75v75m301-75v75" stroke="#40617b" stroke-width="2"/>
+  <text x="53" y="441" class="section light">IPv4 原报总长 1500 B</text>
+  <text x="53" y="480" class="light">首部 20 B · 偏移单位 8 B</text>
+  <g class="center">
+    <text x="507" y="441" class="section light">第 1 片　<tspan class="mint">620 B</tspan></text>
+    <text x="808" y="441" class="section light">第 2 片　<tspan class="mint">620 B</tspan></text>
+    <text x="1116" y="441" class="section light">第 3 片　<tspan class="mint">300 B</tspan></text>
+    <text x="507" y="480" class="light">MF 1　　偏移 0</text>
+    <text x="808" y="480" class="light">MF 1　　偏移 75</text>
+    <text x="1116" y="480" class="light">MF 0　　偏移 150</text>
+  </g>
+</svg>

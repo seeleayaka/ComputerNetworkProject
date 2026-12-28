@@ -1,5 +1,19 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
+## Cisco Packet Tracer 校园网实验台
+
+**要拖动、增删主机、交换机和路由器，请先打开 [自由布局版 Campus-Free.pkt](packet-tracer/Campus-Free.pkt)。** 现场演示从 [主工程 Campus-RIP.pkt](packet-tracer/Campus-RIP.pkt) 开始。在此分支选择 **Code → Download ZIP**，完整解压后进入 [packet-tracer](packet-tracer/) 目录。五份工程均已在 Cisco Packet Tracer 9.0.1.0858 中验证。
+
+![故障切换路径与三片示意](packet-tracer/atlas/topology.svg)
+
+- [工程入口与复测步骤](packet-tracer/README.md) · [拓扑接线与扩容](packet-tracer/BUILD.md) · [六页实验手册与三天计划](packet-tracer/handbook.pdf)
+- [预置断链](packet-tracer/Campus-Failover.pkt) · [教学楼扩容](packet-tracer/Campus-RIP-Teaching.pkt) · [周期测量](packet-tracer/Campus-Measure.pkt)
+- [离线分析页](packet-tracer/companion/index.html) 请在解压后用浏览器打开。可回放仿真记录、计算片偏移与校验和，并导出自己的复测结果。拓扑操作在 .pkt 内完成。
+
+新实验使用 Packet Tracer 的以太网、RIPv2 和 ICMP，采用仿真面板的时钟。[三阶段测量](packet-tracer/evidence/transitions.md)和[双向路由观测](packet-tracer/evidence/gateways.md)独立计时。下方保留早期 JavaScript 实现及其简化时钟、PPP 和 UDP 样例，实验参数和统计值分别使用。
+
+## 早期 JavaScript 仿真版
+
 **先完整解压，在 Edge 或 Chrome 中打开 [index.html](index.html)。** 打开时停在 0.350 仿真秒，已完成首包交付。主机、交换机、路由器和线缆均由本地 JavaScript 对象实现。运行时不访问真实网卡，不依赖服务器、外网、数据库、管理员权限或专用网络设备。
 
 [详细设计 PDF](系统设计说明书.pdf) 共 11 页，配有拓扑、地址表、事件接口、协议算例、五人分工、实验记录和课程资料页码。[同源 HTML](系统设计说明书.html) 可用文本编辑器修改。用浏览器的打印功能保存为 PDF 时，选择 A4、无边距、原始比例、背景图形，关闭浏览器页眉页脚。

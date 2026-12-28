@@ -10,6 +10,8 @@
     "build": "node scripts/build.cjs",
     "test": "node tests/all.cjs",
     "test:browser": "node tests/browser.cjs",
+    "test:pt": "node packet-tracer/tools/measure.cjs --check && node --test \"packet-tracer/tests/*.test.cjs\"",
+    "test:pt-browser": "node packet-tracer/tests/browser.cjs",
     "examples": "node tests/all.cjs --record && node tests/export.cjs"
   }
 }

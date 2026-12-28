@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>基于 RIP 的校园网链路故障恢复与 IPv4 分片可视化仿真系统 · 项目计划与实验手册</title>
+<style>
+@page {size:A4; margin:0}
+:root {font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; color:#122f4c; font-size:14.3px; line-height:1.59; font-variant-numeric:tabular-nums; background:#e4ebf0}
+* {box-sizing:border-box; print-color-adjust:exact; -webkit-print-color-adjust:exact}
+body,h1,h2,h3,p {margin:0}
+.sheet {width:210mm; height:296.7mm; padding:12.5mm 14.5mm 15mm; background:white; margin:20px auto; position:relative; page-break-after:always; box-shadow:0 2px 25px #15385417}
+.sheet:last-child {page-break-after:auto}
+header,footer,.spread,.labels {display:flex; align-items:center; justify-content:space-between}
+header {border-bottom:2px solid #163854; padding-bottom:10px; font-weight:700; font-size:13px; letter-spacing:1.1px}
+header span {color:#007668}
+header b {color:#3a5970; font:600 13px Consolas,monospace}
+footer {color:#556c7d; font-size:12px; border-top:1px solid #cedbe4; padding-top:8px; position:absolute; left:14.5mm; right:14.5mm; bottom:9mm}
+footer b {font:700 14px Consolas,monospace; color:#006f64}
+h1 {font-size:29px; line-height:1.36; font-weight:740; letter-spacing:.35px; margin:16px 0 8px}
+h2 {font-size:19px; font-weight:700; line-height:1.45; margin:15px 0 7px; border-left:4px solid #00786a; padding-left:10px}
+h3 {font-size:16px; margin:0 0 3px}
+.lead {font-size:14.5px; line-height:1.6; color:#415d73; margin-bottom:12px}
+p+p {margin-top:7px}
+strong,.teal {color:#006b61}
+small,.caption {font-size:13px; color:#47647b; line-height:1.65}
+.caption {margin-top:7px}
+code,.number {font:600 .97em Consolas,"Liberation Mono",monospace; color:#134970}
+code {white-space:nowrap}
+img {display:block; width:100%}
+table {width:100%; border-collapse:collapse; font-size:14px; line-height:1.55; text-align:left; margin:8px 0}
+td,th {padding:6px 10px; border-bottom:1px solid #d8e3eb; vertical-align:top}
+th {background:#e7f0f6; font-weight:700; color:#203d58}
+td:first-child {font-weight:650}
+.nums td:not(:first-child),.nums th:not(:first-child) {text-align:right}
+.tight td,.tight th {padding:5px 9px}
+.accent td {background:#e6f6f0; color:#005c55}
+td code {font-size:14px}
+.note {margin-top:11px; color:#154e4e; background:#e9f7f3; padding:10px 14px; border-left:3px solid #008473; font-size:14px}
+.note.amber {color:#743515; background:#fff5e8; border-color:#ce7830}
+.note.amber strong {color:#8d4019}
+.navy {background:#133854; color:white; padding:12px 17px; margin:10px 0; border-radius:9px; font-size:15px}
+.navy strong,.navy code {color:#78eed4}
+.navy .big {display:block; font:700 24px Consolas,monospace; margin:2px 0 7px}
+.cols {display:grid; gap:18px; grid-template-columns:1fr 1fr; margin-top:12px}
+.cols p {font-size:14px; color:#344e63}
+.cols section {padding:10px 13px; background:#f2f6fa; border-radius:7px}
+ol {padding-left:1.5em; margin:7px 0 5px}
+li {padding-left:3px; margin-bottom:5px}
+li::marker {color:#00786a; font-weight:700}
+.numbers {display:grid; grid-template-columns:repeat(3,1fr); background:#12334f; margin:14px 0; padding:15px 0; text-align:center; color:#e9f7ff; font-size:13px; border-radius:9px}
+.numbers>div+div {border-left:1px solid #577484}
+.numbers strong {display:block; font:700 27px Consolas,monospace; margin-bottom:3px; color:#81efd8}
+.stack,.strip {display:flex; text-align:center; gap:4px}
+.stack {margin:14px 0 3px; color:white}
+.stack div {padding:10px 0; border-radius:4px; background:#2266a5; font-weight:600}
+.stack div:nth-child(2) {background:#00776b}
+.stack div:last-child {background:#ac521a}
+.strip {align-items:center; font-size:14px; margin-top:6px}
+.strip>* {flex:1; border-radius:5px; padding:4px}
+.strip b {flex:1.1; text-align:left}
+.strip em {font-style:normal; background:#e5f0fd; color:#154c85; font-weight:600}
+.strip .f {background:#fae8e2; color:#a23620}
+.strip .b {background:#def3eb; color:#006457}
+.footnote {font-size:12.5px; color:#415d73; margin-top:8px; line-height:1.45}
+.steps {margin:9px 0 12px; font-size:14px}
+.steps>div {display:grid; grid-template-columns:93px 1fr; gap:10px; padding:6px 0; border-bottom:1px solid #dbe5ed}
+.steps b {font:700 16px/1.55 Consolas,monospace; color:#007668}
+.sign td {height:38px}
+@media print {body,html {background:white} .sheet {margin:0; box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 实验入口</b></header><main>
+<h1>基于 RIP 的校园网链路故障恢复<br>与 IPv4 分片可视化仿真系统</h1>
+<p class="lead">从宿舍区向图书馆发送一个 1500 B 的 IPv4 数据报。关闭两台网关间的主链路，观察路由表改变，再到备用路径上确认三片如何在目的主机重组。</p>
+<img src="atlas/topology.svg" alt="宿舍区与图书馆经 R1 和 R4 互联，故障时经 R2 与 R3 绕行">
+<h2>按实验目的选择工程</h2>
+<table class="tight">
+<tr><th>文件</th><th>打开后做什么</th></tr>
+<tr class="accent"><td><code>Campus-RIP.pkt</code></td><td>从正常状态演示断链、改道、分片、重组、回切。</td></tr>
+<tr><td><code>Campus-Free.pkt</code></td><td>自由布局。没有固定分区底图，可拖放、增删设备和改线。</td></tr>
+<tr><td><code>Campus-Failover.pkt</code></td><td>R1 主路已关闭，待 RIP 稳定即可观察备用路径。</td></tr>
+<tr><td><code>Campus-RIP-Teaching.pkt</code></td><td>新增教学楼 R5、S3、PC-C，可验证第三个子网。</td></tr>
+<tr><td><code>Campus-Measure.pkt</code></td><td>每 5 个仿真秒探测一次，用于测量服务中断和丢包。</td></tr>
+</table>
+<h2>开场前的两分钟</h2>
+<ol>
+<li>在一台安装 Cisco Packet Tracer 的普通电脑上完整解压。工程已在 Windows 与 9.0.1.0858 版验证。建议先完成软件登录。无需实体路由器、交换机或独立服务器。</li>
+<li>双击主工程。按 <code>Ctrl+U</code> 逐级缩小，直到能看到两条路径。选 <b>Realtime</b>，等交换机端口变绿。可用 <b>Fast Forward Time</b> 加速初始化。</li>
+<li>在右下 <b>Scenario 0</b> 双击 <b>Fire</b> 列的小图标。首次探测可能受 ARP 解析影响，复测至 <b>Successful</b> 后开始记录。改动拓扑前先用 <b>File → Save As</b> 保存副本。</li>
+</ol>
+<div class="note"><strong>双窗口演示</strong>　Packet Tracer 负责设备、协议和事件。另用 Edge 或 Chrome 打开 <code>companion/index.html</code>，对照实验记录、重算报文并填写复测数据。两者独立运行。</div>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>01 / 06</b></footer></div>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 拓扑与扩容</b></header><main>
+<h1>把校园网改成你们的布局</h1>
+<p class="lead">基础工程含 4 台 2911 路由器、2 台 2960-24TT 交换机和 2 台 PC-PT。设备、接口和 8 条线缆都是原生仿真对象。主工程的分区文字是静态底图，大幅改布局用自由版。</p>
+<h2>从 8 条链路复建拓扑</h2>
+<table>
+<tr><th>设备及端口</th><th>对端及端口</th><th>地址或作用</th></tr>
+<tr><td>PC-A Fa0</td><td>S1 Fa0/1</td><td>192.168.10.10/24，网关 192.168.10.1</td></tr>
+<tr><td>S1 Fa0/2</td><td>R1 G0/0</td><td>宿舍网关 192.168.10.1/24</td></tr>
+<tr class="accent"><td>R1 G0/1</td><td>R4 G0/1</td><td>10.0.14.1 ↔ 10.0.14.2，主路断点</td></tr>
+<tr><td>R1 G0/2</td><td>R2 G0/0</td><td>10.0.12.1 ↔ 10.0.12.2</td></tr>
+<tr><td>R2 G0/1</td><td>R3 G0/1</td><td>10.0.23.1 ↔ 10.0.23.2，R2 出口分片</td></tr>
+<tr><td>R3 G0/0</td><td>R4 G0/2</td><td>10.0.34.1 ↔ 10.0.34.2</td></tr>
+<tr><td>R4 G0/0</td><td>S2 Fa0/2</td><td>图书馆网关 192.168.20.1/24</td></tr>
+<tr><td>S2 Fa0/1</td><td>PC-B Fa0</td><td>192.168.20.10/24，网关 192.168.20.1</td></tr>
+</table>
+<p class="caption">四条路由器互联链路均为 /30。路由器间使用铜质交叉线，PC 与交换机、交换机与路由器使用直通线。复建时在设备 Config → Settings → Running Config → Merge 导入 config 目录的同名配置。</p>
+<h2>增删设备后，如何确认网络还通？</h2>
+<div class="cols">
+<section><h3>新增一台终端或交换机</h3><p>用 Select 拖动设备，线缆跟随。要改接线，在副本中删除旧线，用 Connections 重新选端口。将新增 PC 接到 S1 或 S2 的 Fa0/3。</p><p>在 Desktop → IP Configuration 选 DHCP。地址池从 .100 开始。新增交换机可通过 G0/1 与 S1 空闲的 G0/1 相连，保留一条上联。</p></section>
+<section><h3>扩一栋教学楼</h3><p>按扩容版连接 R2 G0/2 与 R5 G0/1，使用 10.0.25.0/30。R5 G0/0 经 S3 接 PC-C。使用 expansion 目录的增量配置。</p><p>实测 PC-C 取得 192.168.30.100。R1 通过 10.0.12.2 学到教学楼 /24，度量 2。选 Scenario 1，向两端分别发送 PDU 验证。</p></section>
+</div>
+<h2>PC-A 为什么先解析网关的 MAC？</h2>
+<p>源地址与 /24 掩码按位与得到 192.168.10.0，目的地址与同一掩码相与得到 192.168.20.0。网络号不同，PC-A 查询默认网关的 MAC。S1 从源 MAC 学习入端口，再按目的 MAC 转发。路由器逐跳更换二层首部，原始源和目的 IP 保持不变。</p>
+<div class="note"><strong>动手核对</strong>　按 I 用 Inspect 查看 PC 的 ARP Table 和交换机的 MAC Table。打开分析页“子网与 RIP”，先点“同区新增 PC”，再点“错配 /16”，比较 ARP 查询目标。</div>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>02 / 06</b></footer></div>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 断链与路由</b></header><main>
+<h1>关闭一条链路，跟踪两张路由表</h1>
+<p class="lead">主路只有 R1、R4 两台路由器。断链后，R1 经 R2、R3 抵达 R4。RIP 按跳数选路，出口 MTU 决定是否分片。把这两个判断分开观察。</p>
+<h2>先记录，再切换接口</h2>
+<ol>
+<li>打开 <code>Campus-RIP.pkt</code>，等首包成功。按 I 选 Inspect，分别点击 R1、R4，打开 <b>Routing Table</b> 并将窗口错开。记录 R1 到 192.168.20.0/24、R4 到 192.168.10.0/24 的下一跳、接口和度量。也可用 <code>show ip route</code> 复核。</li>
+<li>切到 <b>Simulation</b>，勾选 Constant Delay。点 Show All/None 清空可见协议，再用 Edit Filters → IPv4 仅选 RIP。用 Select 回到设备选择，打开 <b>R1 → Config → GigabitEthernet0/1</b>，取消 Port Status 的 <b>On</b>。从操作时刻计时。</li>
+<li>按 <b>Capture / Forward</b> 逐步推进。在新路由出现后再观察一轮更新。保存记录，重新勾选 On，从启用时另起一轮。两个阶段的仿真时间分别从零开始。</li>
+</ol>
+<h2>观测一　两个方向需要同样长的时间吗？</h2>
+<table class="tight">
+<tr><th>操作</th><th>阶段时间 / s</th><th>R1 → 图书馆</th><th>R4 → 宿舍区</th></tr>
+<tr><td>故障前</td><td>基线</td><td>10.0.14.2　1 跳</td><td>10.0.14.1　1 跳</td></tr>
+<tr><td>断开</td><td>0.000 ～ 21.642</td><td>无路由</td><td>无路由</td></tr>
+<tr><td>回程先通</td><td>21.643</td><td>无路由</td><td>10.0.34.1　3 跳</td></tr>
+<tr class="accent"><td>双向可达</td><td>22.262</td><td>10.0.12.2　3 跳</td><td>10.0.34.1　3 跳</td></tr>
+<tr><td>重新启用</td><td>0.000 ～ 0.002</td><td>10.0.12.2　3 跳</td><td>10.0.34.1　3 跳</td></tr>
+<tr class="accent"><td>双向回切</td><td>0.003</td><td>10.0.14.2　1 跳</td><td>10.0.14.1　1 跳</td></tr>
+</table>
+<p class="caption">取两条目标路由首次同时符合预期且经后续更新复核不变的时刻。断链后两方向相差 0.619 s，后续跟踪至 67.843 s。恢复后跟踪至 56.074 s。共采样 37 个时刻，原始读数见 evidence/gateways.csv。</p>
+<h2>读懂一条 RIPv2 通告</h2>
+<p>点击 R2 → R1 的 RIP 事件，打开 <b>Inbound PDU Details</b>。IPv4 目的地址为 224.0.0.9，UDP 两端端口均为 520。RIP 首部 4 B，依次为命令、版本和 2 B 保留位。每个路由项包含地址族、路由标记、前缀地址、掩码、下一跳及度量，共 20 B。</p>
+<p>三项通告的 UDP 长度为 8 + 4 + 3 × 20 = <b>72 B</b>，加上 IPv4 首部后总长 92 B。在“子网与 RIP”选择 R2 → R1 的响应，核对图书馆前缀的掩码和度量。</p>
+<div class="note"><strong>课上追问</strong>　为什么两处度量 16 的意思不同？命令 2 的通告中，具体网段的 16 表示不可达。命令 1 的单条请求若地址族为 0、度量为 16，则请求整张表。在“子网与 RIP”中对照这两条报文。<code>[120/3]</code> 中 120 为管理距离，3 为跳数。</div>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>03 / 06</b></footer></div>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 分片与重组</b></header><main>
+<h1>一个 1500 B 的数据报，为什么分成三片？</h1>
+<p class="lead">备用路由生效后，切至 Simulation，勾选 IPv4 下的 ICMP。双击 Fire，按 Capture / Forward 单步查看。也可打开 <code>Campus-Failover.pkt</code> 复现。</p>
+<h2>观测二　单次 PING 的去程</h2>
+<p>PING 的 Size 为 <b>1472</b>，TTL 为 <b>32</b>。加上 8 B ICMP 首部和 20 B IPv4 首部，IP 总长 1500 B，允许分片。主路 MTU 为 1500，只有 R2 G0/1 配置 <code>ip mtu 620</code>。去程在 R2 分片，回程无此限制。</p>
+<div class="navy"><strong class="big">8 × floor((620 − 20) / 8) = 600 B</strong>除最后一片外，载荷长度必须是 8 B 的整数倍。原始载荷为 1480 B，依次装入 600、600、280 B。三份首部共 60 B，比原来增加 40 B。</div>
+<div class="stack"><div style="flex:600">第 1 片　600 B</div><div style="flex:600">第 2 片　600 B</div><div style="flex:280">280 B</div></div>
+<div class="labels caption"><span>0</span><span>按载荷长度绘制，区间从 0 开始</span><span>1480 B</span></div>
+<table class="nums">
+<tr><th>R3 入站</th><th>总长 / B</th><th>载荷字节区间</th><th>界面偏移</th><th>片偏移字段</th><th>MF</th></tr>
+<tr><td>4 ms</td><td>620</td><td>0 ～ 599</td><td>0x000</td><td>0</td><td>1</td></tr>
+<tr class="accent"><td>5 ms</td><td>620</td><td>600 ～ 1199</td><td>0x258</td><td>75</td><td>1</td></tr>
+<tr><td>6 ms</td><td>300</td><td>1200 ～ 1479</td><td>0x4B0</td><td>150</td><td>0</td></tr>
+</table>
+<p class="caption">FRAG OFFSET 界面显示字节位置。0x258 即 600，除以 8 得到片偏移 75。MF 为 1 表示还有分片。本轮三片标识均为 0x0008。</p>
+<div class="cols">
+<section><h3>R2 与 R3 看首部</h3><p>3 ms 时，R2 入站总长 1500 B，TTL 为 31。看 R3 的三次入站，TTL 都是 30。三片各有一份 IPv4 首部，只有第一片从 ICMP 首部开始。</p></section>
+<section><h3>PC-B 看重组</h3><p>7、8、9 ms 依次到达。点最后一条事件的 OSI Model → In Layers → Layer 3。按源 IP、目的 IP、协议和标识归组，用偏移还原排列，字节连续且末片到齐才交付。</p></section>
+</div>
+<h2>动手验证 IPv4 首部校验和</h2>
+<p>打开“分片实验”，还原备用实验并选第 2 片。将校验和字段清零，将 20 B 首部按网络字节序分成 10 个 16 位字，反码相加，高位进位加回低位，最后逐位取反。包含正确校验和再求和应为 <code>0xFFFF</code>。点“试减 TTL”，观察原值失效。</p>
+<div class="note"><strong>独立计算</strong>　TTL 从 30 变到 29，第二片校验和从 <code>0xDAD9</code> 变到 <code>0xDBD9</code>。勾选“模拟选中片丢失”可检查重组缺口。首部、载荷与所导出的 PCAP 均由分析页合成。</div>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>04 / 06</b></footer></div>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 对照实验</b></header><main>
+<h1>路由恢复后，用户何时收到应答？</h1>
+<p class="lead">观测三使用 <code>Campus-Measure.pkt</code>。固定每 5 个仿真秒发送 1 次 PING，比较正常、断链、恢复三段。每次操作独立计时，统计 [0, 40) 秒内发出的 8 次请求。</p>
+<h2>拿到可复查的数据</h2>
+<ol>
+<li>在 Realtime 预热到连续成功。切至 Simulation，勾选 Constant Delay，筛选 ICMP 和 RIP。每段从首个发送时刻开始记录，保留第 35 秒探测的完整结果。</li>
+<li>暂停并保存上一段记录。在 R1 切换 G0/1 状态，确认时钟归零后继续。若版本没有归零，减去切换时的时钟值，另记首次发送的偏差。避免再次重置清空更新。</li>
+<li>逐次关联 PC-A 发出、PC-B 收到及 PC-A 收到 Echo Reply 三个事件。ICMP 主机不可达计失败。仅在 R2 出口数新产生的分片，转发同一片不重复计数。</li>
+</ol>
+<h2>24 次探测的实测时间线</h2>
+<div class="strip"><b>秒</b><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span><span>35</span></div>
+<div class="strip"><b>正常</b><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em></div>
+<div class="strip"><b>断链</b><em class="f">失败</em><em class="f">失败</em><em class="f">失败</em><em class="f">失败</em><em class="b">三片</em><em class="b">三片</em><em class="b">三片</em><em class="b">三片</em></div>
+<div class="strip"><b>恢复</b><em class="b">三片</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em><em class="">主路</em></div>
+<table class="nums" style="margin-top:16px">
+<tr><th>阶段</th><th>应答 / 发送</th><th>丢失数</th><th>丢包率</th><th>分片数</th><th>有效应答 RTT</th></tr>
+<tr><td>正常</td><td>8 / 8</td><td>0</td><td>0%</td><td>0</td><td>8 × 10 ms</td></tr>
+<tr><td>断链</td><td>4 / 8</td><td>4</td><td>50%</td><td>12</td><td>4 × 16 ms</td></tr>
+<tr><td>恢复</td><td>8 / 8</td><td>0</td><td>0%</td><td>3</td><td>1 × 14 ms，7 × 10 ms</td></tr>
+</table>
+<h2>解释两个看似矛盾的现象</h2>
+<p><strong>收到通告和业务恢复为什么时间不同？</strong>　故障后 0.001 s，R1 发出不可达通告。18.375 s，R1 收到三跳通告。直到第 20 秒才发送下一次探测，20.009 s 时 PC-B 收齐，20.016 s 时 PC-A 收到有效应答。由首次失败发送起计算，业务中断采样值为 <b>20.016 s</b>，受 5 s 探测间隔影响。</p>
+<p><strong>恢复阶段为什么还有三片？</strong>　首个请求已从 R1 发往 R2。主路更新于 0.003 s 到达 R1，回包时 R4 已选主路。因此去程分片、回程直达，RTT 为 14 ms。下一次探测恢复为 10 ms。</p>
+<div class="note amber"><strong>比较边界</strong>　第 3 页的 22.262 s 来自另一轮网关观测。两轮 RIP 计时相位不同，不能将两者相减。上述数据只描述本轮仿真。复测可在“我的记录”填写三阶段数值并导出 CSV。</div>
+<p class="footnote">原始证据见 evidence 下的 periodic-events.csv（437 行事件）、probes.csv（24 次探测）和 transitions.md（4 条 RIPv2 报文摘录）。单发实验的 49 条事件另存于 events.csv。</p>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>05 / 06</b></footer></div>
+<div class="sheet"><header><span>计算机网络课程设计　/　课题二</span><b>RIPv2　/　IPv4　　 项目计划与答辩</b></header><main>
+<h1>五人三天，怎样交付和展示？</h1>
+<p class="lead">一天搭通，一天取证，一天复测和答辩。每人保留一项可独立复现的成果。</p>
+<table>
+<tr><th style="width:17%">阶段</th><th style="width:42%">核心任务</th><th>当日验收</th></tr>
+<tr><td>第一天</td><td>上午确认环境、地址与端口。下午搭建主备链路，配置网关、RIPv2 和 MTU。</td><td>PC-A 与 PC-B 互通。主路 1 跳。新加 PC 能获取地址，保存可恢复的副本。</td></tr>
+<tr><td>第二天</td><td>上午断链和回切，记录双向路由。下午逐跳检查三片并完成周期探测。</td><td>取得路由表、RIP 字段、分片与重组记录。每项有时间、设备和判据。</td></tr>
+<tr><td>第三天</td><td>上午异机复测，绘制图表并撰写分析。下午彩排、打包和签名。</td><td>重新解压可打开。现场演示能完成断链、改道和回切，报告可追溯数据来源。</td></tr>
+</table>
+<h2>分工与个人记录</h2>
+<table class="sign tight">
+<tr><th style="width:21%">学号及姓名</th><th style="width:46%">建议负责内容与验证材料</th><th>权重</th><th>评分</th><th>签名</th></tr>
+<tr><td></td><td>拓扑与地址规划，保存主工程和扩容版</td><td></td><td></td><td></td></tr>
+<tr><td></td><td>交换转发与子网，核对 MAC、ARP 和 DHCP</td><td></td><td></td><td></td></tr>
+<tr><td></td><td>RIPv2 与故障切换，保留双向路由读数</td><td></td><td></td><td></td></tr>
+<tr><td></td><td>IPv4 分片与重组，计算偏移和首部校验和</td><td></td><td></td><td></td></tr>
+<tr><td></td><td>周期探测与统计，核对图表、整合报告和演示</td><td></td><td></td><td></td></tr>
+</table>
+<h2>四分钟现场演示</h2>
+<div class="steps">
+<div><b>0:00–0:45</b><span>展示主工程与教学楼扩容版。拖动 R5，展示线缆跟随。回主工程发包，展示 R1 的一跳路由与 1500 B 入站总长。</span></div>
+<div><b>0:45–1:40</b><span>关闭 R1 G0/1，观察路由撤销。等待更新时解释度量 16。确认三跳路由后切到 Simulation，必要时使用预置断链工程。</span></div>
+<div><b>1:40–3:05</b><span>单步到 R3，比较三片的长度、偏移、MF 和相同标识。查看 PC-B 最后一片。切换到分析页，选第二片并试减 TTL。</span></div>
+<div><b>3:05–4:00</b><span>恢复 G0/1，确认一跳。用周期实验说明断链丢失 4 次、恢复首包去回不对称。展示自己的 CSV，说明测量边界。</span></div>
+</div>
+<p class="footnote"><b>提交检查</b>　将“学号+姓名”改为实际信息，保留“源程序”和“可直接运行程序”两个目录及各自环境说明。分工、权重和签名据实填写。报告用图表和公式区分仿真观测与独立计算。</p>
+<p class="footnote"><b>依据</b>　课程设计动员与成绩评定标准 §3.1、§4.1、§4.2、§5.2.2。协议细节参见 RFC 791（IPv4）、RFC 792（ICMP）、RFC 1071（反码校验）和 RFC 2453（RIPv2）。</p>
+</main><footer><span>校园网实验台　·　Cisco Packet Tracer 9.0.1.0858</span><b>06 / 06</b></footer></div>
+</body>
+</html>
