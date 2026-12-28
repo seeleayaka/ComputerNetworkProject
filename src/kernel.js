@@ -80,6 +80,7 @@
       C.check(!a.link && !b.link && a.owner.clock===b.owner.clock,'端口连接错误');
       Object.assign(this,{name,a,b,medium,up,delay,epoch:0,clock:a.owner.clock});
       this.filter=null;
+      this.frameFault=null;
       a.link=b.link=this;
     }
     set(up, source='手动') {
@@ -91,18 +92,30 @@
     transmit(from, bytes) {
       C.check((from===this.a || from===this.b) && bytes instanceof Uint8Array, '链路输入错误');
       const to=from===this.a ? this.b : this.a, copy=bytes.slice(), epoch=this.epoch;
-      const info={...inspect(copy,this.medium),link:this.name,from:from.owner.name,to:to.owner.name,
+      const info={...inspect(copy,this.medium),medium:this.medium,link:this.name,from:from.owner.name,to:to.owner.name,
         out:from.name,into:to.name,delay:this.delay};
-      const drop=reason=>this.clock.record('WIRE_DROP',this.name,reason,info);
+      const drop=(reason,extra)=>this.clock.record('WIRE_DROP',this.name,reason,{...info,...extra});
       if (!this.up) { drop('链路关闭'); return false; }
       if (this.filter && !this.filter(copy,info)) {
         drop(info.proto==='RIP'?'实验丢弃一次 RIP 通告':'实验注入丢片');
         return false;
       }
-      this.clock.record('TX',from.owner.name,info.from+' → '+info.to+'　'+info.bytes+' B',info);
+      // Keep the IP length for MTU inspection. Only the encoded frame crosses the serial link.
+      const serial=this.medium==='p2p';
+      const frame=serial ? C.ppp(copy,info).slice() : copy;
+      const tx=this.clock.record('TX',from.owner.name,info.from+' → '+info.to+'　'+info.bytes+' B',info);
+      if (serial) this.frameFault?.(frame,tx);
       this.clock.after(this.delay,'RX '+to.owner.name,()=>{
         if (!this.up || epoch!==this.epoch) { drop('传输期间链路中断'); return; }
-        to.owner.receive(to,copy);
+        let payload=frame;
+        if (serial) {
+          try { payload=C.readPpp(frame).data; }
+          catch (err) {
+            drop(err.message,{tx:tx.n,receivedHead:C.dump(frame.subarray(0,16))});
+            return;
+          }
+        }
+        to.owner.receive(to,payload);
       });
       return true;
     }
