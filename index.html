@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>校园网实验台　RIP 路由与 IPv4 分片</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="src/wire.js"></script>
+  <script defer src="src/ipv4.js"></script>
+  <script defer src="src/kernel.js"></script>
+  <script defer src="src/lan.js"></script>
+  <script defer src="src/rip.js"></script>
+  <script defer src="src/lab.js"></script>
+  <script defer src="src/view.js"></script>
+  <script defer src="src/replay.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap brand">
+      <div class="identity">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+          <rect width="44" height="44" rx="13" fill="#113553"/>
+          <path d="M10 14H34M10 14L17 31H34V14" stroke="#86e4c5" fill="none" stroke-width="2.4"/>
+          <g fill="#fff"><circle cx="10" cy="14" r="3.6"/><circle cx="34" cy="14" r="3.6"/><circle cx="17" cy="31" r="3.6"/><circle cx="34" cy="31" r="3.6"/></g>
+          <path d="M19 14H25" stroke="#113553" stroke-width="4"/><path d="M20 9L24 19" stroke="#ffc486" stroke-width="2.5"/>
+        </svg>
+        <div><h1>校园网实验台</h1><p>RIP 路由与 IPv4 分片</p></div>
+      </div>
+      <div class="group actions">
+        <a class="flat" href="系统设计说明书.pdf" target="_blank" rel="noopener">设计说明书 ↗</a>
+        <button id="download">导出日志</button>
+        <button id="settings"><span data-icon="settings"></span>实验参数</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>本地实验台需要启用浏览器 JavaScript。</noscript>
+    <section class="controls panel" aria-label="仿真控制">
+      <div class="controlRow">
+        <div id="clock"><small>仿真时间</small><strong id="time">0.000 s</strong></div>
+        <div class="group">
+          <button class="primary" id="play">开始</button>
+          <button id="step" title="只执行下一个队列事件">单步</button>
+          <button id="finish">跑完</button>
+          <button id="reset">复位</button>
+          <select id="speed" aria-label="播放速度">
+            <option value=".05">0.05×</option><option value=".25">0.25×</option><option value=".5">0.5×</option>
+            <option value="1" selected>1×</option><option value="2">2×</option>
+          </select>
+        </div>
+        <div class="group end">
+          <span id="scenario"></span>
+          <button id="link" class="danger" title="手动操作会接管本轮定时断开和恢复">切断主链路</button>
+        </div>
+      </div>
+      <div class="track" aria-hidden="true"><div id="progress"></div></div>
+    </section>
+    <div class="grid">
+      <section class="panel topology">
+        <div class="heading">
+          <h2>转发拓扑</h2>
+          <span id="status" class="pill"></span>
+        </div>
+        <div id="map" aria-label="网络设备及当前转发路径"></div>
+        <div class="legend"><span><i class="line"></i>当前选路</span><span><i class="line spare"></i>未选路径</span><span><i class="line down"></i>链路断开</span><span><i class="key via"></i>在途包号或片数</span><span>点击设备查表</span></div>
+        <div id="route" class="route"></div>
+      </section>
+      <section class="panel inspection">
+        <nav id="tabs" aria-label="仿真详情">
+          <button data-tab="packet" aria-pressed="true">逐包分析</button>
+          <button data-tab="device" aria-pressed="false">设备状态</button>
+          <button data-tab="rip" aria-pressed="false">RIP 更新</button>
+          <button data-tab="log" aria-pressed="false">事件日志</button>
+        </nav>
+        <div id="detail"></div>
+      </section>
+    </div>
+    <section class="panel timeline">
+      <div class="heading">
+        <h2>原报交付时间线</h2>
+        <div class="group jumps"><span>定位</span>
+          <button data-go="first">正常</button><button data-go="fault">断链</button>
+          <button data-go="bypass">绕行</button><button data-go="back">回切</button>
+        </div>
+      </div>
+      <div id="packets" aria-label="点击原始数据报编号查看详情"></div>
+      <div class="legend"><span><i class="key main"></i>主路交付</span><span><i class="key via"></i>绕行交付</span><span><i class="key loss"></i>丢失</span><span><i class="key transit"></i>在途或待重组</span><span id="sample">每 500 ms 发一包</span></div>
+      <div class="overview"><div id="stats"></div><button id="compare">对照实验 ↗</button></div>
+    </section>
+    <footer><span id="last"></span><span>离散事件仿真　无真实网络流量</span></footer>
+    <div id="message" role="status" hidden></div>
+  </main>
+  <dialog id="config">
+    <form id="params">
+      <div class="heading"><h2>实验参数</h2><button class="flat" type="button" data-close>关闭</button></div>
+      <div class="formgrid">
+        <label>原报总长（B）<input name="size" type="number" min="32" max="1500" required></label>
+        <label>R2 → R3 出口 MTU（B）<input name="mtu" type="number" min="68" max="1500" required></label>
+        <label>初始 TTL<input name="ttl" type="number" min="1" max="255" required></label>
+        <label>RIP 周期（ms）<input name="period" type="number" min="1000" max="4000" required></label>
+        <label>断开时刻（ms）<input name="down" type="number" min="0" max="14999" required></label>
+        <label>恢复时刻（ms）<input name="up" type="number" min="1" max="15000" required></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" name="auto">按设定时刻断开并恢复主链路</label>
+        <label><input type="checkbox" name="cold">冷启动 ARP，首次发送时再解析</label>
+        <label><input type="checkbox" name="df">设置 DF，禁止 IPv4 分片</label>
+        <label><input type="checkbox" name="loss">丢弃每个绕行原报的第二片</label>
+        <label><input type="checkbox" name="skipRip">丢弃断链后首条 R2 → R1 的 RIP 通告</label>
+      </div>
+      <p class="note">保存后重建所有设备并复位。实验内若手动改变主链路，本轮后续定时操作将取消。</p>
+      <div class="group"><button type="button" id="default">填入默认值</button><button class="primary" type="submit">应用并复位</button></div>
+    </form>
+  </dialog>
+  <dialog id="reader">
+    <div class="heading"><h2 id="readTitle"></h2><button class="flat" data-close>关闭</button></div>
+    <div id="readBody"></div>
+  </dialog>
+</body>
+</html>

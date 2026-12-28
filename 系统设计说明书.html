@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>校园网链路故障恢复与 IPv4 分片仿真系统详细设计</title>
+<style>
+@page{size:A4;margin:0}
+:root{--ink:#132f48;--fg:#233d50;--teal:#006e61;--blue:#1d5990;--rust:#a34320;--quiet:#52697b;--rule:#d6e0e5;--pale:#f1f6fa;--wash:#e7f5f0}
+*{box-sizing:border-box}
+body{margin:0;background:#e7edf0;color:var(--fg);font:14.2px/1.67 "Microsoft YaHei","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+article{position:relative;background:white;margin:7mm auto;width:210mm;height:296.7mm;display:flex;flex-direction:column;padding:12mm 17mm 11mm;break-after:page;box-shadow:0 2px 20px #1b354017}
+article:last-of-type{break-after:auto}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:1em}
+header,footer{color:var(--quiet);font-size:11.5px;letter-spacing:.04em}
+header{border-bottom:1.5px solid #b2c8cf;padding-bottom:8px;margin-bottom:21px}
+header b{color:var(--teal);font-weight:700}
+footer{margin-top:auto;padding-top:9px;border-top:1px solid var(--rule)}
+footer b{font:600 13px Consolas,monospace;color:var(--ink)}
+section{flex:none}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3,strong,b{color:var(--ink)}
+h1{font-size:31px;letter-spacing:-.025em;line-height:1.38;margin-bottom:9px}
+h2{font-size:26px;letter-spacing:-.02em;line-height:1.4;margin:0 0 11px}
+h3{font-size:17px;line-height:1.45;margin:18px 0 6px;font-weight:700}
+h2 i{font:normal 700 24px Consolas,monospace;color:var(--teal);margin-right:12px}
+p{margin:6px 0 8px}
+.lead{font-size:15.4px;line-height:1.75;margin-bottom:13px}
+.kicker{color:var(--teal);letter-spacing:.08em;font-size:13px;font-weight:600;margin-bottom:8px}
+a{color:var(--blue);text-underline-offset:3px}
+code,.mono{font-family:Consolas,"Microsoft YaHei",monospace;font-size:1em}
+code{color:#194e73}
+strong{font-weight:700}
+small,.fine{font-size:12.3px;line-height:1.6;color:var(--quiet)}
+table{border-collapse:collapse;width:100%;margin:7px 0 10px;line-height:1.5;font-size:13px}
+th,td{padding:7.5px 9px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+th{color:white;background:#20475f;font-weight:600}
+tr:nth-child(even) td{background:#f4f8fa}
+td:first-child{color:var(--ink);font-weight:600}
+.numeric th:not(:first-child),.numeric td:not(:first-child){text-align:right}
+.tight td,.tight th{padding-block:6px}
+tr.mark td{background:var(--wash);color:var(--teal)}
+tr.warn td{background:#fcf1e9;color:var(--rust)}
+caption,figcaption{text-align:center;color:#446278;font-size:12px;line-height:1.45}
+caption{padding:3px 0 7px}
+figure{margin:12px 0}
+figcaption{margin-top:5px}
+svg{display:block;width:100%;height:auto;font-family:"Microsoft YaHei",sans-serif}
+svg text{font-size:13.5px}
+.call{padding:12px 15px;border-left:3.5px solid var(--teal);background:#edf7f3;margin:14px 0 6px;font-size:13.6px}
+.call strong{color:var(--teal);margin-right:.6em}
+.call.rust{border-color:var(--rust);background:#fef4ed}
+.call.rust strong{color:var(--rust)}
+.flow{display:flex;justify-content:space-between;align-items:stretch;gap:5px;margin:14px 0 6px}
+.flow>div{flex:1;padding:10px 3px;text-align:center;background:var(--pale);border-top:3px solid #3275ae;font-size:12px;color:var(--quiet)}
+.flow>div:nth-of-type(even){background:var(--wash);border-color:var(--teal)}
+.flow>span{align-self:center;font:600 18px Arial,sans-serif;color:#6b8d9e}
+.flow b{display:block;margin-bottom:2px;font-size:14px}
+.data{padding:10px 12px;color:#123854;background:var(--pale);font:14px/1.65 Consolas,"Microsoft YaHei",monospace;letter-spacing:.02em;white-space:pre-wrap;word-break:break-word}
+.formula{background:var(--pale);text-align:center;line-height:1.6;padding:10px 9px;font-weight:600;margin:10px 0;color:#164668}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:23px}
+.pair h3{margin-top:12px}
+.pair p{font-size:13.7px}
+.pair strong{margin-right:.4em}
+.pair section{min-width:0}
+ul,ol{margin:5px 0 10px;padding-left:22px}
+li{margin:4px 0}
+li::marker{color:var(--teal);font-weight:600}
+.keyline{border-top:1px solid var(--rule);margin-top:14px;padding-top:10px}
+a.skip{display:inline-block;text-decoration:none}
+.numstrip{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-block:1px solid var(--rule);margin:15px 0 13px}
+.numstrip p{margin:10px 0;font-size:12.4px;color:var(--quiet);line-height:1.5;padding:0 13px;border-left:1px solid var(--rule)}
+.numstrip p:first-child{border:0;padding-left:0}
+.numstrip strong{display:block;font-size:22px;color:var(--teal);line-height:1.45;margin-bottom:3px}
+.framemap{display:grid;grid-template-columns:repeat(32,1fr);gap:2px;text-align:center;font-size:13px}
+.framemap div{background:#e9f0f7;color:#164369;padding:7px 0}
+.framemap .sel{background:#d8f2e8;color:#006352}
+.framemap .em{background:#fceadd;color:#90451e}
+.framemap .x4{grid-column:span 4}.framemap .x8{grid-column:span 8}.framemap .x16{grid-column:span 16}.framemap .x32{grid-column:span 32}
+.framemap div small{display:block;color:inherit}
+.parts{display:flex;gap:5px;text-align:center}
+.parts>div{background:var(--wash);font-size:13.5px;line-height:1.6;padding:10px 0;border-left:7px solid #116955}
+.parts>div:nth-child(2){background:#ddedf9;border-color:#255f9d}
+.parts>div:last-child{background:#fcefe5;border-color:#bf652a}
+.parts b{display:block}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}article{margin:0;box-shadow:none}}
+@media screen and (max-width:790px){article{zoom:.86}}
+@media screen and (max-width:660px){article{zoom:.70}}
+@media screen and (max-width:540px){article{zoom:.55}}
+@media screen and (max-width:430px){article{zoom:.44}}
+article:not(:first-of-type) h3{margin-top:14px}
+article:not(:first-of-type) .call{margin-top:11px;padding-block:10px}
+article:is(:nth-of-type(2),:nth-of-type(3),:nth-of-type(4),:nth-of-type(8),:nth-of-type(9)) :is(th,td){padding-block:4.8px}
+article:is(:nth-of-type(2),:nth-of-type(3),:nth-of-type(4),:nth-of-type(8),:nth-of-type(9)) :is(table,figure){margin-block:7px}
+article:is(:nth-of-type(3),:nth-of-type(8),:nth-of-type(9)) header{margin-bottom:15px}
+article:is(:nth-of-type(3),:nth-of-type(8),:nth-of-type(9)) h3{margin-top:12px}
+article:nth-of-type(5) li{margin-block:3px}
+article:nth-of-type(6) .framemap div{padding-block:6px}
+article:nth-of-type(10) :is(th,td){padding-block:5.6px}
+@media screen and (max-width:360px){article{zoom:.39}}
+article:nth-of-type(4) :is(th,td){padding-block:7px}
+article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
+</style>
+</head>
+<body>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>架构决策与验收目标</span></header>
+<section>
+<div class="kicker">网络层工作机制分析　系统详细设计</div>
+<h1>基于 RIP 的校园网链路故障恢复<br>与 IPv4 分片可视化仿真系统</h1>
+<p class="lead">让 8 台虚拟设备在内存中交换字节。断开 R1 与 R4 时，操作员只改变一条链路的通断。能否找到其他出口、在哪台设备分片、最后是否交付，由设备收到的报文和各自保存的状态决定。</p>
+<figure>
+<div class="flow"><div><b>实验输入</b>时钟、故障、报文</div><span>→</span><div><b>虚拟端口</b>传输字节副本</div><span>→</span><div><b>设备处理</b>查表、校验、转发</div><span>→</span><div><b>只读观察</b>日志、图表、回放</div></div>
+<figcaption>图 1.1　处理结果可生成下一次端口发送。界面只能提交操作和读取证据。</figcaption></figure>
+<h3>1.1　怎样证明程序真的在模拟设备</h3>
+<table>
+<caption>表 1.1　保持其他输入不变，逐项替换条件</caption>
+<colgroup><col style="width:25%"><col style="width:35%"><col></colgroup>
+<tr><th>只改一个条件</th><th>现场应观察到的现象</th><th>能验证什么</th></tr>
+<tr><td>漏掉一次 RIP 更新</td><td>备用线仍连通，R1 要等下一轮通告才能使用它。</td><td>更新由邻居报文驱动，切换按钮没有指定备用下一跳。</td></tr>
+<tr><td>MTU 改为 1500 B</td><td>仍经过 R2、R3，R2 不再产生分片。</td><td>RIP 选路和出口 MTU 检查独立执行。</td></tr>
+<tr><td>保持 620 B，开启 DF</td><td>R2 丢弃超长包，A 收到携带出口 MTU 的 ICMP 差错。</td><td>路由可达与数据能通过是两项条件。</td></tr>
+<tr><td>丢弃第二片</td><td>B 收到末片仍有空洞，等待 1 仿真秒后清理缓存。</td><td>目的主机按真实载荷区间重组，不能只数分片。</td></tr>
+</table>
+<h3>1.2　默认场景的运行结果</h3>
+<div class="numstrip"><p><strong>1.010 s</strong>断链至 R1 安装备选路由</p><p><strong>1.320 s</strong>断链至 B 首次恢复完整交付</p><p><strong>28 / 30</strong>完整交付数与原始发送数</p></div>
+<p>默认运行得到第 11、12 号原报丢失。第 13 号在 R2 出口变成三片，经 R3、R4 后由 B 重组。以上数字来自附带内核的离散事件运行，时间单位均为仿真秒。</p>
+<div class="call"><strong>快速验证</strong>离线打开同目录的 <code>index.html</code>，依次点“断链”“绕行”，打开“逐跳记录”并选择 R2。返回后点击校验和，再到“RIP 更新”核对通告。用“对照实验”比较标准场景与漏一次 RIP。</div>
+<p class="fine">适用范围为五人三天课程设计。模型覆盖协议可观察行为，省略电信号、芯片内部流水线、队列拥塞和真实网卡收发。完整实验参数、测试方法与资料页码见第 8 至 10 页。</p>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>01 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>设备模型与接口规划</span></header>
+<section>
+<h2><i>02</i>每台设备持有什么状态</h2>
+<p class="lead">两端局域网使用 Ethernet II 承载 ARP 和 IPv4。四条路由器互联线抽象为点到点三层链路，每条只有一个对端，直接承载 IP 字节，不在这些接口上运行 ARP。</p>
+<figure>
+<svg viewBox="0 0 660 171" role="img" aria-label="校园网八台设备，R1 R4 是主链路，备用经 R2 R3">
+<path d="M32 49H628" stroke="#245e97" stroke-width="3.5"/><path d="M210 49V135H450V49" stroke="#00766a" stroke-width="3.5" stroke-dasharray="8 4" fill="none"/>
+<path d="M324 43l7 6-7 6" stroke="#245e97" stroke-width="3" fill="none"/><path d="M324 129l7 6-7 6" stroke="#00766a" stroke-width="3" fill="none"/>
+<g fill="#e8f2fd" stroke="#20475f" stroke-width="2.2">
+<rect x="8" y="31" width="47" height="33" rx="4"/><rect x="605" y="31" width="47" height="33" rx="4"/>
+<path d="M32 64v6m-12 0h24m584-6v6m-12 0h24"/>
+<rect x="96" y="38" width="46" height="23" rx="3"/><rect x="518" y="38" width="46" height="23" rx="3"/>
+<path d="M102 50h34m388 0h34" stroke-width="6" stroke-dasharray="6 4"/></g>
+<g fill="#20475f"><circle cx="210" cy="49" r="21"/><circle cx="450" cy="49" r="21"/></g>
+<g fill="#006e61"><circle cx="210" cy="135" r="21"/><circle cx="450" cy="135" r="21"/></g>
+<g text-anchor="middle" font-weight="bold" fill="#17354d">
+<text x="32" y="19">主机 A</text><text x="119" y="22">S1</text><text x="541" y="22">S2</text><text x="628" y="19">主机 B</text>
+<text x="330" y="28" fill="#1d5990">主链路　MTU 1500 B</text>
+<text x="330" y="111" fill="#006e61">备用段　MTU 620 B</text>
+<g fill="white"><text x="210" y="54">R1</text><text x="450" y="54">R4</text><text x="210" y="140">R2</text><text x="450" y="140">R3</text></g></g>
+<g fill="#50697b" text-anchor="middle"><text x="330" y="74">唯一操作断点</text><text x="83" y="101">192.168.10.0/24</text><text x="577" y="101">192.168.20.0/24</text><text x="330" y="161">仅 R2 → R3 限制出口 MTU</text></g>
+</svg>
+<figcaption>图 2.1　蓝色实线为正常业务路径，绿色虚线为备用段。箭头仅表示业务方向。</figcaption>
+</figure>
+<table class="tight">
+<caption>表 2.1　地址与端口绑定。每对端口对应一条链路，单向传播时延均为 10 ms。</caption>
+<tr><th>端口或路径</th><th>前缀</th><th>两端接口地址</th><th>MTU（B）</th></tr>
+<tr><td>A.eth0 → S1 → R1.lan</td><td>192.168.10.0/24</td><td>192.168.10.10、192.168.10.1</td><td>1500</td></tr>
+<tr><td>R1.p14 ↔ R4.p41</td><td>10.0.14.0/30</td><td>10.0.14.1、10.0.14.2</td><td>1500</td></tr>
+<tr><td>R1.p12 ↔ R2.p21</td><td>10.0.12.0/30</td><td>10.0.12.1、10.0.12.2</td><td>1500</td></tr>
+<tr class="mark"><td>R2.p23 → R3.p32</td><td>10.0.23.0/30</td><td>10.0.23.1、10.0.23.2</td><td>620，反向 1500</td></tr>
+<tr><td>R3.p34 ↔ R4.p43</td><td>10.0.34.0/30</td><td>10.0.34.1、10.0.34.2</td><td>1500</td></tr>
+<tr><td>R4.lan → S2 → B.eth0</td><td>192.168.20.0/24</td><td>192.168.20.1、192.168.20.10</td><td>1500</td></tr>
+</table>
+<h3>2.1　设备对象与可观察行为</h3>
+<table class="tight">
+<caption>表 2.2　把硬件职责交给软件对象</caption>
+<colgroup><col style="width:23%"><col style="width:34%"><col></colgroup>
+<tr><th>对应设备</th><th>对象持有的状态</th><th>收到输入后应做的事</th></tr>
+<tr><td>网卡与端口 Port</td><td>端口名、地址、MTU、所连链路</td><td>只向绑定链路送字节，入站时交给本设备。</td></tr>
+<tr><td>线缆 Link</td><td>两端口、连通性、延迟、连接代次</td><td>复制字节并预约对端接收，断链时废弃旧代次在途包。</td></tr>
+<tr><td>主机 Host</td><td>网关、ARP 缓存、待发队列、重组缓冲、已交付序号</td><td>A 选择下一跳并封装，B 重组后验 UDP 与应用字节，按序号交付一次。</td></tr>
+<tr><td>交换机 Switch</td><td>源 MAC → 入端口与最后出现时间</td><td>检查 FCS，学习源地址，查目的地址并过滤、单播或泛洪。</td></tr>
+<tr><td>路由器 Router</td><td>直连前缀、邻居、最佳路由、超时和清理任务</td><td>处理邻居更新，校验 IP，最长前缀匹配，更新 TTL，按出接口处理分片。</td></tr>
+</table>
+<p class="fine">两台交换机的 p1、p2 按图从左至右连接。A 与 B 的默认网关均为各自局域网的 .1。交换机端口没有三层地址。配置集中在 <code>src/lab.js</code>。</p>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>02 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>调度内核与状态转换</span></header>
+<section>
+<h2><i>03</i>一个事件怎样触发下一跳</h2>
+<p class="lead">系统用一个整数毫秒时钟管理全部设备。一次发送只预约直连对端的接收事件。端口不携带完整路径，也不允许发送设备替后续路由器决定下一跳。</p>
+<div class="flow"><div><b>出端口发送</b>复制字节与连接代次</div><span>→</span><div><b>入队</b>时间 + 10 ms</div><span>→</span><div><b>到时检查</b>通断与代次匹配</div><span>→</span><div><b>对端处理</b>查表并产生新事件</div></div>
+<figcaption>图 3.1　每一跳有独立的入队、验收与处理过程。</figcaption>
+<h3>3.1　调度接口与故障语义</h3>
+<table class="tight">
+<caption>表 3.1　接口的输入、输出和不变量</caption>
+<colgroup><col style="width:34%"><col></colgroup>
+<tr><th>接口</th><th>行为约束</th></tr>
+<tr><td><code>Clock.at(t, kind, action)</code></td><td>按时间入队，同刻按插入顺序执行，时钟只前进。</td></tr>
+<tr><td><code>Clock.step() / run(t)</code></td><td>执行一个或全部到期任务。倍速只调整每帧推进量。</td></tr>
+<tr><td><code>Link.transmit(port, bytes)</code></td><td>发送 Uint8Array。对端从本地入端口获得独立副本，重新解析。</td></tr>
+<tr><td><code>Link.set(up)</code></td><td>只通知两端，通断改变时递增代次，丢弃旧在途包。</td></tr>
+<tr><td><code>Lab.setPrimary(up)</code></td><td>手动接管后取消本轮剩余定时断开与恢复。按钮只切链路，不向路由表写入任何备用路径。</td></tr>
+<tr><td><code>Lab.result()</code></td><td>输出参数、手动操作、统计、原报摘要和事件记录。观察器按日志生成图表，不反向修改设备表。</td></tr>
+</table>
+<h3>3.2　从空表建立可复现的初始状态</h3>
+<table class="tight">
+<caption>表 3.2　默认预热和实验窗口。时刻均为仿真时间。</caption>
+<colgroup><col style="width:25%"><col></colgroup>
+<tr><th>时刻</th><th>动作与理由</th></tr>
+<tr><td>−800 至 −770 ms</td><td>先启用备用段。路由器只有直连表，R4 的 B 网段通告经 R3、R2 到达 R1。R2 先从 R3 学到目标，等价时保留原路。</td></tr>
+<tr><td>−700 至 −690 ms</td><td>接通主链路并交换全表。更短路线到达后，R1 把下一跳从 R2 换为 R4。</td></tr>
+<tr><td>−600 至 −560 ms</td><td>A 解析网关，R4 解析 B。ARP 与交换机表由实际帧建立。选择冷启动会跳过这一步。</td></tr>
+<tr><td>0 至 15 s</td><td>从 0.25 s 起每 0.50 s 发一个原报，至 14.75 s 共 30 个。5 s 断开，11 s 恢复。RIP 在偶数秒发送周期更新。</td></tr>
+<tr><td>15 至 16 s</td><td>不再产生新业务，继续处理在途数据和重组超时。最后核对交付、丢失与待决数。</td></tr>
+</table>
+<div class="call"><strong>状态重放</strong>定位按钮重新运行相同配置，搜索真实事件的时间戳后再推进到该时刻。逐步模式和一次跑完应产生相同日志。若两者不同，先查同刻事件顺序与失效定时器。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>03 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>接入网与数据链路层</span></header>
+<section>
+<h2><i>04</i>主机封包、ARP 与交换机学习</h2>
+<p class="lead">A 先根据自己的掩码确定下一跳。承载业务的首帧发往 R1 的 MAC，帧内 IP 的目的地址仍为 B。S1 只读取帧字段，IP 子网判断由 A 完成。</p>
+<h3>4.1　确定局域网中的接收者</h3>
+<div class="data">192.168.10.10  AND  255.255.255.0  =  192.168.10.0
+192.168.20.10  AND  255.255.255.0  =  192.168.20.0</div>
+<p>网络号相同则解析目的 IP，否则解析网关 192.168.10.1。IPv4 各段取 0 至 255，掩码必须连续。按无符号 32 位计算网络号。见课程 PDF 第 55、58–59 页。</p>
+<table class="tight">
+<caption>表 4.1　冷启动时 A 与 R1 的解析过程，以首个原报为例</caption>
+<colgroup><col style="width:13%"><col style="width:11%"><col></colgroup>
+<tr><th>时刻</th><th>设备</th><th>输入与本地状态变化</th></tr>
+<tr><td>250 ms</td><td>A</td><td>缓存未命中，把 IP 包暂存到 eth0 与 192.168.10.1 对应的队列。向 FF:FF:FF:FF:FF:FF 发送 ARP 请求。</td></tr>
+<tr><td>260 ms</td><td>S1</td><td>校验帧，学习 02:00:00:10:00:0A → p1。向 p1 之外的可用端口泛洪。</td></tr>
+<tr><td>270 ms</td><td>R1</td><td>目标 IP 与 lan 相符，缓存 A 的映射，单播应答自己的 MAC 02:00:00:10:00:01。</td></tr>
+<tr><td>280 ms</td><td>S1</td><td>学习网关 MAC → p2。目的 A 已在 p1，单播转发，禁止从原端口回送。</td></tr>
+<tr><td>290 ms</td><td>A</td><td>解析成功，更新缓存，释放该下一跳的全部待发包。R4 在另一侧独立解析 B。</td></tr>
+</table>
+<h3>4.2　一个帧到底有多长</h3>
+<figure>
+<div class="framemap">
+<div class="x4">目的 MAC<small>6 B</small></div><div class="x4">源 MAC<small>6 B</small></div><div class="x4">类型<small>2 B</small></div><div class="x16 sel">IP 数据报或 ARP 报文与必要填充<small>46 至 1500 B</small></div><div class="x4 em">FCS<small>4 B</small></div>
+</div>
+<figcaption>图 4.1　Ethernet II 帧字段。图中宽度仅作示意，不计前导码和帧间间隔。</figcaption>
+</figure>
+<p>IP 帧类型为 <code>0x0800</code>。一份 1500 B 的 IP 数据报形成 1518 B 帧，检查 IP MTU 时只比较 1500 B。ARP 类型为 <code>0x0806</code>，28 B 报文补 18 B 零填充，整帧为 64 B。填充不进入 IP 总长或 IP 首部校验。</p>
+<p>交换机先验证 Ethernet CRC-32，错误帧不得污染 MAC 表。接收网卡去掉帧头、FCS 后按 IP 总长取数据。交换机不改 TTL。点到点互联段只传 IP，R4 到 S2 时才重新封装以太网帧。</p>
+<p>以第 13 号为例，A 到 S1 的帧源、目的 MAC 分别是 <code>02:00:00:10:00:0A</code> 与 <code>02:00:00:10:00:01</code>。R4 到 S2 的三帧改用 <code>02:00:00:20:00:01</code> 与 <code>02:00:00:20:00:0B</code>。两侧 IP 源、目的地址始终为 A 和 B。</p>
+<div class="call"><strong>可执行验收</strong>勾选“冷启动 ARP”，运行首包。两端各花 40 ms 解析，交付从 300 ms 推迟到 380 ms。缓存期为 60 s，待发超时 500 ms，交换机表项按 300 s 惰性老化。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>04 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>距离向量与路由选择</span></header>
+<section>
+<h2><i>05</i>用邻居通告驱动 RIP 收敛</h2>
+<p class="lead">R1 每个前缀只保留最佳路由。主线断开后，R1 撤销经 R4 的路由。R2 原本就走 R3，距离没变，因此没有触发新的通告。R1 要等到下一轮周期更新才能选用 R2。</p>
+<h3>5.1　先分清“到路由器的跳数”和“到网段的度量”</h3>
+<p>课程 PDF 第 105 页用直连距离 0 讲解距离向量。本系统依 RFC 2453 的常用口径，将直连网段和入链路代价均设为 1。两种表示在本拓扑的可达项上相差 1。度量 16 不可用。</p>
+<div class="formula">本地候选度量 = min（16，邻居通告度量 + 1）</div>
+<table class="numeric tight">
+<caption>表 5.1　R1 到 192.168.20.0/24 的表项。旧计划中的 1、3 对应距 R4 的跳数。</caption>
+<tr><th>时刻</th><th>依据</th><th>邻居通告</th><th>本地度量</th><th>距 R4</th><th>可用下一跳</th></tr>
+<tr><td>0.000 s</td><td>预热完成</td><td>1</td><td>2</td><td>1 跳</td><td>R4</td></tr>
+<tr class="warn"><td>5.000 s</td><td>接口失效</td><td>—</td><td>16</td><td>不可达</td><td>无</td></tr>
+<tr class="mark"><td>6.010 s</td><td>R2 周期更新</td><td>3</td><td>4</td><td>3 跳</td><td>R2</td></tr>
+<tr><td>11.010 s</td><td>R4 接通更新</td><td>1</td><td>2</td><td>1 跳</td><td>R4</td></tr>
+</table>
+<h3>5.2　R2 实际发给 R1 的响应</h3>
+<p>路由器间采用 IPv4 组播 224.0.0.9，TTL 为 1，UDP 源端口与目的端口均为 520。RIP 头 4 B，每个路由项 20 B。以下是 6.010 s 收到的响应头和 B 网段表项，另一条 A 网段表项可在界面中展开。</p>
+<div class="data">02 02 00 00
+00 02 00 00   C0 A8 14 00   FF FF FF 00   00 00 00 00   00 00 00 03</div>
+<p class="fine">依次为命令 2、版本 2、保留位、地址族 2、标记 0、目的网络、/24 掩码、下一跳字段 0 和度量 3。零下一跳表示使用发送方 10.0.12.2。完整 RIP 载荷为 44 B，含 IP 和 UDP 首部共 72 B。若出口 MTU 为 68 B，则分两份响应各发一项。</p>
+<h3>5.3　收到另一条通告时，怎样更新</h3>
+<ol>
+<li>校验 IPv4、UDP、邻居地址和 RIP 字段。直连路由优先。新前缀只有在候选值小于 16 时才安装。</li>
+<li>来自当前下一跳时接受代价变差或撤销。其他邻居只有严格更好才替换，同代价保留旧下一跳。向学来路由的接口回告 16，执行毒性逆转。</li>
+<li>本地故障或路由变化只触发变更项通告。恢复接口立即互换全表。只对外发布两个 LAN 前缀，互联 /30 保留为本地直连项。</li>
+</ol>
+<div class="call"><strong>教学计时</strong>周期、失效、清理分别取 2、12、8 s，省略真实抖动和触发限速。RFC 2453 对应常规值为 30、180、120 s。毒性逆转不能消除所有多节点环路，数据仍受 TTL 约束。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>05 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>IPv4 字节布局与差错处理</span></header>
+<section>
+<h2><i>06</i>让同一份首部字节经得起复算</h2>
+<p class="lead">IPv4 首部固定为 20 B，不含选项。所有多字节协议字段通过 DataView 以网络字节序读写。收到的字节先校验再解析，转发产生新字节，保留原有首部供日志对比。</p>
+<figure>
+<div class="framemap">
+<div class="x4">版本 4</div><div class="x4">IHL 5</div><div class="x8">服务字段 0</div><div class="x16 sel">总长 1500 B</div>
+<div class="x16">标识 0x000D</div><div class="x16 sel">标志 3 位 + 片偏移 13 位</div>
+<div class="x8 em">TTL 64</div><div class="x8">协议 17</div><div class="x16 em">首部校验和 0xD59F</div>
+<div class="x32">源地址 192.168.10.10</div><div class="x32">目的地址 192.168.20.10</div>
+</div>
+<figcaption>图 6.1　第 13 号原报在 A 的首部。每行 32 位，IHL 的单位为 4 字节。</figcaption>
+</figure>
+<div class="data">45 00 05 DC 00 0D 00 00 40 11 D5 9F C0 A8 0A 0A C0 A8 14 0A</div>
+<h3>6.1　从原始字节到转发决定</h3>
+<table class="tight">
+<caption>表 6.1　按输入字段决定处理分支</caption>
+<colgroup><col style="width:25%"><col></colgroup>
+<tr><th>检查步骤</th><th>处理结果</th></tr>
+<tr><td>首部有效性</td><td>拒绝截短、版本非 4、IHL 非 5、总长超界、标志或片边界冲突、首部校验失败。坏首部在入口丢弃，不据此更新路由。</td></tr>
+<tr><td>本地或转发</td><td>路由器将邻居的 RIP 响应交给控制面。对过境业务，先排除失效端口和度量 16，再以目的 IP 做最长前缀匹配。无路由返回 ICMP 3/0。</td></tr>
+<tr><td>TTL 与 MTU</td><td>有路由但 TTL ≤ 1 时丢弃并返回 ICMP 11/0。否则本跳 TTL 减 1。长度等于 MTU 可整包转发。长度过大时检查 DF。</td></tr>
+<tr><td>超长且 DF 置位</td><td>丢弃，产生 ICMP 3/4，携带下一跳 MTU、原 IP 首部和前 8 字节载荷。通过反向路由送回 A。抑制对 ICMP 差错和非首片再报错。</td></tr>
+</table>
+<h3>6.2　两组校验和算例</h3>
+<p>计算时把字节偏移 10、11 清零，按网络字节序读出十个 16 位字，逐项相加并将最高位进位加回低 16 位，最终按位取反。第 13 号原报的折叠和为 <code>0x2A60</code>，取反得 <code>0xD59F</code>。R1 将 TTL 改到 63 后必须重算，结果为 <code>0xD69F</code>。</p>
+<p>接收校验包含原校验字段。正确的反码折叠和为 <code>0xFFFF</code>，若调用已经执行末次取反的校验函数则返回 0。UDP 另对伪首部、UDP 首部和完整载荷计算校验，重组完成后才验证。</p>
+<div class="call rust"><strong>资料勘误</strong>PDF 第 44 页的“异或”与第 2 章及 RFC 1071 不一致。使用第 3 页字节 <code>00 01 F2 03 F4 F5 F6 F7</code> 回归测试，折叠和为 <code>0xDDF2</code>，取反得到 <code>0x220D</code>。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>06 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>分片、重组与一包到底</span></header>
+<section>
+<h2><i>07</i>第 13 号原报为什么变成三片</h2>
+<p class="lead">应用数据 1472 B 加 UDP 首部 8 B 得到 1480 B 的 IP 载荷。再加 20 B IPv4 首部，刚好适合 1500 B 的主路。改道后，R2 选中的 p23 接口只允许 620 B。</p>
+<div class="formula">非末片最大载荷 = 8 × ⌊(620 − 20) / 8⌋ = 600 B</div>
+<figure>
+<div class="parts">
+<div style="flex:600"><b>第 1 片　600 B</b>字节 0–599</div>
+<div style="flex:600"><b>第 2 片　600 B</b>字节 600–1199</div>
+<div style="flex:280"><b>第 3 片　280 B</b>1200–1479</div>
+</div>
+<figcaption>图 7.1　按原始载荷的字节位置切片。只有第一片含 UDP 首部，三个分片各自拥有 IP 首部。</figcaption>
+</figure>
+<table class="numeric tight">
+<caption>表 7.1　R2 出口的实际首部值。标识均为 0x000D，DF 均为 0。</caption>
+<tr><th>分片</th><th>总长 B</th><th>偏移字段</th><th>MF</th><th>标志与偏移</th><th>TTL</th><th>校验和</th></tr>
+<tr><td>第 1 片</td><td>620</td><td>0</td><td>1</td><td>0x2000</td><td>62</td><td>0xBB0F</td></tr>
+<tr><td>第 2 片</td><td>620</td><td>75</td><td>1</td><td>0x204B</td><td>62</td><td>0xBAC4</td></tr>
+<tr><td>第 3 片</td><td>300</td><td>150</td><td>0</td><td>0x0096</td><td>62</td><td>0xDBB9</td></tr>
+</table>
+<p>片偏移以 8 B 为单位，第 2 片从 75 × 8 = 600 B 处开始。三片总计 1540 B，比原包多两个 20 B 首部。若再次分片，子片偏移要加上父片偏移，最后一个子片沿用父片的 MF。</p>
+<table class="tight">
+<caption>表 7.2　来自 <code>examples/packet-13.csv</code> 的逐跳记录摘要</caption>
+<colgroup><col style="width:17%"><col style="width:17%"><col></colgroup>
+<tr><th>仿真时间</th><th>设备</th><th>数据如何变化</th></tr>
+<tr><td>6.250 s</td><td>A</td><td>生成 1500 B 原报，TTL 64，封装 1518 B 以太网帧。</td></tr>
+<tr><td>6.260 s</td><td>S1</td><td>查目的 MAC，把原帧转到 p2，不修改 IPv4 字段。</td></tr>
+<tr><td>6.270 s</td><td>R1</td><td>匹配 B 前缀，选 p12，经 R2，TTL 63，仍是完整 1500 B。</td></tr>
+<tr class="mark"><td>6.280 s</td><td>R2</td><td>匹配 p23，TTL 62，按表 7.1 产生三份独立 IP 包。</td></tr>
+<tr><td>6.290 s</td><td>R3</td><td>逐片转发至 R4，TTL 61。不在中转设备重组。</td></tr>
+<tr><td>6.300 s</td><td>R4</td><td>三片 TTL 均为 60，封装为 638、638、318 B 的以太网帧。</td></tr>
+<tr><td>6.310 s</td><td>S2</td><td>按已学习的 B 端口转发三帧。</td></tr>
+<tr class="mark"><td>6.320 s</td><td>B</td><td>收齐后恢复原载荷，校验 UDP 并逐字节核对应用数据，交付一次。</td></tr>
+</table>
+<div class="call"><strong>重组判据</strong>按源 IP、目的 IP、协议号和标识分组。以半开区间保存各片，MF = 0 给出总长。从 0 到总长无缺口才交付。允许乱序和完全相同的重复片，冲突重叠则丢弃该组。从最早到达的任意分片开始计时，1 仿真秒后仍不完整则清理。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>07 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>可复现实验与统计边界</span></header>
+<section>
+<h2><i>08</i>用对照实验区分路由与业务故障</h2>
+<p class="lead">七组实验各自重置内核。标准组以 2 包/秒发送 30 个 1500 B 原报，TTL 为 64，DF 为 0，备用出口 MTU 为 620 B。其余组每次改变一个条件。</p>
+<figure>
+<svg viewBox="0 0 660 161" role="img" aria-label="R1 到 B 的度量从 2 变为 16，再到 4 后回到 2。原报 11、12 丢失。">
+<g stroke="#c6d6dc" stroke-width="1" stroke-dasharray="3 3"><path d="M68 18H641M68 60H641M68 77H641M259 12V144M297.58 12V144M488.58 12V144"/></g>
+<g fill="#466070" text-anchor="end"><text x="54" y="22">16</text><text x="54" y="64">4</text><text x="54" y="81">2</text><text x="54" y="111">原报</text></g>
+<path d="M68 77H259V18H297.58V60H488.58V77H641" fill="none" stroke="#193e5e" stroke-width="3"/>
+<g fill="#1f4662" text-anchor="middle"><text x="155" y="43">经 R4</text><text x="278" y="11" style="font-size:11px">不可达</text><text x="390" y="43">改走 R2</text><text x="566" y="43">回切 R4</text></g>
+<rect x="69.14999999999999" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="77.55" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">1</text><rect x="88.25" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="96.65" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">2</text><rect x="107.35" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="115.75" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">3</text><rect x="126.44999999999999" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="134.85" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">4</text><rect x="145.54999999999998" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="153.95" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">5</text><rect x="164.65" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="173.05" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">6</text><rect x="183.74999999999997" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="192.14999999999998" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">7</text><rect x="202.85" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="211.25" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">8</text><rect x="221.95" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="230.35" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">9</text><rect x="241.04999999999998" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="249.45" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">10</text><rect x="260.15" y="94" width="17" height="26" rx="2" fill="#b24b1e"/><text x="268.54999999999995" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">11</text><rect x="279.25" y="94" width="17" height="26" rx="2" fill="#b24b1e"/><text x="287.65" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">12</text><rect x="298.35" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="306.75" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">13</text><rect x="317.45" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="325.84999999999997" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">14</text><rect x="336.55" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="344.95" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">15</text><rect x="355.65000000000003" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="364.05" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">16</text><rect x="374.75" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="383.15" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">17</text><rect x="393.85" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="402.25" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">18</text><rect x="412.95" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="421.34999999999997" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">19</text><rect x="432.05" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="440.45" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">20</text><rect x="451.15" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="459.54999999999995" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">21</text><rect x="470.25" y="94" width="17" height="26" rx="2" fill="#1e5ca0"/><text x="478.65" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">22</text><rect x="489.35" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="497.75" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">23</text><rect x="508.44999999999993" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="516.8499999999999" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">24</text><rect x="527.5500000000001" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="535.95" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">25</text><rect x="546.65" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="555.05" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">26</text><rect x="565.75" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="574.15" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">27</text><rect x="584.85" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="593.25" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">28</text><rect x="603.95" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="612.35" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">29</text><rect x="623.05" y="94" width="17" height="26" rx="2" fill="#00786a"/><text x="631.4499999999999" y="111" fill="white" text-anchor="middle" style="font:11px Consolas">30</text>
+<g fill="#405c73"><text x="68" y="143">0 s</text><text x="251" y="143" text-anchor="end">5.00 s 断开</text><text x="303" y="143">6.01 s 安装备用路由</text><text x="489" y="143">11.01 s</text><text x="641" y="143" text-anchor="end">15 s</text></g>
+</svg>
+<figcaption>图 8.1　上方为 R1 本地度量状态（纵向间距作示意），下方依发送时刻标出主路交付、丢失和绕行交付。</figcaption>
+</figure>
+<table class="numeric tight">
+<caption>表 8.1　运行记录见 examples/comparison.csv。空缺表示未发生相应故障。</caption>
+<tr><th>实验条件</th><th>交付</th><th>丢失</th><th>生成片数</th><th>选路耗时</th><th>首包恢复</th></tr>
+<tr><td>不切断主链路</td><td>30</td><td>0</td><td>0</td><td>—</td><td>—</td></tr>
+<tr class="mark"><td>标准组</td><td>28</td><td>2</td><td>30</td><td>1.010 s</td><td>1.320 s</td></tr>
+<tr><td>MTU 改为 1500 B</td><td>28</td><td>2</td><td>0</td><td>1.010 s</td><td>1.320 s</td></tr>
+<tr><td>开启 DF</td><td>18</td><td>12</td><td>0</td><td>1.010 s</td><td>6.300 s</td></tr>
+<tr><td>每个绕行包丢第二片</td><td>18</td><td>12</td><td>30</td><td>1.010 s</td><td>6.300 s</td></tr>
+<tr><td>改为 5.54 s 断链</td><td>29</td><td>1</td><td>30</td><td>0.470 s</td><td>0.780 s</td></tr>
+<tr class="warn"><td>首条 R2 通告丢失</td><td>24</td><td>6</td><td>18</td><td>3.010 s</td><td>3.320 s</td></tr>
+</table>
+<h3>8.1　三种时间的计算口径</h3>
+<ul>
+<li><strong>选路耗时。</strong>断链窗口内 R1 到 B 网段最后一次有效表项变化减断链时刻，另观察一个更新周期确认稳定。默认 6.010 − 5.000 = 1.010 s。只评价指定前缀和设备。</li>
+<li><strong>首包恢复。</strong>断链后发出的首个成功原报在 B 完整交付的时刻减断链时刻。默认 6.320 − 5.000 = 1.320 s。DF 和缺片组直至主路恢复后才成功。</li>
+<li><strong>连续漏收估算。</strong>断链期最长连续丢包数乘发包间隔，得 2 × 0.5 = 1.0 s。回切另计 10 ms。</li>
+</ul>
+<h3>8.2　避免重复计数</h3>
+<p>按发送时间分组，正常、断链、恢复三阶段各发送 10、12、8 个原报，分别交付 10、10、8 个。断链期丢包率为 2/12，全程为 2/30。只在创建分片时计数，R3 和 R4 的重复转发不计入。等待重组的报文仍属待决。</p>
+<div class="call"><strong>可以据此下结论</strong>漏一次控制报文会延后改道。提高 MTU 消除了分片，但没有减少选路耗时。本模型未模拟排队与串行化，无法据此推算真实链路带宽或网络性能。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>08 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>工程接口、分工与验证</span></header>
+<section>
+<h2><i>09</i>五个人如何按接口并行实现</h2>
+<p class="lead">内核可独立于浏览器运行。先约定各模块输入、输出和验收条件，再并行开发。</p>
+<table>
+<caption>表 9.1　软件模块、交付接口和独立验收任务</caption>
+<colgroup><col style="width:21%"><col style="width:40%"><col></colgroup>
+<tr><th>负责人及文件</th><th>模块接口</th><th>交付时给出证据</th></tr>
+<tr><td>甲　内核与装配<br><code>kernel.js</code><br><code>lab.js</code></td><td><code>new Lab(options)</code> 装配设备。<code>advance(t)</code>、<code>step()</code> 和 <code>setPrimary(up)</code> 为操作入口。</td><td>同刻先入先出，断开后旧包不得到达。逐事件与一次跑完日志一致。</td></tr>
+<tr><td>乙　接入网<br><code>lan.js</code><br><code>wire.js</code></td><td><code>receive(port, bytes)</code> 接收帧。<code>resolve(port, target, packet)</code> 处理 ARP 等待和发送。</td><td>演示冷启动、广播学习、单播、同口过滤。破坏 FCS，确认不学习。</td></tr>
+<tr><td>丙　路由<br><code>rip.js</code></td><td><code>announce()</code> 产生响应。<code>receiveRip()</code> 更新表。<code>lookup(dst)</code> 返回本地可用路由。</td><td>用通告字节解释本地度量。让 R2 漏一次更新，验证 R1 延后收敛。</td></tr>
+<tr><td>丁　网络层<br><code>ipv4.js</code><br><code>wire.js</code></td><td><code>pack / parse</code> 编解码。<code>forward</code> 返回出站包或差错。<code>Reassembly.add</code> 返回缓存状态。</td><td>核对原包和三片校验和。乱序、重复、缺片、二次分片和 DF 分支均可解释。</td></tr>
+<tr><td>戊　界面与分析<br><code>view.js</code><br><code>replay.js</code><br><code>app.js</code></td><td>读取 <code>stats()</code>、<code>packets()</code>、设备表和日志。操控模型的公共入口，导出 JSON 和独立对照。</td><td>单步、复位、逐跳播放、检查重组缺口。改倍速不改变实验时刻与结果。</td></tr>
+</table>
+<p class="fine">共享文件 wire.js 先冻结签名。乙负责地址、Ethernet II 和 ARP，丁负责反码和与 UDP，丙负责 RIP 编解码。只有甲负责合并该文件，避免三人覆盖修改。</p>
+<h3>9.1　三天内的合并顺序</h3>
+<ol>
+<li><strong>第一天。</strong>上午确定地址和字节接口，下午只验收正常包。A 与 B 之间经过五段链路，TTL 由 64 降到 62，B 的应用字节与 A 相同。</li>
+<li><strong>第二天。</strong>上午分别测试 RIP 与分片，下午接通主备切换。先用 MTU 1500 排除分片干扰，再改回 620，检查三个片偏移和一个完整交付。</li>
+<li><strong>第三天。</strong>冻结接口。复测控制报文丢失、DF 与缺片，保存各人测试记录。用另一台电脑断网打开，导出日志并按实际结果撰写报告。</li>
+</ol>
+<h3>9.2　日志怎样交接</h3>
+<p>每条记录含序号 <code>n</code>、毫秒时刻 <code>t</code>、类别 <code>kind</code>、设备 <code>node</code> 及说明。按 <code>seq</code> 追踪原报，用 <code>prefix / prev / next</code> 对比路由变化。分片事件带输入与输出首部。日志字段不进入链路报文。</p>
+<div class="call"><strong>运行与回归</strong>解压后用 Edge 或 Chrome 打开 <code>index.html</code>。选装 Node.js 22 及以上版本后，可运行 <code>node tests/run.cjs</code> 测试，用 <code>node tests/export.cjs</code> 更新样例。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>09 / 10</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>资料索引与模型范围</span></header>
+<section>
+<h2><i>10</i>课程资料怎样转化为仿真代码</h2>
+<p class="lead">下表页码按《计算机网络课程设计课题六七八参考资料.pdf》阅读器从 1 开始的页序。参考其中的报文字段、算法与算例，设备收发改为内存端口和离散事件。</p>
+<table class="tight">
+<caption>表 10.1　从课程 PDF 到程序的对应关系</caption>
+<colgroup><col style="width:20%"><col style="width:26%"><col></colgroup>
+<tr><th>PDF 页序</th><th>可参考内容</th><th>采用方法及差异</th></tr>
+<tr><td>1–8、110–111</td><td>第 2 章及附录的校验和</td><td><code>wire.js</code> 处理奇数字节、回卷进位和末次取反。第 3 页算例用作独立测试向量。</td></tr>
+<tr><td>9–10</td><td>第 3 章帧结构与 CRC</td><td>保留 MAC、填充和 FCS。选用 Ethernet II 的类型字段区分 IP 与 ARP，避免混用 802.3 长度字段。</td></tr>
+<tr><td>29–33</td><td>第 5 章 ARP<br>图 5-1 至 5-3</td><td><code>lan.js</code> 模拟请求、应答、缓存和等待队列。网卡收发回调改为链路两端的本地事件。</td></tr>
+<tr><td>42–48</td><td>第 7 章 IP 封装及解析</td><td><code>ipv4.js</code> 按位构造首部并从字节复原字段。第 44 页校验描述按第 2 章和 RFC 1071 修正。</td></tr>
+<tr><td>50–52、55<br>58–59</td><td>第 8 章流量统计、第 9 章子网判断</td><td>以事件记录代替网卡捕获。掩码按连续前缀计算，终端判断本地交付，路由器按最长前缀查找。</td></tr>
+<tr><td>104–105、108</td><td>第 15.3 节距离向量与第 15.5 节编程建议</td><td><code>rip.js</code> 采用逐邻居更新。该章另有 OSPF 的最短路径算法，本项目不依赖全局拓扑求路。</td></tr>
+</table>
+<h3>10.1　实现细节的协议依据</h3>
+<table class="tight">
+<caption>表 10.2　点击编号可查阅 RFC Editor 原文。离线演示不需要访问这些链接。</caption>
+<colgroup><col style="width:30%"><col></colgroup>
+<tr><th>标准与节号</th><th>用于确认的行为</th></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc2453.html#section-3.9.2">RFC 2453</a>　RIP 第 2 版</td><td>§§ 3.4.3、3.8、3.9.2、3.10.1、4.5。毒性逆转、计时器、度量加链路代价、触发更新与组播。</td></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc791.html#section-3.1">RFC 791</a>、<a href="https://www.rfc-editor.org/rfc/rfc1812.html#section-5.2.4">RFC 1812</a></td><td>IPv4 §§ 3.1–3.2 与路由器要求 §§ 5.2.2、5.2.4、5.2.6、5.2.7、5.3.1。首部验证、下一跳、分片与 TTL。</td></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc1071.html#section-1">RFC 1071</a>、<a href="https://www.rfc-editor.org/rfc/rfc768.html">RFC 768</a></td><td>Internet 校验和 §§ 1、3，UDP 格式与伪首部。逐跳重算 IP 校验，目的端在重组后验证 UDP。</td></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc826.html">RFC 826</a>、<a href="https://www.rfc-editor.org/rfc/rfc894.html">RFC 894</a></td><td>ARP 报文与解析流程，IPv4 的 Ethernet II 类型、最小数据字段与填充规则。</td></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc1191.html#section-4">RFC 1191</a>　§ 4</td><td>DF 置位且下一跳 MTU 不足时，路由器返回 ICMP 目的不可达、需分片，并提供下一跳 MTU。</td></tr>
+</table>
+<div class="call"><strong>答辩时说明的简化</strong>固定八台设备和单向 UDP 业务，省略 IP 选项，仅处理相邻路由器的 RIPv2 响应。采用教学计时与固定传播延迟。未模拟电气特性、完整 RIP、自动路径 MTU 探测或拥塞。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>10 / 10</b></footer>
+</article>
+</body>
+</html>
