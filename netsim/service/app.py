@@ -1,4 +1,4 @@
-"""Single-user day-one fixture transport. Replace the fixture backend on D2."""
+"""Single-user loopback service. Project execution requires explicit opt-in."""
 import asyncio
 from dataclasses import dataclass, field
 import secrets
@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from netsim.hardware import CONTRACTS, catalog
+from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 
 HOST = "127.0.0.1"
@@ -76,26 +77,48 @@ async def receive(ws):
     return loads_json(text)
 
 
-async def playback(ws, state, wait):
+async def run_project(project: dict, key: str) -> dict:
+    """Run an explicitly trusted project. Return exactly one v1 terminal message."""
+    from netsim.runner.worker import WorkerError, execute
+
+    try:
+        prepare(project)
+        result = await execute(project)
+        return message("run.completed", key, **result)
+    except WorkerError as exc:
+        return message("run.error", key, **exc.payload)
+    except WireError as exc:
+        return error(key, exc)
+    except Exception:
+        return error(key, WireError(None, "本轮计算未能完成", "INTERNAL"))
+
+
+async def _preview(project, key, wait):
+    await asyncio.sleep(wait)
+    return example_response(project, key)
+
+
+async def _stop(task):
+    if task is not None:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def playback(ws, state, wait, trusted_local):
     used = set()
-    current = None
-    pending = None
+    current = computation = pending = None
     try:
         while True:
-            if current is None:
-                obj = await receive(ws)
-            else:
-                # A short synthetic latency allows B to test cancellation. Keep
-                # the receive alive only until a terminal event is committed.
+            if pending is None:
                 pending = asyncio.create_task(receive(ws))
-                done, _ = await asyncio.wait({pending}, timeout=max(0, deadline - monotonic()))
-                if not done:
-                    await ws.send_json(result)
-                    state.active = current = None
-                    obj = await pending
-                else:
-                    obj = pending.result()
-                pending = None
+            if computation is not None:
+                done, _ = await asyncio.wait({pending, computation}, return_when=asyncio.FIRST_COMPLETED)
+                if computation in done:
+                    await ws.send_json(computation.result())
+                    state.active = current = computation = None
+                    continue
+            obj = await pending
+            pending = None
             tag, key = obj.get("type"), obj.get("runId")
             if tag not in ("run.start", "run.cancel") or not isinstance(key, str) or not 1 <= len(key) <= 128:
                 raise WireError(None, "无效的请求")
@@ -109,29 +132,38 @@ async def playback(ws, state, wait):
                 continue
             if tag == "run.cancel":
                 if key == current:
+                    # Reap the child before advertising the service as idle.
+                    await _stop(computation)
+                    state.active = current = computation = None
                     await ws.send_json(message("run.cancelled", key, reason="user"))
-                    state.active = current = None
                 continue
             if key in used:
-                # Never attach a second terminal message to an earlier run.
                 raise WireError(None, "RUN_ID_REUSED")
             used.add(key)
             if state.active is not None:
                 await ws.send_json(error(key, WireError(None, "已有活跃轮次", "BUSY")))
                 continue
+            project = obj["payload"]["project"]
+            warnings = ["D1 合成样例，无源码执行"]
+            if trusted_local:
+                try:
+                    _, warnings = prepare(project)
+                except WireError as problem:
+                    await ws.send_json(error(key, problem))
+                    continue
             state.active = current = key
-            result = example_response(obj["payload"]["project"], key)
-            await ws.send_json(message("run.accepted", key, warnings=["D1 合成样例，无源码执行"]))
-            deadline = monotonic() + wait
+            await ws.send_json(message("run.accepted", key, warnings=warnings))
+            action = run_project(project, key) if trusted_local else _preview(project, key, wait)
+            computation = asyncio.create_task(action)
     finally:
-        if pending is not None and not pending.done():
-            pending.cancel()
-            await asyncio.gather(pending, return_exceptions=True)
+        await _stop(pending)
+        await _stop(computation)
         if current is not None:
             state.active = None
 
 
-def create_app(*, delay=0.2):
+def create_app(*, delay=0.2, trusted_local=False):
+    build = LIVE_BUILD if trusted_local else BUILD
     state = LocalSession()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -147,7 +179,7 @@ def create_app(*, delay=0.2):
 
     @app.get("/api/v1/health")
     async def health():
-        return {"v": 1, "status": "busy" if state.active else "ready", "build": BUILD}
+        return {"v": 1, "status": "busy" if state.active else "ready", "build": build}
 
     @app.get("/api/v1/session")
     async def session():
@@ -167,8 +199,8 @@ def create_app(*, delay=0.2):
             validate_message(hello)
             if hello["type"] != "session.open" or not state.consume(hello["payload"]["token"]):
                 return await ws.close(code=1008)
-            await ws.send_json(message("session.ready", build=BUILD, limits=LIMITS))
-            await playback(ws, state, delay)
+            await ws.send_json(message("session.ready", build=build, limits=LIMITS))
+            await playback(ws, state, delay, trusted_local)
         except WebSocketDisconnect:
             pass
         except (WireError, TimeoutError):

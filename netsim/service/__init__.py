@@ -1,1 +1,1 @@
-"""D1 transport adapter. Only serves the reviewed examples, never executes source."""
+"""Loopback transport for safe previews or explicitly trusted local runs."""

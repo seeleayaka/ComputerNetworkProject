@@ -16,14 +16,16 @@ from netsim.service import app
 from netsim.wire import validate_message
 
 
-@pytest.fixture(scope="module")
-def local():
+@contextmanager
+def loopback(trusted_local=False):
     with socket.socket() as listener, pytest.MonkeyPatch.context() as patch:
         listener.bind((app.HOST, 0))
         authority = f"{app.HOST}:{listener.getsockname()[1]}"
         patch.setattr(app, "AUTHORITY", authority)
         patch.setattr(app, "ORIGIN", "http://" + authority)
-        server = uvicorn.Server(uvicorn.Config(app.create_app(delay=0.3), log_level="warning"))
+        server = uvicorn.Server(uvicorn.Config(
+            app.create_app(delay=0.3, trusted_local=trusted_local), log_level="warning",
+        ))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         try:
@@ -38,6 +40,12 @@ def local():
             assert not thread.is_alive()
 
 
+@pytest.fixture
+def local():
+    with loopback():
+        yield
+
+
 def get(path, **headers):
     opener = build_opener(ProxyHandler({}))
     with opener.open(Request(app.ORIGIN + path, headers=headers), timeout=4) as response:
@@ -45,8 +53,8 @@ def get(path, **headers):
         return json.load(response)
 
 
-def read(ws):
-    obj = json.loads(ws.recv(timeout=4))
+def read(ws, timeout=4):
+    obj = json.loads(ws.recv(timeout=timeout))
     validate_message(obj)
     return obj
 
@@ -137,3 +145,56 @@ def test_cancel_busy_and_disconnect(local):
     while get("/api/v1/health")["status"] != "ready":
         assert time.monotonic() < deadline
         time.sleep(0.01)
+
+
+def edited(ws, key, source):
+    obj = app.sample("run.start.json")
+    obj["runId"] = key
+    obj["payload"]["project"]["programs"][0]["source"] = source
+    ws.send(json.dumps(obj))
+    assert read(ws)["type"] == "run.accepted"
+
+
+def test_live_run_checks_trust_and_recovers_from_source_errors():
+    with loopback(trusted_local=True), session() as ws:
+        assert get("/api/v1/health")["build"] == "d2-lan-probe"
+        start(ws, "untrusted", trusted=False)
+        assert read(ws)["payload"]["code"] == "UNTRUSTED"
+        start(ws, "bad-script", "script.project.json")
+        assert read(ws)["type"] == "run.accepted"
+        assert read(ws, 20)["payload"] == app.sample("script.error.json")["payload"]
+        edited(ws, "filter", """class Program:
+    def on_frame(self, ingress, frame, ports, fdb, now_ms):
+        return {"learn": False, "outputs": [], "reason": "filter"}
+""")
+        result = read(ws, 20)
+        assert result["type"] == "run.completed"
+        assert result["runId"] == "filter"
+        assert result["payload"]["metrics"]["lost"] == 2
+        start(ws, "retry")
+        assert read(ws)["type"] == "run.accepted"
+        result = read(ws, 20)
+        assert result["payload"]["build"] == "d2-lan-probe"
+        assert result["payload"]["metrics"]["delivered"] == 2
+
+
+def test_live_cancel_disconnect_and_release():
+    with loopback(trusted_local=True), session() as other:
+        with session() as ws:
+            edited(ws, "slow", "while True: pass")
+            assert get("/api/v1/health")["status"] == "busy"
+            start(other, "overlap")
+            assert read(other)["payload"]["code"] == "BUSY"
+            ws.send(json.dumps(app.message("run.cancel", "slow")))
+            assert read(ws, 10)["type"] == "run.cancelled"
+            assert get("/api/v1/health")["status"] == "ready"
+            # Late cancellation cannot add a second terminal or cancel another run.
+            ws.send(json.dumps(app.message("run.cancel", "slow")))
+            edited(ws, "disconnect", "while True: pass")
+        deadline = time.monotonic() + 10
+        while get("/api/v1/health")["status"] != "ready":
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        start(other, "recovered")
+        assert read(other)["type"] == "run.accepted"
+        assert read(other, 20)["type"] == "run.completed"
