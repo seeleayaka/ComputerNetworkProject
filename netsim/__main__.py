@@ -20,24 +20,9 @@ def _failure(key, problem) -> int:
     return 1
 
 
-def _read_project(path: Path) -> dict:
-    from netsim.wire import LIMITS, WireError, loads_json
-
-    size = LIMITS["maxInputBytes"]
-    try:
-        if not path.is_file():
-            raise WireError(None, "需要可读取的工程文件")
-        with path.open("rb") as source:
-            data = source.read(size + 1)
-        if len(data) > size:
-            raise WireError(None, f"工程文件超过 {size} 字节", "LIMIT")
-        return loads_json(data.decode("utf-8-sig"))
-    except (OSError, UnicodeDecodeError):
-        raise WireError(None, "无法读取 UTF-8 工程文件") from None
-
-
 def _run(args) -> int:
     from netsim.service import app
+    from netsim.wire.files import read_json
     from netsim.wire import WireError
 
     key = "cli-" + uuid4().hex
@@ -46,7 +31,7 @@ def _run(args) -> int:
             raise WireError(None, "请先审核工程源码，再显式指定 --trusted-local", "UNTRUSTED")
         if args.output and (args.output.exists() or args.output.is_symlink()):
             raise FileExistsError
-        project = _read_project(args.project)
+        project = read_json(args.project)
         envelope = asyncio.run(app.run_project(project, key))
         data = _json_line(envelope)
         if envelope["type"] == "run.error":
@@ -82,9 +67,12 @@ class _Parser(argparse.ArgumentParser):
 
 
 def main():
+    from netsim.hardware.__main__ import configure, inspect
+
     parser = _Parser(description="Python 网络实验平台", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="检查 D1 契约和合成样例")
+    viewer = configure(commands.add_parser("inspect", help="只读查看设备及其历史状态", allow_abbrev=False))
     serve = commands.add_parser("serve", help="启动本机服务，默认仅回放样例", allow_abbrev=False)
     run = commands.add_parser("run", help="在独立进程中运行已审核的本机工程", allow_abbrev=False)
     run.add_argument("project", type=Path, metavar="PROJECT")
@@ -93,6 +81,8 @@ def main():
         command.add_argument("--trusted-local", action="store_true",
                              help="允许执行可信本机工程的 Python 代码，工作进程不提供安全沙箱")
     args = parser.parse_args()
+    if args.command == "inspect":
+        return inspect(args, viewer)
     if args.command == "check":
         from netsim.hardware import catalog
         from netsim.service.app import example_response, sample

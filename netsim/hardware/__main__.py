@@ -1,22 +1,40 @@
-"""Show one profile or a project's node description. No Python source is run."""
+"""Inspect device capabilities or replay its local state without executing code."""
 import argparse
 import json
 from pathlib import Path
+import sys
 
 from . import catalog, describe_node
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Inspect a single virtual device")
-    parser.add_argument("item", nargs="?", help="host/switch/router/link, or node ID with --project")
-    parser.add_argument("--project", type=Path)
-    args = parser.parse_args()
+def configure(parser):
+    parser.add_argument("item", nargs="?", help="host/switch/router/link，或工程内的设备 ID")
+    parser.add_argument("--project", type=Path, help="读取工程中的设备和连线")
+    parser.add_argument("--replay", type=Path, help="读取同一工程的 run.completed 文件")
+    parser.add_argument("--seq", type=int, help="查看这一事件结束后的状态，0 为初态，默认最后一条事件")
+    return parser
+
+
+def inspect(args, parser):
+    if args.replay and not args.project:
+        parser.error("--replay 需要同一工程的 --project")
+    if args.seq is not None and not args.replay:
+        parser.error("--seq 需要 --replay")
     try:
         if args.project:
+            from netsim.wire import validate_project
+            from netsim.wire.files import read_json
+
             if not args.item:
-                parser.error("supply a node ID before --project")
-            project = json.loads(args.project.read_text(encoding="utf-8-sig"))
-            output = describe_node(project, args.item)
+                parser.error("请在 --project 前给出设备 ID")
+            project = read_json(args.project)
+            if args.replay:
+                from .observe import inspect_node
+
+                output = inspect_node(project, args.item, read_json(args.replay, result=True), seq=args.seq)
+            else:
+                validate_project(project, for_run=False)
+                output = describe_node(project, args.item)
         else:
             profiles = catalog()
             if not args.item:
@@ -25,10 +43,18 @@ def main():
                 output = profiles["link"]
             else:
                 output = profiles["devices"][args.item]
-    except (KeyError, OSError, ValueError, TypeError, AttributeError) as exc:
-        parser.error(f"Unknown component or invalid project: {exc}")
-    print(json.dumps(output, indent=2, ensure_ascii=False))
+    except KeyError:
+        parser.error("找不到该设备或组件")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        parser.error(getattr(exc, "message", "无法读取设备、工程或回放"))
+    sys.stdout.buffer.write((json.dumps(output, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    return 0
+
+
+def main():
+    parser = configure(argparse.ArgumentParser(description="只读查看设备", allow_abbrev=False))
+    return inspect(parser.parse_args(), parser)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
