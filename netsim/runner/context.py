@@ -1,0 +1,119 @@
+"""Per-device view of a single run. Never give the stack another device."""
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import replace
+from types import MappingProxyType
+
+from netsim.api import EventKind, Port, TraceHandle
+from netsim.api._requests import copy_event, timer_key
+from netsim.core.clock import TIMER
+
+from .replay import Trace
+
+
+class Context:
+    def __init__(self, engine, node, ports):
+        self._engine = engine
+        self._id = node["id"]
+        self._versions = node["bindings"]
+        self._ports = ports
+        self._view = MappingProxyType(ports)
+        self._timers = {}
+        self._handles = {}
+        self._active = engine.replay.control()
+        self._ingress = None
+
+    @property
+    def node_id(self) -> str:
+        return self._id
+
+    @property
+    def now_ms(self) -> int:
+        return self._engine.clock.now_ms
+
+    @property
+    def ports(self) -> Mapping[str, Port]:
+        return self._view
+
+    def _port(self, name) -> Port:
+        if type(name) is not str or name not in self._ports:
+            raise ValueError("未知的本机端口")
+        return self._ports[name]
+
+    def _call(self, trace: Trace, port_id, callback, *args):
+        previous = self._active, self._ingress
+        self._active, self._ingress = trace, port_id
+        try:
+            if callback(*args) is not None:
+                raise TypeError("设备栈回调应返回 None")
+        finally:
+            self._active, self._ingress = previous
+
+    def send(self, port_id: str, raw: bytes) -> None:
+        self._port(port_id)
+        if type(raw) is not bytes:
+            raise TypeError("线上帧必须是 bytes")
+        if not raw:
+            raise ValueError("线上帧不能为空")
+        self._engine.send((self._id, port_id), raw, self._active)
+
+    def after(self, key: str, delay_ms: int) -> None:
+        timer_key(key)
+        if type(delay_ms) is not int or delay_ms < 1:
+            raise ValueError("delay_ms 必须是正整数")
+        ticket = object()
+        trace = self._active
+        # v1 protocol waits are bounded (ARP 1500, reassembly 1000).
+        # Maintenance timers like cache aging should not keep a run alive.
+        waiting = trace.key in self._engine.replay.packets and delay_ms <= 1500
+
+        def fire():
+            if self._timers.get(key, (None,))[0] is not ticket:
+                return
+            del self._timers[key]
+            cause = trace if waiting else replace(self._engine.replay.control(), parent=trace.parent)
+            self._call(cause, None, self._engine.stacks[self._id].on_timer, key)
+
+        self._engine.clock.at(self.now_ms + delay_ms, TIMER, fire)
+        self._timers[key] = (ticket, waiting)
+
+    def cancel(self, key: str) -> None:
+        timer_key(key)
+        self._timers.pop(key, None)
+
+    def _waiting(self):
+        return any(waiting for _, waiting in self._timers.values())
+
+    def capture(self) -> TraceHandle:
+        handle = TraceHandle()
+        self._handles[handle] = self._active, self._ingress
+        return handle
+
+    @contextmanager
+    def resume(self, handle: TraceHandle) -> Iterator[None]:
+        if handle not in self._handles:
+            raise ValueError("不能恢复其他设备或其他轮次的追踪")
+        previous = self._active, self._ingress
+        self._active, self._ingress = self._handles[handle]
+        # When an ARP reply unblocks its own datagram, keep the original
+        # data path but reference the reply as the immediate cause.
+        current = previous[0]
+        if (current.key == self._active.key and current.parent is not None
+                and self._engine.replay.events[current.parent - 1]["kind"] == "ARP"):
+            self._active = replace(self._active, parent=current.parent)
+        try:
+            yield
+        finally:
+            self._active, self._ingress = previous
+
+    def emit(self, kind: EventKind, data: Mapping[str, object]) -> None:
+        fields = copy_event(self._id, self._port, kind, data)
+        if kind == "SWITCH":
+            fields["programId"] = self._versions["bridge"]
+        elif kind == "RIP_RX":
+            for entry in fields["entries"]:
+                entry["programId"] = self._versions["rip"]
+        elif kind == "ROUTE":
+            fields["causeSeq"] = self._active.parent
+        port = fields.get("portId", fields.get("ingress", self._ingress))
+        self._active = self._engine.replay.record(kind, self._id, port, fields, self._active)

@@ -1,19 +1,13 @@
 """Manual, in-memory context for protocol unit tests. No queue, clock loop or I/O."""
 
-import json
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from types import MappingProxyType
-from typing import get_args
 
 from . import _fields
+from ._requests import copy_event, timer_key
 from .devices import EventKind, Port, TraceHandle
-
-
-def _timer_key(key: str) -> None:
-    if type(key) is not str or not key.strip():
-        raise ValueError("定时器键不能为空")
 
 
 class RecordingContext:
@@ -75,46 +69,18 @@ class RecordingContext:
             self.wire_drops.append((port_id, raw, "link_down"))
 
     def after(self, key: str, delay_ms: int) -> None:
-        _timer_key(key)
+        timer_key(key)
         if type(delay_ms) is not int or delay_ms < 1:
             raise ValueError("delay_ms 必须是正整数")
         self.timers[key] = self.now_ms + delay_ms
 
     def cancel(self, key: str) -> None:
-        _timer_key(key)
+        timer_key(key)
         self.timers.pop(key, None)
 
     def emit(self, kind: EventKind, data: Mapping[str, object]) -> None:
         """Record a JSON copy of a local request, before the runner adds event metadata."""
-        if kind not in get_args(EventKind) or not isinstance(data, Mapping):
-            raise ValueError("仅允许协议观测事件及数据映射")
-        metadata = {
-            "seq", "tMs", "kind", "nodeId", "traceId", "parentSeq", "causeSeq", "relatedSeq", "programId"
-        }
-        if metadata & data.keys():
-            raise ValueError("事件归属和时序由 runner 填写")
-        if kind == "RIP_RX":
-            entries = data.get("entries")
-            if type(entries) is not list or any(type(e) is not dict or "programId" in e for e in entries):
-                raise ValueError("RIP_RX 需传入条目列表，每项 programId 由 runner 填写")
-        for field in ("portId", "ingress", "egress"):
-            if field in data:
-                self._port(data[field])
-        if kind == "SWITCH":
-            outputs = data.get("outputs")
-            if type(outputs) is not list:
-                raise ValueError("SWITCH 需要输出端口列表")
-            for output in outputs:
-                self._port(output)
-        local = {f"/nodes/{self.node_id}/{table}" for table in ("fdb", "arp", "routes", "reassembly")}
-        changes = data.get("patch", [])
-        if type(changes) is not list:
-            raise ValueError("patch 应为按序替换列表")
-        for change in changes:
-            if (type(change) is not dict or set(change) != {"path", "value"}
-                    or change["path"] not in local or type(change["value"]) is not list):
-                raise ValueError("patch 仅可替换本机协议表")
-        self.events.append((kind, json.loads(json.dumps(dict(data), allow_nan=False))))
+        self.events.append((kind, copy_event(self.node_id, self._port, kind, data)))
 
     def start_trace(self) -> None:
         self._active = TraceHandle()

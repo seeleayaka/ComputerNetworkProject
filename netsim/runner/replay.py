@@ -1,0 +1,132 @@
+"""Causal, append-only v1 recording shared by ports, stacks and the scheduler."""
+from dataclasses import asdict, dataclass, replace
+import json
+
+from netsim.wire import LIMITS, WireError
+
+
+@dataclass(frozen=True, slots=True)
+class Trace:
+    key: str
+    parent: int | None = None
+    path: tuple[str, ...] = ()
+    first: bool = True
+    control: bool = False
+    warm_frame: bool = False
+
+
+def _port_state(port):
+    data = asdict(port)
+    del data["id"]
+    return data
+
+
+def _initial(ports, links):
+    return {
+        "nodes": {
+            node: {"ports": {name: _port_state(port) for name, port in items.items()},
+                   "arp": [], "fdb": [], "routes": [], "reassembly": []}
+            for node, items in ports.items()
+        },
+        "links": {link["id"]: {"up": link["up"], "epoch": 0} for link in links},
+    }
+
+
+class Replay:
+    """Keep original-packet outcomes separate from individual wire copies."""
+
+    def __init__(self, clock, project, ports):
+        self.clock = clock
+        self.initial = _initial(ports, project["links"])
+        self.events = []
+        self.packets = {}
+        self._targets = {flow["id"]: flow["target"] for flow in project["flows"]}
+        self._causes = {}
+        self._size = 0
+        self._serial = 0
+        self.crossings = 0
+
+    def control(self):
+        self._serial += 1
+        return Trace(f"control-{self._serial}", control=True)
+
+    def record(self, kind, node, port, data, trace):
+        now = self.clock.now_ms
+        if now < 0:
+            # Only replacement patches survive preheating. No negative seq or
+            # dangling parent can leak into the visible timeline.
+            for change in data.get("patch", ()):
+                *keys, field = change["path"].split("/")[1:]
+                target = self.initial
+                for key in keys:
+                    target = target[key]
+                target[field] = change["value"]
+            return replace(trace, warm_frame=kind == "TX")
+        if trace.warm_frame and kind == "RX":
+            # A v1 RX must have a visible TX. Deliver this preheated input at
+            # its true time without inventing a transmission at time zero.
+            self.crossings += 1
+            return replace(trace, warm_frame=False)
+        if len(self.events) >= LIMITS["maxEvents"]:
+            raise WireError(None, "回放事件数量超过上限", "LIMIT")
+        seq = len(self.events) + 1
+        event = {"seq": seq, "tMs": now, "kind": kind, "nodeId": node, "portId": port,
+                 "traceId": trace.key, "parentSeq": trace.parent, "data": data}
+        self._size += len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode())
+        if self._size > LIMITS["maxResultBytes"]:
+            raise WireError(None, "回放结果超过大小限制", "LIMIT")
+        self.events.append(event)
+        if kind == "SEND":
+            trace = replace(trace, path=(node,))
+            self.packets[trace.key] = dict(
+                traceId=trace.key, flowId=data["flowId"], ordinal=data["ordinal"],
+                sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[node],
+            )
+        if kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
+            trace = replace(trace, control=True)
+        if kind == "RX" and not trace.control:
+            trace = replace(trace, path=trace.path + (node,))
+        if trace.key in self.packets:
+            self._observe(event, trace)
+        elif kind in ("DELIVER", "SPLIT"):
+            raise ValueError("交付或分片缺少原报归属")
+        return replace(trace, parent=seq, warm_frame=False)
+
+    def _observe(self, event, trace):
+        kind, data, node = event["kind"], event["data"], event["nodeId"]
+        packet = self.packets[trace.key]
+        if kind == "SPLIT":
+            packet["fragments"] += len(data["headersOut"])
+        if kind == "DELIVER":
+            if node != self._targets[packet["flowId"]] or packet["status"] != "pending":
+                raise ValueError("交付主机不符或重复交付")
+            packet.update(status="delivered", doneMs=event["tMs"], reason=None)
+        if kind == "LOST":
+            packet.update(status="lost", doneMs=event["tMs"], reason=data["reason"])
+        # A flood observer, ARP reply or returning ICMP must never become the
+        # data path. A reassembly may complete on a non-first fragment.
+        if (trace.first and not trace.control and kind in ("FORWARD", "SPLIT", "SWITCH", "DELIVER")
+                or kind == "RX" and trace.first and not trace.control
+                and node == self._targets[packet["flowId"]]):
+            if len(trace.path) >= len(packet["path"]) or kind == "DELIVER":
+                packet["path"] = list(trace.path)
+        if kind in ("WIRE_DROP", "DROP"):
+            self._causes[trace.key] = event
+        elif trace.key not in self._causes or self._causes[trace.key]["kind"] not in ("WIRE_DROP", "DROP"):
+            self._causes[trace.key] = event
+
+    def finish(self, build, warnings):
+        for key, packet in self.packets.items():
+            if packet["status"] == "pending":
+                cause = self._causes[key]
+                reason = cause["data"].get("reason") if cause["kind"] in ("WIRE_DROP", "DROP") else None
+                self.record("LOST", cause["nodeId"], cause["portId"],
+                            {"reason": reason or "no_delivery"}, Trace(key, cause["seq"]))
+        if self.crossings:
+            warnings.append(f"有 {self.crossings} 帧在预热期发出并在零点后到达，仅展示接收后的协议处理")
+        packets = list(self.packets.values())
+        delivered = sum(p["status"] == "delivered" for p in packets)
+        metrics = dict(sent=len(packets), delivered=delivered, lost=len(packets) - delivered,
+                       pending=0, fragments=sum(p["fragments"] for p in packets), packets=packets)
+        return dict(initial=self.initial, events=self.events, metrics=metrics,
+                    endMs=self.clock.now_ms, build=build, warnings=warnings)

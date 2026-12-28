@@ -1,0 +1,157 @@
+"""One virtual clock, one registry, and one replay for an assembled project."""
+from collections import Counter
+from dataclasses import replace
+from functools import partial
+
+from netsim.api import Registry
+from netsim.core import Clock, Link
+from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
+from netsim.core.topology import assemble
+from netsim.wire import WireError
+
+from .context import Context
+from .replay import Replay, Trace
+
+BUILD = "d2-lan-probe"
+PROBE_WARNING = "A 组联调版仅运行同网段以太网实验，正式路由协议栈尚未接入"
+
+
+def _endpoint(item):
+    return item["nodeId"], item["portId"]
+
+
+def prepare(project):
+    ports, warnings = assemble(project)
+    for i, node in enumerate(project["nodes"]):
+        if node["type"] == "router":
+            raise WireError(f"/nodes/{i}/type", "同网段联调版暂不执行路由器，请接入协议栈",
+                            nodeId=node["id"])
+    warnings.append(PROBE_WARNING)
+    return ports, warnings
+
+
+def simulate(project: dict, bindings: dict, *, registry: Registry | None = None) -> dict:
+    """The worker supplies instantiated local programs. Tests may inject stacks."""
+    if registry is None:
+        from .probe import probe_registry
+        ports, warnings = prepare(project)
+        registry, build = probe_registry(), BUILD
+    else:
+        ports, warnings = assemble(project)
+        build = "v1-device-registry"
+    engine = _Engine(project, ports)
+    for node in sorted(project["nodes"], key=lambda n: n["id"]):
+        key = node["id"]
+        engine.stacks[key] = registry.build(node["type"], engine.contexts[key], bindings[key])
+    return engine.run(project, build, warnings)
+
+
+class _Engine:
+    def __init__(self, project, ports):
+        self.clock = Clock(-project["settings"]["warmupMs"])
+        self.replay = Replay(self.clock, project, ports)
+        self.ports = ports
+        self.stacks = {}
+        self.contexts = {n["id"]: Context(self, n, ports[n["id"]])
+                         for n in sorted(project["nodes"], key=lambda n: n["id"])}
+        self.links, self.ends, self.cables = {}, {}, {}
+        self._drop = project["settings"].get("dropOnce")
+        self._marked = self._injected = False
+        self._copies = 0
+        self._fragments = Counter()
+        for spec in sorted(project["links"], key=lambda item: item["id"]):
+            key = spec["id"]
+            a, b = _endpoint(spec["a"]), _endpoint(spec["b"])
+            self.ends[key] = (a, b)
+            self.links[key] = self.cables[a] = self.cables[b] = Link(
+                self.clock, key, a, b, medium=ports[a[0]][a[1]].medium,
+                rate_kbps=spec["rateKbps"], delay_ms=spec["delayMs"], up=spec["up"],
+                emit=self._wire, deliver=self._deliver, notify=self._notify,
+            )
+
+    def _wire(self, kind, endpoint, data, trace):
+        if kind != "TX" and trace.key in self.replay.packets:
+            self._copies -= 1
+        if kind == "WIRE_DROP" and data["reason"] == "injected":
+            self._injected = True
+        return self.replay.record(kind, *endpoint, data, trace)
+
+    def _deliver(self, endpoint, raw, trace):
+        node, port = endpoint
+        self.contexts[node]._call(trace, port, self.stacks[node].on_frame, port, raw)
+
+    def _notify(self, endpoint, up):
+        node, port = endpoint
+        self.contexts[node]._call(self._change_trace, port, self.stacks[node].on_link, port, up)
+
+    def _change(self, item):
+        key, up = item["linkId"], item["up"]
+        link = self.links[key]
+        if link.up == up:
+            return
+        epoch = link.epoch + 1
+        patch = [{"path": f"/links/{key}/up", "value": up},
+                 {"path": f"/links/{key}/epoch", "value": epoch}]
+        for node, port in self.ends[key]:
+            self.ports[node][port] = replace(self.ports[node][port], up=up)
+            patch.append({"path": f"/nodes/{node}/ports/{port}/up", "value": up})
+        data = dict(linkId=key, up=up, epoch=epoch, patch=patch)
+        self._change_trace = self.replay.record("LINK", None, None, data, self.replay.control())
+        link.set_up(up)
+
+    def send(self, endpoint, raw, trace):
+        link = self.cables.get(endpoint)
+        if link is None:
+            # No linkId or peer exists for an uncabled port in v1.
+            self.replay.record("DROP", *endpoint, {"reason": "unconnected_port"}, trace)
+            return
+        reason = None
+        if trace.key in self.replay.packets:
+            self._copies += 1
+            packet = self.replay.packets[trace.key]
+            parent = self.replay.events[trace.parent - 1]
+            if parent["kind"] == "SPLIT" and endpoint == (parent["nodeId"], parent["data"]["egress"]):
+                self._fragments[trace.parent] += 1
+                index = self._fragments[trace.parent]
+                trace = replace(trace, first=trace.first and index == 1)
+                if not self._marked and link.up and self._drop == {
+                    "nodeId": endpoint[0], "portId": endpoint[1], "fragmentIndex": index,
+                    "flowId": packet["flowId"], "ordinal": packet["ordinal"],
+                } and index <= len(parent["data"]["headersOut"]):
+                    self._marked = True
+                    reason = "injected"
+        link.send(endpoint, raw, trace, drop_reason=reason)
+
+    def _inject(self, flow, ordinal):
+        src = flow["source"]
+        source = next(iter(self.ports[src].values()))
+        target = next(iter(self.ports[flow["target"]].values()))
+        number = len(self.replay.packets) + 1
+        data = dict(flowId=flow["id"], ordinal=ordinal, packetId=number,
+                    src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
+        trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}"))
+        self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
+                                 number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
+
+    def run(self, project, build, warnings):
+        last_ms = 0
+        for item in project["actions"]:
+            self.clock.at(item["tMs"], LINK_CHANGE, partial(self._change, item))
+            last_ms = max(last_ms, item["tMs"])
+        for flow in sorted(project["flows"], key=lambda item: item["id"]):
+            for index in range(flow["count"]):
+                when = flow["startMs"] + index * flow["intervalMs"]
+                self.clock.at(when, APPLICATION, partial(self._inject, flow, index + 1))
+                last_ms = max(last_ms, when)
+        for key, stack in self.stacks.items():
+            self.contexts[key]._call(self.replay.control(), None, stack.on_start)
+        self.clock.run(last_ms + max(2500, project["settings"]["periodMs"] + 500))
+        # Periodic control traffic and aging timers must not extend the horizon.
+        while self._copies or any(ctx._waiting() for ctx in self.contexts.values()):
+            when = self.clock.next_ms
+            if when is None or when > MAX_TIME_MS:
+                raise WireError(None, "到达虚拟时间上限仍有待处理业务", "LIMIT")
+            self.clock.run(when)
+        if self._drop and not self._injected:
+            warnings.append("dropOnce 未命中指定出口的实际分片，本轮未注入丢片")
+        return self.replay.finish(build, warnings)

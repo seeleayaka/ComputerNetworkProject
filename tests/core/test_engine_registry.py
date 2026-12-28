@@ -1,0 +1,298 @@
+"""Exercise the kernel through a registered stack, independent of the LAN probe.
+
+These stacks exchange short test markers. They verify scheduling and recording,
+not real Ethernet, PPP, RIP or IP encodings.
+"""
+
+import pytest
+
+from netsim.api import Registry
+from netsim.runner.engine import simulate
+from netsim.runner.programs import load_programs
+from netsim.wire import validate_message
+
+
+def port(name="p", ip=None, medium="ethernet", mtu=1500):
+    return dict(id=name, medium=medium, mtu=mtu, ip=ip, bits=None, mac=None, gateway=None)
+
+
+def node(name, *ports):
+    if not ports:
+        return dict(id=name, type="host", x=0, y=0, ports=[port()], bindings={})
+    return dict(id=name, type="router", x=0, y=0, ports=list(ports), bindings={"rip": "ripTest"})
+
+
+def project(nodes=None, links=None, *, count=0):
+    nodes = nodes or [node("B"), node("A")]
+    links = links or [("A", "p", "B", "p")]
+    cables = [
+        dict(id=f"L{i}", a=dict(nodeId=a, portId=left), b=dict(nodeId=b, portId=right),
+             up=True, rateKbps=1000, delayMs=2)
+        for i, (a, left, b, right) in enumerate(links)
+    ]
+    flows = []
+    if count:
+        flows.append(dict(id="flow", source="A", target="B", startMs=0, intervalMs=20,
+                          count=count, ipBytes=1500, ttl=64, df=False))
+    programs = [dict(id="ripTest", slot="rip", name="test", revision=1, source="""
+class Program:
+    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):
+        return dict(action="install", metric=entry["metric"] + 1, reason="test")
+""")]
+    return dict(format="python-lab", version=1, settings=dict(warmupMs=0, coldArp=True, periodMs=2000),
+                programs=programs, nodes=nodes, links=cables, actions=[], flows=flows)
+
+
+class Stack:
+    def __init__(self, ctx, bindings):
+        self.ctx = ctx
+        self.bindings = bindings
+
+    def on_start(self): pass
+    def on_link(self, port_id, up): pass
+    def on_frame(self, port_id, raw): pass
+    def on_timer(self, key): pass
+    def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df): pass
+
+
+def run(data, factory):
+    registry = Registry()
+    registry.register("host", factory)
+    registry.register("router", factory)
+    payload = simulate(data, load_programs(data), registry=registry)
+    validate_message(dict(v=1, type="run.completed", runId="test-registry", payload=payload))
+    return payload
+
+
+def test_one_clock_per_node_timer_names_and_arrival_before_timer():
+    seen = []
+
+    class Timed(Stack):
+        def on_start(self):
+            self.ctx.after("tick", 5)
+            self.ctx.after("second", 8)
+            if self.ctx.node_id == "A":
+                self.ctx.after("tick", 13)
+                self.ctx.cancel("second")
+
+        def on_timer(self, key):
+            seen.append((self.ctx.node_id, key, self.ctx.now_ms))
+            if self.ctx.node_id == "B" and key == "tick":
+                self.ctx.send("p", b"test")
+
+        def on_frame(self, port_id, raw):
+            seen.append((self.ctx.node_id, raw, self.ctx.now_ms))
+
+    result = run(project(), Timed)
+    assert seen == [("B", "tick", 5), ("A", b"test", 8), ("B", "second", 8), ("A", "tick", 13)]
+    assert [(e["kind"], e["tMs"]) for e in result["events"]] == [("TX", 5), ("RX", 8)]
+    assert result["endMs"] == 2500
+
+
+def test_resume_reverses_waiting_packets_and_restores_control_context():
+    class Waiting(Stack):
+        def on_start(self):
+            if self.ctx.node_id == "A":
+                self.pending = []
+                self.ctx.after("ready", 50)
+
+        def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
+            self.pending.append((self.ctx.capture(), bytes([packet_id])))
+
+        def on_timer(self, key):
+            for handle, raw in reversed(self.pending):
+                with self.ctx.resume(handle):
+                    self.ctx.send("p", raw)
+            self.ctx.send("p", b"control")
+
+        def on_frame(self, port_id, raw):
+            if raw != b"control":
+                self.ctx.emit("DELIVER", dict(dst=self.ctx.ports[port_id].ip, ipBytes=1500))
+
+    result = run(project(count=2), Waiting)
+    sends = [e for e in result["events"] if e["kind"] == "SEND"]
+    tx = [e for e in result["events"] if e["kind"] == "TX"]
+    assert [(e["traceId"], e["parentSeq"]) for e in tx[:2]] == [
+        (e["traceId"], e["seq"]) for e in reversed(sends)
+    ]
+    assert tx[2]["traceId"] not in {e["traceId"] for e in sends}
+    assert tx[2]["parentSeq"] is None
+    assert result["metrics"]["delivered"] == 2
+    first, second = result["metrics"]["packets"]
+    assert first["path"] == second["path"] == ["A", "B"]
+    assert (first["doneMs"], second["doneMs"]) == (54, 53)
+
+
+def test_cannot_restore_another_nodes_handle():
+    handles = []
+
+    class Foreign(Stack):
+        def on_start(self):
+            if self.ctx.node_id == "A":
+                handles.append(self.ctx.capture())
+            else:
+                with self.ctx.resume(handles[0]):
+                    pytest.fail("foreign trace was accepted")
+
+    with pytest.raises(ValueError, match="其他设备"):
+        run(project(), Foreign)
+
+
+@pytest.mark.parametrize("fields", [
+    {"nodeId": "B"}, {"traceId": "forged"},
+    {"patch": [{"path": "/nodes/B/arp", "value": []}]},
+])
+def test_stack_cannot_forge_event_ownership_or_patch_another_node(fields):
+    class Forged(Stack):
+        def on_start(self):
+            self.ctx.emit("DROP", {"reason": "probe", **fields})
+
+    with pytest.raises(ValueError):
+        run(project(), Forged)
+
+
+def test_negative_link_change_patch_and_frame_crossing_zero():
+    data = project()
+    data["settings"]["warmupMs"] = 10
+    data["links"][0]["up"] = False
+    data["actions"] = [dict(linkId="L0", up=True, tMs=t) for t in (-5, -4)]
+    arrivals = []
+    row = dict(ip="192.168.0.1", mac="02:00:00:00:00:01", portId="p", expiresMs=60_000)
+
+    class Preheated(Stack):
+        def on_link(self, port_id, up):
+            assert self.ctx.now_ms == -5 and self.ctx.ports[port_id].up == up
+            if self.ctx.node_id == "A":
+                self.ctx.send(port_id, b"warm")
+                self.ctx.after("next", 3)
+
+        def on_timer(self, key):
+            self.ctx.send("p", b"crossing")
+
+        def on_frame(self, port_id, raw):
+            arrivals.append((raw, self.ctx.now_ms))
+            patch = [dict(path="/nodes/B/arp", value=[row])] if raw == b"warm" else []
+            self.ctx.emit("ARP", dict(op="reply", targetIp=row["ip"], portId=port_id,
+                                      outcome="received", patch=patch))
+
+    result = run(data, Preheated)
+    initial = result["initial"]
+    assert initial["nodes"]["B"]["arp"] == [row]
+    assert initial["links"]["L0"] == {"up": True, "epoch": 1}
+    assert all(n["ports"]["p"]["up"] for n in initial["nodes"].values())
+    assert arrivals == [(b"warm", -2), (b"crossing", 1)]
+    event, = result["events"]
+    assert (event["kind"], event["tMs"], event["parentSeq"]) == ("ARP", 1, None)
+    assert any("预热" in warning for warning in result["warnings"])
+
+
+def test_rip_uses_local_program_version_and_route_cause():
+    data = project([
+        node("R1", port("s", "10.0.0.1", "ppp")),
+        node("R2", port("s", "10.0.0.2", "ppp")),
+    ], [("R1", "s", "R2", "s")])
+    entry = dict(prefix="192.168.1.0/24", metric=1)
+
+    class Router(Stack):
+        def on_start(self):
+            if self.ctx.node_id == "R2":
+                self.ctx.emit("RIP_TX", dict(neighborIp="10.0.0.1", payloadHex="02", entries=[entry]))
+                self.ctx.send("s", b"\x02")
+
+        def on_frame(self, port_id, raw):
+            neighbor = "10.0.0.2"
+            decision = self.bindings["rip"].on_entry(port_id, neighbor, entry, None, self.ctx.now_ms)
+            prefix = entry["prefix"]
+            row = dict(prefix=prefix, advertised=entry["metric"], candidate=decision["metric"],
+                       action=decision["action"], reason=decision["reason"])
+            self.ctx.emit("RIP_RX", dict(neighborIp=neighbor, payloadHex=raw.hex(), entries=[row]))
+            assert "programId" not in row
+            route = dict(prefix=prefix, metric=decision["metric"], via=neighbor, portId=port_id,
+                         direct=False, updatedMs=self.ctx.now_ms)
+            self.ctx.emit("ROUTE", dict(prefix=prefix, before=None, after=route, reason="test",
+                                        patch=[dict(path="/nodes/R1/routes", value=[route])]))
+
+    events = run(data, Router)["events"]
+    assert [e["kind"] for e in events] == ["RIP_TX", "TX", "RX", "RIP_RX", "ROUTE"]
+    assert [e["parentSeq"] for e in events] == [None, 1, 2, 3, 4]
+    received, routed = events[-2:]
+    assert received["nodeId"] == "R1"
+    assert received["data"]["entries"][0]["programId"] == "ripTest"
+    assert routed["data"]["causeSeq"] == received["seq"]
+    assert routed["data"]["after"]["metric"] == 2
+
+
+def split_project(fragment):
+    data = project([
+        node("A"), node("R", port("lan", "192.168.1.1"), port("out", "192.168.2.1", mtu=620)),
+        node("B"),
+    ], [("A", "p", "R", "lan"), ("R", "out", "B", "p")], count=2)
+    data["settings"]["dropOnce"] = dict(flowId="flow", ordinal=1, nodeId="R", portId="out",
+                                         fragmentIndex=fragment)
+    return data
+
+
+class Fragments(Stack):
+    """Use the documented split sizes, with marker bytes identifying each piece."""
+
+    def on_start(self):
+        self.received = {}
+
+    def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
+        self.ctx.send("p", bytes([packet_id]).ljust(ip_bytes, b"\x00"))
+
+    def on_frame(self, port_id, raw):
+        packet_id = raw[0]
+        if self.ctx.node_id == "R":
+            self.split(packet_id)
+            return
+        pieces = self.received.setdefault(packet_id, [])
+        pieces.append(raw[1])
+        if len(pieces) == 1:
+            self.ctx.after(f"wait-{packet_id}", 1000)
+        if pieces == [1, 2, 3]:
+            self.ctx.cancel(f"wait-{packet_id}")
+            self.ctx.emit("DELIVER", dict(dst=self.ctx.ports[port_id].ip, ipBytes=1500))
+
+    def on_timer(self, key):
+        self.ctx.emit("DROP", dict(reason="reassembly_timeout"))
+
+    def split(self, packet_id):
+        route = dict(prefix="192.168.2.0/24", metric=1, via=None, portId="out",
+                     direct=True, updatedMs=0)
+        original = dict(hex="00" * 20, src="192.168.1.2", dst="192.168.2.2", ttl=64, protocol=17,
+                        ident=packet_id, len=1500, df=False, mf=False, offset=0, checksum=0)
+        parts = [dict(original, ttl=63, len=size, offset=offset, mf=offset < 150)
+                 for size, offset in [(620, 0), (620, 75), (300, 150)]]
+        self.ctx.emit("SPLIT", dict(ingress="lan", egress="out", mtu=620, route=route,
+                                    headerIn=original, headersOut=parts))
+        for index, part in enumerate(parts, 1):
+            self.ctx.send("out", bytes([packet_id, index]).ljust(part["len"], b"\x00"))
+
+
+def test_drop_once_charges_queue_and_propagation_before_injection():
+    result = run(split_project(2), Fragments)
+    tx = [e for e in result["events"] if e["kind"] == "TX" and e["nodeId"] == "R"]
+    assert [e["data"]["queuedMs"] for e in tx] == [0, 5, 10] * 2
+    marked = tx[1]
+    assert marked["data"]["txMs"] == 5
+    drop, = [e for e in result["events"] if e["kind"] == "WIRE_DROP"]
+    assert drop["data"]["frameId"] == marked["data"]["frameId"]
+    assert drop["data"]["reason"] == "injected" and drop["nodeId"] == "B"
+    assert drop["tMs"] == marked["data"]["arrivalMs"] == marked["tMs"] + 7
+    assert drop["parentSeq"] == marked["seq"]
+    at_b = [e for e in result["events"] if e["kind"] == "RX" and e["nodeId"] == "B"]
+    assert [e["data"]["frameId"] for e in at_b] == [e["data"]["frameId"] for e in tx if e != marked]
+    first, second = result["metrics"]["packets"]
+    assert first["status"] == "lost" and first["reason"] == "reassembly_timeout"
+    assert first["doneMs"] >= at_b[0]["tMs"] + 1000
+    assert second["status"] == "delivered" and second["path"] == ["A", "R", "B"]
+    assert result["metrics"]["fragments"] == 6
+    assert result["warnings"] == []
+
+
+def test_unmatched_fragment_leaves_traffic_intact_and_warns():
+    result = run(split_project(4), Fragments)
+    assert result["metrics"]["delivered"] == 2
+    assert not any(e["kind"] == "WIRE_DROP" for e in result["events"])
+    assert any("dropOnce" in warning for warning in result["warnings"])
