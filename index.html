@@ -12,6 +12,7 @@
   <script defer src="src/lan.js"></script>
   <script defer src="src/rip.js"></script>
   <script defer src="src/lab.js"></script>
+  <script defer src="src/session.js"></script>
   <script defer src="src/view.js"></script>
   <script defer src="src/replay.js"></script>
   <script defer src="src/app.js"></script>
@@ -109,6 +110,7 @@
         <label><input type="checkbox" name="df">设置 DF，禁止 IPv4 分片</label>
         <label><input type="checkbox" name="loss">丢弃每个绕行原报的第二片</label>
         <label><input type="checkbox" name="skipRip">丢弃断链后首条 R2 → R1 的 RIP 通告</label>
+        <label><input type="checkbox" name="bitError">翻转 R2 → R3 首个业务帧中的一位</label>
       </div>
       <p class="note">保存后重建所有设备并复位。实验内若手动改变主链路，本轮后续定时操作将取消。</p>
       <div class="group"><button type="button" id="default">填入默认值</button><button class="primary" type="submit">应用并复位</button></div>

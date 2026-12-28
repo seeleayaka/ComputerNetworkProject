@@ -362,11 +362,11 @@ test('拓扑在途标记来自真实发送，按时刻消失，分片丢失后�
   assert.deepEqual(C.UI.inFlight(run({down:275},276)),[]);
   assert.deepEqual(C.UI.inFlight(run({df:true},6285)),[]);
 });
-test('界面和导出命令共用七个实验条件，每次都装配独立设备',()=>{
+test('界面和导出命令共用八个实验条件，每次都装配独立设备',()=>{
   const list=C.compareScenarios();
-  assert.equal(new Set(list.map(x=>x.model.nodes.R1)).size,7);
-  assert.deepEqual(list.map(x=>x.s.received),[30,28,28,18,18,29,24]);
-  assert.deepEqual(list.map(x=>x.s.fragments),[0,30,0,0,30,30,18]);
+  assert.equal(new Set(list.map(x=>x.model.nodes.R1)).size,8);
+  assert.deepEqual(list.map(x=>x.s.received),[30,28,28,18,18,29,24,27]);
+  assert.deepEqual(list.map(x=>x.s.fragments),[0,30,0,0,30,30,18,30]);
   assert.ok(list.every(x=>x.s.pending===0 && x.s.sent===x.s.received+x.s.lost));
   assert.deepEqual(list[1].model.log,main.log);
 });

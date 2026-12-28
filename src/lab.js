@@ -3,7 +3,7 @@
   const C=globalThis.Campus;
   const DEST='192.168.20.0/24', TARGET='192.168.20.10';
   const defaults=Object.freeze({size:1500,mtu:620,df:false,ttl:64,cold:false,loss:false,
-    auto:true,down:5000,up:11000,period:2000,skipRip:false});
+    auto:true,down:5000,up:11000,period:2000,skipRip:false,bitError:false});
   const endTime=16000;
   const validate=opts=>{
     for (const [key,min,max] of [['size',32,1500],['mtu',68,1500],['ttl',1,255],
@@ -11,7 +11,7 @@
       C.check(Number.isInteger(opts[key]) && opts[key]>=min && opts[key]<=max,
         key+' 需要 '+min+' 到 '+max+' 的整数');
     }
-    for (const key of ['df','cold','loss','auto','skipRip']) C.check(typeof opts[key]==='boolean',key+' 类型错误');
+    for (const key of ['df','cold','loss','auto','skipRip','bitError']) C.check(typeof opts[key]==='boolean',key+' 类型错误');
     C.check(opts.down<opts.up,'恢复时刻需晚于断开时刻');
   };
 
@@ -110,6 +110,15 @@
       }
       const small=core(R2,R3,23,opt.mtu);
       core(R3,R4,34);
+      if (opt.bitError) {
+        // Flip one bit of the first IPv4 byte after PPP has computed its FCS.
+        // With no address/control or protocol compression this byte follows 7E FF 03 00 21.
+        small.frameFault=(frame,tx)=>{
+          if (tx.from!=='R2' || tx.proto!=='DATA') return;
+          frame[5]^=1;
+          small.frameFault=null;
+        };
+      }
       if (opt.loss) {
         const seen=new Map();
         small.filter=(_,info)=>{
@@ -153,13 +162,15 @@
     packets() { return packetRows(this.log); }
     stats() { return summarize(this.log,this.now,this.config.period); }
     result() {
-      return {config:this.config,commands:this.commands,now:this.now,stats:this.stats(),
-        packets:this.packets().map(({events,hops,...m})=>m),events:this.log};
+      const cursor={order:this.clock.queue[0]?.order??null,before:this.log.length};
+      return {version:1,cursor,config:this.config,commands:this.commands.slice(),now:this.now,stats:this.stats(),
+        packets:this.packets().map(({events,hops,...m})=>m),events:this.log.slice()};
     }
   }
   function compareScenarios() {
     return [['不切断',{auto:false}],['标准场景',{}],['MTU 1500',{mtu:1500}],['禁止分片',{df:true}],
-      ['丢第二片',{loss:true}],['5.54 s 断开',{down:5540}],['漏一次 RIP',{skipRip:true}]].map(([name,options])=>{
+      ['丢第二片',{loss:true}],['5.54 s 断开',{down:5540}],['漏一次 RIP',{skipRip:true}],
+      ['PPP 单帧误码',{bitError:true}]].map(([name,options])=>{
       const model=new Lab(options).advance(endTime);
       return {name,model,s:model.stats()};
     });
