@@ -6,6 +6,18 @@
   const brief=r=>r ? {prefix:keyOf(r),metric:r.metric,via:r.via,peer:r.peer,port:r.port,
     source:r.direct?'直连':'RIP',updated:r.updated} : null;
 
+  // Only the sender knows why it advertised infinity. Never use this trace for route selection.
+  function findReport(clock,port,p,hex) {
+    const sent=clock.now-port.link.delay;
+    for (let i=clock.log.length-1;i>=0;i--) {
+      const m=clock.log[i];
+      if (m.t<sent) break;
+      if (m.t===sent && m.kind==='RIP_TX' && m.node===port.peer && m.peer===port.owner.name &&
+        m.src===p.src && m.id===p.id && m.hex===hex) return m;
+    }
+    return null;
+  }
+
   class Router extends C.Endpoint {
     constructor(clock,name) {
       super(clock,name);
@@ -41,7 +53,7 @@
         const entries=[];
         for (const r of this.routes.values()) {
           if (!r.exportable || (changed && !changed.has(keyOf(r)))) continue;
-          const reverse=!r.direct && r.port===port.name;
+          const reverse=r.metric<16 && !r.direct && r.port===port.name;
           entries.push({net:r.net,bits:r.bits,metric:reverse?16:r.metric,reverse});
         }
         if (!entries.length) continue;
@@ -50,11 +62,11 @@
         C.check(capacity>0,'MTU 无法容纳一个 RIP 路由项');
         for (let i=0;i<entries.length;i+=capacity) {
           const part=entries.slice(i,i+capacity);
-          const data=C.rip(part);
-          const pkt=C.pack({src:port.ip,dst:GROUP,id:this.controlId++ & 65535,ttl:1,
+          const data=C.rip(part), id=this.controlId++ & 65535;
+          const pkt=C.pack({src:port.ip,dst:GROUP,id,ttl:1,
             data:C.udp(port.ip,GROUP,520,520,data)});
           this.log('RIP_TX',reason+'通告 → '+port.peer,{port:port.name,peer:port.peer,src:port.ip,
-            dst:GROUP,reason,entries:part,hex:C.dump(data)});
+            dst:GROUP,id,reason,entries:part,hex:C.dump(data)});
           port.send(pkt);
         }
       }
@@ -84,28 +96,75 @@
       }
       return changed;
     }
+    applyEntry(port,src,e) {
+      const prefix=keyOf(e), current=this.routes.get(prefix), prev=brief(current);
+      const reported=e.metric, candidate=Math.min(16,reported+1);
+      const same=current && current.via===src && current.port===port.name;
+      let action,reason,changed=false;
+      if (current?.direct) {
+        action='direct'; reason='保留本机直连路由。';
+      } else if (candidate===16 && (!current || current.metric===16 || !same)) {
+        if (!current) {
+          action='unreachable'; reason='本机无该路由，不学习不可达项。';
+        } else if (current.metric===16) {
+          action='stale'; reason='路由已失效，重复通告不重置清理计时。';
+        } else {
+          action='unreachable'; reason='通告来自其他邻居，保留当前可达路由。';
+        }
+      } else if (current && !same && candidate>=current.metric) {
+        if (candidate===current.metric) {
+          action='equal'; reason='候选度量相同，保留原下一跳。';
+        } else {
+          action='worse'; reason='其他邻居的路径更长，保留原下一跳。';
+        }
+      } else {
+        if (!current) {
+          action='learn'; reason='首次学习该前缀，安装可达路由。';
+        } else if (current.metric===16) {
+          action='recover'; reason='原路由已失效，采用新收到的可达路径。';
+        } else if (!same) {
+          action='replace'; reason='其他邻居的路径更短，替换下一跳。';
+        } else if (candidate===16) {
+          action='withdraw'; reason='经当前下一跳已不可达，撤销路由并开始清理计时。';
+        } else if (candidate===current.metric) {
+          action='refresh'; reason='当前下一跳的度量不变，刷新超时计时。';
+        } else if (candidate<current.metric) {
+          action='improve'; reason='当前下一跳的路径变短，更新度量。';
+        } else {
+          action='worsen'; reason='当前下一跳的路径变长，按新度量更新。';
+        }
+        const route={net:e.net,bits:e.bits,metric:candidate,port:port.name,peer:port.peer,via:src,
+          direct:false,exportable:true};
+        changed=this.install(route,same?'原邻居更新':current?'更优通告':'首次学习',reported);
+      }
+      return {prefix,reported,candidate,prev,next:brief(this.routes.get(prefix)),action,changed,reason};
+    }
     receiveRip(port,p) {
       let entries,bytes;
       try {
-        C.check(port.peer && port.up && p.src===port.neighborIp && p.proto===17 && !p.mf && p.off===0,'RIP 邻接异常');
+        C.check(this.ports.get(port.name)===port && port.peer && port.up && p.src===port.neighborIp &&
+          p.dst===GROUP && p.ttl===1 && p.proto===17 && !p.mf && p.off===0,'RIP 邻接异常');
         const u=C.readUdp(p.src,p.dst,p.data);
         C.check(u.sport===520 && u.dport===520,'RIP 端口异常');
         bytes=u.data;
         entries=C.readRip(u.data);
       } catch(err) { this.log('INVALID',err.message); return; }
+      const hex=C.dump(bytes), decisions=[], tx=findReport(this.clock,port,p,hex);
       this.log('RIP_RX','收到 '+port.peer+' 通告 '+entries.length+' 项',
-        {port:port.name,peer:port.peer,src:p.src,dst:p.dst,entries,hex:C.dump(bytes)});
+        {port:port.name,peer:port.peer,src:p.src,dst:p.dst,id:p.id,tx:tx?.n??null,entries,hex,decisions});
       const changed=new Set();
-      for (const e of entries) {
-        const key=keyOf(e), current=this.routes.get(key);
-        if (current?.direct) continue;
-        const metric=Math.min(16,e.metric+1);
-        const same=current && current.via===p.src && current.port===port.name;
-        if (metric===16 && (!current || current.metric===16)) continue;
-        if (current && !same && metric>=current.metric) continue;
-        const route={net:e.net,bits:e.bits,metric,port:port.name,peer:port.peer,via:p.src,
-          direct:false,exportable:true};
-        if (this.install(route,same?'原邻居更新':current?'更优通告':'首次学习',e.metric)) changed.add(key);
+      for (const [i,e] of entries.entries()) {
+        const d=this.applyEntry(port,p.src,e);
+        d.reverse=tx?.entries?.[i]?.reverse??null;
+        if (d.reported===16) {
+          const why=d.reverse===null?'仅从报文无法区分失效与毒性逆转。':
+            d.reverse?'邻居经本机到达该前缀，向本机毒性逆转为 16。':'邻居的路由已失效，通告 16。';
+          d.reason=why+d.reason;
+        } else if (d.candidate===16) {
+          d.reason='通告 15 加一跳达到不可达上限 16。'+d.reason;
+        }
+        decisions.push(d);
+        if (d.changed) changed.add(d.prefix);
       }
       if (changed.size) this.announce('触发',changed);
     }
