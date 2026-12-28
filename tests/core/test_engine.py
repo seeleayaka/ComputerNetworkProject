@@ -148,6 +148,21 @@ def test_unused_fault_warns_and_long_queue_hits_explicit_ceiling():
     assert failure.value.code == "LIMIT"
 
 
+def test_late_arp_broadcast_loss_cannot_override_request_timeout():
+    project = sample("lan3.project.json")
+    project["flows"] = project["flows"][:1]
+    for link in project["links"]:
+        link["delayMs"] = 1000
+    project["actions"] = [{"tMs": 2000, "linkId": "LC", "up": False}]
+    result = run(project)
+    dropped, = events(result, "WIRE_DROP")
+    assert (dropped["nodeId"], dropped["tMs"]) == ("C", 2252)
+    terminal, = events(result, "LOST")
+    assert (terminal["nodeId"], terminal["data"]["reason"]) == ("B", "arp_timeout")
+    cause = result["events"][terminal["parentSeq"] - 1]
+    assert cause["kind"] == "DROP" and cause["tMs"] == 1750
+
+
 def test_zero_traffic_and_unconnected_port_are_honest():
     project = sample("lan3.project.json")
     project["links"] = []

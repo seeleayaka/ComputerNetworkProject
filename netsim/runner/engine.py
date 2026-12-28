@@ -109,15 +109,17 @@ class _Engine:
         if trace.key in self.replay.packets:
             self._copies += 1
             packet = self.replay.packets[trace.key]
-            parent = self.replay.events[trace.parent - 1]
-            if parent["kind"] == "SPLIT" and endpoint == (parent["nodeId"], parent["data"]["egress"]):
-                self._fragments[trace.parent] += 1
-                index = self._fragments[trace.parent]
-                trace = replace(trace, first=trace.first and index == 1)
+            # ARP lookup/resume may change the direct parent of each fragment.
+            # The split identity only follows its own egress data frames.
+            split = self.replay.events[trace.split - 1] if trace.split is not None else None
+            if split and endpoint == (split["nodeId"], split["data"]["egress"]):
+                self._fragments[trace.split] += 1
+                index = self._fragments[trace.split]
+                trace = replace(trace, first=trace.first and index == 1, split=None)
                 if not self._marked and link.up and self._drop == {
                     "nodeId": endpoint[0], "portId": endpoint[1], "fragmentIndex": index,
                     "flowId": packet["flowId"], "ordinal": packet["ordinal"],
-                } and index <= len(parent["data"]["headersOut"]):
+                } and index <= len(split["data"]["headersOut"]):
                     self._marked = True
                     reason = "injected"
         link.send(endpoint, raw, trace, drop_reason=reason)

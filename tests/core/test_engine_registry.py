@@ -266,6 +266,9 @@ class Fragments(Stack):
                  for size, offset in [(620, 0), (620, 75), (300, 150)]]
         self.ctx.emit("SPLIT", dict(ingress="lan", egress="out", mtu=620, route=route,
                                     headerIn=original, headersOut=parts))
+        self.send_parts(packet_id, parts)
+
+    def send_parts(self, packet_id, parts):
         for index, part in enumerate(parts, 1):
             self.ctx.send("out", bytes([packet_id, index]).ljust(part["len"], b"\x00"))
 
@@ -296,3 +299,25 @@ def test_unmatched_fragment_leaves_traffic_intact_and_warns():
     assert result["metrics"]["delivered"] == 2
     assert not any(e["kind"] == "WIRE_DROP" for e in result["events"])
     assert any("dropOnce" in warning for warning in result["warnings"])
+
+
+def test_arp_lookup_keeps_split_identity_but_arp_request_is_never_a_fragment():
+    class Resolving(Fragments):
+        def send_parts(self, packet_id, parts):
+            handle = self.ctx.capture()
+            self.ctx.emit("ARP", dict(op="request", targetIp="192.168.2.2", portId="out", outcome="sent"))
+            self.ctx.send("out", b"arp")
+            with self.ctx.resume(handle):
+                self.ctx.emit("ARP", dict(op="lookup", targetIp="192.168.2.2", portId="out", outcome="hit"))
+                super().send_parts(packet_id, parts)
+
+        def on_frame(self, port_id, raw):
+            if raw != b"arp":
+                super().on_frame(port_id, raw)
+
+    result = run(split_project(2), Resolving)
+    drop, = [e for e in result["events"] if e["kind"] == "WIRE_DROP"]
+    sent = result["events"][drop["parentSeq"] - 1]
+    assert sent["data"]["frameHex"].startswith("0102")
+    assert result["events"][sent["parentSeq"] - 1]["kind"] == "ARP"
+    assert result["metrics"]["delivered"] == 1

@@ -48,6 +48,11 @@ def invalid(project, bindings):
     return {"events": [], "metrics": {}}
 
 
+def inspect_large_input(project, bindings):
+    assert project["programs"][0]["name"] == "测" * 300_000
+    return probe(project, bindings)
+
+
 def excessive_events(project, bindings):
     return {"events": [None] * (LIMITS["maxEvents"] + 1)}
 
@@ -73,6 +78,15 @@ def test_spawn_new_interpreter_and_large_utf8_reply():
     assert first["build"] != second["build"] != f"probe-{os.getpid()}"
     validate_message({"v": 1, "runId": "probe", "type": "run.completed", "payload": first})
     assert not child_ids()
+
+
+def test_large_input_survives_spawn_and_limit_counts_utf8_bytes():
+    project = example("lan3.project.json")
+    project["programs"][0]["name"] = "测" * 300_000
+    result = asyncio.run(execute(project, simulator=inspect_large_input))
+    assert result["warnings"] == ["广播或未知目的，泛洪"]
+    project["programs"][0]["name"] = "测" * 350_000
+    assert failure(project, simulator=inspect_large_input)["code"] == "LIMIT"
 
 
 def test_actual_syntax_error_matches_contract_before_loading_engine():

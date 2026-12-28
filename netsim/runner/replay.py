@@ -13,6 +13,7 @@ class Trace:
     first: bool = True
     control: bool = False
     warm_frame: bool = False
+    split: int | None = None
 
 
 def _port_state(port):
@@ -41,7 +42,9 @@ class Replay:
         self.events = []
         self.packets = {}
         self._targets = {flow["id"]: flow["target"] for flow in project["flows"]}
+        self._first_arrived = set()
         self._causes = {}
+        self._cause_priority = {}
         self._size = 0
         self._serial = 0
         self.crossings = 0
@@ -82,8 +85,10 @@ class Replay:
                 traceId=trace.key, flowId=data["flowId"], ordinal=data["ordinal"],
                 sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[node],
             )
+        if kind == "SPLIT":
+            trace = replace(trace, split=seq)
         if kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
-            trace = replace(trace, control=True)
+            trace = replace(trace, control=True, split=None)
         if kind == "RX" and not trace.control:
             trace = replace(trace, path=trace.path + (node,))
         if trace.key in self.packets:
@@ -105,14 +110,21 @@ class Replay:
             packet.update(status="lost", doneMs=event["tMs"], reason=data["reason"])
         # A flood observer, ARP reply or returning ICMP must never become the
         # data path. A reassembly may complete on a non-first fragment.
-        if (trace.first and not trace.control and kind in ("FORWARD", "SPLIT", "SWITCH", "DELIVER")
-                or kind == "RX" and trace.first and not trace.control
-                and node == self._targets[packet["flowId"]]):
-            if len(trace.path) >= len(packet["path"]) or kind == "DELIVER":
+        if trace.first and not trace.control and trace.key not in self._first_arrived:
+            if kind in ("RX", "DELIVER") and node == self._targets[packet["flowId"]]:
+                self._first_arrived.add(trace.key)
                 packet["path"] = list(trace.path)
-        if kind in ("WIRE_DROP", "DROP"):
-            self._causes[trace.key] = event
-        elif trace.key not in self._causes or self._causes[trace.key]["kind"] not in ("WIRE_DROP", "DROP"):
+            elif kind in ("FORWARD", "SPLIT", "SWITCH") and len(trace.path) >= len(packet["path"]):
+                packet["path"] = list(trace.path)
+        # A late copy discarded on a side branch must not replace an actual
+        # data failure, such as the origin's ARP or reassembly timeout.
+        priority = 0
+        if kind in ("DROP", "WIRE_DROP"):
+            priority = 1 if trace.control or data["reason"] in ("mac_filter", "duplicate") else 2
+            if data["reason"] in ("arp_timeout", "reassembly_timeout"):
+                priority = 3
+        if priority >= self._cause_priority.get(trace.key, 0):
+            self._cause_priority[trace.key] = priority
             self._causes[trace.key] = event
 
     def finish(self, build, warnings):

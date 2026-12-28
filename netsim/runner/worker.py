@@ -50,12 +50,12 @@ def _failure(exc: BaseException) -> WorkerError:
     return WorkerError("INTERNAL", "仿真未能完成")
 
 
-def _work(outbox, request: bytes, simulator):
+def _work(outbox, inbox, simulator):
     """Spawn target. The optional simulator is a caller-supplied test function."""
     with open(os.devnull, "w", encoding="utf-8") as sink, \
             redirect_stdout(sink), redirect_stderr(sink):
         try:
-            project = loads_json(request.decode("utf-8"))
+            project = loads_json(bytes(inbox).decode("utf-8"))
             bindings = load_programs(project)
             if simulator is None:
                 from .engine import simulate as simulator
@@ -98,8 +98,13 @@ async def execute(project: dict, *, timeout_ms: int = LIMITS["timeoutMs"], simul
         raise _wire_error(exc) from None
 
     ctx = multiprocessing.get_context("spawn")
+    # On Windows start() writes spawn arguments synchronously. Passing the
+    # project itself can fill that bootstrap pipe until the child imports us,
+    # stalling cancellation and the entire local service in the meantime.
+    inbox = ctx.RawArray("B", len(request))
+    memoryview(inbox).cast("B")[:] = request
     outbox = ctx.RawArray("B", _SIZE.size + LIMITS["maxResultBytes"])
-    process = ctx.Process(target=_work, args=(outbox, request, simulator), name="netsim-run")
+    process = ctx.Process(target=_work, args=(outbox, inbox, simulator), name="netsim-run")
     try:
         process.start()
         async with asyncio.timeout_at(deadline):
