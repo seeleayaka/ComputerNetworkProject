@@ -1,5 +1,13 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
+## Python 可编程网络实验平台 · 设计阶段
+
+**[从这里阅读完整方案](docs/python-lab/README.md)** · [五人分工与七天排期](docs/python-lab/team.md) · [三个 Codex 的协作约定](AGENTS.md) · [验收与答辩](docs/python-lab/acceptance.md)
+
+新方案以课题二「网络层工作机制分析」为主线。学生在一台电脑的一个页面上从空白画布开始，自选设备种类和数量，逐端口接线、编写 Python 程序，观察交换、选路、分片和交付过程。这次提交只增加设计文档。下方工作台是仍可使用的 JavaScript 版本，其运行说明、实验数据和旧分支流程只适用于原版。
+
+新方案在 `feature/rogersherlock` 集成。后续开发从该分支拉出各自的任务分支，合并请求也先回到这里。
+
 ## 自研校园网实验台
 
 **[下载工作台分支 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/feature/simulation-workbench.zip)**　[观看或下载 71 秒演示](workbench/media/demo.mp4)　[查看源码分工与实验步骤](workbench/README.md)
