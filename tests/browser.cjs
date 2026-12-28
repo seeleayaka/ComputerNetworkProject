@@ -6,7 +6,7 @@ const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const assert=require('node:assert/strict');
 
-const html=path.join(__dirname,'..','index.html');
+const html=process.env.CAMPUS_HTML?path.resolve(process.env.CAMPUS_HTML):path.join(__dirname,'..','index.html');
 const out=process.env.CAMPUS_SCREENSHOTS;
 const channel=process.env.CAMPUS_CHANNEL||'msedge';
 const widths=[[1366,768],[1280,720],[1920,1080],[1024,768],[390,844],[320,630]];
@@ -44,6 +44,13 @@ async function verify(browser,width,height) {
   try {
     await page.goto(pathToFileURL(html).href);
     assert.deepEqual(errors,[]);
+    if (await q('#design').count()) {
+      const pdf=await page.evaluate(async()=>{
+        const response=await fetch(document.getElementById('design').href);
+        return (await response.blob()).slice(0,5).text();
+      });
+      assert.equal(pdf,'%PDF-');
+    }
     assert.equal(await text('#time'),'0.350 s');
     await snap('normal');
     await click('[data-go=fault]');

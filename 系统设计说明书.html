@@ -96,7 +96,9 @@ article:is(:nth-of-type(3),:nth-of-type(8),:nth-of-type(9)) header{margin-bottom
 article:is(:nth-of-type(3),:nth-of-type(8),:nth-of-type(9)) h3{margin-top:12px}
 article:nth-of-type(5) li{margin-block:3px}
 article:nth-of-type(6) .framemap div{padding-block:6px}
-article:nth-of-type(10) :is(th,td){padding-block:5.6px}
+article:nth-of-type(11) :is(th,td){padding-block:5px}
+article:nth-of-type(8) :is(th,td){padding-block:4px}
+article:nth-of-type(9) :is(th,td){padding-block:4px}
 @media screen and (max-width:360px){article{zoom:.39}}
 article:nth-of-type(4) :is(th,td){padding-block:7px}
 article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
@@ -126,15 +128,15 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <div class="numstrip"><p><strong>1.010 s</strong>断链至 R1 安装备选路由</p><p><strong>1.320 s</strong>断链至 B 首次恢复完整交付</p><p><strong>28 / 30</strong>完整交付数与原始发送数</p></div>
 <p>默认运行得到第 11、12 号原报丢失。第 13 号在 R2 出口变成三片，经 R3、R4 后由 B 重组。以上数字来自附带内核的离散事件运行，时间单位均为仿真秒。</p>
 <div class="call"><strong>快速验证</strong>离线打开同目录的 <code>index.html</code>，依次点“断链”“绕行”，打开“逐跳记录”并选择 R2。返回后点击校验和，再到“RIP 更新”核对通告。用“对照实验”比较标准场景与漏一次 RIP。</div>
-<p class="fine">适用范围为五人三天课程设计。模型覆盖协议可观察行为，省略电信号、芯片内部流水线、队列拥塞和真实网卡收发。完整实验参数、测试方法与资料页码见第 8 至 10 页。</p>
+<p class="fine">适用范围为五人三天课程设计。模型覆盖协议可观察行为，省略电信号、芯片内部流水线、队列拥塞和真实网卡收发。完整实验参数、测试方法与资料页码见第 8 至 11 页。</p>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>01 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>01 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>设备模型与接口规划</span></header>
 <section>
 <h2><i>02</i>每台设备持有什么状态</h2>
-<p class="lead">两端局域网使用 Ethernet II 承载 ARP 和 IPv4。四条路由器互联线抽象为点到点三层链路，每条只有一个对端，直接承载 IP 字节，不在这些接口上运行 ARP。</p>
+<p class="lead">两端局域网使用 Ethernet II 承载 ARP 和 IPv4。四条路由器间的点到点链路通过 PPP 帧承载 IPv4。每条链路只有一个对端，这些接口无需 ARP。</p>
 <figure>
 <svg viewBox="0 0 660 171" role="img" aria-label="校园网八台设备，R1 R4 是主链路，备用经 R2 R3">
 <path d="M32 49H628" stroke="#245e97" stroke-width="3.5"/><path d="M210 49V135H450V49" stroke="#00766a" stroke-width="3.5" stroke-dasharray="8 4" fill="none"/>
@@ -178,7 +180,7 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 </table>
 <p class="fine">两台交换机的 p1、p2 按图从左至右连接。A 与 B 的默认网关均为各自局域网的 .1。交换机端口没有三层地址。配置集中在 <code>src/lab.js</code>。</p>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>02 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>02 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>调度内核与状态转换</span></header>
@@ -197,7 +199,7 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <tr><td><code>Link.transmit(port, bytes)</code></td><td>发送 Uint8Array。对端从本地入端口获得独立副本，重新解析。</td></tr>
 <tr><td><code>Link.set(up)</code></td><td>只通知两端，通断改变时递增代次，丢弃旧在途包。</td></tr>
 <tr><td><code>Lab.setPrimary(up)</code></td><td>手动接管后取消本轮剩余定时断开与恢复。按钮只切链路，不向路由表写入任何备用路径。</td></tr>
-<tr><td><code>Lab.result()</code></td><td>输出参数、手动操作、统计、原报摘要和事件记录。观察器按日志生成图表，不反向修改设备表。</td></tr>
+<tr><td><code>Lab.result()</code></td><td>输出参数、手动操作、队列游标、统计和事件。导入时用参数重建网络，依序执行操作，核对事件位置。</td></tr>
 </table>
 <h3>3.2　从空表建立可复现的初始状态</h3>
 <table class="tight">
@@ -212,7 +214,7 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 </table>
 <div class="call"><strong>状态重放</strong>定位按钮重新运行相同配置，搜索真实事件的时间戳后再推进到该时刻。逐步模式和一次跑完应产生相同日志。若两者不同，先查同刻事件顺序与失效定时器。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>03 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>03 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>接入网与数据链路层</span></header>
@@ -241,11 +243,11 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <figcaption>图 4.1　Ethernet II 帧字段。图中宽度仅作示意，不计前导码和帧间间隔。</figcaption>
 </figure>
 <p>IP 帧类型为 <code>0x0800</code>。一份 1500 B 的 IP 数据报形成 1518 B 帧，检查 IP MTU 时只比较 1500 B。ARP 类型为 <code>0x0806</code>，28 B 报文补 18 B 零填充，整帧为 64 B。填充不进入 IP 总长或 IP 首部校验。</p>
-<p>交换机先验证 Ethernet CRC-32，错误帧不得污染 MAC 表。接收网卡去掉帧头、FCS 后按 IP 总长取数据。交换机不改 TTL。点到点互联段只传 IP，R4 到 S2 时才重新封装以太网帧。</p>
+<p>交换机先验证 Ethernet CRC-32，错误帧不得污染 MAC 表。接收网卡去掉帧头、FCS 后按 IP 总长取数据。交换机不改 TTL。路由器之间改用 PPP 帧，R4 到 S2 时再封装以太网帧。</p>
 <p>以第 13 号为例，A 到 S1 的帧源、目的 MAC 分别是 <code>02:00:00:10:00:0A</code> 与 <code>02:00:00:10:00:01</code>。R4 到 S2 的三帧改用 <code>02:00:00:20:00:01</code> 与 <code>02:00:00:20:00:0B</code>。两侧 IP 源、目的地址始终为 A 和 B。</p>
 <div class="call"><strong>可执行验收</strong>勾选“冷启动 ARP”，运行首包。两端各花 40 ms 解析，交付从 300 ms 推迟到 380 ms。缓存期为 60 s，待发超时 500 ms，交换机表项按 300 s 惰性老化。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>04 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>04 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>距离向量与路由选择</span></header>
@@ -276,13 +278,13 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 </ol>
 <div class="call"><strong>教学计时</strong>周期、失效、清理分别取 2、12、8 s，省略真实抖动和触发限速。RFC 2453 对应常规值为 30、180、120 s。毒性逆转不能消除所有多节点环路，数据仍受 TTL 约束。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>05 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>05 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>IPv4 字节布局与差错处理</span></header>
 <section>
 <h2><i>06</i>让同一份首部字节经得起复算</h2>
-<p class="lead">IPv4 首部固定为 20 B，不含选项。所有多字节协议字段通过 DataView 以网络字节序读写。收到的字节先校验再解析，转发产生新字节，保留原有首部供日志对比。</p>
+<p class="lead">IPv4 首部固定为 20 B，不含选项。IP 首部的多字节字段通过 DataView 以网络字节序读写。入口先核验首部，转发时产生新字节，保留原首部供日志对比。</p>
 <figure>
 <div class="framemap">
 <div class="x4">版本 4</div><div class="x4">IHL 5</div><div class="x8">服务字段 0</div><div class="x16 sel">总长 1500 B</div>
@@ -308,7 +310,7 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <p>接收校验包含原校验字段。正确的反码折叠和为 <code>0xFFFF</code>，若调用已经执行末次取反的校验函数则返回 0。UDP 另对伪首部、UDP 首部和完整载荷计算校验，重组完成后才验证。</p>
 <div class="call rust"><strong>资料勘误</strong>PDF 第 44 页的“异或”与第 2 章及 RFC 1071 不一致。使用第 3 页字节 <code>00 01 F2 03 F4 F5 F6 F7</code> 回归测试，折叠和为 <code>0xDDF2</code>，取反得到 <code>0x220D</code>。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>06 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>06 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>分片、重组与一包到底</span></header>
@@ -347,13 +349,13 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 </table>
 <div class="call"><strong>重组判据</strong>按源 IP、目的 IP、协议号和标识分组。以半开区间保存各片，MF = 0 给出总长。从 0 到总长无缺口才交付。允许乱序和完全相同的重复片，冲突重叠则丢弃该组。从最早到达的任意分片开始计时，1 仿真秒后仍不完整则清理。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>07 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>07 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>可复现实验与统计边界</span></header>
 <section>
 <h2><i>08</i>用对照实验区分路由与业务故障</h2>
-<p class="lead">七组实验各自重置内核。标准组以 2 包/秒发送 30 个 1500 B 原报，TTL 为 64，DF 为 0，备用出口 MTU 为 620 B。其余组每次改变一个条件。</p>
+<p class="lead">八组实验各自重置内核。标准组以 2 包/秒发送 30 个 1500 B 原报，TTL 为 64，DF 为 0，备用出口 MTU 为 620 B。其余组每次改变一个条件。</p>
 <figure>
 <svg viewBox="0 0 660 161" role="img" aria-label="R1 到 B 的度量从 2 变为 16，再到 4 后回到 2。原报 11、12 丢失。">
 <g stroke="#c6d6dc" stroke-width="1" stroke-dasharray="3 3"><path d="M68 18H641M68 60H641M68 77H641M259 12V144M297.58 12V144M488.58 12V144"/></g>
@@ -375,6 +377,7 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <tr><td>每个绕行包丢第二片</td><td>18</td><td>12</td><td>30</td><td>1.010 s</td><td>6.300 s</td></tr>
 <tr><td>改为 5.54 s 断链</td><td>29</td><td>1</td><td>30</td><td>0.470 s</td><td>0.780 s</td></tr>
 <tr class="warn"><td>首条 R2 通告丢失</td><td>24</td><td>6</td><td>18</td><td>3.010 s</td><td>3.320 s</td></tr>
+<tr><td>PPP 单帧误码</td><td>27</td><td>3</td><td>30</td><td>1.010 s</td><td>1.820 s</td></tr>
 </table>
 <h3>8.1　三种时间的计算口径</h3>
 <ul>
@@ -383,10 +386,10 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <li><strong>连续漏收估算。</strong>断链期最长连续丢包数乘发包间隔，得 2 × 0.5 = 1.0 s。回切另计 10 ms。</li>
 </ul>
 <h3>8.2　避免重复计数</h3>
-<p>按发送时间分组，正常、断链、恢复三阶段各发送 10、12、8 个原报，分别交付 10、10、8 个。断链期丢包率为 2/12，全程为 2/30。只在创建分片时计数，R3 和 R4 的重复转发不计入。等待重组的报文仍属待决。</p>
+<p>按发送事件分组，三阶段各发送 10、12、8 个原报，交付 10、10、8 个。断链期丢包率为 2/12，全程为 2/30。分片只计新建，转发不重计。等待重组的原报仍待决。</p>
 <div class="call"><strong>可以据此下结论</strong>漏一次控制报文会延后改道。提高 MTU 消除了分片，但没有减少选路耗时。本模型未模拟排队与串行化，无法据此推算真实链路带宽或网络性能。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>08 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>08 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>工程接口、分工与验证</span></header>
@@ -397,13 +400,13 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <caption>表 9.1　软件模块、交付接口和独立验收任务</caption>
 <colgroup><col style="width:21%"><col style="width:40%"><col></colgroup>
 <tr><th>负责人及文件</th><th>模块接口</th><th>交付时给出证据</th></tr>
-<tr><td>甲　内核与装配<br><code>kernel.js</code><br><code>lab.js</code></td><td><code>new Lab(options)</code> 装配设备。<code>advance(t)</code>、<code>step()</code> 和 <code>setPrimary(up)</code> 为操作入口。</td><td>同刻先入先出，断开后旧包不得到达。逐事件与一次跑完日志一致。</td></tr>
-<tr><td>乙　接入网<br><code>lan.js</code><br><code>wire.js</code></td><td><code>receive(port, bytes)</code> 接收帧。<code>resolve(port, target, packet)</code> 处理 ARP 等待和发送。</td><td>演示冷启动、广播学习、单播、同口过滤。破坏 FCS，确认不学习。</td></tr>
-<tr><td>丙　路由<br><code>rip.js</code></td><td><code>announce()</code> 产生响应。<code>receiveRip()</code> 更新表。<code>lookup(dst)</code> 返回本地可用路由。</td><td>用通告字节解释本地度量。让 R2 漏一次更新，验证 R1 延后收敛。</td></tr>
-<tr><td>丁　网络层<br><code>ipv4.js</code><br><code>wire.js</code></td><td><code>pack / parse</code> 编解码。<code>forward</code> 返回出站包或差错。<code>Reassembly.add</code> 返回缓存状态。</td><td>核对原包和三片校验和。乱序、重复、缺片、二次分片和 DF 分支均可解释。</td></tr>
-<tr><td>戊　界面与分析<br><code>view.js</code><br><code>replay.js</code><br><code>app.js</code></td><td>读取 <code>stats()</code>、<code>packets()</code>、设备表和日志。操控模型的公共入口，导出 JSON 和独立对照。</td><td>单步、复位、逐跳播放、检查重组缺口。改倍速不改变实验时刻与结果。</td></tr>
+<tr><td>甲　内核与装配<br><code>kernel.js</code><br><code>lab.js</code><br><code>session.js</code></td><td><code>new Lab(options)</code> 装配设备。<code>advance(t)</code>、<code>step()</code> 和 <code>setPrimary(up)</code> 为操作入口。</td><td>同刻先入先出，断开后旧包不得到达。逐事件与一次跑完日志一致。</td></tr>
+<tr><td>乙　链路层<br><code>lan.js</code><br><code>ppp.js</code><br><code>frames.js</code></td><td><code>receive(port, bytes)</code> 接收帧。<code>resolve(port, target, packet)</code> 处理 ARP 等待和发送。</td><td>演示冷启动、MAC 学习和同口过滤。破坏 PPP 帧，验证 FCS 检错。</td></tr>
+<tr><td>丙　路由<br><code>rip.js</code><br><code>control.js</code></td><td><code>announce()</code> 产生响应。<code>receiveRip()</code> 更新表。<code>lookup(dst)</code> 返回本地可用路由。</td><td>用通告字节解释本地度量。让 R2 漏一次更新，验证 R1 延后收敛。</td></tr>
+<tr><td>丁　网络层<br><code>ipv4.js</code><br><code>header.js</code></td><td><code>pack / parse</code> 编解码。<code>forward</code> 返回出站包或差错。<code>Reassembly.add</code> 返回缓存状态。</td><td>核对原包和三片校验和。乱序、重复、缺片、二次分片和 DF 分支均可解释。</td></tr>
+<tr><td>戊　界面与分析<br><code>view.js</code><br><code>replay.js</code><br><code>app.js</code></td><td>用 <code>analysis.js</code> 统计各阶段的收发、丢失和分片，导出 CSV 与 JSON。</td><td>单步、复位、逐跳播放、检查重组缺口。改倍速不改变实验时刻与结果。</td></tr>
 </table>
-<p class="fine">共享文件 wire.js 先冻结签名。乙负责地址、Ethernet II 和 ARP，丁负责反码和与 UDP，丙负责 RIP 编解码。只有甲负责合并该文件，避免三人覆盖修改。</p>
+<p class="fine">共享文件 wire.js 由甲合并。乙负责地址与二层帧，丙负责 RIP 编解码，丁负责反码和与 UDP。</p>
 <h3>9.1　三天内的合并顺序</h3>
 <ol>
 <li><strong>第一天。</strong>上午确定地址和字节接口，下午只验收正常包。A 与 B 之间经过五段链路，TTL 由 64 降到 62，B 的应用字节与 A 相同。</li>
@@ -412,17 +415,51 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 </ol>
 <h3>9.2　日志怎样交接</h3>
 <p>每条记录含序号 <code>n</code>、毫秒时刻 <code>t</code>、类别 <code>kind</code>、设备 <code>node</code> 及说明。按 <code>seq</code> 追踪原报，用 <code>prefix / prev / next</code> 对比路由变化。分片事件带输入与输出首部。日志字段不进入链路报文。</p>
-<div class="call"><strong>运行与回归</strong>解压后用 Edge 或 Chrome 打开 <code>index.html</code>。选装 Node.js 22 及以上版本后，可运行 <code>node tests/run.cjs</code> 测试，用 <code>node tests/export.cjs</code> 更新样例。</div>
+<div class="call"><strong>运行与回归</strong>解压后用 Edge 或 Chrome 打开 <code>index.html</code>。选装 Node.js 22 及以上版本后，可运行 <code>npm test</code> 执行 90 项测试，用 <code>npm run examples</code> 更新样例。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>09 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>09 / 11</b></footer>
+</article>
+<article>
+<header><b>计算机网络课程设计　课题二拓展</b><span>链路帧与跨层联调</span></header>
+<section>
+<h2><i>10</i>从 IP 分片到 PPP 线上帧</h2>
+<p class="lead">打开“绕行 → 链路帧”，查看第 13 号原报。R2 已经按出口 MTU 分好了三片。串行链路将每片封成一个 PPP 帧，加入校验字段和必要的转义字节。R3 解帧成功后才读取 IP 首部。</p>
+<figure>
+<div class="flow"><div><b>R2.p23</b>切分 IPv4 载荷</div><span>→</span><div><b>PPP 成帧</b>计算 FCS 与转义</div><span>→</span><div><b>点到点链路</b>发送字节副本</div><span>→</span><div><b>R3.p32</b>去转义与校验</div></div>
+<figcaption>图 10.1　两端已完成链路协商，地址和控制字段不压缩，异步控制字符映射表为零。</figcaption>
+</figure>
+<h3>10.1　620 B 为什么会占用 633 B</h3>
+<div class="data">7E　 FF　 03　 00 21　 [ 620 B IPv4 ]　 2C 90　 7E</div>
+<p>从左到右为起始标志、地址、控制、IPv4 协议号、信息字段、FCS 与结束标志。对未转义的地址至信息字段计算 16 位帧校验序列，低字节先发。再将帧体中的 <code>7E</code> 替为 <code>7D 5E</code>，将 <code>7D</code> 替为 <code>7D 5D</code>。两个标志保持原值。</p>
+<table class="numeric tight">
+<caption>表 10.1　第 13 号原报在 R2 → R3 上的发送记录。每一帧独立使用两个标志。</caption>
+<tr><th>事件号</th><th>IP 长度</th><th>固定开销</th><th>转义增加</th><th>线上帧长</th><th>FCS</th></tr>
+<tr class="mark"><td>#331</td><td>620 B</td><td>8 B</td><td>5 B</td><td>633 B</td><td>0x902C</td></tr>
+<tr><td>#332</td><td>620 B</td><td>8 B</td><td>4 B</td><td>632 B</td><td>0x8E0F</td></tr>
+<tr><td>#333</td><td>300 B</td><td>8 B</td><td>2 B</td><td>310 B</td><td>0x2624</td></tr>
+<tr><td>合计</td><td>1540 B</td><td>24 B</td><td>11 B</td><td>1575 B</td><td>—</td></tr>
+</table>
+<h3>10.2　只改变一位，损失了多少业务</h3>
+<p>选择“对照实验 → PPP 单帧误码”。模型在第一个经过 R2 → R3 的业务帧计算完 FCS 后，把偏移 5 的字节由 <code>45</code> 改为 <code>44</code>，发送日志保留原值。校验错误截断了这个分片的传递。</p>
+<table class="tight"><caption>表 10.2　同一故障在协议栈各层的表现</caption>
+<colgroup><col style="width:17%"><col style="width:20%"><col></colgroup>
+<tr><th>时刻</th><th>位置</th><th>可核对的状态</th></tr>
+<tr><td>6.290 s</td><td>R3 入站</td><td>FCS 检查失败，丢弃第一片。其余两片独立校验通过。</td></tr>
+<tr><td>6.320 s</td><td>B 的重组缓存</td><td>仅覆盖 [600, 1480)，共 880 B。此时第 13 号仍待决。</td></tr>
+<tr><td>6.820 s</td><td>B 的应用层</td><td>第 14 号完整交付。自断链至业务恢复为 1.820 s。</td></tr>
+<tr><td>7.320 s</td><td>B 的重组计时器</td><td>第 13 号始终缺首片，清理该组，仅结算一次原报丢失。</td></tr>
+</table>
+<div class="call"><strong>复核方法</strong>对照标准组与误码组，R1 均在 6.010 s 改道。切换到“阶段分析”核对交付数由 28 变为 27。用“导出日志”保存本轮，再导入即可按参数和操作记录复算。</div>
+</section>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>10 / 11</b></footer>
 </article>
 <article>
 <header><b>计算机网络课程设计　课题二拓展</b><span>资料索引与模型范围</span></header>
 <section>
-<h2><i>10</i>课程资料怎样转化为仿真代码</h2>
+<h2><i>11</i>课程资料怎样转化为仿真代码</h2>
 <p class="lead">下表页码按《计算机网络课程设计课题六七八参考资料.pdf》阅读器从 1 开始的页序。参考其中的报文字段、算法与算例，设备收发改为内存端口和离散事件。</p>
 <table class="tight">
-<caption>表 10.1　从课程 PDF 到程序的对应关系</caption>
+<caption>表 11.1　从课程 PDF 到程序的对应关系</caption>
 <colgroup><col style="width:20%"><col style="width:26%"><col></colgroup>
 <tr><th>PDF 页序</th><th>可参考内容</th><th>采用方法及差异</th></tr>
 <tr><td>1–8、110–111</td><td>第 2 章及附录的校验和</td><td><code>wire.js</code> 处理奇数字节、回卷进位和末次取反。第 3 页算例用作独立测试向量。</td></tr>
@@ -432,20 +469,21 @@ article:nth-of-type(4) td:nth-child(-n+2){white-space:nowrap}
 <tr><td>50–52、55<br>58–59</td><td>第 8 章流量统计、第 9 章子网判断</td><td>以事件记录代替网卡捕获。掩码按连续前缀计算，终端判断本地交付，路由器按最长前缀查找。</td></tr>
 <tr><td>104–105、108</td><td>第 15.3 节距离向量与第 15.5 节编程建议</td><td><code>rip.js</code> 采用逐邻居更新。该章另有 OSPF 的最短路径算法，本项目不依赖全局拓扑求路。</td></tr>
 </table>
-<h3>10.1　实现细节的协议依据</h3>
+<h3>11.1　实现细节的协议依据</h3>
 <table class="tight">
-<caption>表 10.2　点击编号可查阅 RFC Editor 原文。离线演示不需要访问这些链接。</caption>
+<caption>表 11.2　点击编号可查阅 RFC Editor 原文。离线演示不需要访问这些链接。</caption>
 <colgroup><col style="width:30%"><col></colgroup>
 <tr><th>标准与节号</th><th>用于确认的行为</th></tr>
 <tr><td><a href="https://www.rfc-editor.org/rfc/rfc2453.html#section-3.9.2">RFC 2453</a>　RIP 第 2 版</td><td>§§ 3.4.3、3.8、3.9.2、3.10.1、4.5。毒性逆转、计时器、度量加链路代价、触发更新与组播。</td></tr>
 <tr><td><a href="https://www.rfc-editor.org/rfc/rfc791.html#section-3.1">RFC 791</a>、<a href="https://www.rfc-editor.org/rfc/rfc1812.html#section-5.2.4">RFC 1812</a></td><td>IPv4 §§ 3.1–3.2 与路由器要求 §§ 5.2.2、5.2.4、5.2.6、5.2.7、5.3.1。首部验证、下一跳、分片与 TTL。</td></tr>
 <tr><td><a href="https://www.rfc-editor.org/rfc/rfc1071.html#section-1">RFC 1071</a>、<a href="https://www.rfc-editor.org/rfc/rfc768.html">RFC 768</a></td><td>Internet 校验和 §§ 1、3，UDP 格式与伪首部。逐跳重算 IP 校验，目的端在重组后验证 UDP。</td></tr>
 <tr><td><a href="https://www.rfc-editor.org/rfc/rfc826.html">RFC 826</a>、<a href="https://www.rfc-editor.org/rfc/rfc894.html">RFC 894</a></td><td>ARP 报文与解析流程，IPv4 的 Ethernet II 类型、最小数据字段与填充规则。</td></tr>
+<tr><td><a href="https://www.rfc-editor.org/rfc/rfc1662.html#section-4">RFC 1662</a>　§ 4、附录 C</td><td>PPP 异步帧的字节转义、帧边界、FCS 计算及传输顺序。</td></tr>
 <tr><td><a href="https://www.rfc-editor.org/rfc/rfc1191.html#section-4">RFC 1191</a>　§ 4</td><td>DF 置位且下一跳 MTU 不足时，路由器返回 ICMP 目的不可达、需分片，并提供下一跳 MTU。</td></tr>
 </table>
 <div class="call"><strong>答辩时说明的简化</strong>固定八台设备和单向 UDP 业务，省略 IP 选项，仅处理相邻路由器的 RIPv2 响应。采用教学计时与固定传播延迟。未模拟电气特性、完整 RIP、自动路径 MTU 探测或拥塞。</div>
 </section>
-<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>10 / 10</b></footer>
+<footer><span>校园网链路故障恢复与 IPv4 分片　系统详细设计</span><b>11 / 11</b></footer>
 </article>
 </body>
 </html>
