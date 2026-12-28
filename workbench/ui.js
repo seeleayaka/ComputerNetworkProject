@@ -474,7 +474,7 @@
     const btn=e.target.closest('[data-do]');
     if (!btn || !S.run || S.busy) return;
     const k=btn.dataset.do;
-    if (Object.hasOwn(dispatch,k)) dispatch[k]();else if (['blank','campus','lan','teaching'].includes(k)) template(k);
+    if (Object.hasOwn(dispatch,k)) dispatch[k]();else if (['blank','campus','lan','teaching','dual'].includes(k)) template(k);
   });
   $('upload').onchange=async()=>{
     const f=$('upload').files[0];
@@ -546,5 +546,12 @@
   }
   for (const query of ['(max-width: 990px)','(max-width:1220px)']) matchMedia(query).onchange=responsive;
   responsive();
-  template('campus');
+  const tour=C.mountTour(()=>{pause();render();},()=>template('dual'));
+  $('tourOpen').onclick=tour;
+  const classroom=C.mountClass(()=>{pause();render();},tour);
+  $('classOpen').onclick=classroom;
+  template('campus').then(()=>{
+    if(location.hash==='#demo') tour();
+    else if(location.hash==='#lessons'||document.body.hasAttribute('data-lessons')) classroom();
+  });
 })();

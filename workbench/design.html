@@ -589,18 +589,18 @@ h1,h2,h3{break-after:avoid}tr,.diagram,.formula,.hex,.call{break-inside:avoid}pr
 <span class="ln">50</span>   }
 <span class="ln">51</span>   return (~sum) &amp; 65535;
 <span class="ln">52</span> }</pre></details>
-<details class="listing"><summary><b>界面如何复用校验函数试算</b>　<code>workbench/model.js　L273–284</code></summary><pre><span class="ln">273</span> function headerMath(header,ttl=header.ttl) {
-<span class="ln">274</span>   const bytes=Uint8Array.from(header.hex.split(' '),b=&gt;parseInt(b,16));
-<span class="ln">275</span>   check(bytes.length===20,'IPv4 首部须为 20 字节');
-<span class="ln">276</span>   integer(ttl,1,255,'TTL');
-<span class="ln">277</span>   bytes[8]=ttl;
-<span class="ln">278</span>   const valid=C.checksum(bytes)===0;
-<span class="ln">279</span>   const old=C.view(bytes).getUint16(10);
-<span class="ln">280</span>   bytes[10]=bytes[11]=0;
-<span class="ln">281</span>   const steps=[],sum=C.checksum(bytes,steps);
-<span class="ln">282</span>   C.view(bytes).setUint16(10,sum);
-<span class="ln">283</span>   return {steps,sum,old,valid,bytes:C.dump(bytes),residue:C.checksum(bytes)};
-<span class="ln">284</span> }</pre></details>
+<details class="listing"><summary><b>界面如何复用校验函数试算</b>　<code>workbench/model.js　L289–300</code></summary><pre><span class="ln">289</span> function headerMath(header,ttl=header.ttl) {
+<span class="ln">290</span>   const bytes=Uint8Array.from(header.hex.split(' '),b=&gt;parseInt(b,16));
+<span class="ln">291</span>   check(bytes.length===20,'IPv4 首部须为 20 字节');
+<span class="ln">292</span>   integer(ttl,1,255,'TTL');
+<span class="ln">293</span>   bytes[8]=ttl;
+<span class="ln">294</span>   const valid=C.checksum(bytes)===0;
+<span class="ln">295</span>   const old=C.view(bytes).getUint16(10);
+<span class="ln">296</span>   bytes[10]=bytes[11]=0;
+<span class="ln">297</span>   const steps=[],sum=C.checksum(bytes,steps);
+<span class="ln">298</span>   C.view(bytes).setUint16(10,sum);
+<span class="ln">299</span>   return {steps,sum,old,valid,bytes:C.dump(bytes),residue:C.checksum(bytes)};
+<span class="ln">300</span> }</pre></details>
 </section>
 <section id="fragments"><h2><small>07</small>分片与目的端重组</h2>
 <p>6.250 s，PC-A 发原报 #13。沿 PC-A → S1 → R1 → R2 → R3 → R4 → S2 → PC-B 转发。R1 通过 MTU 1500 的出口交给 R2。到 6.474 s，R2 的下一跳为 10.0.23.2，出接口 MTU 仅 620 B。此时 DF=0，才发生分片。接收端凭源、目的、协议、标识四元组归组。</p>
@@ -746,163 +746,163 @@ h1,h2,h3{break-after:avoid}tr,.diagram,.formula,.hex,.call{break-inside:avoid}pr
 <span class="ln">106</span>   }
 <span class="ln">107</span>   return;
 <span class="ln">108</span> }</pre></details>
-<details class="listing"><summary><b>一次实验的预热、发送、故障注入与排空</b>　<code>workbench/model.js　L102–213</code></summary><pre><span class="ln">102</span> function simulate(input) {
-<span class="ln">103</span>   const spec=cleanProject(input), s=spec.settings;
-<span class="ln">104</span>   const clock=new C.Clock(-5200);
-<span class="ln">105</span>   const net=C.buildNetwork(spec.topology,clock), {plan,routers,links,nodes,hosts}=net;
-<span class="ln">106</span>   const source=s.source===null?null:nodes[s.source], target=s.target===null?null:nodes[s.target];
-<span class="ln">107</span>   const ready=!!source &amp;&amp; !!target;
-<span class="ln">108</span>   const same=ready &amp;&amp; C.sameNet(source.nic.ip,target.nic.ip,source.nic.bits);
-<span class="ln">109</span>   const gateway=ready &amp;&amp; !same ? routers.find(r=&gt;[...r.ports.values()].some(p=&gt;p.ip===source.gateway)) : null;
-<span class="ln">110</span>   if (!ready) plan.warnings.push('至少放置两台主机，再连接设备并选择通信端点');
-<span class="ln">111</span>   for (const link of Object.values(links)) link.kbps=link.medium==='p2p'?s.kbps:1000;
-<span class="ln">112</span>   const lanCount=Object.values(links).filter(l=&gt;l.medium==='lan').length;
-<span class="ln">113</span>   clock.arpTimeout=Math.max(1500,lanCount*210);
-<span class="ln">114</span>   clock.annotate=true;
-<span class="ln">115</span>   const outstanding=new Set();
-<span class="ln">116</span>   const waiting=()=&gt;[...routers,...hosts].flatMap(d=&gt;[...d.pending.values()].flat());
-<span class="ln">117</span>   // A bridge cannot infer a lost datagram from one flooded branch. Finish the
-<span class="ln">118</span>   // probe only once there are no live copies or unresolved packets anywhere.
-<span class="ln">119</span>   function settle(job) {
-<span class="ln">120</span>     if (!outstanding.size || !job.frame) return;
-<span class="ln">121</span>     const active=new Set(clock.queue.filter(j=&gt;j.frame?.proto==='DATA').map(j=&gt;j.frame.seq));
-<span class="ln">122</span>     for (const p of waiting()) if (p[9]===17) active.add(C.view(p).getUint16(4));
-<span class="ln">123</span>     for (const key of target.reassembly.groups.keys()) active.add(Number(key.split('/').at(-1)));
-<span class="ln">124</span>     for (const seq of outstanding) if (!active.has(seq)) {
-<span class="ln">125</span>       const last=clock.log.at(-1);
-<span class="ln">126</span>       const why=last?.kind==='SWITCH' &amp;&amp; !last.outputs.length?'交换机无可用出口':
-<span class="ln">127</span>         last?.kind==='WIRE_DROP'?last.message:'无后续可用转发路径';
-<span class="ln">128</span>       clock.record('DROP',job.frame.to,why,{seq});
-<span class="ln">129</span>     }
-<span class="ln">130</span>   }
-<span class="ln">131</span>   let visits=0;
-<span class="ln">132</span>   const step=()=&gt;{
-<span class="ln">133</span>     check(++visits&lt;=44000 &amp;&amp; clock.log.length&lt;48000,'仿真事件过多，请减少设备或发送次数');
-<span class="ln">134</span>     const job=clock.queue[0];
-<span class="ln">135</span>     clock.step();
-<span class="ln">136</span>     settle(job);
-<span class="ln">137</span>   };
-<span class="ln">138</span>   const go=t=&gt;{
-<span class="ln">139</span>     while (clock.queue[0]?.t&lt;=t) step();
-<span class="ln">140</span>     clock.run(t);
-<span class="ln">141</span>   };
-<span class="ln">142</span>   // Arm a one-shot drop at the first real split, even when the small MTU moves.
-<span class="ln">143</span>   let pending=null;
-<span class="ln">144</span>   const record=clock.record.bind(clock);
-<span class="ln">145</span>   clock.record=(kind,node,text,details={})=&gt;{
-<span class="ln">146</span>     const event=record(kind,node,text,details);
-<span class="ln">147</span>     if (kind==='SEND') outstanding.add(event.seq);
-<span class="ln">148</span>     if (kind==='DELIVER' || kind==='DROP') outstanding.delete(event.seq);
-<span class="ln">149</span>     if (kind==='SPLIT' &amp;&amp; s.lose &amp;&amp; !pending) {
-<span class="ln">150</span>       pending={from:node,seq:details.seq,out:details.out,off:details.fragments[1].off};
-<span class="ln">151</span>     }
-<span class="ln">152</span>     return event;
+<details class="listing"><summary><b>一次实验的预热、发送、故障注入与排空</b>　<code>workbench/model.js　L118–229</code></summary><pre><span class="ln">118</span> function simulate(input) {
+<span class="ln">119</span>   const spec=cleanProject(input), s=spec.settings;
+<span class="ln">120</span>   const clock=new C.Clock(-5200);
+<span class="ln">121</span>   const net=C.buildNetwork(spec.topology,clock), {plan,routers,links,nodes,hosts}=net;
+<span class="ln">122</span>   const source=s.source===null?null:nodes[s.source], target=s.target===null?null:nodes[s.target];
+<span class="ln">123</span>   const ready=!!source &amp;&amp; !!target;
+<span class="ln">124</span>   const same=ready &amp;&amp; C.sameNet(source.nic.ip,target.nic.ip,source.nic.bits);
+<span class="ln">125</span>   const gateway=ready &amp;&amp; !same ? routers.find(r=&gt;[...r.ports.values()].some(p=&gt;p.ip===source.gateway)) : null;
+<span class="ln">126</span>   if (!ready) plan.warnings.push('至少放置两台主机，再连接设备并选择通信端点');
+<span class="ln">127</span>   for (const link of Object.values(links)) link.kbps=link.medium==='p2p'?s.kbps:1000;
+<span class="ln">128</span>   const lanCount=Object.values(links).filter(l=&gt;l.medium==='lan').length;
+<span class="ln">129</span>   clock.arpTimeout=Math.max(1500,lanCount*210);
+<span class="ln">130</span>   clock.annotate=true;
+<span class="ln">131</span>   const outstanding=new Set();
+<span class="ln">132</span>   const waiting=()=&gt;[...routers,...hosts].flatMap(d=&gt;[...d.pending.values()].flat());
+<span class="ln">133</span>   // A bridge cannot infer a lost datagram from one flooded branch. Finish the
+<span class="ln">134</span>   // probe only once there are no live copies or unresolved packets anywhere.
+<span class="ln">135</span>   function settle(job) {
+<span class="ln">136</span>     if (!outstanding.size || !job.frame) return;
+<span class="ln">137</span>     const active=new Set(clock.queue.filter(j=&gt;j.frame?.proto==='DATA').map(j=&gt;j.frame.seq));
+<span class="ln">138</span>     for (const p of waiting()) if (p[9]===17) active.add(C.view(p).getUint16(4));
+<span class="ln">139</span>     for (const key of target.reassembly.groups.keys()) active.add(Number(key.split('/').at(-1)));
+<span class="ln">140</span>     for (const seq of outstanding) if (!active.has(seq)) {
+<span class="ln">141</span>       const last=clock.log.at(-1);
+<span class="ln">142</span>       const why=last?.kind==='SWITCH' &amp;&amp; !last.outputs.length?'交换机无可用出口':
+<span class="ln">143</span>         last?.kind==='WIRE_DROP'?last.message:'无后续可用转发路径';
+<span class="ln">144</span>       clock.record('DROP',job.frame.to,why,{seq});
+<span class="ln">145</span>     }
+<span class="ln">146</span>   }
+<span class="ln">147</span>   let visits=0;
+<span class="ln">148</span>   const step=()=&gt;{
+<span class="ln">149</span>     check(++visits&lt;=44000 &amp;&amp; clock.log.length&lt;48000,'仿真事件过多，请减少设备或发送次数');
+<span class="ln">150</span>     const job=clock.queue[0];
+<span class="ln">151</span>     clock.step();
+<span class="ln">152</span>     settle(job);
 <span class="ln">153</span>   };
-<span class="ln">154</span>   if (s.lose) for (const link of Object.values(links)) {
-<span class="ln">155</span>     link.filter=(_bytes,info)=&gt;{
-<span class="ln">156</span>       if (pending &amp;&amp; !pending.used &amp;&amp; info.proto==='DATA' &amp;&amp; info.from===pending.from &amp;&amp;
-<span class="ln">157</span>           info.out===pending.out &amp;&amp; info.seq===pending.seq &amp;&amp; info.header.off===pending.off) {
-<span class="ln">158</span>         pending.used=true;
-<span class="ln">159</span>         return false;
-<span class="ln">160</span>       }
-<span class="ln">161</span>       return true;
-<span class="ln">162</span>     };
-<span class="ln">163</span>   }
-<span class="ln">164</span>   // Learn the alternative first so that equal-cost paths have a stable tie break.
-<span class="ln">165</span>   for (const edge of spec.topology.links) if (edge.warmLast &amp;&amp; links[edge.id].up &amp;&amp; links[edge.id].medium==='p2p') {
-<span class="ln">166</span>     const primary=links[edge.id];
-<span class="ln">167</span>     primary.up=false;
-<span class="ln">168</span>     clock.at(-2700,'WARM_PRIMARY',()=&gt;primary.set(true,'预热'));
-<span class="ln">169</span>   }
-<span class="ln">170</span>   for (const r of routers) {
-<span class="ln">171</span>     if (s.rip) r.start(s.period);
-<span class="ln">172</span>     else r.announce=()=&gt;{};
-<span class="ln">173</span>   }
-<span class="ln">174</span>   if (!s.cold) clock.at(-1650,'WARM_ARP',()=&gt;{
-<span class="ln">175</span>     for (const h of hosts) {
-<span class="ln">176</span>       if (!h.nic.up) continue;
-<span class="ln">177</span>       if (h===source &amp;&amp; same &amp;&amp; C.network(h.nic.ip,24)===C.network(target.nic.ip,24)) {
-<span class="ln">178</span>         h.resolve(h.nic,target.nic.ip);
-<span class="ln">179</span>       } else if (routers.some(r=&gt;[...r.ports.values()].some(p=&gt;p.mac &amp;&amp; p.ip===h.gateway))) {
-<span class="ln">180</span>         h.resolve(h.nic,h.gateway);
-<span class="ln">181</span>       }
-<span class="ln">182</span>     }
-<span class="ln">183</span>   });
-<span class="ln">184</span>   go(-1);
-<span class="ln">185</span>   const initial=snapshot(net);
-<span class="ln">186</span>   clock.log=[];
-<span class="ln">187</span>   const actions=s.auto?[{t:s.down,link:s.fault,up:false,source:'定时'},
-<span class="ln">188</span>     {t:s.up,link:s.fault,up:true,source:'定时'}]:[];
-<span class="ln">189</span>   for (const a of spec.actions) actions.push({...a,source:'手动'});
-<span class="ln">190</span>   actions.sort((a,b)=&gt;a.t-b.t);
-<span class="ln">191</span>   for (const a of actions) clock.at(a.t,'ACTION',()=&gt;links[a.link].set(a.up,a.source));
-<span class="ln">192</span>   const last=250+(s.count-1)*s.interval;
-<span class="ln">193</span>   let end=Math.min(96000,Math.ceil(Math.max(ready?last+2500:3000,(actions.at(-1)?.t??0)+s.period+500)/1000)*1000);
-<span class="ln">194</span>   if (ready) for (let i=0;i&lt;s.count;i++) {
-<span class="ln">195</span>     const seq=i+1;
-<span class="ln">196</span>     clock.at(250+i*s.interval,'SEND #'+seq,()=&gt;{
-<span class="ln">197</span>       source.send(seq,target.nic.ip,s.size,s.ttl,s.df);
-<span class="ln">198</span>     });
-<span class="ln">199</span>   }
-<span class="ln">200</span>   go(end);
-<span class="ln">201</span>   while (outstanding.size || clock.queue.some(job=&gt;job.frame) || waiting().length ||
-<span class="ln">202</span>       hosts.some(h=&gt;h.reassembly.groups.size)) {
-<span class="ln">203</span>     check(end&lt;120000,'业务尚未排空，请提高链路速率或减少数据报数量');
-<span class="ln">204</span>     end+=500;
-<span class="ln">205</span>     go(end);
-<span class="ln">206</span>   }
-<span class="ln">207</span>   const events=clock.log;
-<span class="ln">208</span>   const context={now:end,period:s.period,source:s.source,target:s.target,fault:s.fault,
-<span class="ln">209</span>     gateway:gateway?.name??null,destination:target?.nic.ip??null,initial:initial.routes[gateway?.name]??[]};
-<span class="ln">210</span>   const metrics=C.analyzeRun(events,context);
-<span class="ln">211</span>   return {spec,plan,initial,context,end,events,metrics};
-<span class="ln">212</span> }
-<span class="ln">213</span></pre></details>
-<details class="listing"><summary><b>从日志重建指定毫秒的设备状态</b>　<code>workbench/model.js　L215–259</code></summary><pre><span class="ln">215</span> function stateAt(run,time) {
-<span class="ln">216</span>   const t=Math.min(Math.max(Math.floor(time),0),run.end);
-<span class="ln">217</span>   const {plan,initial}=run;
-<span class="ln">218</span>   const routes={},arp={},fdb={},up={};
-<span class="ln">219</span>   for (const [id,rows] of Object.entries(initial.routes)) routes[id]=new Map(rows.map(r=&gt;[r.prefix,r]));
-<span class="ln">220</span>   for (const [id,rows] of Object.entries(initial.arp)) arp[id]=new Map(rows.map(r=&gt;[r.port+'/'+r.ip,r]));
-<span class="ln">221</span>   for (const [id,rows] of Object.entries(initial.fdb)) fdb[id]=new Map(rows.map(r=&gt;[r.mac,r]));
-<span class="ln">222</span>   for (const link of Object.values(plan.links)) up[link.id]=link.up;
-<span class="ln">223</span>   const flying=[], recent=[];
-<span class="ln">224</span>   for (const e of run.events) {
-<span class="ln">225</span>     if (e.t&gt;t) break;
-<span class="ln">226</span>     const id=e.node;
-<span class="ln">227</span>     if (e.kind==='LINK') {
-<span class="ln">228</span>       up[id]=e.up;
-<span class="ln">229</span>       const l=plan.links[id];
-<span class="ln">230</span>       if (!e.up) {
-<span class="ln">231</span>         for (let i=flying.length-1;i&gt;=0;i--) if (flying[i].link===id) flying.splice(i,1);
-<span class="ln">232</span>         for (const [sw,port] of [[l.a,l.aPort],[l.b,l.bPort]]) if (fdb[sw]) {
-<span class="ln">233</span>           for (const [mac,row] of fdb[sw]) if (row.port===port) fdb[sw].delete(mac);
-<span class="ln">234</span>         }
-<span class="ln">235</span>       }
-<span class="ln">236</span>     }
-<span class="ln">237</span>     if (e.kind==='TX' &amp;&amp; t&lt;e.t+e.delay) flying.push(e);
-<span class="ln">238</span>     if (e.kind==='LEARN') fdb[id].set(e.mac,{mac:e.mac,port:e.port,time:e.t});
-<span class="ln">239</span>     if (e.kind==='SWITCH' &amp;&amp; e.input) fdb[id].set(e.src,{mac:e.src,port:e.input,time:e.t});
-<span class="ln">240</span>     if (e.kind==='ARP' &amp;&amp; e.mac) arp[id].set(e.port+'/'+e.ip,{port:e.port,ip:e.ip,mac:e.mac,expires:e.t+60000});
-<span class="ln">241</span>     if (e.kind==='ROUTE') routes[id].set(e.prefix,e.next);
-<span class="ln">242</span>     if (e.kind==='GC') routes[id].delete(e.prefix);
-<span class="ln">243</span>     if (e.kind==='RIP_RX') for (const d of e.decisions) {
-<span class="ln">244</span>       if (d.next &amp;&amp; d.action==='refresh') routes[id].set(d.prefix,d.next);
-<span class="ln">245</span>     }
-<span class="ln">246</span>     if (e.t&gt;=t-350 &amp;&amp; ['DROP','SPLIT','REASSEMBLED','DELIVER','WIRE_DROP'].includes(e.kind)) recent.push(e);
-<span class="ln">247</span>   }
-<span class="ln">248</span>   for (const [id,entries] of Object.entries(routes)) {
-<span class="ln">249</span>     routes[id]=[...entries.values()].map(r=&gt;{
-<span class="ln">250</span>       const port=plan.nodes[id].ports.find(p=&gt;p.name===r.port);
-<span class="ln">251</span>       return {...r,active:r.metric&lt;16 &amp;&amp; !!up[port?.link]};
-<span class="ln">252</span>     });
-<span class="ln">253</span>   }
-<span class="ln">254</span>   for (const id of Object.keys(fdb)) fdb[id]=[...fdb[id].values()];
-<span class="ln">255</span>   for (const id of Object.keys(arp)) arp[id]=[...arp[id].values()].filter(r=&gt;r.expires&gt;t);
-<span class="ln">256</span>   const metrics=C.analyzeRun(run.events,{...run.context,now:t});
-<span class="ln">257</span>   return {t,up,flying,recent,routes,arp,fdb,metrics};
-<span class="ln">258</span> }
-<span class="ln">259</span></pre></details>
+<span class="ln">154</span>   const go=t=&gt;{
+<span class="ln">155</span>     while (clock.queue[0]?.t&lt;=t) step();
+<span class="ln">156</span>     clock.run(t);
+<span class="ln">157</span>   };
+<span class="ln">158</span>   // Arm a one-shot drop at the first real split, even when the small MTU moves.
+<span class="ln">159</span>   let pending=null;
+<span class="ln">160</span>   const record=clock.record.bind(clock);
+<span class="ln">161</span>   clock.record=(kind,node,text,details={})=&gt;{
+<span class="ln">162</span>     const event=record(kind,node,text,details);
+<span class="ln">163</span>     if (kind==='SEND') outstanding.add(event.seq);
+<span class="ln">164</span>     if (kind==='DELIVER' || kind==='DROP') outstanding.delete(event.seq);
+<span class="ln">165</span>     if (kind==='SPLIT' &amp;&amp; s.lose &amp;&amp; !pending) {
+<span class="ln">166</span>       pending={from:node,seq:details.seq,out:details.out,off:details.fragments[1].off};
+<span class="ln">167</span>     }
+<span class="ln">168</span>     return event;
+<span class="ln">169</span>   };
+<span class="ln">170</span>   if (s.lose) for (const link of Object.values(links)) {
+<span class="ln">171</span>     link.filter=(_bytes,info)=&gt;{
+<span class="ln">172</span>       if (pending &amp;&amp; !pending.used &amp;&amp; info.proto==='DATA' &amp;&amp; info.from===pending.from &amp;&amp;
+<span class="ln">173</span>           info.out===pending.out &amp;&amp; info.seq===pending.seq &amp;&amp; info.header.off===pending.off) {
+<span class="ln">174</span>         pending.used=true;
+<span class="ln">175</span>         return false;
+<span class="ln">176</span>       }
+<span class="ln">177</span>       return true;
+<span class="ln">178</span>     };
+<span class="ln">179</span>   }
+<span class="ln">180</span>   // Learn the alternative first so that equal-cost paths have a stable tie break.
+<span class="ln">181</span>   for (const edge of spec.topology.links) if (edge.warmLast &amp;&amp; links[edge.id].up &amp;&amp; links[edge.id].medium==='p2p') {
+<span class="ln">182</span>     const primary=links[edge.id];
+<span class="ln">183</span>     primary.up=false;
+<span class="ln">184</span>     clock.at(-2700,'WARM_PRIMARY',()=&gt;primary.set(true,'预热'));
+<span class="ln">185</span>   }
+<span class="ln">186</span>   for (const r of routers) {
+<span class="ln">187</span>     if (s.rip) r.start(s.period);
+<span class="ln">188</span>     else r.announce=()=&gt;{};
+<span class="ln">189</span>   }
+<span class="ln">190</span>   if (!s.cold) clock.at(-1650,'WARM_ARP',()=&gt;{
+<span class="ln">191</span>     for (const h of hosts) {
+<span class="ln">192</span>       if (!h.nic.up) continue;
+<span class="ln">193</span>       if (h===source &amp;&amp; same &amp;&amp; C.network(h.nic.ip,24)===C.network(target.nic.ip,24)) {
+<span class="ln">194</span>         h.resolve(h.nic,target.nic.ip);
+<span class="ln">195</span>       } else if (routers.some(r=&gt;[...r.ports.values()].some(p=&gt;p.mac &amp;&amp; p.ip===h.gateway))) {
+<span class="ln">196</span>         h.resolve(h.nic,h.gateway);
+<span class="ln">197</span>       }
+<span class="ln">198</span>     }
+<span class="ln">199</span>   });
+<span class="ln">200</span>   go(-1);
+<span class="ln">201</span>   const initial=snapshot(net);
+<span class="ln">202</span>   clock.log=[];
+<span class="ln">203</span>   const actions=s.auto?[{t:s.down,link:s.fault,up:false,source:'定时'},
+<span class="ln">204</span>     {t:s.up,link:s.fault,up:true,source:'定时'}]:[];
+<span class="ln">205</span>   for (const a of spec.actions) actions.push({...a,source:'手动'});
+<span class="ln">206</span>   actions.sort((a,b)=&gt;a.t-b.t);
+<span class="ln">207</span>   for (const a of actions) clock.at(a.t,'ACTION',()=&gt;links[a.link].set(a.up,a.source));
+<span class="ln">208</span>   const last=250+(s.count-1)*s.interval;
+<span class="ln">209</span>   let end=Math.min(96000,Math.ceil(Math.max(ready?last+2500:3000,(actions.at(-1)?.t??0)+s.period+500)/1000)*1000);
+<span class="ln">210</span>   if (ready) for (let i=0;i&lt;s.count;i++) {
+<span class="ln">211</span>     const seq=i+1;
+<span class="ln">212</span>     clock.at(250+i*s.interval,'SEND #'+seq,()=&gt;{
+<span class="ln">213</span>       source.send(seq,target.nic.ip,s.size,s.ttl,s.df);
+<span class="ln">214</span>     });
+<span class="ln">215</span>   }
+<span class="ln">216</span>   go(end);
+<span class="ln">217</span>   while (outstanding.size || clock.queue.some(job=&gt;job.frame) || waiting().length ||
+<span class="ln">218</span>       hosts.some(h=&gt;h.reassembly.groups.size)) {
+<span class="ln">219</span>     check(end&lt;120000,'业务尚未排空，请提高链路速率或减少数据报数量');
+<span class="ln">220</span>     end+=500;
+<span class="ln">221</span>     go(end);
+<span class="ln">222</span>   }
+<span class="ln">223</span>   const events=clock.log;
+<span class="ln">224</span>   const context={now:end,period:s.period,source:s.source,target:s.target,fault:s.fault,
+<span class="ln">225</span>     gateway:gateway?.name??null,destination:target?.nic.ip??null,initial:initial.routes[gateway?.name]??[]};
+<span class="ln">226</span>   const metrics=C.analyzeRun(events,context);
+<span class="ln">227</span>   return {spec,plan,initial,context,end,events,metrics};
+<span class="ln">228</span> }
+<span class="ln">229</span></pre></details>
+<details class="listing"><summary><b>从日志重建指定毫秒的设备状态</b>　<code>workbench/model.js　L231–275</code></summary><pre><span class="ln">231</span> function stateAt(run,time) {
+<span class="ln">232</span>   const t=Math.min(Math.max(Math.floor(time),0),run.end);
+<span class="ln">233</span>   const {plan,initial}=run;
+<span class="ln">234</span>   const routes={},arp={},fdb={},up={};
+<span class="ln">235</span>   for (const [id,rows] of Object.entries(initial.routes)) routes[id]=new Map(rows.map(r=&gt;[r.prefix,r]));
+<span class="ln">236</span>   for (const [id,rows] of Object.entries(initial.arp)) arp[id]=new Map(rows.map(r=&gt;[r.port+'/'+r.ip,r]));
+<span class="ln">237</span>   for (const [id,rows] of Object.entries(initial.fdb)) fdb[id]=new Map(rows.map(r=&gt;[r.mac,r]));
+<span class="ln">238</span>   for (const link of Object.values(plan.links)) up[link.id]=link.up;
+<span class="ln">239</span>   const flying=[], recent=[];
+<span class="ln">240</span>   for (const e of run.events) {
+<span class="ln">241</span>     if (e.t&gt;t) break;
+<span class="ln">242</span>     const id=e.node;
+<span class="ln">243</span>     if (e.kind==='LINK') {
+<span class="ln">244</span>       up[id]=e.up;
+<span class="ln">245</span>       const l=plan.links[id];
+<span class="ln">246</span>       if (!e.up) {
+<span class="ln">247</span>         for (let i=flying.length-1;i&gt;=0;i--) if (flying[i].link===id) flying.splice(i,1);
+<span class="ln">248</span>         for (const [sw,port] of [[l.a,l.aPort],[l.b,l.bPort]]) if (fdb[sw]) {
+<span class="ln">249</span>           for (const [mac,row] of fdb[sw]) if (row.port===port) fdb[sw].delete(mac);
+<span class="ln">250</span>         }
+<span class="ln">251</span>       }
+<span class="ln">252</span>     }
+<span class="ln">253</span>     if (e.kind==='TX' &amp;&amp; t&lt;e.t+e.delay) flying.push(e);
+<span class="ln">254</span>     if (e.kind==='LEARN') fdb[id].set(e.mac,{mac:e.mac,port:e.port,time:e.t});
+<span class="ln">255</span>     if (e.kind==='SWITCH' &amp;&amp; e.input) fdb[id].set(e.src,{mac:e.src,port:e.input,time:e.t});
+<span class="ln">256</span>     if (e.kind==='ARP' &amp;&amp; e.mac) arp[id].set(e.port+'/'+e.ip,{port:e.port,ip:e.ip,mac:e.mac,expires:e.t+60000});
+<span class="ln">257</span>     if (e.kind==='ROUTE') routes[id].set(e.prefix,e.next);
+<span class="ln">258</span>     if (e.kind==='GC') routes[id].delete(e.prefix);
+<span class="ln">259</span>     if (e.kind==='RIP_RX') for (const d of e.decisions) {
+<span class="ln">260</span>       if (d.next &amp;&amp; d.action==='refresh') routes[id].set(d.prefix,d.next);
+<span class="ln">261</span>     }
+<span class="ln">262</span>     if (e.t&gt;=t-350 &amp;&amp; ['DROP','SPLIT','REASSEMBLED','DELIVER','WIRE_DROP'].includes(e.kind)) recent.push(e);
+<span class="ln">263</span>   }
+<span class="ln">264</span>   for (const [id,entries] of Object.entries(routes)) {
+<span class="ln">265</span>     routes[id]=[...entries.values()].map(r=&gt;{
+<span class="ln">266</span>       const port=plan.nodes[id].ports.find(p=&gt;p.name===r.port);
+<span class="ln">267</span>       return {...r,active:r.metric&lt;16 &amp;&amp; !!up[port?.link]};
+<span class="ln">268</span>     });
+<span class="ln">269</span>   }
+<span class="ln">270</span>   for (const id of Object.keys(fdb)) fdb[id]=[...fdb[id].values()];
+<span class="ln">271</span>   for (const id of Object.keys(arp)) arp[id]=[...arp[id].values()].filter(r=&gt;r.expires&gt;t);
+<span class="ln">272</span>   const metrics=C.analyzeRun(run.events,{...run.context,now:t});
+<span class="ln">273</span>   return {t,up,flying,recent,routes,arp,fdb,metrics};
+<span class="ln">274</span> }
+<span class="ln">275</span></pre></details>
 <details class="listing"><summary><b>前端工程装载和后端调用</b>　<code>workbench/ui.js　L244–287</code></summary><pre><span class="ln">244</span> async function load(spec,options={}) {
 <span class="ln">245</span>   if (S.busy) return false;
 <span class="ln">246</span>   pause();

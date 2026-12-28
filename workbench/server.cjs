@@ -10,7 +10,7 @@ const base=['wire','ipv4','ppp','kernel','lan','rip'];
 const engine=['network','metrics','model'];
 const files=new Map();
 for (const name of base) files.set('/src/'+name+'.js',path.resolve(__dirname,'../src',name+'.js'));
-for (const name of ['index.html','ui.css','ui.js','canvas.js','inspect.js','charts.js','design.html',
+for (const name of ['index.html','ui.css','ui.js','classroom.css','lessons.js','classroom.js','tour.js','canvas.js','inspect.js','charts.js','design.html',
   ...engine.map(n=>n+'.js')]) files.set('/workbench/'+name,path.resolve(__dirname,name));
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html'};
 

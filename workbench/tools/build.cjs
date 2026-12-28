@@ -19,7 +19,7 @@ function fixture(name,content) {
     fs.writeFileSync(file,content);
   }
 }
-for (const name of ['campus','teaching','lan']) {
+for (const name of ['campus','teaching','lan','dual']) {
   const spec=C.project(name);
   fixture(name+'.json',JSON.stringify(spec,null,2)+'\n');
   if (name==='campus') {
@@ -31,6 +31,7 @@ for (const name of ['campus','teaching','lan']) {
 
 const scripts=[];
 let html=read('index.html')
+  .replace('<link rel="stylesheet" href="classroom.css">',()=>'<style>\n'+read('classroom.css')+'</style>')
   .replace('<link rel="stylesheet" href="ui.css">',()=>'<style>\n'+read('ui.css')+'</style>')
   .replace(/\s*<script defer src="([^"]+)"><\/script>/g,(_,file)=>{
     assert.match(file,/^(?:\.\.\/src\/)?[a-z0-9]+\.js$/);
@@ -39,7 +40,7 @@ let html=read('index.html')
     scripts.push('<script>\n'+code+'\n</script>');
     return '';
   });
-assert.equal(scripts.length,13);
+assert.equal(scripts.length,16);
 const guide=Buffer.from(read('design.html'),'utf8').toString('base64');
 scripts.push('<script>\n(() => {\n'+
   "  const bytes=Uint8Array.from(atob('"+guide+"'),c=>c.charCodeAt(0));\n"+
@@ -52,5 +53,8 @@ if (!checking) {
   const dest=path.resolve(folder,'../dist/校园网仿真工作台.html');
   fs.mkdirSync(path.dirname(dest),{recursive:true});
   fs.writeFileSync(dest,html);
+  fs.writeFileSync(path.join(path.dirname(dest),'七路由器双故障演示.html'),
+    html.replace("if(location.hash==='#demo') tour();","tour();"));
+  fs.writeFileSync(path.join(path.dirname(dest),'网络层动画实验.html'),html.replace('<body>','<body data-lessons>'));
   console.log('已生成 '+path.basename(dest)+'，包括离线代码导读。');
 } else console.log('标准工程、扩容工程、ARP 工程和逐包 CSV 已核对。');

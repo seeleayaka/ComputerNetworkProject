@@ -207,6 +207,22 @@ async function check(browser,url,deep=false) {
       await click('#rightbtn');await q('#properties').waitFor({state:'visible'});
       assert.ok(await q('#left').isHidden());
     }
+    await p.setViewportSize({width:1366,height:768});
+    await click('#classOpen');await contains('#clTitle','RIP 路由学习');
+    await contains('#clPicture','尚未学习');
+    await click('[data-stage="6"]');await contains('#clPicture','3 + 1 = 4');
+    await click('[data-slow="6"]');
+    assert.ok(await q('#clDetail').evaluate(el=>el.indeterminate));
+    await click('#clDetail');
+    await click('[data-stage="13"]');await contains('#clPicture','PC-B');
+    await q('[data-param=reverse]').selectOption('1');
+    await click('[data-stage="13"]');await contains('#clDesc','PC-A 收到');
+    await click('[data-lab="7"]');await q('[data-param=lose]').selectOption('1');
+    await click('#clList .cl-item:last-child button');await contains('#clStep','重组超时');
+    await click('[data-lab="8"]');await q('[data-param=rate]').selectOption({label:'4'});
+    await click('#clList .cl-item:last-child button');await contains('#clPicture','丢弃 0');
+    await click('[data-lab="9"]');await click('[data-time="6994"]');
+    await click('#duClose');await click('#clExit');
     assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);
     if (viaHttp) assert.ok(requests.length>=10 && requests.every(u=>u==='/api/run'));
     else assert.equal(requests.length,0);

@@ -309,3 +309,84 @@ body.busy #work {cursor:progress}
   #live {display:none}
   .key {display:none}
 }
+
+
+/* Presentation view, isolated from the editable workspace. */
+@media(max-width:520px){.titlebar #tourOpen{padding:3px;font-size:11px}.titlebar .brand i{display:none}.titlebar{overflow-x:auto}}
+#tourOpen{background:#006c60;color:white;border-radius:5px;padding:4px 12px}
+#dualTour{width:100vw;height:100dvh;max-height:none;max-width:none;border:0;border-radius:0;background:#eaf0f5;color:#13314b;font-size:14px}
+.du-shell{height:100%;min-height:640px;display:grid;grid-template-rows:57px 49px 1fr 108px}
+.du-head,.du-options,.du-controls,.du-legend,.du-steps,.du-flow,.du-parts,#duStats{display:flex;align-items:center}
+.du-head{background:#112f4a;color:white;padding:0 24px;gap:20px}
+.du-head b{font-size:16px;color:#82e6cf}
+.du-head strong{font-size:19px}
+.du-head button,.du-controls button{background:#ffffff0d;border:1px solid #ffffff3d;color:white;border-radius:7px;padding:6px 12px}
+.du-head button:hover:not(:disabled),.du-controls button:hover:not(:disabled){background:#294f6c}
+.du-options{background:white;gap:22px;padding:0 24px;border-bottom:1px solid #cedbe6}
+.du-options label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.du-options input{accent-color:#007e6d;width:16px;height:16px}
+.du-options button{color:#145e8f}
+.du-grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(275px,23vw,390px);gap:14px;padding:14px 20px;min-height:0}
+.du-left,.du-info{min-width:0;min-height:0;background:white;border-radius:12px;border:1px solid #d2dfe9;overflow:hidden;display:grid}
+.du-left{grid-template-rows:minmax(0,1fr) auto}
+.du-info{grid-template-rows:auto 1fr auto;overflow:auto}
+.du-map{display:grid;grid-template-rows:34px minmax(0,1fr);background:radial-gradient(#d4e1ed .85px,transparent 1px) 0 0/19px 19px,linear-gradient(white,#f6fbff)}
+#duMap{width:100%;height:100%;display:block}
+.du-legend{gap:20px;padding:12px 20px 0;font-size:13px;color:#59718a}
+.du-legend span:first-child{color:#007e6d}
+.du-legend span:nth-child(2){color:#7851bc}
+.du-legend span:nth-child(3){color:#b43c34}
+#duProcess{padding:16px 24px;border-top:1px solid #d4e2ed;min-height:145px}
+.du-title{font-weight:700;font-size:17px}
+.du-flow,.du-parts{margin:12px 0;gap:8px;height:38px}
+.du-flow span,.du-parts div{min-width:0;flex:1;text-align:center;border-radius:6px;padding:8px 0;background:#eef3f8;color:#607488;font-weight:600}
+.du-flow i{color:#7391a9;font-style:normal}
+.du-flow .now{background:#106cba;color:white}
+.du-flow .done{background:#e0f6f1;color:#006758}
+.du-parts div{border:1.5px solid;padding:7px 0}
+.du-note{color:#48627b;font-size:14px}
+.du-story{padding:18px 20px;background:#133954;color:white;min-height:153px}
+.du-story small{color:#81e2ce;font:600 13px var(--mono)}
+.du-story h2{font-size:23px;margin:5px 0}
+.du-story p{color:#e1edf7;line-height:1.7}
+.du-table{display:flex;flex-direction:column;padding:14px 16px 9px}
+.du-table>b{margin-bottom:6px}
+#duRoutes{display:grid;flex:1;grid-template-rows:repeat(7,1fr)}
+.du-row{display:grid;grid-template-columns:1fr 1fr 48px;align-items:center;padding:0 9px;min-height:26px;border-bottom:1px solid #e4ebf2}
+.du-row>:last-child{text-align:right}
+.du-table>.du-row{font-size:12px;color:#587086}
+.du-row.main{background:#e5f1ff;color:#145d97}
+.du-row.flash{background:#c6f5e6;color:#006552}
+.du-row.bad{background:#fff0eb;color:#b1362e}
+#duStats{background:#f1f6fa;border-top:1px solid #dae4ee;padding:10px 5px}
+#duStats span{text-align:center;flex:1;font-size:13px;color:#526982}
+#duStats b{display:block;color:#113651;font:700 22px var(--mono);margin:3px}
+#duStats span:nth-child(3) b{color:#b63c32}
+.du-rail{background:#112f4a;color:#cee1ef}
+.du-steps{background:white;padding:0 20px;height:44px;border-top:1px solid #d3e0e9}
+.du-steps button{color:#385671;flex:1;height:100%;border-radius:0;border-bottom:3px solid transparent}
+.du-steps button.current{color:#00695f;background:#e0f7ef;border-color:#008870;font-weight:bold}
+.du-controls{gap:12px;height:64px;padding:0 24px}
+.du-controls #duPlay{min-width:90px;background:#7de7c9;color:#0e3346;font-weight:bold}
+#duTime{font-size:17px;color:white;width:92px;text-align:center}
+#duSeek{flex:1;accent-color:#71ddc7;min-width:50px}
+#duRate{height:31px;border-radius:6px;background:#224660;color:#fff;border:1px solid #638099;padding:0 9px}
+@media(max-height:820px){
+  .du-shell{grid-template-rows:46px 42px 1fr 91px}
+  .du-controls{height:52px}.du-steps{height:39px}.du-grid{padding:9px 14px}
+  .du-story{padding:10px 15px;min-height:133px}.du-story h2{font-size:20px;margin:2px 0}
+  .du-table{padding:8px 14px}#duStats{padding:6px 0}
+  #duProcess{padding:10px 20px;min-height:120px}.du-flow,.du-parts{margin:7px 0}
+}
+@media(max-width:1100px){
+  .du-options,.du-head,.du-legend,.du-controls{gap:9px;padding-left:10px;padding-right:10px}
+  .du-grid{padding:8px;gap:8px}.du-legend span:last-child{display:none}
+  .du-flow,.du-parts{font-size:12px;gap:4px}.du-shell{font-size:13px}.du-note{font-size:12px}
+}
+@media(max-width:860px){
+  .du-shell{height:auto;min-height:100%;display:block}.du-options,.du-head,.du-steps,.du-controls{flex-wrap:wrap;height:auto;padding:8px}
+  .du-head b{display:none}.du-grid{grid-template-columns:1fr}.du-map{height:50vw;min-height:235px}
+  .du-rail{position:sticky;bottom:0}.du-controls span{display:none}#duSeek{min-width:130px}
+  .du-head strong{font-size:15px}.du-controls button{padding:4px}#duProcess{padding:8px}
+  .du-story{min-height:0}.du-flow,.du-parts{height:auto}
+}

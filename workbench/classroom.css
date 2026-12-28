@@ -1,0 +1,101 @@
+#classOpen{background:#123758;color:white;border-radius:5px;padding:4px 12px}
+#classroom{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;background:#edf3f8;color:#163450;font-size:15px;--blue:#1261aa}
+.cl-shell{display:grid;grid-template-columns:218px minmax(0,1fr);height:100%;min-height:565px}
+.cl-side{background:#112e4a;color:#e0eefa;display:flex;flex-direction:column;gap:12px;padding:0 12px 16px;min-height:0}
+.cl-logo{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:700;padding:18px 4px 16px;color:#fff;border-bottom:1px solid #ffffff26}
+.cl-logo span{font-size:29px;color:#6de0c8}
+.cl-nav{display:grid;gap:4px;overflow:auto}
+.cl-side button,.cl-list button{width:100%;justify-content:flex-start;border-radius:7px;gap:11px;min-height:39px;padding:9px 10px}
+.cl-side button{padding:11px 12px;min-height:43px}
+.cl-side button:hover:not(:disabled){background:#214462}
+.cl-side button.chosen,.cl-side button.chosen:hover{background:#87e3cc;color:#082e40;font-weight:700}
+.cl-list small,.cl-side small{font:14px var(--mono);opacity:.75}
+#clExit{margin-top:auto;border:1px solid #ffffff33;justify-content:center}
+.cl-main{min-width:0;min-height:0;padding:0 24px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto}
+.cl-heading,#clOptions,.cl-controls,.cl-meta,.cl-form,.cl-pieces,.cl-words{display:flex;align-items:center;gap:12px}
+.cl-heading{min-height:74px;border-bottom:1px solid #d2deea;flex-wrap:wrap}
+.cl-heading h1{margin-right:auto;font-size:25px;letter-spacing:.2px}
+.cl-heading label{display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.cl-heading input{height:16px;width:16px;accent-color:#008274}
+#classroom select{height:34px;padding:0 10px;border:1px solid #bfcfdf;border-radius:6px;font-size:14px}
+#clQuestion{color:#42627e;padding:15px 0;font-size:16px;font-weight:500}
+.cl-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(194px,17vw,276px);gap:14px;min-height:0}
+.cl-screen,.cl-list{background:white;border:1px solid #d4e0eb;border-radius:12px;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.cl-meta,.cl-list>b{padding:13px 18px;border-bottom:1px solid #e1e9f0;min-height:49px}
+.cl-meta{justify-content:space-between;background:#f8fbfe;flex-wrap:wrap}
+#clClock{color:#316887;font-size:14px}
+#clStep{font-size:16px}
+#clPicture{min-height:0;overflow:auto;padding:14px 21px 18px;display:flex;flex-direction:column;gap:12px}
+#clPicture>*{flex-shrink:0}
+#clList{padding:6px;overflow:auto;position:relative}
+.cl-list button{font-size:14px;white-space:normal;text-align:left;color:#475e76;margin-bottom:2px}
+.cl-item.chosen button{background:#ddf5ee;color:#006351;font-weight:bold}
+.cl-list button:hover{background:#edf5fd}
+.cl-desc{padding:14px 18px 14px 22px;background:#123b59;color:white;font-size:16px;line-height:1.65;border-left:5px solid #57d7b1;border-radius:8px;margin-top:13px;min-height:72px;display:flex;align-items:center}
+.cl-controls{min-height:76px}
+.cl-controls button{padding:8px 14px;border-radius:7px;background:white;border:1px solid #bccddd}
+.cl-controls #clPlay{background:#086b61;color:white;min-width:101px}
+#clScrub{flex:1;accent-color:#027c6f}
+#clCount{font-size:14px;min-width:60px}
+.cl-diagram{display:block;width:100%;max-height:31vh;min-height:125px;border-radius:9px;background:radial-gradient(#cfdfec .8px,transparent 1px) 0 0/17px 17px,#f8fbfe}
+.cl-scroll{overflow-x:auto}
+#classroom table{font-size:14px;line-height:1.4}
+#classroom td,#classroom th{padding:8px 12px;color:#173a58;border:0;border-bottom:1px solid #e0eaf3;white-space:nowrap;text-align:left}
+#classroom th{background:#f1f6fa;color:#526e86;font-weight:600}
+#classroom .hi td{background:#d8f5ed;color:#00644f;font-weight:700}
+.cl-form{padding:13px 17px;border-radius:8px;background:#e5f0fe;justify-content:space-between;flex-wrap:wrap;color:#175078}
+.cl-form b{font-size:18px;letter-spacing:.3px}
+.cl-form span{font-size:14px}
+.cl-raw{color:#536e87;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.cl-raw code{color:#163a59;font-size:14px}
+.cl-bits{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;min-width:520px;text-align:center}
+.cl-bits small{font:12px var(--mono)}
+.cl-bits>div{background:#e8f1fa;display:grid;align-content:center;min-height:clamp(44px,7vh,78px);font-size:13px}
+.cl-bits b{font:700 16px var(--mono)}
+.cl-words{flex-wrap:wrap;gap:6px}
+.cl-words span{padding:8px 10px;background:#eaf1f8;border-radius:5px;font:16px var(--mono)}
+#classroom .cl-hot{background:#007c6a;color:white}
+#classroom .cl-loss{background:#fee2da;color:#a13526}
+.cl-binary{display:grid;align-items:center;grid-template-columns:75px repeat(4,1fr) 137px;gap:6px;min-width:660px;padding:10px 0}
+.cl-binary div{display:flex}
+.cl-binary i{flex:1;line-height:2.2;font-style:normal;text-align:center;background:#eaf0f7;font-family:var(--mono)}
+.cl-binary .network{background:#ccf1e7;color:#045f54}
+.cl-binary code{font-size:14px;text-align:right}
+.cl-pieces div{padding:17px 0;font-weight:600;text-align:center;border-radius:6px;white-space:nowrap}
+@media(max-height:820px){
+ .cl-heading{min-height:55px}.cl-heading h1{font-size:21px}
+ #clQuestion{padding:9px 0;font-size:15px}
+ .cl-meta,.cl-list>b{min-height:39px;padding:8px 12px}
+ .cl-side button{padding:8px;min-height:34px}
+ #clPicture{padding:9px 13px;gap:8px}.cl-diagram{max-height:24vh}
+ #classroom td,#classroom th{padding:5px 9px;font-size:13px}
+ .cl-form{padding:9px 14px}.cl-form b{font-size:16px}
+ .cl-list button{min-height:33px;padding:6px}
+ .cl-controls{min-height:58px}.cl-desc{padding:10px 14px;margin-top:9px;min-height:60px;font-size:15px}
+ .cl-bits>div{min-height:44px}.cl-raw{line-height:1.55}
+}
+@media(max-width:1200px){
+ .cl-shell{grid-template-columns:190px minmax(0,1fr)}.cl-logo{font-size:16px}.cl-side button{font-size:14px;padding-left:6px}
+ .cl-main{padding:0 12px}.cl-controls{gap:6px}.cl-body{gap:8px}
+ .cl-heading,#clOptions{gap:6px}.cl-heading label{font-size:13px}
+ .titlebar .title{display:none}
+}
+@media(max-width:970px){
+ .cl-shell{display:flex;flex-direction:column;height:auto;min-height:100%}
+ .cl-side{flex-direction:row;padding:6px;gap:5px}.cl-nav{display:flex}.cl-logo{display:none}
+ .cl-side button{width:auto;flex:none;padding:7px 9px}#clExit{margin:0}
+ .cl-body{display:block}.cl-list{margin-top:8px}.cl-list>b{display:none}#clList{display:flex;overflow:auto}.cl-list button{width:auto;white-space:nowrap}
+ .cl-controls{flex-wrap:wrap;position:sticky;bottom:0;background:#edf3f8;padding:8px 0}
+ #clOptions{flex-wrap:wrap}.cl-heading{padding:6px 0}.cl-heading h1{width:100%}
+ .cl-controls button{padding:6px 8px;font-size:13px}.cl-diagram{min-width:560px}
+ .titlebar{overflow-x:auto}.cl-pieces{font-size:12px}
+}
+
+
+.cl-list>b small{font-size:12px;color:#527187}
+.cl-item{display:flex;align-items:center;gap:3px;padding-left:4px;border-radius:7px}
+.cl-item.chosen{background:#ddf5ee}
+.cl-item input{accent-color:#007967;flex-shrink:0}
+.cl-list .cl-item button{padding-left:6px;padding-right:3px;gap:6px}
+.cl-item input:not(:checked)+button{color:#697e93}
+@media(max-width:970px){.cl-item{flex:none}}

@@ -19,6 +19,22 @@
     const wire=(a,b,n,mtu=1500)=>links.push({id:a+'-'+b,a,b,delay:50,mtu,
       ...(n?{net:'10.0.'+n+'.0'}:{})});
     const settings={...defaults,source:'PC-A',target:'PC-B',fault:'R1-R4'};
+    if (preset==='dual') {
+      // Three independent paths. Only topology and faults are prescribed.
+      pc('PC-A',55,232,10); node('S1','switch',170,232);
+      node('R1','router',297,232); node('R7','router',823,232);
+      node('R2','router',403,68); node('R3','router',717,68);
+      node('R4','router',381,399); node('R5','router',560,399);
+      node('R6','router',739,399); node('S2','switch',950,232); pc('PC-B',1065,232,20);
+      wire('PC-A','S1'); wire('S1','R1'); wire('R7','S2'); wire('S2','PC-B');
+      wire('R1','R7',17); links.at(-1).warmLast=true;
+      wire('R1','R2',12); wire('R2','R3',23,620); wire('R3','R7',37);
+      wire('R1','R4',14); wire('R4','R5',45); wire('R5','R6',56); wire('R6','R7',67);
+      Object.assign(settings,{fault:'R1-R7',down:3000,up:14000,count:32});
+      return {version:1,topology:{nodes,links},settings,actions:[
+        {t:7000,link:'R2-R3',up:false},{t:11000,link:'R2-R3',up:true}
+      ]};
+    }
     if (preset==='blank') {
       Object.assign(settings,{source:null,target:null,fault:null,auto:false});
     } else if (preset==='lan') {
