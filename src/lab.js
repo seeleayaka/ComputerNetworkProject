@@ -16,7 +16,7 @@
   };
 
   function packetRows(log) {
-    const rows=new Map();
+    const rows=new Map(), wireDrops=new Map();
     for (const e of log) {
       if (e.kind==='SEND') rows.set(e.seq,{seq:e.seq,sent:e.t,delivered:null,reason:null,parts:0,
         path:[e.node],hops:[],events:[],ttl:null,icmp:null});
@@ -29,7 +29,17 @@
       }
       if (e.kind==='DELIVER') { row.delivered=e.t; row.ttl=e.header.ttl; }
       if (e.kind==='SPLIT') row.parts+=e.fragments.length;
-      if (e.kind==='WIRE_DROP' && e.proto==='DATA') row.wireFault=e.message;
+      if (e.kind==='WIRE_DROP' && e.proto==='DATA') {
+        const faults=wireDrops.get(e.seq)||new Map();
+        faults.set(e.header.off,e.message);
+        wireDrops.set(e.seq,faults);
+        row.wireFault=[...new Set(faults.values())].join('，');
+        // If no fragment can arrive, the destination never starts a reassembly timer.
+        if (row.parts && faults.size===row.parts) {
+          row.reason='全部分片均在链路层丢失';
+          row.wireLostAt=e.t;
+        }
+      }
       if (e.kind==='DROP') row.reason=e.message;
       if (e.kind==='ICMP_RX') row.icmp=e.type+'/'+e.code;
     }
@@ -46,12 +56,17 @@
     const last=changes.at(-1);
     const routeMs=last && last.next.metric<16 ? last.t-failed.t : null;
     const stable=routeMs!==null && (restored?.t ?? now)>=last.t+period;
-    const first=failed && received.filter(x=>x.sent>=failed.t)
+    // The order of records disambiguates a manual change at exactly the send time.
+    const afterFailure=x=>failed && x.events[0].n>failed.n;
+    const inWindow=x=>afterFailure(x) && (!restored || x.events[0].n<restored.n);
+    const first=failed && received.filter(afterFailure)
       .sort((a,b)=>a.delivered-b.delivered)[0];
-    const firstBackup=failed && received.filter(x=>x.sent>=failed.t && x.hops.some(h=>h.link==='R1-R2') &&
-      (!restored || x.sent<restored.t)).sort((a,b)=>a.delivered-b.delivered)[0];
-    const revert=restored && routes.find(e=>e.n>restored.n && e.next.port==='p14' && e.next.metric<16);
-    const slot=losses.filter(x=>failed && x.sent>=failed.t && (!restored || x.sent<restored.t));
+    const firstBackup=failed && received.filter(x=>inWindow(x) && x.hops.some(h=>h.link==='R1-R2'))
+      .sort((a,b)=>a.delivered-b.delivered)[0];
+    const nextFailure=restored && log.find(e=>e.kind==='LINK' && e.node==='R1-R4' && !e.up && e.n>restored.n);
+    const revert=restored && routes.find(e=>e.n>restored.n && (!nextFailure || e.n<nextFailure.n) &&
+      e.next.port==='p14' && e.next.metric<16);
+    const slot=losses.filter(inWindow);
     let largest=0, count=0, prev=0;
     for (const row of slot) {
       count=row.seq===prev+1 ? count+1 : 1; largest=Math.max(count,largest); prev=row.seq;

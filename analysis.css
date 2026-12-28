@@ -1,0 +1,173 @@
+.ca-analysis {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ca-head, .ca-caption, .ca-legend, .ca-legend span, .ca-updates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ca-head, .ca-caption {
+  justify-content: space-between;
+  gap: 8px;
+}
+.ca-head {
+  margin: 0 0 13px;
+}
+.ca-head b {
+  font-size: 15px;
+}
+.ca-analysis small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.ca-analysis .ca-export {
+  background: var(--teal);
+  color: white;
+  border-color: transparent;
+}
+.ca-analysis .ca-export:hover:not(:disabled) {
+  background: #075f58;
+}
+.ca-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a9bfcd var(--soft);
+}
+.ca-analysis table {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ca-analysis th, .ca-analysis td {
+  padding: 5px 7px;
+}
+.ca-analysis tbody th {
+  color: var(--ink);
+  background: white;
+  font-weight: 600;
+}
+.ca-analysis tr:last-child td {
+  border-bottom: 1px solid var(--light);
+}
+.ca-analysis tfoot :is(th, td) {
+  background: #edf6f5;
+  color: #135f58;
+  font-weight: 650;
+}
+.ca-analysis .ca-lost {
+  color: var(--red);
+  font-weight: 600;
+}
+.ca-guide {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.ca-caption {
+  border-top: 1px solid var(--light);
+  padding-top: 12px;
+  margin: 13px 0 4px;
+}
+.ca-caption h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.ca-legend {
+  font-size: 12px;
+  gap: 4px 13px;
+  color: var(--muted);
+}
+.ca-legend span { gap: 5px }
+.ca-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.ca-legend i.ca-band {
+  width: 14px;
+  height: 11px;
+  border-radius: 1px;
+  background: #ffefe6;
+  border-inline: 1px dashed #cc7247;
+}
+.ca-legend i.ca-fail {
+  width: 10px;
+  color: var(--red);
+  font: 700 16px/9px var(--num);
+}
+.ca-legend i.ca-fail::after { content: "×" }
+.ca-legend .ca-wait {
+  background: #ffd980;
+  border-radius: 2px;
+}
+.ca-plot {
+  position: relative;
+  margin: auto;
+}
+.ca-plot svg {
+  display: block;
+  font-size: 12px;
+}
+.ca-plot text { fill: var(--muted) }
+.ca-plot .ca-grid { stroke: #d7e2e9 }
+.ca-plot .ca-tick { stroke: #dbe6eb; stroke-dasharray: 3 4 }
+.ca-plot .ca-band { fill: #fff3ea }
+.ca-plot .ca-cut { stroke: #cc7247; stroke-dasharray: 3 3 }
+.ca-plot .ca-step {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+.ca-plot .ca-change { fill: var(--ink) }
+.ca-plot .ca-fail { fill: var(--red) }
+.ca-plot .ca-stem { stroke: #9cafbf; stroke-width: 1.25 }
+.ca-plot .ca-cross { stroke: var(--red); stroke-width: 2.6; stroke-linecap: round }
+.ca-analysis .ca-main { fill: var(--teal); background: var(--teal) }
+.ca-analysis .ca-detour { fill: var(--blue); background: var(--blue) }
+.ca-analysis .ca-seq {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 16px;
+  height: 23px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  font: 600 12px/1 var(--num);
+  background: #e2ecf1;
+}
+.ca-analysis button.ca-lost { background: var(--peach) }
+.ca-analysis .ca-pending { background: #ffd980; color: #643f00 }
+.ca-analysis .ca-seq:is(:focus-visible, :hover):not(:disabled) {
+  background: var(--ink);
+  color: white;
+  z-index: 1;
+}
+.ca-updates {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  gap: 5px 18px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.ca-updates time {
+  color: var(--muted);
+  font-family: var(--num);
+  margin-right: 6px;
+}
+@media (max-width: 660px) {
+  .ca-analysis table { font-size: 12px }
+  .ca-analysis tbody th, .ca-analysis td { padding: 5px }
+  .ca-analysis :is(th,td):first-child {
+    position: sticky;
+    left: 0;
+    box-shadow: 1px 0 #e4eaef;
+  }
+  .ca-legend { gap: 3px 8px }
+}
