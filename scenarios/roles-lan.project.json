@@ -1,0 +1,211 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "A",
+      "type": "host",
+      "x": 160,
+      "y": 90,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:0a",
+          "ip": "192.168.1.10",
+          "bits": 24,
+          "gateway": null
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "type": "host",
+      "x": 390,
+      "y": 360,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:14",
+          "ip": "192.168.1.20",
+          "bits": 24,
+          "gateway": null
+        }
+      ],
+      "protocolRoles": {
+        "udp": {
+          "receive": "std-udp"
+        }
+      }
+    },
+    {
+      "id": "C",
+      "type": "host",
+      "x": 620,
+      "y": 90,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": "02:00:00:00:00:1e",
+          "ip": "192.168.1.30",
+          "bits": 24,
+          "gateway": null
+        }
+      ],
+      "protocolRoles": {
+        "udp": {
+          "receive": "count-udp-v2"
+        }
+      }
+    },
+    {
+      "id": "S1",
+      "type": "switch",
+      "x": 390,
+      "y": 180,
+      "ports": [
+        {
+          "id": "p1",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": null,
+          "bits": null,
+          "gateway": null
+        },
+        {
+          "id": "p2",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": null,
+          "bits": null,
+          "gateway": null
+        },
+        {
+          "id": "p3",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": null,
+          "bits": null,
+          "gateway": null
+        }
+      ],
+      "protocolRoles": {
+        "bridge": {
+          "forward": "std-bridge"
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "LA",
+      "a": {
+        "nodeId": "A",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "S1",
+        "portId": "p1"
+      },
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    },
+    {
+      "id": "LB",
+      "a": {
+        "nodeId": "B",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "S1",
+        "portId": "p2"
+      },
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    },
+    {
+      "id": "LC",
+      "a": {
+        "nodeId": "C",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "S1",
+        "portId": "p3"
+      },
+      "rateKbps": 1000,
+      "delayMs": 10,
+      "up": true
+    }
+  ],
+  "flows": [
+    {
+      "id": "to-B",
+      "source": "A",
+      "target": "B",
+      "startMs": 0,
+      "intervalMs": 1000,
+      "count": 2,
+      "ipBytes": 128,
+      "ttl": 64,
+      "df": false
+    },
+    {
+      "id": "to-C",
+      "source": "A",
+      "target": "C",
+      "startMs": 500,
+      "intervalMs": 1000,
+      "count": 2,
+      "ipBytes": 128,
+      "ttl": 64,
+      "df": false
+    }
+  ],
+  "actions": [],
+  "settings": {
+    "periodMs": 2000,
+    "coldArp": true,
+    "warmupMs": 0,
+    "captureInputs": true,
+    "captureBuiltins": true
+  },
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "std-bridge",
+        "protocol": "bridge",
+        "name": "bridge",
+        "revision": 1,
+        "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        port = fdb.get(frame[\"dst\"])\n        if port not in ports:\n            outputs = [p for p in ports if p != ingress]\n            reason = \"广播或未知目的，泛洪\"\n        elif port == ingress:\n            outputs = []\n            reason = \"同端口过滤\"\n        else:\n            outputs = [port]\n            reason = \"已知目的，单播\"\n        return {\"learn\": True, \"outputs\": outputs, \"reason\": reason}\n"
+      },
+      {
+        "id": "std-udp",
+        "protocol": "udp",
+        "name": "udp",
+        "revision": 1,
+        "source": "\"\"\"Standard UDP over IPv4. Both application ports and RIP use this service.\"\"\"\nfrom ipaddress import IPv4Address\nfrom struct import pack, unpack_from\n\n\ndef checksum(src, dst, raw):\n    pseudo = IPv4Address(src).packed + IPv4Address(dst).packed + pack(\"!BBH\", 0, 17, len(raw))\n    data = pseudo + raw + (b\"\\0\" if len(raw) % 2 else b\"\")\n    total = sum(int.from_bytes(data[i:i+2], \"big\") for i in range(0, len(data), 2))\n    while total > 65535:\n        total = (total & 65535) + (total >> 16)\n    return total ^ 65535\n\n\nclass Program:\n    def on_encode(self, src_ip, dst_ip, src_port, dst_port, payload, now_ms):\n        header = pack(\"!HHHH\", src_port, dst_port, len(payload) + 8, 0)\n        check = checksum(src_ip, dst_ip, header + payload) or 65535\n        raw = header[:6] + pack(\"!H\", check) + payload\n        return dict(action=\"send\", raw=raw, reason=\"UDP 封装\")\n\n    def on_decode(self, src_ip, dst_ip, raw, now_ms):\n        if 8 <= len(raw) <= 65535:\n            sport, dport, size, check = unpack_from(\"!HHHH\", raw)\n            if size == len(raw) and check and checksum(src_ip, dst_ip, raw) == 0:\n                return dict(action=\"accept\", src_port=sport, dst_port=dport,\n                            payload=raw[8:], reason=\"UDP 校验通过\")\n        return dict(action=\"drop\", src_port=None, dst_port=None, payload=None,\n                    reason=\"长度或 UDP 校验和错误\")\n"
+      },
+      {
+        "id": "count-udp-v2",
+        "protocol": "udp",
+        "name": "UDP 接收计数",
+        "revision": 2,
+        "source": "\"\"\"Standard UDP over IPv4. Both application ports and RIP use this service.\"\"\"\nfrom ipaddress import IPv4Address\nfrom struct import pack, unpack_from\n\n\ndef checksum(src, dst, raw):\n    pseudo = IPv4Address(src).packed + IPv4Address(dst).packed + pack(\"!BBH\", 0, 17, len(raw))\n    data = pseudo + raw + (b\"\\0\" if len(raw) % 2 else b\"\")\n    total = sum(int.from_bytes(data[i:i+2], \"big\") for i in range(0, len(data), 2))\n    while total > 65535:\n        total = (total & 65535) + (total >> 16)\n    return total ^ 65535\n\n\nclass UDP:\n    def on_encode(self, src_ip, dst_ip, src_port, dst_port, payload, now_ms):\n        header = pack(\"!HHHH\", src_port, dst_port, len(payload) + 8, 0)\n        check = checksum(src_ip, dst_ip, header + payload) or 65535\n        raw = header[:6] + pack(\"!H\", check) + payload\n        return dict(action=\"send\", raw=raw, reason=\"UDP 封装\")\n\n    def on_decode(self, src_ip, dst_ip, raw, now_ms):\n        if 8 <= len(raw) <= 65535:\n            sport, dport, size, check = unpack_from(\"!HHHH\", raw)\n            if size == len(raw) and check and checksum(src_ip, dst_ip, raw) == 0:\n                return dict(action=\"accept\", src_port=sport, dst_port=dport,\n                            payload=raw[8:], reason=\"UDP 校验通过\")\n        return dict(action=\"drop\", src_port=None, dst_port=None, payload=None,\n                    reason=\"长度或 UDP 校验和错误\")\n\n\nclass Program(UDP):\n    def __init__(self):\n        self.accepted = 0\n\n    def on_decode(self, src_ip, dst_ip, raw, now_ms):\n        result = super().on_decode(src_ip, dst_ip, raw, now_ms)\n        if result[\"action\"] == \"accept\":\n            self.accepted += 1\n            result[\"reason\"] = f\"本机已接收 {self.accepted} 报\"\n        return result\n"
+      }
+    ],
+    "roles": {}
+  }
+}
