@@ -42,7 +42,13 @@ def _check_events(project, result, links):
     if roles != result.get("protocolRoles", {}):
         raise WireError("/protocols/roles", "协议角色与回放版本不符")
     expected = list(transmissions(project))
-    changes = [c for c in transitions(project) if c["tMs"] >= 0]
+    schedule = list(transitions(project))
+    changes = [c for c in schedule if c["tMs"] >= 0]
+    # A transmission started before zero has no TX in the visible replay.
+    # The project supplies the missing lower bound and preheat transitions.
+    starts = {(key, 0): -project["settings"]["warmupMs"] for key in links}
+    starts.update({(c["linkId"], c["epoch"]): c["tMs"] for c in schedule})
+    transmitters = set()
     if len(expected) != result["metrics"]["sent"]:
         raise WireError(None, "回放的原报数量与工程不一致")
     if result["endMs"] < observation_ms(project):
@@ -76,10 +82,23 @@ def _check_events(project, result, links):
             link = links[data["linkId"]]
             if (data["from"], data["to"]) not in ((link["a"], link["b"]), (link["b"], link["a"])):
                 raise WireError(None, "帧端点与工程接线不符")
+            duration = (data["frameBytes"] * 8 + link["rateKbps"] - 1) // link["rateKbps"]
+            generation = data["linkId"], data["epoch"]
+            start = starts[generation]
             if kind == "TX":
-                duration = (data["frameBytes"] * 8 + link["rateKbps"] - 1) // link["rateKbps"]
                 if data["txMs"] != duration or data["delayMs"] != link["delayMs"]:
                     raise WireError(None, "帧时序与工程链路参数不符")
+                direction = generation, node
+                if (event["tMs"] - data["queuedMs"] < start
+                        or (data["queuedMs"] and start >= 0 and direction not in transmitters)):
+                    raise WireError(None, "排队时间与预热及链路通断不符")
+                transmitters.add(direction)
+            elif (kind == "WIRE_DROP" and data["reason"] == "link_changed_in_flight"
+                  and event["parentSeq"] is None):
+                sent = event["tMs"] - duration - link["delayMs"]
+                stop = starts.get((data["linkId"], data["epoch"] + 1), 0)
+                if not start <= sent < min(stop, 0):
+                    raise WireError(None, "在途丢帧缺少对应的预热发送时刻")
         if kind == "SEND":
             when, flow, ordinal = expected[data["packetId"] - 1]
             if (flow["id"] != data["flowId"] or flow["source"] != node

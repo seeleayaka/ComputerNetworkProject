@@ -65,6 +65,67 @@ def run(data, factory):
     return payload
 
 
+class Burst(Stack):
+    def on_start(self):
+        if self.ctx.node_id == "A":
+            for _ in range(3):
+                self.ctx.send("p", bytes(1000))
+
+
+def test_queued_frames_may_cross_zero_but_must_keep_fifo_order():
+    data = project()
+    data["settings"]["warmupMs"] = 3
+    result = run(data, Burst)
+    tx = [e for e in result["events"] if e["kind"] == "TX"]
+    assert [(e["tMs"], e["data"]["queuedMs"]) for e in tx] == [(5, 8), (13, 16)]
+    msg = dict(v=1, type="run.completed", runId="burst", payload=result)
+    report(msg, project=data)
+    tx[0]["data"]["queuedMs"] = 7  # now the third frame would have queued before the second
+    with pytest.raises(WireError, match="排队"):
+        validate_message(msg)
+
+
+@pytest.mark.parametrize("fault", [False, True])
+def test_hidden_transmission_must_fit_the_actual_project_warmup(fault):
+    data = project()
+    data["settings"]["warmupMs"] = 3
+    if fault:
+        data["actions"] = [dict(tMs=2, linkId="L0", up=False)]
+    result = run(data, Burst)
+    msg = dict(v=1, type="run.completed", runId="warmup", payload=result)
+    report(msg, project=data)
+    data["settings"]["warmupMs"] = 2
+    with pytest.raises(WireError, match="预热"):
+        report(msg, project=data)
+
+
+@pytest.mark.parametrize("warmup", [0, 3])
+@pytest.mark.parametrize("mutation", ["down", "receiver", "generation", "flight", "injected"])
+def test_drop_explanation_must_match_the_reservation_and_disconnect(warmup, mutation):
+    data = project()
+    data["settings"]["warmupMs"] = warmup
+    data["actions"] = [dict(tMs=t, linkId="L0", up=up) for t, up in [(2, False), (3, True)]]
+    result = run(data, Burst)
+    queued, flying, later = [e for e in result["events"] if e["kind"] == "WIRE_DROP"]
+    assert [e["tMs"] for e in (queued, flying, later)] == [t - warmup for t in (8, 10, 16)]
+    assert flying["data"]["reason"] == "link_changed_in_flight"
+    assert queued["data"]["reason"] == later["data"]["reason"] == "link_changed_in_queue"
+    msg = dict(v=1, type="run.completed", runId="reconnect", payload=result)
+    report(msg, project=data)
+    if mutation == "down":
+        queued["data"]["reason"] = "link_down"
+    elif mutation == "receiver":
+        queued.update(nodeId="B")
+    elif mutation == "generation":
+        queued["data"]["epoch"] = 2
+    elif mutation == "flight":
+        queued["data"]["reason"] = "link_changed_in_flight"
+    else:
+        flying["data"]["reason"] = "injected"
+    with pytest.raises(WireError):
+        validate_message(msg)
+
+
 @pytest.mark.parametrize("reason,kind,code,mtu", [
     ("no_route", 3, 0, None), ("ttl_expired", 11, 0, None), ("df_mtu", 3, 4, 620),
 ])

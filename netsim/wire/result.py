@@ -81,7 +81,8 @@ class _Transport:
         self.cables = {}
         self.occupied = {}
         self.frames = {}
-        self.busy_until = {}
+        self.changed_at = {}
+        self.reservations = {}
 
     def _cable(self, key, ends, path):
         if len(ends) != 2 or len({node for node, _ in ends}) != 2:
@@ -95,7 +96,8 @@ class _Transport:
             if self.initial.nodes[node].ports[port].up != self.initial.links[key].up:
                 raise WireError(path, "链路初态与端口不一致")
 
-    def change(self, data, path):
+    def change(self, event, path):
+        data = event.data
         key = data.linkId
         up, epoch = self.states[key]
         if data.epoch != epoch + 1 or data.up == up:
@@ -113,8 +115,30 @@ class _Transport:
             ends.add((parts[2], parts[4]))
         self._cable(key, ends, path)
         self.states[key] = data.up, data.epoch
+        self.changed_at[key] = event.tMs
 
-    def frame(self, event, path):
+    def _reserve(self, event, source, parent_ms, path):
+        data = event.data
+        ready = event.tMs - data.queuedMs
+        changed = self.changed_at.get(data.linkId)
+        if ((parent_ms is not None and ready < parent_ms)
+                or (changed is not None and ready < changed)):
+            raise WireError(path, "帧排队早于父事件或当前链路代际")
+        direction = data.linkId, data.epoch, source
+        previous = self.reservations.get(direction)
+        if previous is not None:
+            last_ready, free = previous
+            if free > event.tMs:
+                raise WireError(path, "同一发送口的串行化时间重叠")
+            if ready < last_ready or max(ready, free) != event.tMs:
+                raise WireError(path, "发送口排队顺序或等待时间不符")
+        elif changed is not None and data.queuedMs:
+            # Only the initial generation may still be busy with an invisible
+            # transmission from before t=0. A reconnect clears both queues.
+            raise WireError(path, "重连后首帧不能继承旧代际的排队时间")
+        self.reservations[direction] = ready, event.tMs + data.txMs
+
+    def frame(self, event, path, parent_ms):
         data = event.data
         source = (data.from_.nodeId, data.from_.portId)
         target = (data.to.nodeId, data.to.portId)
@@ -130,18 +154,29 @@ class _Transport:
                 raise WireError(path, "发送端、帧编号或字节数不符")
             if data.arrivalMs != event.tMs + data.txMs + data.delayMs:
                 raise WireError(path, "帧到达时刻与串行化及传播时延不符")
-            direction = (data.linkId, epoch, source)
-            if self.busy_until.get(direction, 0) > event.tMs:
-                raise WireError(path, "同一发送口的串行化时间重叠")
-            self.busy_until[direction] = event.tMs + data.txMs
+            self._reserve(event, source, parent_ms, path)
             self.frames[data.frameId] = event
             return
         tx = self.frames.get(data.frameId)
+        if event.kind == "WIRE_DROP":
+            stale = data.epoch != epoch
+            # Every transition toggles the line, including during warm-up.
+            was_up = not up if (epoch - data.epoch) % 2 else up
+            if data.reason == "link_down":
+                valid = not up and not stale and tx is None and actor == source
+            elif data.reason == "link_changed_in_queue":
+                valid = stale and was_up and tx is None and actor == source
+            elif data.reason == "link_changed_in_flight":
+                preheated = event.parentSeq is None and data.epoch <= self.initial.links[data.linkId].epoch
+                valid = stale and was_up and actor == target and (tx is not None or preheated)
+            else:
+                valid = not stale and up and actor == target
+            if not valid:
+                raise WireError(path, "丢帧原因与端点、发送记录或链路代际不符")
         if tx is None:
             # Closed ports, queued frames invalidated before TX, or in-flight
             # frames from negative-time preheat can lack a visible TX.
-            if (event.kind == "RX" or data.frameId in self.frames or data.reason == "injected"
-                    or actor not in (source, target)):
+            if event.kind == "RX" or data.frameId in self.frames or data.reason == "injected":
                 raise WireError(path, "帧未发送或已处理")
         elif (actor != target or event.parentSeq != tx.seq or event.tMs != tx.data.arrivalMs
               or tx.traceId != event.traceId or any(
@@ -178,9 +213,10 @@ def check_completed(result: Completed):
                     or data.programId != versions[data.role]):
                 raise WireError(path, "协议事件与本轮角色不符")
         elif isinstance(data, Frame):
-            transport.frame(event, path)
+            parent_ms = result.events[event.parentSeq - 1].tMs if event.parentSeq else None
+            transport.frame(event, path, parent_ms)
         elif isinstance(data, LinkChange):
-            transport.change(data, path)
+            transport.change(event, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
             if trace in sends or key in originals or data.packetId != len(sends) + 1:

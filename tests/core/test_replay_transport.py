@@ -18,6 +18,7 @@ def example():
     (4, lambda e: e.update(nodeId="A")),
     (4, lambda e: e["data"].update(medium="ppp")),
     (4, lambda e: e["data"].update(epoch=1)),
+    (4, lambda e: e["data"].update(queuedMs=1)),
     (4, lambda e: e["data"].update(arrivalMs=262)),
     (5, lambda e: e.update(portId="p1")),
     (5, lambda e: e.update(parentSeq=2)),

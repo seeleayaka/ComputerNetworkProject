@@ -1,3 +1,4 @@
+from math import ceil
 from typing import NamedTuple
 
 import pytest
@@ -179,3 +180,57 @@ def test_invalid_link_inputs_do_not_reserve_the_wire():
     with pytest.raises(ValueError):
         p.link.set_up(1)
     assert p.clock.next_ms is None and p.link.pending == 0 and not p.events
+
+
+def test_two_duplex_bursts_match_independent_serialization_sums_after_reconnect():
+    rate, delay = 257, 23
+    p = Probe(rate_kbps=rate, delay_ms=delay)
+    # Each burst arrives at an idle pair of transmitters, all at once. Prefix
+    # sums give each frame's start time without consulting the virtual clock.
+    frames = {end: [bytes([i % 256]) * (1 + (i * step) % 1500) for i in range(512)]
+              for end, step in ((A, 73), (B, 151))}
+    cut = sum(ceil(len(raw) * 8 / rate) for raw in frames[A][:211])
+    expected, delivered = {}, {}
+
+    def burst(start, epoch):
+        for source, target in ((A, B), (B, A)):
+            queued = 0
+            for i, raw in enumerate(frames[source]):
+                key = (epoch, source, i)
+                injected = "injected" if i % 17 == 0 else None
+                p.link.send(source, raw, key, drop_reason=injected)
+                tx = ceil(len(raw) * 8 / rate)
+                depart = start + queued
+                arrive = depart + tx + delay
+                if not epoch and depart >= cut:
+                    expected[key] = (None, depart, source, "link_changed_in_queue")
+                else:
+                    reason = "link_changed_in_flight" if not epoch and arrive >= cut else injected
+                    expected[key] = ((depart, queued, tx, arrive), arrive, target, reason)
+                    if reason is None:
+                        delivered[key] = (arrive, target, raw)
+                queued += tx
+
+    burst(0, 0)
+    p.clock.at(cut, 0, lambda: p.link.set_up(False))
+    p.clock.at(cut + 1, 0, lambda: p.link.set_up(True))
+    p.clock.at(cut + 1, 3, lambda: burst(cut + 1, 2))
+    for until in (cut - 1, cut, cut + 1, 60_000):
+        p.clock.run(until)
+        assert p.link.pending == sum(end > until for _, end, _, _ in expected.values())
+    assert p.link.pending == 0 and p.clock.next_ms is None
+    for event in p.events:
+        if event.kind == "TX":
+            continue
+        tx = event.parent if isinstance(event.parent, Event) else None
+        key = tx.parent if tx else event.parent
+        stamp = None
+        if tx:
+            assert tx.kind == "TX" and tx.data["frameId"] == event.data["frameId"]
+            stamp = (tx.ms, tx.data["queuedMs"], tx.data["txMs"], tx.data["arrivalMs"])
+        assert event.data["epoch"] == key[0]
+        assert expected.pop(key) == (stamp, event.ms, event.end, event.data.get("reason"))
+    assert not expected
+    for ms, target, raw, rx in p.received:
+        assert delivered.pop(rx.parent.parent) == (ms, target, raw)
+    assert not delivered
