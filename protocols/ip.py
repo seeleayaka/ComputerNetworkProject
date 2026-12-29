@@ -69,4 +69,13 @@ class Packet:
         if len(self.data) < 28 or _checksum(self.data):
             raise FrameError("icmp_checksum")
         kind, code, _, _, mtu = unpack_from("!BBHHH", self.data)
+        # Validate before passing the decoded MTU to a policy or the v1 event schema.
+        if mtu and ((kind, code) != (3, 4) or not 68 <= mtu <= 1500):
+            raise FrameError("icmp_mtu")
+        # The quote contains a fixed header and up to eight bytes, not the full IP payload.
+        quote = self.data[8:]
+        size = int.from_bytes(quote[2:4], "big")
+        if (quote[0] != 0x45 or size < 20 or len(quote) < min(size, 28)
+                or _checksum(quote[:20])):
+            raise FrameError("icmp_quote")
         return dict(type=kind, code=code, phase="received", mtu=mtu or None)

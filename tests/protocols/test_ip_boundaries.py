@@ -8,9 +8,10 @@ pytest.importorskip("netsim.runner")
 from netsim.api import Port
 from netsim.api.testing import RecordingContext
 from netsim.runner.roles import trial
-from protocols import internet, wire
+from protocols import internet, ppp, wire
 from protocols.ip import Packet
 from protocols.lan import Host
+from protocols.templates.icmp import Program as ICMP
 from protocols.templates.ipv4 import Program as IPv4
 from tests.protocols.test_roles import VECTORS, events, hooks, load, run, standard_library
 
@@ -124,3 +125,44 @@ def test_invalid_header_cannot_produce_a_send_or_delivery(role, field, value):
     changed = dict(inputs, header={**inputs["header"], field: value})
     result = trial(dict(protocols=standard_library(), case=dict(case, inputs=changed), trusted=True))["result"]
     assert result["action"] == "drop"
+
+
+@pytest.mark.parametrize("ttl,kind,code,mtu,cause", [
+    (2, 11, 0, None, "ttl_expired"), (3, 3, 4, 620, "df_mtu"),
+])
+def test_ttl_precedes_df_and_icmp_quotes_the_failing_hop(ttl, kind, code, mtu, cause):
+    project = load("programmable")
+    flow = next(f for f in project["flows"] if f["id"] == "df")
+    project["flows"] = [dict(flow, ipBytes=621, ttl=ttl)]
+    result = run(project)
+    packet, = result["metrics"]["packets"]
+    assert packet["reason"] == cause and packet["path"] == ["PC-A", "S1", "R1", "R2"]
+    assert not events(result, "DELIVER") and not events(result, "SPLIT")
+    assert [(e["nodeId"], e["data"]) for e in events(result, "ICMP")] == [
+        ("R2", dict(type=kind, code=code, mtu=mtu, phase="generated")),
+        ("PC-A", dict(type=kind, code=code, mtu=mtu, phase="received"))]
+    tx = [e["data"] for e in events(result, "TX") if e["traceId"] == packet["traceId"]]
+    quoted, reply = [ppp.decode(bytes.fromhex(t["frameHex"])) for t in tx if t["medium"] == "ppp"]
+    icmp = Packet.parse(reply)
+    assert Packet.parse(quoted).ttl == ttl - 1
+    assert (icmp.protocol, icmp.src, icmp.dst) == (1, "10.0.12.2", "192.168.10.10")
+    assert icmp.data[8:] == quoted[:28] and wire._checksum(icmp.data) == 0
+    assert icmp.data.hex() == hooks(result, "icmp", "send")[0]["data"]["outputs"]["raw"]
+    returned = wire.read_ethernet(bytes.fromhex(tx[-1]["frameHex"]))
+    assert Packet.parse(returned.payload) == replace(icmp, ttl=63)
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_invalid_icmp_dropped_before_policy_or_event_validation(custom):
+    ctx, host = receiver(icmp=ICMP()) if custom else receiver()
+    original = Packet.parse(wire.datagram(DST, SRC, 3, 69, 3, True))
+    quote = original.encode()[:28]
+    bad_header = quote[:10] + bytes([quote[10] ^ 1]) + quote[11:]
+    for mtu, body in ((1, quote), (1501, quote), (68, quote[:-1]), (68, bad_header)):
+        # The outer checksum is valid in each case.
+        raw = ICMP().on_error(3, 4, mtu, body, 0)["raw"]
+        receive(host, Packet(SRC, DST, 3, 64, 1, raw))
+    assert [data["reason"] for kind, data in ctx.events] == [
+        "icmp_mtu", "icmp_mtu", "icmp_quote", "icmp_quote"]
+    receive(host, original.icmp(SRC, 3, 4, 68))
+    assert ctx.events[-1] == ("ICMP", dict(type=3, code=4, mtu=68, phase="received"))
