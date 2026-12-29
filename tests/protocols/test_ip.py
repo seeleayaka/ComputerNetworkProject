@@ -4,6 +4,7 @@ import pytest
 
 from protocols import ppp, wire
 from protocols.ip import Packet
+from protocols.templates.ppp import fcs as bitwise_fcs
 
 
 def test_ppp_escape_and_fcs():
@@ -14,6 +15,14 @@ def test_ppp_escape_and_fcs():
     assert ppp.decode(raw) == payload
     with pytest.raises(wire.FrameError, match="ppp_fcs"):
         ppp.decode(raw[:9] + bytes([raw[9] ^ 1]) + raw[10:])
+
+
+def test_ppp_fcs_matches_bitwise_template_for_every_octet_and_long_input():
+    for value in range(256):
+        body = bytes([value])
+        assert ppp.fcs(body) == bitwise_fcs(body)
+    for body in (b"", bytes(range(256)) * 6):
+        assert ppp.fcs(body) == bitwise_fcs(body)
 
 
 def test_ipv4_reference():

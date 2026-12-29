@@ -1,4 +1,5 @@
 """RIPv2 classroom subset. Only LAN prefixes travel over PPP links."""
+from functools import lru_cache
 from ipaddress import IPv4Address, IPv4Network
 from struct import Struct
 
@@ -12,11 +13,30 @@ RESPONSE = bytes.fromhex("02020000")
 ENTRY = Struct("!HH4s4sII")
 
 
+# Ports and update periods often repeat a prefix. Only share immutable address
+# conversions, never entries, metrics, neighbour state or policy results.
+@lru_cache(maxsize=256)
+def _pack_prefix(prefix):
+    net = IPv4Network(prefix)
+    return net.network_address.packed, net.netmask.packed
+
+
+@lru_cache(maxsize=256)
+def _read_prefix(address, mask):
+    try:
+        net = IPv4Network((address, str(IPv4Address(mask))))
+    except ValueError as exc:
+        raise FrameError("rip_prefix") from exc
+    if net.netmask.packed != mask:  # IPv4Network also accepts wildcard masks.
+        raise FrameError("rip_entry")
+    return str(net)
+
+
 def encode_entries(entries):
     body = bytearray(RESPONSE)
     for row in entries:
-        net = IPv4Network(row["prefix"])
-        body.extend(ENTRY.pack(2, 0, net.network_address.packed, net.netmask.packed, 0, row["metric"]))
+        address, mask = _pack_prefix(row["prefix"])
+        body.extend(ENTRY.pack(2, 0, address, mask, 0, row["metric"]))
     return bytes(body)
 
 
@@ -40,15 +60,13 @@ def parse_response(packet, ctx=None, port_id=None):
     if not 24 <= len(data) <= 504 or (len(data) - 4) % 20 or data[:4] != RESPONSE:
         raise FrameError("rip_header")
     rows = []
+    seen = set()
     for family, tag, address, mask, hop, metric in ENTRY.iter_unpack(data[4:]):
-        try:
-            net = IPv4Network((address, str(IPv4Address(mask))))
-        except ValueError as exc:
-            raise FrameError("rip_prefix") from exc
-        if (family != 2 or tag or hop or not 1 <= metric <= 16 or net.netmask.packed != mask
-                or any(r["prefix"] == str(net) for r in rows)):
+        prefix = _read_prefix(address, mask)
+        if family != 2 or tag or hop or not 1 <= metric <= 16 or prefix in seen:
             raise FrameError("rip_entry")
-        rows.append(dict(prefix=str(net), metric=metric))
+        seen.add(prefix)
+        rows.append(dict(prefix=prefix, metric=metric))
     return rows
 
 
