@@ -160,3 +160,72 @@ def test_source_df():
     result = run(project)
     assert result["metrics"]["packets"][0]["reason"] == "df_mtu"
     assert not any(e["kind"] in ("SPLIT", "TX", "ICMP") for e in result["events"])
+
+
+def test_two_switches_rewire_and_isolate(tmp_path):
+    """P0-00 protocol half, without invoking or claiming to test the UI."""
+    from copy import deepcopy
+
+    p = read("lan3")
+    host, switch = p["nodes"][0], p["nodes"][-1]
+    p["nodes"], p["links"] = [], []
+    for i in range(1, 5):
+        h = deepcopy(host)
+        h.update(id=f"H{i}", x=150*i, y=100)
+        h["ports"][0].update(ip=f"192.168.30.{i}", mac=f"02:00:00:00:00:0{i}")
+        p["nodes"].append(h)
+        p["links"].append(dict(id=f"L{i}", rateKbps=1000, delayMs=10, up=True,
+                               a=dict(nodeId=h["id"], portId="eth0"),
+                               b=dict(nodeId="S1" if i < 3 else "S2", portId="p1" if i % 2 else "p2")))
+    for i in (1, 2):
+        sw = deepcopy(switch)
+        sw.update(id=f"S{i}", x=250*i, y=300)
+        sw["ports"].append(dict(sw["ports"][0], id="p4"))
+        p["nodes"].append(sw)
+    p["links"].append(dict(id="trunk", rateKbps=1000, delayMs=10, up=True,
+                           a=dict(nodeId="S1", portId="p3"), b=dict(nodeId="S2", portId="p3")))
+    p["flows"] = [dict(p["flows"][0], id="flow", source="H1", target="H4")]
+    validate_project(p)
+    p["links"][3]["b"]["portId"] = "p4"
+    saved = tmp_path / "dual.json"
+    saved.write_text(json.dumps(p), encoding="utf8")
+    reopened = json.loads(saved.read_text("utf8"))
+    assert reopened == p
+    original = run(reopened)
+    assert original["metrics"]["delivered"] == 1
+    assert original["metrics"]["packets"][0]["path"] == ["H1", "S1", "S2", "H4"]
+    decisions = [e for e in original["events"] if e["kind"] == "SWITCH"]
+    assert [(e["nodeId"], e["data"]["outputs"]) for e in decisions[-2:]] == [
+        ("S1", ["p3"]), ("S2", ["p4"])]
+    assert all(e["data"]["programId"] == "bridge-v1" for e in decisions)
+    reopened["nodes"][4]["bindings"]["bridge"] = "flood-v1"
+    changed = run(reopened)
+    versions = {(e["nodeId"], e["data"]["programId"]) for e in changed["events"]
+                if e["kind"] == "SWITCH"}
+    assert versions == {("S1", "flood-v1"), ("S2", "bridge-v1")}
+    assert changed["metrics"]["delivered"] == 1
+    assert run(p) == original
+
+
+def test_rapid_flap_and_csv_loss_cause():
+    from netsim.report import report
+
+    project = read("campus")
+    project["actions"][2]["tMs"] = 5001
+    project["actions"] += [dict(tMs=5500, linkId="R1-R4", up=False),
+                           dict(tMs=11000, linkId="R1-R4", up=True)]
+    result = run(project)
+    epochs = [e["data"]["epoch"] for e in result["events"] if e["kind"] == "LINK"]
+    assert epochs == [2, 3, 4, 5]
+    assert result["metrics"]["packets"][-1]["status"] == "delivered"
+    assert result["metrics"]["pending"] == 0
+    project = read("campus")
+    result = run(project)
+    summary = report(dict(v=1, type="run.completed", runId="test", payload=result),
+                     project=project, link_id="R1-R4", route=("R1", "192.168.20.0/24"))
+    assert [w["sent"] for w in summary["windows"]] == [10, 12, 8]
+    assert [w["routeDelayMs"] for w in summary["windows"]] == [None, 1053, 53]
+    assert [item["cause"]["tMs"] for item in summary["losses"]] == [5376, 5876]
+    assert all(item["cause"]["nodeId"] == "R1" and item["cause"]["tMs"] < item["doneMs"]
+               for item in summary["losses"])
+    assert all(p["path"][-1] == "R1" for p in summary["metrics"]["packets"] if p["status"] == "lost")

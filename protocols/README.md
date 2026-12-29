@@ -48,3 +48,7 @@
 基线 cd24114 与 A 0e18c89。direct 只改 R1 的 lan2.mtu 为 620，冷 ARP 原先会令后两片继承 ARP 控制归属，收齐三片后 relatedSeq 只列出一个先前 RX。把 ARP 广播限定在独立的 resume 作用域，保留各分片原有 SPLIT 归属。另测 PC-A 的 eth0.mtu 为 620，修复原先无条件 source_mtu 丢弃。主机以 on_send 注入的网卡作为 SPLIT 入口和出口，源分片不减 TTL，DF 置位时本地拒发。
 
 组合源码运行 python -m pytest -q tests/protocols，共 33 项通过。test_split_before_cold_arp 分别验证主机与路由器分片、3 个接收事件、单次交付和注入第 2 片超时。
+
+## 2026-12-29 · P0-00、01、09 补测
+
+前序 6a250d9。联调基线更新为 A 0e18c89，运行 test_runner.py 的报告断言需该版本。组合源码 35 项协议测试通过。test_two_switches_rewire_and_isolate 完成四主机两交换机的 JSON 改线保存重开，S1 单改泛洪后 S2 保留学习策略，两轮仅交付一次。仅覆盖数据和协议，B 的实际画布操作另验。test_rapid_flap_and_csv_loss_cause 验证 1 ms 内断开重连、再次断开与恢复，以及标准组 10/12/8 分段、第 11 和 12 报在 R1 实际丢弃于 5376、5876 ms。旧交接所列路径遗漏问题已由 A 修复。
