@@ -38,3 +38,7 @@
 | campus-reject | 30 / 18 / 12 / 0 |
 
 标准组 R1 在 5000 ms 失效，6053 ms 改道，11053 ms 回切。第 13 报 6250 ms 发送，6750 ms 经备用路交付。test_campus_and_missing_piece 动态选取首个成功绕行原报，再丢第 2 片，1000 ms 从目的端第一片到达起算。test_reassembly.py 覆盖乱序、重复、重叠和再分片。v1 未提供缓存单片事件，收齐时 REASSEMBLED 给出全部区间，缺片用 RX 与 DROP 核实。若 B 需逐片缓冲表，请 A 增加接收片事件，勿用虚假 DROP 代替。
+
+## D6、D7 准备 · P0-10 与复测边界
+
+2026-12-29，前序 9b6f1df。见 scenarios/README.md 的三轮独立工作进程、逐包导出、手算与协作事项。新增 test_devices.py。初次尝试把 RecordingContext 推进到 300000 ms，超过接口上限 120000 ms。现分别验证默认 300000 ms 注册值和仅测试时缩至 1000 ms 的老化行为。补测还包括 ARP 合并、RIP 超时和回收、毒性逆转与按 MTU 拆报。C 单分支 22 项通过，A 的 runner 模块未集成故跳过一组；按 D2 命令联调 30 项通过。
