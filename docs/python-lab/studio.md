@@ -2,15 +2,17 @@
 
 本页是首期实施方案。学生在一台实体电脑的一个浏览器页面内自由搭网、独立编写 Python 协议、选择实验角色、运行与回放，只需启动本机服务。消息、字段、实体引用和校验规则以 [wire.md](wire.md) 为准。
 
-## B 本轮先做什么
+## B 当前任务 · X-07
 
-同步查看[角色 X 的整版反馈和 A 的处理方案](x-feedback.md)。先处理会使实验作用于错误对象或展示错误结果的问题，再核对以下场景对照。
+M16、M17 和首轮六项通过复验。接下来按[X-07 复现步骤与检查条件](x-feedback.md)修复未分片判失报文截短路径的导入。范围为 `studio/src/replay.js`、`tests/studio/`。对完整回放和原始事件配对使用相同校验。覆盖 TTL 耗尽和 DF 超 MTU 两种判失，分别仅留起点和仅去除终点。保留旧轮与 CSV，另跑正常回放、丢帧和分片对照。无需改协议、v1 字段或场景生成逻辑。
 
-**M16、M17 · 对照实验跟随当前工程。** 复测 A `04640be`、B `9cb83a7`、C `2435814`。旧版的协议库、角色审阅和回放配对问题已通过，保留现有实现及测试。B 在 `lab/studio` 修改 `studio/` 与 `tests/studio/`，无需等待新后端或改 v1 工程格式。
+## 场景对照的实现与复测
 
-**最小复现**　打开「全部场景 → 两主机直连」，画布有 2 台设备、1 条链路。左侧仍列出校园网的五个回放。点「丢失第二片」后变成 8 台设备、8 条链路，原报数从 1 变成 30。此时没有可丢的分片，左侧应隐藏此操作，或禁用并解释前提。
+B 在 [4cce656](https://github.com/seeleayaka/ComputerNetworkProject/commit/4cce656) 修改工作台，[3672aa5](https://github.com/seeleayaka/ComputerNetworkProject/blob/3672aa5/studio/evidence/m16-m17/browser.md) 补齐浏览器记录与自建工程快照。接口沿用 v1。A 的整版验证见[多模块手册](module-tests.md)，六项问题的复测和后续安排见[X 的反馈](x-feedback.md)。
 
-`studio/src/setup.js` 的 `experiments()` 固定遍历 `lessons`，`actions.js` 的 `openLesson()` 会经 `load()` 重置整个工程。先把五份离线记录移到标明“打开示例回放”的入口，保留空白页快速入口、未保存提示和原有回放测试。同步改帮助与工作台 README。只有用户明确打开另一份工程或回放时才替换草稿。
+**保留的回归用例**　旧版 B `9cb83a7` 打开「全部场景 → 两主机直连」后点「丢失第二片」，2 台设备、1 条链路的工程被替换为 8 台设备、8 条链路的校园网。现在直连工程没有实际分片记录时不提供丢片操作。打开示例回放有独立入口，替换未保存的草稿需要确认。
+
+`studio/src/contrast.js` 从当前工程生成备选项，`contrast-view.js` 展示对照目标和改前、改后值。应用后由用户决定是否运行。排查时先确认当前工程、有效角色和回放游标，再核对具体选项。
 
 ### M16 · 哪些选项可以使用
 
@@ -40,14 +42,14 @@
 在已审阅的 A 工作目录按[源码说明](source.md)准备环境，取本地可读的 B 待测提交。前端依赖需已按锁文件缓存。已有组合结果时直接使用其目录。
 
 ```powershell
-$py = ".\.venv\Scripts\python.exe"
+$py = (Resolve-Path -LiteralPath ".\.venv\Scripts\python.exe").Path
 $b = Read-Host "输入 B 待测提交号"
 & $py -m netsim.integration --core HEAD --protocols 2435814 --studio $b --with-studio --verify --trusted-local
 $run = Read-Host "输入本次生成的联调目录"
 node tests/core/recheck_scenarios.mjs "$run"
 ```
 
-原 B `9cb83a7` 通过 25 份回放与 CSV、4 项角色与信任检查、10 组手动导入的对照。M16 能复现错误切换，M17 待修复后复核。提交时给出 B 提交号、完整浏览器结果和自建工程的前后快照。补测多目标、取消、过期回放、窄屏和跨工程误用基线。
+复测时应覆盖多目标、取消、过期回放、窄屏和跨工程比较。先关掉自己此前启动的服务，或在当前 PowerShell 会话为实连脚本指定一个空闲的本机高端口。按[多模块手册](module-tests.md)继续检查浏览器实连、解压版和 X 的反例。提交时保留自建工程的前后快照，核对坐标、源码和其他流均未改变。
 
 ## 1. 页面与目录
 

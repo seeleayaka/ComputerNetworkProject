@@ -91,6 +91,28 @@ node tests/core/recheck_scenarios.mjs "$run"
 
 打包后可追加 `--page "$run/unpacked/NetworkLab-Integration/可直接运行程序/_internal/studio/dist/index.html"`。仅通过 `--pairs-only` 不能证明用户能在当前工程内应用对照。[对照目标与交互约定](studio.md)供 B 同步。
 
+B `3672aa5` 包含以下补充脚本。在 A 工作目录设好上文的 `$py` 绝对路径和 `$run` 后运行。前两项检查离线页面，后两项会启动本机服务并执行已审阅的协议程序。端口冲突时另选空闲端口。
+
+```powershell
+$env:STUDIO_PYTHON = $py
+$env:STUDIO_TEST_PORT = "59326"
+Push-Location (Join-Path $run "src")
+try {
+    node tests/studio/contrast-browser.mjs
+    if ($LASTEXITCODE -ne 0) { throw "离线对照失败" }
+    node tests/studio/guard-browser.mjs
+    if ($LASTEXITCODE -ne 0) { throw "离线导入与撤销失败" }
+    node tests/studio/live.mjs --guards
+    if ($LASTEXITCODE -ne 0) { throw "实连对象引用与回放检查失败" }
+    node tests/studio/live.mjs --contrasts
+    if ($LASTEXITCODE -ne 0) { throw "实连场景对照失败" }
+} finally {
+    Pop-Location
+}
+```
+
+检查 10 组标准对照和 2 组自建工程。自建双向流只将 `reply` 的 TTL 从 48 改到 1，`request` 仍交付。扩展校园网从 H2 发送，按选中分片事件取得目标，核对只有对应原报重组超时。实连的截图与快照在 `src/studio/build/screenshots/`。
+
 ### 解压版服务与异常恢复，M12、M13
 
 在 A 工作区运行。指定已经审阅、已完成源码和解压版回放核对的三方联调目录。脚本要求本机 8792 端口空闲，只启动并关闭本次解压的程序。可用 `--exe` 指定同一 ZIP 在其他路径中的可执行文件。
@@ -132,10 +154,21 @@ if ($LASTEXITCODE -ne 0) { throw "满配或异常恢复复查失败" }
 
 ## 5. 当前验证范围
 
+**2026-12-29 · A `552c2fb`、B `3672aa5`、C `2435814`**　Windows x64、CPython 3.12.16、Edge 150。A 在独立目录打包，完整复跑通过。B 的实现与自测见[工作台记录](https://github.com/seeleayaka/ComputerNetworkProject/blob/3672aa5/studio/verification.md)，X 的复现和结论见[整版检查](x-feedback.md)。
+
+| 检查 | A 的实测 |
+| --- | --- |
+| 单元、模块和契约 | Python 538 项及 66 个子测试通过，前端 46 项通过 |
+| 源码与 Windows 解压版 | 25 组输入和结果一致，合计 14,942 条事件。回放与逐包 CSV 25/25，协议与信任 4/4。解压版的 6 个前端文件与本次构建一致 |
+| M16、M17 | 源码页、解压版页面分别通过空白与 5 种预设、10 组配对和应用、撤销、自定义工程检查。没有自动发起运行。直连工程不再误载入校园网 |
+| 源码页实连 | 19 轮、12 组逐包比较，含自建双向流与扩展校园网。另跑 3 轮对象和地址检查。导入 25 份正常回放共 280 个原报，拒绝两种坏路径。实连参照取自 A `9f8a84a` 的已核对回放，已逐份确认与本次 25 份工程及结果相同 |
+
+首次联调在 `test_preflight_without_session_trust_or_execution` 的跨站拒绝用例遇到 Windows 10053，未取得 HTTP 响应。原样重跑全套通过，另做 20 轮本机检查，跨站均返回 403、错误媒体类型均返回 415。原因尚未确认，保留原断言。打包提示缺少可选的 `tzdata`，本轮未用到真实时区。另一台电脑的断网启动和默认浏览器自动唤起仍待实测。
+
+### 先前专项验证
+
 Windows x64、CPython 3.12.16，运行时 A `118c961` 与 C `2435814`。530 项及 66 个子测试通过。源码与解压版各跑 25 组，各产生 14,942 条事件，全部对应一致。重跑旧版 A `9baed74` 与 C `ab9d25f` 的 25 份工程，所有回放 payload 保持不变。新版示例有 5 组仅改变 IPv4 程序 ID。M14、M15 的 10 组源码和解压版对照通过，满配正常组为 4092 条事件、536 帧发送、60 报交付。
 
 解压到中文和空格路径，精简 PATH 后无参数启动。确认、拒绝、空输入及端口占用均按预期处理。标准库 17 个回调的动作与输出字节符合算例，3 种损坏输入均丢弃。PPP 发送程序返回单字节时，独立试运行可观察该字节，整网在发送前报 `BAD_DECISION` 并定位到第 2 行。约 15 秒触发超时，连续取消 3 次后同一连接重跑成功。断线重连后经 WebSocket 重跑 25 组，14,942 个事件与源码一致。构建时 PyInstaller 提示缺少可选的 tzdata，以上实验未使用真实时区。
 
-A `04640be`、B `9cb83a7`、C `2435814` 在 Windows 解压版复测。前端 32 项通过，回放与 CSV 25/25，协议选择与信任检查 4/4。Edge 150 核对全协议与满配事件，分别为 1128、4092 条，与源码相同。五类场景的十组回放配对通过。M16 复现直连误载入校园网，M17 应用操作待 B 修复后复测。新增整版问题见 [X 的反馈与 A 的处理记录](x-feedback.md)。仍待另一台实体电脑断网启动及默认浏览器自动打开实测。
-
-A 更新到 `9f8a84a` 后保持 B、C 不变。内核与协议 538 项、66 个子测试、前端 32 项通过。25 份正常回放的 14,942 条事件在新旧版本、源码和解压版间均一致。X-04 的命令行复测通过。解压版 Edge 复测仍在 M16 失败，直连 2 台设备、1 条链路被替换为校园网 8 台设备、8 条链路。M17 未执行到应用步骤。浏览器修复后再核对两项。
+B `9cb83a7` 搭配 A `04640be` 和 `9f8a84a` 时，均在 M16 将两主机直连误切到校园网，未执行到 M17 的应用步骤。两版的普通回放配对均能通过，故继续保留页面操作和工程快照检查。A `9f8a84a` 修正了 X-04 命令行路径核验，25 份正常回放保持一致。
