@@ -4,7 +4,7 @@ import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
-import { captureEvidence, echoEvidence } from './evidence.js';
+import { captureEvidence, echoEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 
 export function upperBound(items, tMs) {
@@ -239,6 +239,7 @@ function verify(project, result) {
       expect(hasPort(d.egress) && hasPort(d.ingress), '转发端口不存在');
       if (kind === 'SPLIT') {
         expect(sends.has(trace) && d.headersOut.length > 1, '分片缺少原报或输出');
+        splitEvidence(e);
         sends.get(trace).fragments += d.headersOut.length;
         fragments += d.headersOut.length;
       }

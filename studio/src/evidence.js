@@ -56,22 +56,29 @@ function headers(e, sent, reply) {
   if (e.kind === 'SPLIT') {
     requireEvent(original.src === (reply ? sent.dst : sent.src) && original.dst === (reply ? sent.src : sent.dst) &&
       original.protocol === 1 && original.ident === sent.packetId, e, '回显分片的方向或编号与当前阶段不符');
-    // Programs may choose a different send order. Check coverage in byte order.
-    const end = original.offset * 8 + original.len - 20;
-    let cursor = original.offset * 8;
-    for (const h of [...headersOut].sort((a, b) => a.offset - b.offset)) {
-      const next = h.offset * 8 + h.len - 20;
-      requireEvent(h.offset * 8 === cursor && next > cursor && next <= end && h.len <= e.data.mtu &&
-        h.mf === (next < end || original.mf), e, '回显输出片重复、缺口或末片标志不符');
-      cursor = next;
-    }
-    requireEvent(cursor === end, e, '回显分片未覆盖输入载荷');
   }
   for (const h of [original, ...headersOut]) {
     const decoded = readHeader(h.hex, e, true);
     requireEvent(['src', 'dst', 'protocol', 'ident'].every(k => h[k] === original[k]) &&
       Object.keys(decoded).every(k => h[k] === decoded[k]), e, 'IPv4 字段与首部字节或方向不符');
   }
+}
+
+// UDP and Echo programs may choose a different send order. A re-fragmented
+// input can start at a non-zero offset and have MF set on its last output.
+export function splitEvidence(e) {
+  const { headerIn: original, headersOut } = e.data;
+  const end = original.offset * 8 + original.len - 20;
+  let cursor = original.offset * 8;
+  for (const h of [...headersOut].sort((a, b) => a.offset - b.offset)) {
+    const next = h.offset * 8 + h.len - 20;
+    requireEvent(h.offset * 8 === cursor && next > cursor && next <= end && h.len <= e.data.mtu &&
+      !h.df && !original.df && h.mf === (next < end || original.mf) && (!h.mf || next % 8 === 0) &&
+      ['src', 'dst', 'protocol', 'ident'].every(k => h[k] === original[k]),
+    e, '输出分片重复、缺口、标识或标志不符');
+    cursor = next;
+  }
+  requireEvent(cursor === end, e, '输出分片未覆盖输入载荷');
 }
 
 function echoBody(e, events, sent, reply, previous) {
@@ -150,7 +157,7 @@ export function echoEvidence(history, events, send) {
   if (pending) requireEvent(false, pending, '完整应答到达后缺少接收或明确丢弃结果');
 }
 
-function arpDecision(e, project, result) {
+function arpDecision(e, project, result, fromSend) {
   const { events, initial } = result, d = e.data, input = d.inputs;
   const port = initial.nodes[e.nodeId].ports[e.portId];
   requireEvent(port && input.local_ip === port.ip, e, 'ARP 本机地址与端口不符');
@@ -165,10 +172,10 @@ function arpDecision(e, project, result) {
   let raw;
   if (rx) raw = received(rx, events);
   else {
-    requireEvent(!project.settings.coldArp && project.settings.warmupMs > 0, e, '冷启动的 ARP 调用缺少本机收帧');
+    requireEvent(!fromSend && !project.settings.coldArp && project.settings.warmupMs > 0, e, 'ARP 调用缺少本机收帧');
     requireEvent(!events.slice(0, e.seq - 1).some(item => item.kind === 'RX' && sameCall(item, e)),
       e, 'ARP 调用与可见收帧脱离');
-    if (e.parentSeq === null) return;
+    if (e.parentSeq === null && !result.protocolRoles?.ethernet?.receive) return;
     const decoded = events[e.parentSeq - 1];
     requireEvent(sameCall(decoded, e) && decoded.parentSeq === null && decoded.kind === 'PROTOCOL' &&
       decoded.data.protocol === 'ethernet' && decoded.data.callback === 'on_decode' && decoded.data.action === 'accept',
@@ -180,28 +187,62 @@ function arpDecision(e, project, result) {
     ip(raw, 28) === input.sender_ip && ip(raw, 38) === input.local_ip, e, 'ARP 采集的发送方、地址或类型与收帧不符');
 }
 
+function arpSend(e, events) {
+  let op = events[e.parentSeq - 1];
+  if (op?.kind === 'PROTOCOL' && op.data.callback === 'on_encode') op = events[op.parentSeq - 1];
+  if (op?.kind !== 'ARP' || op.data.op !== 'request' || op.data.outcome !== 'sent') return;
+  const query = events[op.parentSeq - 1];
+  if (query?.kind !== 'PROTOCOL' || query.data.callback !== 'on_resolve') return;
+  let body;
+  if (e.kind === 'TX') {
+    const frame = ethernet(e.data.frameHex, e);
+    requireEvent(frame.slice(24, 28) === '0806', e, 'ARP 请求缺少以太网帧');
+    body = frame.slice(28);
+  } else {
+    requireEvent(e.data.inputs?.ether_type === 0x0806, e, 'ARP 请求的以太网类型不符');
+    body = e.data.inputs.payload;
+  }
+  requireEvent(e.nodeId === op.nodeId && e.portId === op.portId && e.traceId === op.traceId &&
+    typeof body === 'string' && body.length >= 56 && body.startsWith('0001080006040001') &&
+    ip(body, 14) === query.data.inputs.local_ip && ip(body, 24) === query.data.inputs.target_ip,
+  query, 'ARP 查询目标与实际请求不符');
+}
+
+function routes(e, events) {
+  // One response can update several prefixes. Each applied update becomes
+  // the parent of the next one. Ignored entries consume no ROUTE event.
+  let parent = e.seq;
+  for (const row of e.data.entries) {
+    if (!row.inputs || row.action === 'ignore') continue;
+    const update = events[parent];
+    requireEvent(sameCall(update, e) && update.kind === 'ROUTE' && update.parentSeq === parent &&
+      update.data.causeSeq === parent && update.data.prefix === row.prefix, e, 'RIP 决策缺少对应的本机路由更新');
+    const { before, after, patch } = update.data;
+    const current = before ? { prefix: before.prefix, metric: before.metric, via: before.via,
+      port: before.portId, direct: before.direct } : null;
+    requireEvent(equalJSON(current, row.inputs.current), e, 'RIP 采集与更新前的路由不符');
+    const metric = row.action === 'refresh' && before ? before.metric : row.decisionMetric;
+    requireEvent(after && after.prefix === row.prefix && !after.direct && after.portId === e.portId &&
+      after.via === e.data.neighborIp && after.metric === metric, e, 'RIP 决策与实际安装的路由不符');
+    for (const { path, value } of patch) {
+      if (path === `/nodes/${e.nodeId}/routes`) {
+        requireEvent(equalJSON(value.filter(v => v.prefix === row.prefix), [after]), update, 'RIP 实装与路由补丁不符');
+      }
+    }
+    parent = update.seq;
+  }
+}
+
 export function captureEvidence(project, result) {
   if (!result.sourceDigests) return;
   const events = result.events;
+  const sends = new Set();
   for (const e of events) {
     const d = e.data;
-    if (e.kind === 'PROTOCOL' && d.protocol === 'arp' && d.inputs) arpDecision(e, project, result);
-    if (e.kind === 'TX' && d.medium === 'ethernet') {
-      let op = events[e.parentSeq - 1];
-      if (op?.kind === 'PROTOCOL' && op.data.protocol === 'ethernet') op = events[op.parentSeq - 1];
-      if (op?.kind !== 'ARP' || op.data.op !== 'request' || op.nodeId !== e.nodeId) continue;
-      const query = events[op.parentSeq - 1];
-      if (query?.kind !== 'PROTOCOL' || query.data.callback !== 'on_resolve') continue;
-      const raw = ethernet(d.frameHex, e);
-      requireEvent(raw.slice(24, 28) === '0806' && byte(raw, 20, 2) === 1 &&
-        ip(raw, 28) === query.data.inputs.local_ip && ip(raw, 38) === query.data.inputs.target_ip,
-      query, 'ARP 查询目标与线上请求帧不符');
-    }
-    if (e.kind === 'ROUTE' && d.after) {
-      const parent = events[d.causeSeq - 1];
-      if (parent?.kind !== 'RIP_RX' || parent.nodeId !== e.nodeId || parent.tMs !== e.tMs) continue;
-      const row = parent.data.entries.find(r => r.prefix === d.prefix && r.action === 'install');
-      if (row) requireEvent(row.decisionMetric === d.after.metric, parent, 'RIP 返回度量与实际安装不符');
-    }
+    if (e.kind === 'SEND') sends.add(e.traceId);
+    if (e.kind === 'PROTOCOL' && d.protocol === 'arp' && d.inputs) arpDecision(e, project, result, sends.has(e.traceId));
+    if ((e.kind === 'TX' && d.medium === 'ethernet') ||
+        (e.kind === 'PROTOCOL' && d.protocol === 'ethernet' && d.callback === 'on_encode')) arpSend(e, events);
+    if (e.kind === 'RIP_RX') routes(e, events);
   }
 }

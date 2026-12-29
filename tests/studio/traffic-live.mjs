@@ -46,6 +46,12 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   assert.equal(changed.events.filter(e => e.data.phase === 'returned').length, 2);
   await click('实验对比');
   assert.equal(await label('比较原报').inputValue(), 'quiet · 1');
+  const cursor = page.locator('.cursors > div').last();
+  const ack = changed.events.findLast(e => e.data.phase === 'returned');
+  await cursor.getByText('#' + ack.seq + ' ECHO', { exact: true }).click();
+  assert.match(await cursor.locator('[data-echo]').innerText(), /RTT \d+ ms/);
+  await cursor.getByRole('button', { name: '对照上一步' }).click();
+  assert.doesNotMatch(await cursor.innerText(), /RTT \d+ ms/);
   await click('网络拓扑');
   await open('traffic');
   const project = JSON.parse(await save());

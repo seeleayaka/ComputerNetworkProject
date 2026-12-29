@@ -84,7 +84,7 @@ function comparePacket(run, packet, other, arp) {
     ${route(packet.path, other)}
     <p>发送 ${packet.sentMs} ms · ${packet.status === 'lost' ? '判失' : '交付'} ${packet.doneMs} ms</p>
     ${request ? html`<p>#${request.seq} · ${request.nodeId} · ARP 查询 ${request.data.targetIp}</p>` : nothing}
-    ${echo ? html`<p>整轮回显 · ${echo.text}</p>` : nothing}
+    ${echo ? html`<p>整轮回显 · ${echo.label}</p>` : nothing}
     ${history.filter(e => e.kind === 'SPLIT').map(split => html`<p>
       ${echo ? direction(split.data.headerIn, send) === 'reply' ? '应答' : '请求' : ''}
       #${split.seq} · ${split.nodeId} · ${summary(split)}</p>`)}
@@ -105,8 +105,10 @@ function routeChanges(run) {
 
 function compact(run, packet, draw) {
   const events = routeChanges(run);
+  const echo = packet && echoStatus(run.history(packet.traceId), run.atEnd);
   return html`<div>
     ${compareTimeline(run, draw)}
+    ${echo ? html`<p data-echo>游标回显 · ${echo.text}</p>` : nothing}
     ${packet ? html`<div class="row wrap">
       ${run.traces.get(packet.traceId).filter(e => ['SEND', 'ECHO', 'SPLIT', 'REASSEMBLED', 'DELIVER', 'LOST', 'WIRE_DROP'].includes(e.kind))
         .map(e => html`<button class="seq-link" @click=${() => { run.seek(e.seq); draw(); }}>#${e.seq} ${e.kind}</button>`)}

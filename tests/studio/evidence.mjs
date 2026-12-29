@@ -59,6 +59,10 @@ const mutations = [
   }],
 ];
 const query = events => events.find(e => e.data.callback === 'on_resolve');
+const installation = (events, action) => {
+  const e = events.find(e => e.kind === 'RIP_RX' && e.data.entries.some(r => r.action === action));
+  return events[e.seq];
+};
 const captured = [
   ['X-10 查询错误目标', events => { query(events).data.inputs.target_ip = query(events).data.inputs.local_ip; }],
   ['X-10 同时修改请求和输入', events => {
@@ -70,10 +74,23 @@ const captured = [
     e.parentSeq = null;
     e.data.inputs.sender_ip = e.data.inputs.local_ip;
   }],
+  ['X-10 修改封装输入', events => {
+    const encode = events[query(events).seq + 1];
+    assert.equal(encode.data.callback, 'on_encode');
+    encode.data.inputs.payload = encode.data.inputs.payload.slice(0, 48) + '00000000';
+  }],
   ['X-13 RIP 安装度量矛盾', events => {
     const e = events.find(e => e.kind === 'RIP_RX' && e.data.entries.some(r => r.action === 'install'));
     const row = e.data.entries.find(r => r.action === 'install');
     row.decisionMetric = row.decisionMetric === 15 ? 1 : 15;
+  }],
+  ['X-13 RIP 旧路由矛盾', events => { installation(events, 'install').data.before.metric = 1; }],
+  ['X-13 RIP 断开因果', events => { installation(events, 'install').data.causeSeq = null; }],
+  ['X-13 RIP 修改下一跳', events => { installation(events, 'install').data.after.via = '10.0.0.1'; }],
+  ['X-13 RIP 刷新时改度量', events => { installation(events, 'refresh').data.after.metric = 15; }],
+  ['X-13 RIP 表补丁与安装不符', events => {
+    const { patch, prefix } = installation(events, 'install').data;
+    patch[0].value.find(r => r.prefix === prefix).metric = 15;
   }],
   ['调用时间不符', events => { query(events).data.inputs.now_ms++; }],
   ['程序摘要不符', (_, result) => { result.sourceDigests[Object.keys(result.sourceDigests)[0]] = '0'.repeat(64); }],
@@ -83,14 +100,22 @@ const damage = (file, mutate) => {
   mutate(payload.events, payload);
   return copy;
 };
-const groups = [[both, mutations], [fixtures.traffic, captured]];
+const crossing = [
+  ['X-12 跨零点删除解码父引用', events => { events[1].parentSeq = null; }],
+  ['X-12 删除父引用并改发送方', events => {
+    events[1].parentSeq = null;
+    events[1].data.inputs.sender_ip = events[1].data.inputs.local_ip;
+  }],
+];
+const groups = [[both, mutations], [fixtures.traffic, captured], [fixtures['warm-824'], crossing]];
+const count = groups.reduce((n, [, cases]) => n + cases.length, 0);
 for (const [file, cases] of groups) {
   for (const [label, mutate] of cases) await assert.rejects(validate(damage(file, mutate)), Error, label);
 }
 const altered = structuredClone(fixtures.traffic);
 altered.project.protocols.programs[0].source += '\n# changed';
 await assert.rejects(validate(altered), /源码/);
-console.log('16 项回放、程序和帧篡改均被拒绝');
+console.log(count + 1, '项回放、程序和帧篡改均被拒绝');
 
 if (process.argv.includes('--browser')) {
   await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ctx => {
@@ -106,7 +131,8 @@ if (process.argv.includes('--browser')) {
       assert.ok(verifyAssembly(await validate(file)));
       await upload(file);
       await click('仅导入草稿');
-      const cursor = file === both ? last(file.message.payload.events, 'ECHO').seq - 1 : query(file.message.payload.events).seq;
+      const cursor = file === both ? last(file.message.payload.events, 'ECHO').seq - 1 :
+        file === fixtures.traffic ? query(file.message.payload.events).seq : 2;
       await fill('事件序号', cursor);
       await click('固定当前轮为基线');
       for (const [label, mutate] of cases) {
@@ -128,6 +154,6 @@ if (process.argv.includes('--browser')) {
     await wait('.notice-bar.error');
     assert.match(await page.locator('.notice-bar.error').innerText(), /源码/);
     assert.deepEqual(messages, []);
-    console.log('离线双入口拒绝 30 次篡改，另拒绝同 ID 改源码，草稿、游标、基线、整轮与 CSV 保留');
+    console.log('离线双入口拒绝', 2 * count, '次篡改，另拒绝同 ID 改源码，草稿、游标、基线、整轮与 CSV 保留');
   });
 }
