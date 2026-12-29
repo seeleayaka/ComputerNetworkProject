@@ -329,10 +329,14 @@ def test_portable_programs_are_reproducible_and_need_no_device_binding():
 
 
 VECTORS = json.loads((EXAMPLES / "callback-cases.json").read_bytes())["cases"]
+# The five-layer catalog also has separate, self-contained line and DNS lessons.
+STANDARD_VECTORS = [v for v in VECTORS if v["case"]["protocol"] not in ("dns", "line")]
 
 
-@pytest.mark.parametrize("vector", VECTORS, ids=lambda v: v["case"]["protocol"] + "-" + v["case"]["callback"])
+@pytest.mark.parametrize("vector", STANDARD_VECTORS,
+                         ids=lambda v: v["case"]["protocol"] + "-" + v["case"]["callback"])
 def test_portable_template_against_real_standalone_callback_case(vector):
+    assert len(STANDARD_VECTORS) == 17
     request = dict(protocols=standard_library(), case=vector["case"], trusted=True)
     validate_message(dict(v=1, type="protocol.test", runId="reference", payload=request))
     response = trial(request)
