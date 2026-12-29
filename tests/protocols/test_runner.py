@@ -64,3 +64,22 @@ def test_wrong_mask():
     result = run(project)
     assert result["metrics"]["packets"][0]["reason"] == "arp_timeout"
     assert next(e["data"] for e in result["events"] if e["kind"] == "SUBNET")["nextHop"] == "192.168.20.10"
+
+
+def test_route_and_reject():
+    project = read("campus")
+    # Isolate routing before the fragmentation comparison.
+    project["flows"][0]["ipBytes"] = 128
+    result = run(project)
+    routes = [e["data"]["after"] for e in result["events"] if e["kind"] == "ROUTE"
+              and e["nodeId"] == "R1" and e["data"]["prefix"] == "192.168.20.0/24"]
+    from itertools import groupby
+    assert [m for m, _ in groupby(row["metric"] for row in routes)] == [2, 16, 4, 2]
+    assert any("R2" in p["path"] and p["status"] == "delivered" for p in result["metrics"]["packets"])
+    rejected = read("campus-reject")
+    rejected["flows"] = project["flows"]
+    control = run(rejected)
+    assert all("R2" not in p["path"] for p in control["metrics"]["packets"])
+    assert control["metrics"]["packets"][-1]["status"] == "delivered"
+    assert any(d["reason"] == "实验拒绝备用通告" for e in control["events"]
+               if e["kind"] == "RIP_RX" for d in e["data"]["entries"])

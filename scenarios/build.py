@@ -75,3 +75,14 @@ def routed(campus=False):
 if __name__ == "__main__":
     lan()
     save("direct", routed())
+    campus = routed(True)
+    reject = program("rip", "rip")
+    reject.update(id="reject-v1", name="拒绝备用通告")
+    reject["source"] = reject["source"].replace(
+        "        candidate =", """        if neighbor_ip == "10.0.12.2" and entry["prefix"] == "192.168.20.0/24":
+            return decision("ignore", None, "实验拒绝备用通告")
+        candidate =""")
+    campus["programs"].append(reject)
+    save("campus", campus)
+    next(n for n in campus["nodes"] if n["id"] == "R1")["bindings"]["rip"] = reject["id"]
+    save("campus-reject", campus)

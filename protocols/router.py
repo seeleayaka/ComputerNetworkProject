@@ -5,7 +5,10 @@ from .ip import Packet
 from .lan import Endpoint
 
 
-class Router(Endpoint):
+from .distance import DistanceVector, GROUP
+
+
+class Router(DistanceVector, Endpoint):
     def __init__(self, ctx, bindings, settings):
         super().__init__(ctx, settings)
         self.program = bindings["rip"]
@@ -15,6 +18,8 @@ class Router(Endpoint):
         for port in self.ctx.ports.values():
             if port.up:
                 self.direct(port)
+        self.announce()
+        self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.settings.period_ms)
 
     def direct(self, port):
         prefix = str(IPv4Network((port.ip, port.bits), strict=False))
@@ -23,8 +28,14 @@ class Router(Endpoint):
 
     def change(self, prefix, row, reason):
         old = self.routes.pop(prefix, None)
+        self.ctx.cancel("stale:" + prefix)
+        self.ctx.cancel("gc:" + prefix)
         if row:
             self.routes[prefix] = row
+            if row["metric"] == 16:
+                self.ctx.after("gc:" + prefix, 8000)
+            elif not row["direct"]:
+                self.ctx.after("stale:" + prefix, 12000)
         self.ctx.emit("ROUTE", dict(prefix=prefix, before=old, after=row, reason=reason,
                                     patch=self.patch("routes", self.routes)))
 
@@ -40,8 +51,9 @@ class Router(Endpoint):
             self.direct(self.ctx.ports[port_id])
         else:
             for row in list(self.routes.values()):
-                if row["portId"] == port_id:
-                    self.change(row["prefix"], None, "接口断开")
+                if row["portId"] == port_id and row["metric"] < 16:
+                    self.poison(row, "接口断开")
+        self.announce()
 
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
         raise ValueError("路由器不是业务源")
@@ -60,6 +72,9 @@ class Router(Endpoint):
 
     def receive_ip(self, port, raw):
         packet = Packet.parse(raw)
+        if packet.dst == GROUP:
+            self.learn(port, packet)
+            return
         if any(p.ip == packet.dst for p in self.ctx.ports.values()):
             if packet.protocol == 1:
                 self.ctx.emit("ICMP", packet.read_error())

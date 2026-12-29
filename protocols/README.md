@@ -21,3 +21,7 @@
 ## D3 · P0-05、06
 
 2026-12-29，前序 013987e。新增 direct.project.json、PPP 编解码、直连路由、ICMP 和首部复算。按 D2 命令联调累计 20 项通过。双网段 1500 B 正常交付，TTL 从 64 到 63。只改 TTL 为 1 生成并收到 11/0。只改 PC-A 为 /16 后直接查询 PC-B，等待 1500 ms 超时。见 test_ip.py 和 test_runner.py。PPP 校验向量 123456789 线上低字节在前为 6E 90。
+
+## D4 · P0-01、08
+
+2026-12-29，前序 b1b6eaf。campus 与 campus-reject 仅 R1 的绑定不同。RIP_TX 的 neighborIp 为线上组播目的 224.0.0.9，RIP_RX 为实际源地址，payloadHex 从 Response 字段起。周期与触发更新、毒性逆转、12 s 失效、8 s 回收由各自设备执行。按 D2 命令 22 项通过。test_route_and_reject 将两组都调为 128 B 隔离分片因素，实测 R1 目的度量 2、16、4、2，拒收组未经过 R2，主路恢复后末包交付。1500 B 完整场景在 D5 验证。
