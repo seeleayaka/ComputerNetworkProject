@@ -2,9 +2,11 @@
 
 ## 协议库与整网联调
 
-2026-12-29，B `a5e8dd5`，A `9baed74`，C `ab9d25f`。运行环境为 Windows x64、CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。仅变更 `studio/` 和 `tests/studio/`。[截图索引、实际运行编号和五个原报](evidence/library.json)与 [A 的联调清单](evidence/library-manifest.json)分开保存。清单中 `browserStatus` 是 A 的自动脚本状态，浏览器操作由 B 另跑。
+2026-12-29，A `9baed74`，B `2d6dc73`，C `2435814`。运行环境为 Windows x64、CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。仅变更 `studio/` 和 `tests/studio/`。[截图索引、实际运行编号和五个原报](evidence/library.json)与 [A 的联调清单](evidence/library-manifest.json)分开保存。清单中 `browserStatus` 是 A 的自动脚本状态，浏览器操作由 B 另跑。
 
-**问题复现与修正**　旧版 `aa99946` 在省略 `programs` 的 `programmable.project.json` 上导入失败。补空数组后，审阅窗口仍漏掉 `protocols.programs`。本轮兼容省略的旧字段，审阅两个程序列表，按全局角色解析实际程序。A 的回放与 CSV 复核由 16/25 变为 25/25，全局选择、源码与角色更改撤销信任、拒绝错配回放由 0/4 变为 4/4。前端 31 项、内核与协议 476 项及 66 个子测试均通过。
+**问题复现与修正**　旧版 `aa99946` 在省略 `programs` 的 `programmable.project.json` 上导入失败。补空数组后，审阅窗口仍漏掉 `protocols.programs`。本轮兼容省略的旧字段，审阅两个程序列表，按全局角色解析实际程序。A 的回放与 CSV 复核由 16/25 变为 25/25，全局选择、源码与角色更改撤销信任、拒绝错配回放由 0/4 变为 4/4。
+
+**M13 源码和解压版**　组合构建时读取 C 的模板，IPv4 发送、转发、接收都用 `std-ipv4-v2`。内核与协议 507 项及 66 个子测试、前端 31 项通过。17 组整网和 8 组跨拓扑实验共 14,942 条事件，逐组核对工程、完整回放内容和逐包 CSV，结果一致。单独检出 B 时也已同步模板，并新增一项复制转发程序的回归测试，前端共 32 项通过。单独构建与组合构建的 6 个前端文件逐字节相同。
 
 | 用例 | 操作与实测 | 证据 |
 | --- | --- | --- |
@@ -25,11 +27,11 @@
 | df | 8500 | R2 在 8724 丢弃，PC-A 在 8879 收到 ICMP 3/4，出口 MTU 620 B |
 | restored | 12000 | 主路恢复，经过 R1、R4，12263 交付 |
 
-在能读取这三个提交的 A 工作目录复跑。先按源码说明安装 Python 依赖，并按 B 锁文件准备 npm 离线缓存。`--verify` 可改为 `--package` 复核 Windows 解压版。先审阅三个提交及随附程序。
+在能读取这三个提交的 A 工作目录复跑。先按源码说明安装 Python 依赖，并按 B 锁文件准备 npm 离线缓存。以下命令复现清单中的 Windows 解压版。只测源码可改用 `--verify`。先审阅三个提交及随附程序。
 
 ```powershell
 $py = (Resolve-Path .venv\Scripts\python.exe).Path
-& $py -m netsim.integration --core 9baed74 --protocols ab9d25f --studio a5e8dd5 --with-studio --verify --trusted-local
+& $py -m netsim.integration --core 9baed74 --protocols 2435814 --studio 2d6dc73 --with-studio --package --trusted-local
 ```
 
 在生成的 `src` 目录用同一个 `$py` 执行以下命令。8792 已占用时按 [测试说明](README.md) 使用独立测试端口。每次运行会生成新的运行编号，截图写到 `studio/build/screenshots/`。

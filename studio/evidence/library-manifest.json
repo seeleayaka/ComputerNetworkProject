@@ -17,7 +17,7 @@
       "missing": []
     },
     "C": {
-      "commit": "ab9d25f3d7da825157d97b22bbce60206191d88f",
+      "commit": "2435814d0266e0af2a24524f18e5da2cb6900a60",
       "paths": [
         "protocols",
         "scenarios",
@@ -26,7 +26,7 @@
       "missing": []
     },
     "B": {
-      "commit": "a5e8dd5b93c75edae8f81150ede94bfad7cc833c",
+      "commit": "2d6dc73458498cc1c916b7dc8cb46e6a37437dbe",
       "paths": [
         "studio",
         "tests/studio"
@@ -44,6 +44,9 @@
     "离线安装前端依赖",
     "前端测试",
     "前端构建",
+    "Windows 打包",
+    "解压版协议对照",
+    "解压版跨拓扑协议库",
     "工程与回放核对",
     "工作台回放、协议选择与信任"
   ],
@@ -60,6 +63,7 @@
     "failures": []
   },
   "browserStatus": "not-run",
+  "archive": "src/dist/portable-vosytg3y/NetworkLab-Integration.zip",
   "cases": {
     "lan3": {
       "sent": 2,

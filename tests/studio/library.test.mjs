@@ -104,6 +104,27 @@ test('M05、M06 全局优先，撤回后恢复单机版本，删除实体不删�
   assert.equal(effectiveId(p, p.nodes.at(-1), 'bridge'), 'std-bridge');
 });
 
+test('IPv4 三个角色共享模板，另存转发版本后不影响发送、接收和旧工程', () => {
+  const base = standard.roles.ipv4.forward;
+  const template = program(standard, base);
+  assert.deepEqual(programmable.protocols.roles.ipv4, standard.roles.ipv4);
+  assert.deepEqual(program(programmable.protocols, base), template);
+  const draft = new Draft(programmable);
+  draft.trusted = true;
+  draft.edit(p => addVersion(p, 'ipv4', 'forward', { ...template, source: template.source + '\n# local copy\n' }));
+  assert.equal(draft.trusted, false);
+  const saved = checkDraft(JSON.parse(JSON.stringify(draft.data))).protocols;
+  const edited = program(saved, saved.roles.ipv4.forward);
+  assert.notEqual(edited.id, base);
+  assert.equal(edited.revision, template.revision + 1);
+  assert.equal(saved.roles.ipv4.send, base);
+  assert.equal(saved.roles.ipv4.receive, base);
+  assert.deepEqual(program(saved, base), template);
+  draft.undo();
+  assert.deepEqual(draft.data, programmable);
+  assert.equal(draft.trusted, false);
+});
+
 test('M03、M04、M11 两份实测回放同毫秒按事件顺序回退，决策与交付分开', () => {
   for (const [id, { project, message }] of Object.entries(samples)) {
     const run = new Replay(project, message);

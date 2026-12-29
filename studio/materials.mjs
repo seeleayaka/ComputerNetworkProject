@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 // An assembled checkout uses its own contracts. An isolated B checkout may still
 // contain the old D1 schemas. Read the reviewed commits without switching branches.
 const core = '9baed74e38c362b1ab208d9ace7ea07b99614321';
-const stack = 'ab9d25f3d7da825157d97b22bbce60206191d88f';
+const stack = '2435814d0266e0af2a24524f18e5da2cb6900a60';
 const root = resolve(process.env.STUDIO_LAB_ROOT || '..');
 const current = existsSync(join(root, 'contracts/v1/protocol-catalog.json'));
 const preset = existsSync(join(root, 'scenarios/standard.library.json'));
