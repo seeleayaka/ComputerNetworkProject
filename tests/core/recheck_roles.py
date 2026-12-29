@@ -89,6 +89,7 @@ def main():
     parser.add_argument("--trusted-local", action="store_true", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--exe", type=Path)
+    parser.add_argument("--device-roles", action="store_true", help="检查本机选择、控制流和五层联动")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -98,15 +99,19 @@ def main():
         for path in SAMPLES.glob("*.json"):
             require(read_json(cwd / "examples/protocols" / path.name) == read_json(path),
                     f"联调包内的协议样例与源码不符 {path.name}")
+    if args.device_roles:
+        from .device_cases import scenarios as cases, check as verify
+    else:
+        cases, verify = scenarios, check
     rows = []
-    for name, project in scenarios():
+    for name, project in cases():
         file = out / f"{name}.project.json"
         result = out / f"{name}.json"
         file.write_text(json.dumps(project, ensure_ascii=False, indent=2) + "\n", "utf-8")
         subprocess.run([*command, "run", file, "--stack", "protocols", "--trusted-local", "--output", result],
                        cwd=cwd, check=True, timeout=45)
         envelope = read_json(result, result=True)
-        counts = check(name, project, envelope)
+        counts = verify(name, project, envelope)
         rows.append([name, envelope["runId"], *counts])
         print(name, counts, flush=True)
     with (out / "summary.csv").open("x", encoding="utf-8-sig", newline="") as f:

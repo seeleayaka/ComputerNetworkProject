@@ -191,12 +191,16 @@ def browser_checks(work, port):
     if "--native-port" not in script.read_text("utf-8"):
         raise ValueError("此版浏览器脚本不支持显式端口")
     env = dict(os.environ, STUDIO_TEST_PORT=str(port), STUDIO_LAB_ROOT=str(work / "src"))
-    for suite in ("traffic", "capture", "chain"):
+    suites = ["traffic", "capture", "chain"]
+    if script.with_name("peers-live.mjs").is_file():
+        suites += ["devices", "peers", "services"]
+    for suite in suites:
+        print(f"浏览器复测 {suite}", flush=True)
         subprocess.run(["node", script, "--running", "--native-port", "--" + suite],
                        cwd=work / "src", env=env, check=True, timeout=300)
     builder = Path(__file__).resolve().with_name("recheck_build.mjs")
     subprocess.run(["node", builder, "--trusted-local"], cwd=work / "src", env=env, check=True, timeout=420)
-    print(f"已在本机 {port} 端口通过解压版业务、采集、组合实验和空白建网的浏览器检查", flush=True)
+    print(f"已在本机 {port} 端口通过解压版 {len(suites)} 组实验和空白建网的浏览器检查", flush=True)
 
 
 def main():
@@ -228,7 +232,10 @@ def main():
         print("超时、并发拒绝、三次取消、同连接重跑及断开释放通过", flush=True)
         count = events = 0
         with session() as ws:
-            for group, field in (("source-results", "cases"), ("source-roles", "roleCases")):
+            batches = [("source-results", "cases"), ("source-roles", "roleCases")]
+            if "deviceCases" in manifest:
+                batches.append(("source-devices", "deviceCases"))
+            for group, field in batches:
                 folder = work / group
                 cases = _results(folder)
                 require(cases.keys() == manifest[field].keys(), "回放清单与文件不一致")

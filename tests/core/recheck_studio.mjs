@@ -54,7 +54,8 @@ const base = (dir, id) => join(run, 'source-' + dir, id);
 const project = (dir, id) => read(base(dir, id) + '.project.json');
 const message = (dir, id) => read(base(dir, id) + '.json');
 let total = 0, passed = 0;
-for (const [dir, cases] of [['results', manifest.cases], ['roles', manifest.roleCases]]) {
+for (const [dir, cases] of [['results', manifest.cases], ['roles', manifest.roleCases],
+                           ['devices', manifest.deviceCases ?? {}]]) {
   for (const [id, recorded] of Object.entries(cases)) {
     total++;
     if (check(dir + '/' + id, () => {
@@ -62,6 +63,11 @@ for (const [dir, cases] of [['results', manifest.cases], ['roles', manifest.role
       const replay = new Replay(p, message(dir, id));
       assert.equal(replay.events.length, recorded.events);
       assert.deepEqual(replay.result.protocolRoles ?? {}, p.protocols?.roles ?? {});
+      if (dir === 'devices') {
+        const overrides = Object.fromEntries(p.nodes.filter(n => n.protocolRoles)
+          .map(n => [n.id, n.protocolRoles]));
+        assert.deepEqual(replay.result.deviceRoles ?? {}, overrides);
+      }
       const end = replay.seek(replay.events.length).counts;
       for (const key of ['sent', 'delivered', 'lost', 'fragments']) assert.equal(end[key], recorded[key], key);
       assert.equal(end.pending, 0);

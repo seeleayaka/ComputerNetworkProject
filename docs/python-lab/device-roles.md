@@ -1,10 +1,10 @@
 # 第三轮 · 逐设备选协议与分层仪表
 
-按用户追加的五层要求，本轮同时实现[五层独立实验与整网观察](five-layers.md)。下方角色矩阵增补三类设备的 line.send / receive、PC 的 dns.initiator / responder。先提供可独立运行的 DNS A 教学子集，通用注册机制仍为后续任务。
+设备支持的本机角色见下表。每个角色使用[五层独立实验与整网观察](five-layers.md)的同一组回调约定。应用层先支持 DNS 单次 A 查询。
 
 2026-12-29 · 开发依据 · A `0c8e7e0`、B `71481eb`、C `c379c3d` 起步 · [协议接口](protocols.md) · [多模块联调](module-tests.md)
 
-本轮优先完成设备配置与分层观察。可注册应用层服务排在其后。学生在协议库写一次 Python，在每台设备选择该设备需要的角色和版本。用同一段程序分别做单测、组合、整网实验。测量依据是运行时实际输入、结果和链路事件。设备名、端口名和动画均不进入程序定义。
+学生在协议库写一次 Python，在每台设备选择该设备需要的角色和版本。用同一段程序分别做单测、组合、整网实验。测量依据是运行时实际输入、结果和链路事件。设备名、端口名和动画均不进入程序定义。
 
 ## 1. 工程与选择
 
@@ -34,11 +34,11 @@ v1 增加可选的 `nodes[i].protocolRoles`。结构为协议 → 角色 → 版
 
 | 设备 | 可选角色，点号后为键 |
 | --- | --- |
-| PC `host` | ethernet.send / receive、arp.initiator / responder、ipv4.send / receive、udp.send / receive、icmp.receive |
-| 交换机 `switch` | ethernet.send / receive、bridge.forward |
-| 路由器 `router` | ethernet.send / receive、ppp.send / receive、arp.initiator / responder、ipv4.send / forward / receive、icmp.send / receive、udp.send / receive、rip.send / receive |
+| PC `host` | line.send / receive、ethernet.send / receive、arp.initiator / responder、ipv4.send / receive、udp.send / receive、icmp.receive、dns.initiator / responder |
+| 交换机 `switch` | line.send / receive、ethernet.send / receive、bridge.forward |
+| 路由器 `router` | line.send / receive、ethernet.send / receive、ppp.send / receive、arp.initiator / responder、ipv4.send / forward / receive、icmp.send / receive、udp.send / receive、rip.send / receive |
 
-可先配路由器角色再接线，只有具备对应介质、报文与上下层条件才会实际触发。ICMP 可编程接口当前负责差错，Echo 是单独的内置请求/应答业务，界面须注明覆盖范围。物理层观察实际帧、排队与传播，本轮不引入电压波形或逐比特调制。
+可先配路由器角色再接线，只有具备对应介质、报文与上下层条件才会实际触发。ICMP 可编程接口当前负责差错，Echo 是单独的内置请求/应答业务，界面须注明覆盖范围。物理层观察高低电平样值、实际帧、排队与传播。波形只表示数字编码，未模拟电压、噪声或衰减。
 
 ## 2. 运行时约定
 

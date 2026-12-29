@@ -40,6 +40,12 @@ def test_packaged_browser_checks_only_target_an_explicit_private_test_port(tmp_p
         assert options["env"]["STUDIO_TEST_PORT"] == "59351"
         assert options["env"]["STUDIO_LAB_ROOT"] == str(tmp_path / "src")
         assert options["cwd"] == tmp_path / "src" and options["check"]
+    js.with_name("peers-live.mjs").write_text("// five layers", encoding="utf-8")
+    called.clear()
+    browser_checks(tmp_path, 59351)
+    assert [cmd[-1] for cmd, _ in called] == [
+        "--traffic", "--capture", "--chain", "--devices", "--peers", "--services", "--trusted-local",
+    ]
 
 
 def test_snapshot_is_pinned_and_only_exports_owned_committed_files(tmp_path, monkeypatch):

@@ -2,6 +2,8 @@
 
 完整初版的使用与验收从 `docs/python-lab/handoff.md` 开始。以下步骤用于源码安装、独立复算和重新构建。
 
+[五层实验](docs/python-lab/five-layers.md)和[本机协议配置](docs/python-lab/device-roles.md)可在同一个工作台操作。零设备实验从“分层仪表”进入。整网实验用“时序”的完整记录采集内置和自编实现的真实输入输出。
+
 在“源程序”目录中打开 PowerShell。开发和复测使用 Windows x64、CPython 3.12.16、UTF-8。运行时依赖与测试工具版本记录在 `requirements-dev.lock`。首次安装需要网络或预先准备的离线依赖。解压后立即使用的版本在另一个“可直接运行程序”目录。
 
 ```powershell

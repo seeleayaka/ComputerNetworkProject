@@ -2,13 +2,33 @@
 
 使用者先看[操作与反馈](handoff.md)。以下为开发组的重建和回归步骤。单独检出 `lab/core` 能检查工程并运行同网段联调栈。完整平台需要同时装入协议实现和网页。
 
+## 408 五层版本
+
+在 `lab/core` 中抓取 `lab/studio` 和 `lab/protocols`。先按下列命令检查导出的提交和输入。审阅通过后使用同一组提交号再执行打包，本机 Python 和 Node 环境见[源码说明](source.md)。
+
+```powershell
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+git fetch origin lab/studio lab/protocols
+$refs = @("--core", (git rev-parse HEAD), "--studio", (git rev-parse origin/lab/studio), "--protocols", (git rev-parse origin/lab/protocols))
+& $py -m netsim.integration @refs --with-studio --prepare
+```
+
+```powershell
+& $py -m netsim.integration @refs --with-studio --package --trusted-local
+if ($LASTEXITCODE -ne 0) { throw "装配或复测失败" }
+$run = Read-Host "本轮装配目录"
+& $py -m tests.core.recheck_service --run $run --trusted-local --port 59351 --browser
+```
+
+`manifest.json` 中 `cases`、`roleCases` 保留原 25 组，`deviceCases` 增加 13 组。[联调手册](module-tests.md)列出需核实的协议输入、反例及对应指标。浏览器与服务复测独立于装配，须分别记录结果。
+
 ## 第二轮联调
 
 在 A 的根目录按[开发环境说明](source.md)准备 Python 3.12、Node 和离线构建依赖。审阅三个提交及本地测试程序后运行。这里的 `HEAD` 指本页所属的完整测试版本，重现某次交付时把三个引用都固定为对应的提交号。
 
 ```powershell
 $py = (Resolve-Path .\.venv\Scripts\python.exe).Path
-& $py -m netsim.integration --core HEAD --protocols c379c3d --studio 71481eb --with-studio --package --trusted-local
+& $py -m netsim.integration --core 209db17 --protocols c379c3d --studio 71481eb --with-studio --package --trusted-local
 if ($LASTEXITCODE -ne 0) { throw "装配或源码与解压版对照失败" }
 $run = Read-Host "输入本轮目录的完整路径"
 & $py -m tests.core.recheck_service --run $run --trusted-local --port 59351 --browser

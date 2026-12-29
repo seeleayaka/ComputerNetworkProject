@@ -1,0 +1,166 @@
+"""Integrated comparisons for 408 layers, each using the same editable project format."""
+from copy import deepcopy
+
+from netsim.extract import extract
+from netsim.report import report
+from netsim.runner.chain import chain
+from netsim.wire.files import read_json
+from .recheck_roles import ROOT, require
+
+
+def scenario(name):
+    return read_json(ROOT / f"scenarios/roles-{name}.project.json")
+
+
+def node(project, name):
+    return next(n for n in project["nodes"] if n["id"] == name)
+
+
+def choose(project, name, protocol, role, program):
+    roles = node(project, name).setdefault("protocolRoles", {})
+    roles.setdefault(protocol, {})[role] = program
+
+
+def program(project, protocol):
+    library = read_json(ROOT / f"contracts/v1/experiments/{protocol}-peer.experiment.json")["protocols"]
+    p, = library["programs"]
+    project["protocols"]["programs"].append(p)
+    return p["id"]
+
+
+def scenarios():
+    # Keep the single-variable variants next to their original editable input.
+    yield "udp-versions", scenario("lan")
+    lan = scenario("lan")
+    choose(lan, "B", "udp", "receive", None)
+    yield "udp-one-off", lan
+    yield "rip-idle", scenario("rip")
+    rip = scenario("rip")
+    link = next(item for item in rip["links"] if item["a"]["portId"] == item["b"]["portId"] == "wan")
+    rip["actions"] = [dict(linkId=link["id"], up=False, tMs=1000),
+                      dict(linkId=link["id"], up=True, tMs=2500)]
+    yield "rip-outage", rip
+    yield "line-native", scenario("builtin")
+    line = scenario("builtin")
+    line["protocols"] = dict(format="python-lab-protocols", version=1, roles={}, programs=[])
+    codec = program(line, "line")
+    for endpoint in ("A", "B"):
+        for role in ("send", "receive"):
+            choose(line, endpoint, "line", role, codec)
+    yield "line-pair", line
+    disabled = deepcopy(line)
+    choose(disabled, "B", "line", "receive", None)
+    yield "line-off", disabled
+    mismatch = deepcopy(line)
+    del node(mismatch, "B")["protocolRoles"]["line"]["receive"]
+    yield "line-mismatch", mismatch
+    yield "dns-native", scenario("dns")
+    off = scenario("dns")
+    choose(off, "H2", "dns", "responder", None)
+    yield "dns-off", off
+    lost = scenario("dns")
+    lost["settings"]["dropOnce"] = dict(nodeId="R2", portId="wan", flowId="lookup", ordinal=1, fragmentIndex=2)
+    yield "dns-lost-reply", lost
+    # Globally select the reviewed codecs. Only hosts run DNS. The same line
+    # code is applied to every hop, including the two routers' PPP interfaces.
+    stack = scenario("dns")
+    stack["protocols"] = read_json(ROOT / "scenarios/standard.library.json")
+    code = program(stack, "line")
+    stack["protocols"]["roles"]["line"] = dict(send=code, receive=code)
+    dns = program(stack, "dns")
+    choose(stack, "H1", "dns", "initiator", dns)
+    choose(stack, "H2", "dns", "responder", dns)
+    yield "five-layers", stack
+    split = deepcopy(stack)
+    split["flows"][0]["traffic"]["name"] = "n" * 63
+    split["flows"][0]["ipBytes"] = 109
+    for p in node(split, "R1")["ports"]:
+        if p["id"] == "wan":
+            p["mtu"] = 68
+    yield "five-fragmented", split
+
+
+def _retest(project, envelope, calls):
+    seen = set()
+    for item in calls:
+        data = item["data"]
+        key = (data["protocol"], data["callback"])
+        if key in seen or key[0] not in ("line", "dns"):
+            continue
+        seen.add(key)
+        require(data["programId"] and not data.get("builtin"), f"没有使用所选程序 {key}")
+        original = extract(envelope, project, seq=item["seq"], part="experiment")
+        step, = chain(dict(experiment=original))["steps"]
+        require(step["programId"] == data["programId"] and step["inputs"] == data["inputs"]
+                and step["differences"] == [], f"整网提取后输入输出不一致 {key}")
+    require(seen == {("line", "on_encode"), ("line", "on_decode"), ("dns", "on_query"),
+                     ("dns", "on_request"), ("dns", "on_response")}, "缺少可复测的物理层或应用层回调")
+
+
+def _dns(name, summary, envelope, project, calls):
+    client, absent = summary["dns"]
+    if name == "dns-off":
+        require(all(item["phase"] == "lost" for item in summary["dns"]), "禁用服务端仍收到应答")
+        return
+    require(absent["phase"] == "returned" and absent["address"] is None and absent["rttMs"],
+            "名称不存在也应收到响应")
+    if name == "dns-lost-reply":
+        require(client["phase"] == "reply" and client["rttMs"] is None and client["address"] is None,
+                "回程丢片不应被算成已解析")
+        group, = summary["fragmentRx"]
+        require(group["direction"] == "reply" and group["unseenRanges"] == [[48, 50]],
+                "应答缺片范围错误")
+        return
+    require(client["phase"] == "returned" and client["address"] == "192.0.2.7" and client["rttMs"],
+            "正向应答与本机记录不符")
+    before = report(envelope, seq=client["events"][-1] - 1)["dns"][0]
+    require(before["address"] is None and before["rttMs"] is None, "提前显示了解析结果")
+    if name.startswith("five-"):
+        protocols = {e["data"]["protocol"] for e in calls if e["traceId"] == client["traceId"]}
+        require(protocols >= {"dns", "udp", "ipv4", "ethernet", "ppp", "line"}, "缺少真实跨层调用")
+        if name == "five-layers":
+            _retest(project, envelope, calls)
+        else:
+            groups = {g["direction"]: g for g in summary["fragmentRx"]}
+            require({k: v["payloadBytes"] for k, v in groups.items()} == {"request": 89, "reply": 105}
+                    and all(not g["unseenRanges"] for g in groups.values()), "双向分片与接收记录不一致")
+
+
+def check(name, project, envelope):
+    summary = report(envelope, project=project)
+    metrics = summary["metrics"]
+    events = envelope["payload"]["events"]
+    calls = [e for e in events if e["kind"] == "PROTOCOL"]
+    if name.startswith("udp-"):
+        expected = 4 if name == "udp-versions" else 2
+        versions = {(e["nodeId"], e["data"]["programId"]) for e in calls
+                    if (e["data"]["protocol"], e["data"]["role"]) == ("udp", "receive")}
+        want = {("C", "count-udp-v2")}
+        if name == "udp-versions":
+            want.add(("B", "std-udp"))
+        require(versions == want, "两台接收设备的版本未隔离")
+    elif name.startswith("rip-"):
+        expected = 0
+        require(metrics["sent"] == 0 and not project["flows"] and any(e["kind"] == "RIP_RX" for e in events)
+                and any(e["kind"] == "ROUTE" for e in events), "零业务流时未观察到路由控制交换")
+        if name == "rip-outage":
+            require([e["data"]["up"] for e in events if e["kind"] == "LINK"] == [False, True],
+                    "缺少断线或恢复")
+    elif name.startswith("line-"):
+        expected = int(name in ("line-native", "line-pair"))
+        if name == "line-native":
+            require(all(e["data"]["builtin"] for e in calls), "未选程序时应观测内置处理")
+        if name == "line-pair":
+            encode = [e["data"] for e in calls if e["data"]["protocol"] == "line"
+                      and e["data"]["role"] == "send"]
+            require(encode and all(len(d["outputs"]["raw"]) == 2 * len(d["inputs"]["payload"])
+                                   for d in encode), "物理层没有产生双倍的样值")
+        if not expected:
+            reason = "disabled_line_receive" if name == "line-off" else "line_decode_mismatch"
+            require(any(e["kind"] == "DROP" and e["data"]["reason"] == reason for e in events),
+                    "物理层未在本端停止")
+    else:
+        expected = 0 if name == "dns-off" else 2
+        _dns(name, summary, envelope, project, calls)
+    require(metrics["delivered"] == expected and not metrics["pending"], f"{name} 交付状态错误")
+    return [metrics[k] for k in ("sent", "delivered", "lost", "fragments")]

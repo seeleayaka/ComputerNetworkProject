@@ -142,7 +142,7 @@ def _check_studio(work, manifest, env):
             raise ValueError("工作台复核失败清单无效")
     except (KeyError, TypeError) as exc:
         raise ValueError("工作台复核结果不完整") from exc
-    if (replays["total"] != len(manifest["cases"]) + len(manifest["roleCases"])
+    if (replays["total"] != sum(len(manifest.get(k, {})) for k in ("cases", "roleCases", "deviceCases"))
             or checks["total"] < 4):
         raise ValueError("工作台复核数量与联调清单不符")
     result.update(replays=replays, checks=checks, failures=failures)
@@ -180,6 +180,10 @@ def _verify(work, manifest, package):
     with_roles = (src / "tests/core/recheck_roles.py").is_file()
     if with_roles:
         run("跨拓扑协议库和物理参数", *roles, "--out", role_source)
+    with_devices = with_roles and (src / "tests/core/device_cases.py").is_file()
+    device_source, device_portable = work / "source-devices", None
+    if with_devices:
+        run("本机选择与 408 五层联动", *roles, "--device-roles", "--out", device_source)
     layers = (*py, "tests.core.recheck_layers", "--trusted-local")
     with_layers = ((src / "tests/core/recheck_layers.py").is_file()
                    and (src / "scenarios/traffic.project.json").is_file())
@@ -213,6 +217,9 @@ def _verify(work, manifest, package):
         if with_roles:
             role_portable = work / "exe-roles"
             run("解压版跨拓扑协议库", *roles, "--exe", exe, "--out", role_portable)
+        if with_devices:
+            device_portable = work / "exe-devices"
+            run("解压版设备与五层联动", *roles, "--device-roles", "--exe", exe, "--out", device_portable)
         if with_layers:
             run("解压版整网输入独立复测", *layers, "--exe", exe, "--out", work / "exe-layers")
             if (read_json(work / "source-layers/summary.json")
@@ -222,6 +229,8 @@ def _verify(work, manifest, package):
     manifest["cases"] = audit(source, portable)
     if with_roles:
         manifest["roleCases"] = audit(role_source, role_portable)
+    if with_devices:
+        manifest["deviceCases"] = audit(device_source, device_portable)
     manifest["passed"].append(manifest["step"])
     manifest["recordingsStatus"] = "verified"
     if studio:
@@ -271,7 +280,7 @@ def main(argv=None, *, root=ROOT):
         manifest.pop("step")
     finally:
         (work / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", "utf-8")
-    count = len(manifest.get("cases", {})) + len(manifest.get("roleCases", {}))
+    count = sum(len(manifest.get(k, {})) for k in ("cases", "roleCases", "deviceCases"))
     print("+".join(included), manifest["status"], f"共 {count} 组对照")
 
 

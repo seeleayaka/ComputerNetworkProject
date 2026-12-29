@@ -1,6 +1,6 @@
 # 协议编程接口 v1
 
-[第三轮设备覆盖与内置采集](device-roles.md)扩展了工程选择、事件和提取规则。独立程序的方法签名不变。旧工程无覆盖时继续按本页原有优先级运行。
+[第三轮设备覆盖与内置采集](device-roles.md)扩展了工程选择、事件和提取规则。[五层约定](five-layers.md)增加 line 和 dns 的五个方法。原有程序的方法签名不变。旧工程无覆盖时继续按本页原有优先级运行。
 
 [设计入口](README.md) · [联调步骤](module-tests.md) · [机器可读目录](../../contracts/v1/protocol-catalog.json) · [协议库 Schema](../../contracts/v1/protocols.schema.json) · [示例](../../contracts/v1/protocols/)
 
@@ -27,7 +27,7 @@ python -m netsim protocol --library $lib --test resolve.json --trusted-local
 
 | 事件中的取值 | 对应测试 |
 | --- | --- |
-| PROTOCOL.data | 直接复制 protocol、role、callback、inputs。原返回为 action、reason 和展开的 outputs。关闭的 ARP 应答没有实际调用，不提供复测 |
+| PROTOCOL.data | 直接复制 protocol、role、callback、inputs。原返回为 action、reason 和展开的 outputs。内置处理可看输入输出。仅有可追溯 Python 版本的调用能提取复测。PROTOCOL_OFF 不调用程序 |
 | SWITCH.data | `bridge.forward.on_frame`，取 inputs 中学习前的 fdb 和有序 ports，原返回为 learn、outputs、reason |
 | RIP_RX.data.entries[i] | `rip.receive.on_entry`，取该项 inputs 中应用前的 current。原返回为 action、metric 取 decisionMetric、reason。ignore 和 refresh 允许 metric 为空，candidate 是另一项数值 |
 
@@ -37,12 +37,12 @@ python -m netsim protocol --library $lib --test resolve.json --trusted-local
 
 - B 先读 `protocol-catalog.json`，遍历 `protocols[协议][角色][]`，按 `inputs` 顺序生成方法签名，显示 `outputs`、`actions` 和可选方法标记 `optional`。同样的数据由本机 `GET /api/v1/protocols` 提供。离线样例不依赖服务器。
 - C 在 Python 中用 `netsim.api.check_protocol(实例, 协议, 角色, 回调名, **输入快照)` 做单测。参数名和返回字段与目录完全一致。内置实现与改写程序应使用同一组测试输入。
-- 目录中 `coreRoles` 只标出内核原有的四个角色。A `4ddfa82` 配 C `b9ca881` 的 `protocols-v1` 栈已接入全部 16 个角色。只提供 D1 样例时不能执行程序，省略 `--stack protocols` 的同网段联调模式无法运行完整库。未接入的服务拒绝所选角色。
+- `coreRoles` 列出内核适配的 ARP 两端、交换转发、RIP 接收和 line 两端。完整的 `protocols-v1` 栈接入 20 个角色和 22 个回调。DNS 由 C 的注册函数调用 `Registry.support_dns()` 声明。标准库保留原有 16 个角色。`line-peer` 和 `dns-peer` 自带其余 4 个角色所用的源码。
 - 空画布通过 `GET /api/v1/protocols/standard` 读取[标准库](https://github.com/seeleayaka/ComputerNetworkProject/blob/b9ca8812ddbb0150c1f141d10cb2f14d2bdf26cc/scenarios/standard.library.json)，本地也可直接打开 `scenarios/standard.library.json`。缺少有效库时接口返回 404。完整示例在 `scenarios/programmable.project.json`。两份文件由 C 的 `scenarios/build.py` 从相同模板生成。
 
 ### 可以直接拿来联调的数据
 
-- [17 个回调的输入与返回](../../contracts/v1/protocols/callback-cases.json)中，每项 `case` 可放入 `protocol.test` 的同名字段，同时提供选中相应角色的协议库。配对的 `result` 是这个算例的一种合法输出。自编程序可有不同决策，接入整网仍需验证协议之间的实际调用。
+- [22 个回调的输入与返回](../../contracts/v1/protocols/callback-cases.json)中，每项 `case` 可放入 `protocol.test` 的同名字段，同时提供选中相应角色的协议库。配对的 `result` 是这个算例的一种合法输出。自编程序可有不同决策，接入整网仍需验证协议之间的实际调用。
 - [仪表字段表](../../contracts/v1/protocols/instruments.json)用 `callbackFields` 描述程序返回字段，用 `events` 描述每类事件的 data 字段和建议视图。状态补丁 patch 单独回放。按 `units` 标注单位，十六进制串每两个字符为 1 B，片偏移乘 8 得到字节位置。保留 0，缺值显示为未提供。
 - [正常应答](../../contracts/v1/protocols/arp.replay.json)和[静默应答](../../contracts/v1/protocols/quiet.replay.json)来自 A `cfec282` 与 C `549d12b` 的两主机实跑，只替换了外层 runId。回到 seq 6，原报仍在等待。前进到 seq 7，分别显示 reply 和 ignore。继续播放才会看到交付或超时。
 

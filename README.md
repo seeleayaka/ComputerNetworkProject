@@ -2,13 +2,13 @@
 
 从空画布添加 PC、交换机和路由器，也可以先打开协议库，不接设备就试运行 Python 回调。组合实验将上一步的真实输出传给下一步。整网实验使用同一套程序，能从回放提取实际输入并逐字段比较结果。校园网链路故障恢复与 IPv4 分片是用这套平台复现的综合课题。
 
-**[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
+**[408 五层实验](docs/python-lab/five-layers.md)** · [逐设备配置协议](docs/python-lab/device-roles.md) · **[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
 
 **[第二版开发规划](docs/python-lab/iteration-2.md)** · 协议独立复测、跨层组合和整网实验的范围、分工、七日安排与验收依据。
 
 **开发组从这里同步**　[当前设计](docs/python-lab/README.md) · [协议编程与服务接口](docs/python-lab/protocols.md) · [多模块联调](docs/python-lab/module-tests.md) · [机器可读回调目录](contracts/v1/protocol-catalog.json)
 
-独立协议库按角色选择版本，实验运行时按实际报文触发。完整栈支持 8 种协议、16 个角色、17 个回调。UDP 可按流设置端口和载荷，内置 ICMP Echo 支持回执、静默和双向分片。旧工程继续兼容。
+完整目录有 10 种协议或编码服务、20 个角色、22 个回调。标准库保留原有的 16 个角色，物理层和 DNS 模板另带 4 个角色。每台设备可分别继承、换版本或关闭支持的角色。零设备时从“分层仪表”直接做同层实验。整网运行时开启完整记录，按层、按设备、按业务查实际输入和输出。
 
 **[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
 
