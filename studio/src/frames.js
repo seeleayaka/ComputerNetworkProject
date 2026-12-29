@@ -2,7 +2,7 @@ import { displayHex } from './report.js';
 import { direction } from './traffic.js';
 
 export const byte = (h, at, n = 1) => parseInt(h.slice(2 * at, 2 * (at + n)), 16);
-const ip = (h, at) => [0, 1, 2, 3].map(i => byte(h, at + i)).join('.');
+export const ip = (h, at) => [0, 1, 2, 3].map(i => byte(h, at + i)).join('.');
 const mac = h => h.match(/../g)?.join(':') || '未记录';
 
 // Read only bytes actually recorded by a TX event. No packet is generated here.
@@ -37,13 +37,16 @@ export function frameFields(d) {
     }
   }
   if (!payload.startsWith('45') || payload.length < 40) return { fields };
-  const h = payload.slice(0, 40);
+  return { fields, header: ipv4Header(payload.slice(0, 40)) };
+}
+
+export function ipv4Header(h) {
   const flags = byte(h, 6, 2);
-  return { fields, header: {
+  return {
     hex: h, src: ip(h, 12), dst: ip(h, 16), ttl: byte(h, 8), protocol: byte(h, 9),
     ident: byte(h, 4, 2), len: byte(h, 2, 2), df: !!(flags & 0x4000), mf: !!(flags & 0x2000),
     offset: flags & 8191, checksum: byte(h, 10, 2),
-  } };
+  };
 }
 
 // Destination RX demonstrates reception, not acceptance into a reassembly buffer.

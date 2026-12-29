@@ -4,6 +4,7 @@ import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
+import { captureEvidence, echoEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 
 export function upperBound(items, tMs) {
@@ -244,7 +245,8 @@ function verify(project, result) {
     } else if (kind === 'REASSEMBLED') {
       const related = d.relatedSeq ?? [];
       expect(sends.has(trace) && new Set(related).size === related.length &&
-        related.every(id => id < seq && events[id - 1].traceId === trace && events[id - 1].nodeId === nodeId),
+        related.every(id => id < seq && events[id - 1].kind === 'RX' &&
+          events[id - 1].traceId === trace && events[id - 1].nodeId === nodeId),
       '重组事件归属无效');
     } else if (kind === 'DELIVER' || kind === 'LOST') {
       const sent = sends.get(trace);
@@ -266,7 +268,10 @@ function verify(project, result) {
   let i = 0;
   for (const [trace, { event, fragments: count, target }] of sends) {
     const p = metrics.packets[i++], terminal = done.get(trace);
-    if (event.data.traffic?.kind === 'echo') checkEcho(traces.get(trace), event, target, terminal);
+    if (event.data.traffic?.kind === 'echo') {
+      checkEcho(traces.get(trace), event, target, terminal);
+      echoEvidence(traces.get(trace), events, event);
+    }
     requireAt(p.traceId === trace && p.flowId === event.data.flowId && p.ordinal === event.data.ordinal &&
       p.sentMs === event.tMs && p.doneMs === terminal.tMs && p.fragments === count &&
       p.status === (terminal.kind === 'LOST' ? 'lost' : 'delivered') &&
@@ -277,6 +282,7 @@ function verify(project, result) {
     checkLossEndpoint(p, terminal, events, control, i - 1);
   }
   checkInjection(project, result, traces);
+  captureEvidence(project, result);
   return traces;
 }
 

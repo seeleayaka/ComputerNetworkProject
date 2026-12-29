@@ -49,6 +49,7 @@ export function displayHex(hex) {
 }
 
 export function checksum(hex) {
+  if (hex.length % 4 === 2) hex += '00';
   let sum = 0;
   for (let i = 0; i < hex.length; i += 4) {
     sum += parseInt(hex.slice(i, i + 4), 16);
