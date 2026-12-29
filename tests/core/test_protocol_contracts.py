@@ -8,6 +8,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from netsim.api import BadDecision, check_protocol, protocol_catalog
+from netsim.api.protocols import callbacks
 from netsim.hardware import CONTRACTS
 from netsim.report import compare, report
 from netsim.runner import probe_frames
@@ -38,6 +39,34 @@ def test_catalog_and_generated_samples_are_reproducible_and_do_not_require_hardw
     quiet, standard = read("quiet"), read()
     quiet["roles"]["arp"]["responder"] = "arp-v1"
     assert quiet == standard
+
+
+def test_repeated_rip_input_rechecks_types_and_invokes_program_each_time():
+    class Program:
+        calls = 0
+
+        def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):
+            self.calls += 1
+            return dict(action="install", metric=self.calls, reason="按次调整")
+
+    class Address(str):
+        pass
+
+    fields = callbacks("rip", "receive")
+    fields[0]["inputs"].clear()
+    fields[0]["actions"].remove("install")
+    assert callbacks("rip", "receive") == protocol_catalog()["protocols"]["rip"]["receive"]
+    policy = Program()
+    values = dict(ingress="ppp0", neighbor_ip="10.0.0.2", entry=dict(prefix="172.20.0.0/24", metric=1),
+                  current=None, now_ms=30)
+    results = [check_protocol(policy, "rip", "receive", "on_entry", **values) for _ in range(2)]
+    assert [r["metric"] for r in results] == [1, 2]
+    for bad in [dict(neighbor_ip=Address(values["neighbor_ip"])), dict(neighbor_ip=[]),
+                dict(neighbor_ip="10.0.0.256"), dict(entry=dict(prefix=Address("172.20.0.0/24"), metric=1)),
+                dict(entry=dict(prefix="172.20.0.1/24", metric=1)), dict(entry=dict(prefix=[], metric=1))]:
+        with pytest.raises(ValueError):
+            check_protocol(policy, "rip", "receive", "on_entry", **(values | bad))
+    assert policy.calls == 2
 
 
 def test_independent_arp_source_and_three_callbacks():

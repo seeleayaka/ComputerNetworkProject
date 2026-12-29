@@ -70,20 +70,25 @@ def protocol_catalog():
             "coreRoles": [f"{p}.{r}" for p, r in sorted(CORE_ROLES)]}
 
 
-def callbacks(protocol, role):
+def _specs(protocol, role):
     try:
-        return deepcopy(_ROLES[protocol][role])
+        return _ROLES[protocol][role]
     except KeyError:
         raise ValueError("未知的协议或角色") from None
 
 
+def callbacks(protocol, role):
+    """External consumers may edit their copy without changing dispatch."""
+    return deepcopy(_specs(protocol, role))
+
+
 def _freeze(value):
+    if value is None or type(value) in (str, int, bytes, bool):
+        return value
     if isinstance(value, Mapping):
         return MappingProxyType({k: _freeze(v) for k, v in value.items()})
     if isinstance(value, (list, tuple)):
         return tuple(map(_freeze, value))
-    if value is None or type(value) in (str, int, bytes, bool):
-        return value
     raise ValueError("协议参数只能包含不可变值和只读快照")
 
 
@@ -180,7 +185,7 @@ def _validate_output(data, spec):
 
 def check_protocol(program, protocol, role, callback, **inputs):
     """Run a pre-instantiated Python policy on a topology-free input snapshot."""
-    spec = next((s for s in callbacks(protocol, role) if s["callback"] == callback), None)
+    spec = next((s for s in _specs(protocol, role) if s["callback"] == callback), None)
     if not spec or inputs.keys() != set(spec["inputs"]):
         raise ValueError("协议入口或输入字段不匹配")
     _fields.integer(inputs["now_ms"], "now_ms", -10_000, 120_000)
