@@ -1,5 +1,37 @@
 # 工作台操作图与复测记录
 
+## X-07 未分片判失路径核验
+
+2026-12-29，Windows x64，CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。按 [A 的复测要求](https://github.com/seeleayaka/ComputerNetworkProject/blob/8914c811de664189bee6f2f22d834cacaa595ec3/docs/python-lab/x-feedback.md?plain=1#L20-L33)组装 A `8914c81`、[B `d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a84409bf10da93ab2e7b9826fcf7125141261)、C `2435814`。以下为 B 自测。
+
+修复前，`3672aa5` 的源码页和解压版各有 8 次损坏导入进入确认框。修复后，两端均能打开两份正常记录，并在确认前拒绝全部 8 次截短。每条路径各做两种改动，只留起点或只删终点，再分别通过整轮回放和原始事件配对导入。
+
+| 正常记录 | 原报路径及本机事件序号 | 截短时的错误位置 |
+| --- | --- | --- |
+| `ttl1` 第 1 报 | PC-A → S1 → R1。收帧 23、丢弃 24、判失 33 | `/payload/metrics/packets/0/path` |
+| `programmable` 第 4 报 | PC-A → S1 → R1 → R2。收帧 707、协议决策 708 和 709、丢弃 710、判失 1128 | `/payload/metrics/packets/3/path` |
+
+- A 的离线脚本在终点核对旧轮。B 的[实连测试](../tests/studio/guard-live.mjs)分别停在第 24 和 710 条事件，源码服务和 Windows 解压版各拦截 8/8 次，草稿、游标和逐包 CSV 保持不变。X-04 的虚构跳转仍定位到 `/payload/metrics/packets/2/path/1`。
+- [逐段截短](../tests/studio/recheck.mjs)共拦截 109/109 次，其中 TTL 耗尽 10、DF 超 MTU 39、无路由 60。Python 和 EXE 的 `report` 各通过 2 份正常记录，拒绝 4 份损坏记录，未写出错误 CSV。[边界用例](../tests/studio/loss-path.test.mjs)覆盖丢帧、过滤副本、控制帧、因果记录缺失及分片超时。
+- 三方联调的 25 组输入及完整回放一致，共 280 份原报、14,942 条事件。逐包 CSV 25/25，角色与信任 4/4。前端 51 项、内核与协议 543 项及 66 个子测试通过。打包时提示缺少可选的 `tzdata`，虚拟时钟使用整数毫秒。
+- 源码页与解压版均通过 M16、M17 的五类场景和十组对照。另在源码服务实跑 19 轮、核对 12 组。H2 到 PC-B 在 R1–R4 断开前、期间和恢复后分别交付 10、12、8 份，指定丢片后仅第 11 报重组超时。
+
+**复现方法**　在已审阅的 A 工作区用上述提交执行 `python -m netsim.integration --core 8914c81 --protocols 2435814 --studio d06a844 --with-studio --package --trusted-local`。进入生成的 `src` 目录后运行下列命令。实连时按 [README](README.md#开发自测) 为源码服务选空闲测试端口。已核对同版解压程序在本机运行时，再执行 `node tests/studio/live.mjs --running --guards`。
+
+```powershell
+$page = "../unpacked/NetworkLab-Integration/可直接运行程序/_internal/studio/dist/index.html"
+node tests/core/recheck_loss_paths.mjs ..
+node tests/core/recheck_loss_paths.mjs .. $page
+node tests/studio/recheck.mjs ../source-results ../exe-results
+node tests/studio/recheck.mjs ../source-roles ../exe-roles
+node tests/core/recheck_scenarios.mjs ..
+node tests/core/recheck_scenarios.mjs .. --page $page
+npm.cmd --prefix studio run test:browser
+node tests/studio/live.mjs
+node tests/studio/live.mjs --guards
+node tests/studio/live.mjs --contrasts
+```
+
 ## M16、M17 工程对照与回放核验
 
 2026-12-29 在 Windows x64 上按提交组合 A `552c2fb`、B `4cce656`、C `2435814`。使用 CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。[完整浏览器输出](evidence/m16-m17/browser.md)和[两端运行编号、逐包记录、前端文件摘要](evidence/m16-m17/results.json)对应本次组装。A 的自动清单不运行浏览器，浏览器检查另行执行。
