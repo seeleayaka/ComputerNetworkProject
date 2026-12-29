@@ -130,6 +130,22 @@ def test_select_only_existing_calls(kwargs):
         extract(bundle(), **kwargs)
 
 
+@pytest.mark.parametrize("detached", [True, False])
+def test_arp_capture_cannot_detach_receive_or_change_both_request_labels(detached):
+    replay = bundle()
+    events = replay["message"]["payload"]["events"]
+    if detached:
+        decision = next(e for e in events if e["data"].get("callback") == "on_request")
+        decision["parentSeq"] = None
+        decision["data"]["inputs"]["sender_ip"] = "192.168.1.77"
+    else:
+        decision = next(e for e in events if e["data"].get("callback") == "on_resolve")
+        operation = events[decision["seq"]]
+        operation["data"]["targetIp"] = decision["data"]["inputs"]["target_ip"] = "192.168.1.77"
+    with pytest.raises(WireError, match="ARP"):
+        extract(replay, seq=decision["seq"], part="experiment")
+
+
 def test_cli_never_runs_an_imported_source_or_overwrites_output(tmp_path):
     from netsim.wire.calls import source_digests
     replay = bundle()

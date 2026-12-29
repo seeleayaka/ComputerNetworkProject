@@ -30,6 +30,8 @@ def _library(project, case, version):
 
 
 def _pair(data, project):
+    if not isinstance(data, dict):
+        raise WireError("/message", "回放消息必须是 JSON 对象")
     if data.get("format") == "python-lab-replay":
         if (project is not None or type(data.get("version")) is not int or data["version"] != 1
                 or set(data) != {"format", "version", "project", "message"}):

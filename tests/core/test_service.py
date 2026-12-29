@@ -130,6 +130,19 @@ def test_experiment_presets_and_preview_cannot_execute(local):
         assert read(ws)["payload"]["code"] == "UNTRUSTED"
 
 
+def test_extract_rejects_non_object_messages_before_accessing_fields(local):
+    valid = app.sample("lan3.project.json")
+    for project, message in (({}, None), ({}, []), (valid, None), (valid, 1), (valid, "bad")):
+        request = Request(app.ORIGIN + "/api/v1/extract",
+                          data=json.dumps(dict(project=project, message=message)).encode(),
+                          headers={"Content-Type": "application/json", "Origin": app.ORIGIN})
+        with pytest.raises(HTTPError) as rejected:
+            build_opener(ProxyHandler({})).open(request, timeout=5)
+        assert rejected.value.code == 422
+        assert json.load(rejected.value)["detail"]["path"] == "/message"
+    assert get("/api/v1/health")["status"] == "ready"
+
+
 def test_chain_shares_socket_with_capture_and_recovers_from_invalid_graph():
     with loopback(trusted_local=True), session() as ws:
         experiment = get("/api/v1/experiments/arp")

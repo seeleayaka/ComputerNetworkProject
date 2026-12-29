@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
-from .evidence import EchoState, check_arp_input, check_echo, check_headers
+from .evidence import (EchoState, check_arp_input, check_arp_send, check_echo, check_echo_body,
+                       check_headers, check_routes, check_split)
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import Roles
@@ -261,7 +262,9 @@ def check_completed(result: Completed):
                     or (event.kind != "ARP" and event.parentSeq in control)):
                 control.add(event.seq)
         if isinstance(data, ProtocolDecision):
-            check_arp_input(event, result, path)
+            check_arp_input(event, result, path, from_send=trace in sends)
+            if data.callback == "on_encode" and data.protocol == "ethernet":
+                check_arp_send(event, result.events, path)
             versions = result.protocolRoles.get(data.protocol, {})
             if (event.nodeId is None or data.role not in versions
                     or data.programId != versions[data.role]):
@@ -269,10 +272,14 @@ def check_completed(result: Completed):
         elif isinstance(data, Frame):
             parent_ms = result.events[event.parentSeq - 1].tMs if event.parentSeq else None
             transport.frame(event, path, parent_ms)
+            if event.kind == "TX":
+                check_arp_send(event, result.events, path)
             if event.kind == "RX" and trace in arrivals and trace not in terminals and event.seq not in control:
                 arrivals[trace].append(event)
         elif isinstance(data, LinkChange):
             transport.change(event, path)
+        elif event.kind == "RIP_RX" and result.sourceDigests is not None:
+            check_routes(event, result.events, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
             if (data.traffic and data.traffic["kind"] == "udp" and "payload" in data.traffic
@@ -290,6 +297,7 @@ def check_completed(result: Completed):
         elif event.kind == "SPLIT":
             if trace not in sends or len(data.headersOut) < 2:
                 raise WireError(path, "分片缺少原报或输出片")
+            check_split(event, path)
             fragments[trace] += len(data.headersOut)
         elif isinstance(data, Reassembled):
             if (trace not in sends or len(set(data.relatedSeq)) != len(data.relatedSeq)
@@ -297,6 +305,8 @@ def check_completed(result: Completed):
                            or result.events[n - 1].nodeId != event.nodeId
                            for n in data.relatedSeq)):
                 raise WireError(path, "重组引用必须属于本机同一原报，且不可重复")
+            if trace in echoes:
+                check_echo_body(event, result.events, sends[trace].data, echoes[trace], path)
         elif event.kind in ("DELIVER", "LOST"):
             if trace not in sends or trace in terminals:
                 raise WireError(path, "原报未发送或已进入终态")

@@ -375,6 +375,17 @@ def test_rip_uses_local_program_version_and_route_cause(capture):
     assert case["inputs"] == dict(ingress="s", neighbor_ip="10.0.0.2", entry=entry,
                                   current=None, now_ms=received["tMs"])
     assert extract(msg, data, seq=received["seq"], entry=0, part="result")["metric"] == 2
+    row["decisionMetric"] = 15
+    with pytest.raises(WireError, match="实际安装"):
+        extract(msg, data, seq=received["seq"], entry=0, part="experiment")
+    # The chosen metric is programmable. It may differ from the candidate
+    # provided the same value is applied to the forwarding table.
+    routed["data"]["after"]["metric"] = 15
+    routed["data"]["patch"][0]["value"] = [dict(routed["data"]["after"], metric=2)]
+    with pytest.raises(WireError, match="路由表补丁"):
+        extract(msg, data, seq=received["seq"], entry=0)
+    routed["data"]["patch"][0]["value"][0]["metric"] = 15
+    assert extract(msg, data, seq=received["seq"], entry=0, part="result")["metric"] == 15
     row["inputs"]["entry"]["metric"] += 1
     with pytest.raises(WireError, match="通告条目"):
         validate_message(msg)

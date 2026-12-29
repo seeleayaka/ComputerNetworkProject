@@ -128,6 +128,11 @@ def test_split_counts_all_generated_fragments_once_per_original(message):
         validate_message(message)
     payload["metrics"]["packets"][-1]["fragments"] = 2
     validate_message(message)
+    data["headersOut"].reverse()
+    validate_message(message)  # Wire order is chosen by the student's program.
+    data["headersOut"][0] = data["headersOut"][1]
+    with pytest.raises(WireError, match="输出分片"):
+        validate_message(message)
 
 
 def test_all_event_kinds_have_a_typed_payload_and_required_fields():

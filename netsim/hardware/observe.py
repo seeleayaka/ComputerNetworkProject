@@ -59,6 +59,12 @@ def _check_events(project, result, links):
     for event in result["events"]:
         kind, node, data = event["kind"], event["nodeId"], event["data"]
         bound = versions.get(node, {})
+        if (kind == "PROTOCOL" and data["protocol"] == "arp" and data.get("inputs")
+                and data["callback"] in ("on_reply", "on_request")
+                and (project["settings"]["coldArp"] or project["settings"]["warmupMs"] == 0)):
+            parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None
+            if not parent or (parent["kind"] == "PROTOCOL" and parent["parentSeq"] is None):
+                raise WireError(f"/payload/events/{event['seq'] - 1}", "冷启动的 ARP 采集缺少本机收帧")
         if (kind == "ARP" and "arp" in roles and data["op"] == "request"
                 and data["outcome"] in ("sent", "skipped")):
             parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None

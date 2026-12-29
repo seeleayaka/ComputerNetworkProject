@@ -197,6 +197,9 @@ def _verify(work, manifest, package):
         run("前端构建", *prefix, "run", "build")
         if not (src / "studio/dist/index.html").is_file():
             raise ValueError("缺少构建产物 studio/dist/index.html")
+        evidence = src / "tests/studio/evidence.mjs"
+        if with_layers and evidence.is_file():
+            run("工作台复核分层回放和异常输入", "node", evidence, work / "source-layers")
     portable = None
     if package:
         run("Windows 打包", *py, "netsim.package", "--integrated" if studio else "--with-protocols")

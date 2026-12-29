@@ -25,7 +25,7 @@ def _local_rx(event, events):
     return None, None
 
 
-def check_arp_input(event, result, path):
+def check_arp_input(event, result, path, *, from_send):
     """An observed query must match its pending operation, even before replay pairing."""
     data = event.data
     if data.protocol != "arp" or not data.inputs:
@@ -46,13 +46,16 @@ def check_arp_input(event, result, path):
     rx, _ = _local_rx(event, events)
     if rx is not None:
         raw = ethernet(rx, events)
-    elif event.parentSeq is None:
+    elif (event.parentSeq is None and not from_send
+          and not result.protocolRoles.get("ethernet", {}).get("receive")):
         # With no programmable Ethernet decoder a preheat crossing can
         # start at the ARP callback. The sender is outside the visible log.
         return
     else:
         # With a programmable decoder its input still contains the exact
         # received bytes, even when the corresponding TX preceded time zero.
+        if from_send or not event.parentSeq:
+            raise WireError(path, "业务发起后的 ARP 采集缺少本机接收记录")
         decoded = events[event.parentSeq - 1]
         if (decoded.kind != "PROTOCOL" or decoded.parentSeq is not None
                 or (decoded.nodeId, decoded.portId, decoded.traceId, decoded.tMs)
@@ -69,6 +72,65 @@ def check_arp_input(event, result, path):
         raise WireError(path, "ARP 输入与线上收帧不符")
 
 
+def check_arp_send(event, events, path):
+    """An ARP request may go directly to the wire or through the Ethernet role."""
+    if not event.parentSeq:
+        return
+    cause = events[event.parentSeq - 1]
+    if cause.kind == "PROTOCOL" and cause.data.callback == "on_encode" and cause.parentSeq:
+        cause = events[cause.parentSeq - 1]
+    if (cause.kind != "ARP" or cause.data.op != "request" or cause.data.outcome != "sent"
+            or not cause.parentSeq):
+        return
+    lookup = events[cause.parentSeq - 1]
+    if lookup.kind != "PROTOCOL" or lookup.data.callback != "on_resolve" or not lookup.data.inputs:
+        return
+    if event.kind == "PROTOCOL":
+        values = event.data.inputs
+        if not values or values["ether_type"] != 0x0806:
+            raise WireError(path, "ARP 请求的以太网类型不符")
+        body = bytes.fromhex(values["payload"])
+    else:
+        frame = ethernet_bytes(bytes.fromhex(event.data.frameHex))
+        if frame[12:14] != b"\x08\x06":
+            raise WireError(path, "ARP 请求没有实际的以太网帧")
+        body = frame[14:]
+    if (len(body) < 28 or body[:8] != bytes.fromhex("0001080006040001")
+            or (event.nodeId, event.portId, event.traceId) != (cause.nodeId, cause.portId, cause.traceId)
+            or str(IPv4Address(body[14:18])) != lookup.data.inputs["local_ip"]
+            or str(IPv4Address(body[24:28])) != lookup.data.inputs["target_ip"]):
+        raise WireError(path, "ARP 采集与实际发出的请求不符")
+
+
+def check_routes(event, events, path):
+    """Check the actual applied RIP output, including a custom, non-shortest route."""
+    parent = event.seq
+    for index, row in enumerate(event.data.entries):
+        if not row.inputs or row.action == "ignore":
+            continue
+        at = f"{path}/data/entries/{index}"
+        applied = events[parent] if parent < len(events) else None
+        if (not applied or applied.kind != "ROUTE" or applied.parentSeq != parent
+                or applied.data.causeSeq != parent or applied.data.prefix != row.prefix
+                or (applied.nodeId, applied.portId, applied.traceId, applied.tMs)
+                != (event.nodeId, event.portId, event.traceId, event.tMs)):
+            raise WireError(at, "RIP 决策缺少对应的本机路由更新")
+        old, new = applied.data.before, applied.data.after
+        current = None if old is None else dict(prefix=old.prefix, metric=old.metric, via=old.via,
+                                                port=old.portId, direct=old.direct)
+        if current != row.inputs["current"]:
+            raise WireError(at, "RIP 采集的原路由与实际变更前不符")
+        metric = old.metric if row.action == "refresh" and old else row.decisionMetric
+        if (not new or new.prefix != row.prefix or new.metric != metric or new.direct
+                or new.portId != event.portId or new.via != event.data.neighborIp):
+            raise WireError(at, "RIP 决策与实际安装的路由不符")
+        for change in applied.data.patch:
+            if (change.path == f"/nodes/{event.nodeId}/routes"
+                    and [r for r in change.value if r.prefix == row.prefix] != [new]):
+                raise WireError(at, "RIP 决策与路由表补丁不符")
+        parent = applied.seq
+
+
 def check_headers(event, sent, phase, path):
     original = event.data.headerIn
     identity = original.src, original.dst, original.protocol, original.ident
@@ -83,6 +145,25 @@ def check_headers(event, sent, phase, path):
         if ((item.src, item.dst, item.protocol, item.ident) != identity
                 or any(getattr(item, key) != value for key, value in fields.items())):
             raise WireError(path, "回显路径的 IPv4 首部字段与字节不符")
+
+
+def check_split(event, path):
+    # A program may reorder its outputs. Validate coverage by byte range,
+    # preserving a non-zero starting offset and MF on re-fragmentation.
+    original = event.data.headerIn
+    start = original.offset * 8
+    end = start + original.len - 20
+    for part in sorted(event.data.headersOut, key=lambda h: h.offset):
+        next_byte = start + part.len - 20
+        if (part.offset * 8 != start or part.len <= 20 or part.len > event.data.mtu
+                or part.df or original.df or part.mf != (original.mf or next_byte < end)
+                or (part.mf and next_byte % 8)
+                or (part.src, part.dst, part.protocol, part.ident)
+                != (original.src, original.dst, original.protocol, original.ident)):
+            raise WireError(path, "输出分片的标识、偏移、标志或长度不符")
+        start = next_byte
+    if start != end:
+        raise WireError(path, "输出分片未完整覆盖输入")
 
 
 @dataclass
@@ -115,11 +196,15 @@ class EchoState:
                 self.pending = None
 
 
-def _message(event, events, sent, state, path):
+def check_echo_body(event, events, sent, state, path):
     rx, joined = _local_rx(event, events)
     if not rx:
         raise WireError(path, "回显缺少同时刻的本机收帧")
-    reply = event.data.phase == "returned"
+    if event.kind == "REASSEMBLED":
+        if joined or state.phase not in ("request", "reply"):
+            raise WireError(path, "回显重组缺少对应的请求或应答")
+        joined = event
+    reply = state.phase == "reply"
     src, dst = (sent.dst, sent.src) if reply else (sent.src, sent.dst)
     receipts = {rx.seq}
     if joined:
@@ -128,7 +213,7 @@ def _message(event, events, sent, state, path):
     for seq in sorted(receipts):
         item = events[seq - 1]
         if (item.kind != "RX" or item.nodeId != event.nodeId or item.portId != event.portId
-                or item.traceId != event.traceId or item.parentSeq <= state.previous):
+                or item.traceId != event.traceId or item.seq > rx.seq or item.parentSeq <= state.previous):
             raise WireError(path, "回显收帧与本次方向不符")
         frame = ethernet(item, events)
         packet = frame[14:]
@@ -154,12 +239,13 @@ def _message(event, events, sent, state, path):
             or joined.data.payloadBytes != len(body))):
         raise WireError(path, "回显重组范围与实际收片不符")
     if (len(body) != sent.ipBytes - 20 or body[0] != (0 if reply else 8) or body[1] or checksum(bytes(body))
-            or int.from_bytes(body[4:6]) != event.data.identifier
-            or int.from_bytes(body[6:8]) != event.data.sequence):
+            or int.from_bytes(body[4:6]) != sent.packetId
+            or int.from_bytes(body[6:8]) != sent.packetId):
         raise WireError(path, "回显报文类型、长度、校验或标识不符")
     if reply and state.payload != body[8:]:
         raise WireError(path, "回显应答载荷与去程不一致")
-    state.payload = bytes(body[8:])
+    if event.kind == "ECHO":
+        state.payload = bytes(body[8:])
 
 
 def check_echo(event, sent, terminal, state, events, path):
@@ -187,7 +273,7 @@ def check_echo(event, sent, terminal, state, events, path):
     if event.nodeId != owner:
         raise WireError(path, "回显事件所在主机不符")
     if data.phase in ("received", "returned"):
-        _message(event, events, sent.data, state, path)
+        check_echo_body(event, events, sent.data, state, path)
         if data.phase == "returned":
             state.pending = None
     else:

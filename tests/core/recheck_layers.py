@@ -17,6 +17,14 @@ from netsim.wire.files import read_json
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def reject(message, error):
+    try:
+        validate_message(message)
+    except WireError:
+        return
+    raise ValueError(error)
+
+
 def check_preheat(command, out):
     """The ARP exchange can end before, at or after time zero."""
     checks = []
@@ -38,13 +46,11 @@ def check_preheat(command, out):
                     or accept["data"]["callback"] != "on_reply" or accept["parentSeq"] != decode["seq"]
                     or accept["tMs"] != 2 * (delay + 1) - 1650):
                 raise ValueError("缺少跨越零点的预热回复")
+            accept["parentSeq"] = None
+            reject(message, "误接受了与解码帧脱离的预热回复")
+            accept["parentSeq"] = decode["seq"]
             accept["data"]["inputs"]["sender_ip"] = "172.19.10.2"
-            try:
-                validate_message(message)
-            except WireError:
-                pass
-            else:
-                raise ValueError("跨越零点后未核对解码输入和 ARP 回复")
+            reject(message, "跨越零点后未核对解码输入和 ARP 回复")
         checks.append(dict(delay=delay, rttMs=probe["rttMs"]))
     return checks
 
@@ -86,13 +92,21 @@ def check_directions(command, out):
             wrong = deepcopy(message)
             forward, reverse = [e["data"] for e in wrong["payload"]["events"]
                                 if e["traceId"] == key and e["kind"] == "SPLIT"]
+            second = reverse["headersOut"][1]
+            reverse["headersOut"][1] = reverse["headersOut"][0]
+            reject(wrong, "误接受了同一偏移的重复输出片")
+            reverse["headersOut"][1] = second
             reverse["headerIn"] = forward["headerIn"]
-            try:
-                report(wrong, project=project)
-            except WireError:
-                pass
-            else:
-                raise ValueError("误接受了从去程复制来的分片首部")
+            reject(wrong, "误接受了从去程复制来的分片首部")
+            if drop is None:
+                rejected = deepcopy(message)
+                records = [e for e in rejected["payload"]["events"] if e["traceId"] == key]
+                returned = next(e for e in records if e["kind"] == "ECHO" and e["data"]["phase"] == "returned")
+                returned.update(kind="DROP", data=dict(reason="policy"))
+                validate_message(rejected)
+                joined = next(e for e in reversed(records) if e["kind"] == "REASSEMBLED")
+                joined["data"]["relatedSeq"].pop(0)
+                reject(rejected, "重组后丢弃仍须验证所有收片")
             first = groups["reply"]["receipts"][0]
             prefix = report(message, seq=first["seq"] - 1)
             reply = next(g for g in prefix["fragmentRx"] if g["traceId"] == key and g["direction"] == "reply")
