@@ -37,3 +37,30 @@ def test_lan(name, ports):
         assert seen[0][24:28] == "0800"
         assert any(e["nodeId"] == "C" and e["kind"] == "DROP" and
                    e["data"]["reason"] == "mac_filter" for e in events)
+
+
+def test_direct():
+    result = run(read("direct"))
+    assert result["metrics"]["delivered"] == 1
+    forward, = [e["data"] for e in result["events"] if e["kind"] == "FORWARD"]
+    assert forward["headerIn"]["ttl"] == 64
+    assert forward["headersOut"][0]["ttl"] == 63
+    assert forward["headersOut"][0]["checksum"] != forward["headerIn"]["checksum"]
+    assert next(e["data"] for e in result["events"] if e["kind"] == "SUBNET")["nextHop"] == "192.168.10.1"
+
+
+def test_ttl():
+    project = read("direct")
+    project["flows"][0]["ttl"] = 1
+    result = run(project)
+    assert result["metrics"]["lost"] == 1
+    assert [(e["data"]["type"], e["data"]["phase"]) for e in result["events"]
+            if e["kind"] == "ICMP"] == [(11, "generated"), (11, "received")]
+
+
+def test_wrong_mask():
+    project = read("direct")
+    next(n for n in project["nodes"] if n["id"] == "PC-A")["ports"][0]["bits"] = 16
+    result = run(project)
+    assert result["metrics"]["packets"][0]["reason"] == "arp_timeout"
+    assert next(e["data"] for e in result["events"] if e["kind"] == "SUBNET")["nextHop"] == "192.168.20.10"

@@ -17,3 +17,7 @@
 2026-12-29，前序 8f700ca。C 提供 register_devices 和 scenarios/lan3{,-flood}.project.json。由 A 的 f68dd4b 中 probe_frames.py、probe.py 提取基础编码及交换机逻辑，新增按出口隔离的 ARP 队列、合并请求、断口清理与归属恢复。保留旧演示。
 
 根目录用 python scenarios/build.py 重建，python -m pytest -q tests/protocols 复测。在仅有 D1 的分支，test_runner 模块因缺少 A 的 runner 跳过。联调时把 lab/core f68dd4b 的独立工作目录和 C 根目录依次放入 PYTHONPATH，用 python -P -m pytest -q tests/protocols。CPython 3.12.16 联调 15 项通过。第二份单播出 p2 或 p2+p3，C 收到 0 或 1 份 IPv4，后者由 MAC 过滤，均只交付给 B 一次。见 test_runner.py，B 可直接载入工程。独立打包待 A、E 复测。
+
+## D3 · P0-05、06
+
+2026-12-29，前序 013987e。新增 direct.project.json、PPP 编解码、直连路由、ICMP 和首部复算。按 D2 命令联调累计 20 项通过。双网段 1500 B 正常交付，TTL 从 64 到 63。只改 TTL 为 1 生成并收到 11/0。只改 PC-A 为 /16 后直接查询 PC-B，等待 1500 ms 超时。见 test_ip.py 和 test_runner.py。PPP 校验向量 123456789 线上低字节在前为 6E 90。

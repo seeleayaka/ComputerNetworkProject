@@ -1,7 +1,8 @@
 """Per-interface ARP and LAN transmission shared by hosts and routers."""
 from ipaddress import IPv4Network
 
-from . import wire
+from . import wire, ppp
+from .ip import Packet
 
 
 class Endpoint:
@@ -25,6 +26,9 @@ class Endpoint:
     def transmit(self, port, target, packet=None):
         if not port.up:
             self.drop("link_down")
+            return
+        if port.medium == "ppp":
+            self.ctx.send(port.id, ppp.encode(packet))
             return
         key = f"{port.id}:{target}"
         if key in self.cache:
@@ -65,6 +69,9 @@ class Endpoint:
     def on_frame(self, port_id, raw):
         port = self.ctx.ports[port_id]
         try:
+            if port.medium == "ppp":
+                self.receive_ip(port, ppp.decode(raw))
+                return
             frame = wire.read_ethernet(raw)
             if frame.dst not in (port.mac.lower(), wire.BROADCAST):
                 raise wire.FrameError("mac_filter")
@@ -141,6 +148,13 @@ class Host(Endpoint):
             self.transmit(port, target, wire.datagram(port.ip, dst_ip, packet_id, ip_bytes, ttl, df))
 
     def receive_ip(self, port, packet):
+        ip = Packet.parse(packet)
+        if ip.dst != port.ip:
+            self.drop("ipv4_destination")
+            return
+        if ip.protocol == 1:
+            self.ctx.emit("ICMP", ip.read_error())
+            return
         src, ident, size = wire.read_datagram(packet, port.ip)
         if (src, ident) in self.delivered:
             self.drop("duplicate")
