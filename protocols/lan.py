@@ -3,6 +3,7 @@ from ipaddress import IPv4Network
 
 from . import wire, ppp
 from .ip import Packet
+from .reassembly import Receiver
 
 
 class Endpoint:
@@ -117,6 +118,7 @@ class Host(Endpoint):
         super().__init__(ctx, settings)
         self.pid, = ctx.ports
         self.delivered = set()
+        self.receiver = Receiver(ctx)
 
     def on_start(self):
         if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
@@ -126,7 +128,9 @@ class Host(Endpoint):
                 self.on_timer("warm")
 
     def on_timer(self, key):
-        if key == "warm":
+        if key.startswith("reasm:"):
+            self.receiver.expire(key)
+        elif key == "warm":
             port = self.ctx.ports[self.pid]
             self.transmit(port, port.gateway)
         else:
@@ -152,6 +156,11 @@ class Host(Endpoint):
         if ip.dst != port.ip:
             self.drop("ipv4_destination")
             return
+        if ip.mf or ip.offset:
+            ip = self.receiver.receive(ip)
+            if ip is None:
+                return
+            packet = ip.encode()
         if ip.protocol == 1:
             self.ctx.emit("ICMP", ip.read_error())
             return

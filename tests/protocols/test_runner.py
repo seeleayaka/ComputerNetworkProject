@@ -83,3 +83,46 @@ def test_route_and_reject():
     assert control["metrics"]["packets"][-1]["status"] == "delivered"
     assert any(d["reason"] == "实验拒绝备用通告" for e in control["events"]
                if e["kind"] == "RIP_RX" for d in e["data"]["entries"])
+
+
+def test_campus_and_missing_piece():
+    project = read("campus")
+    result = run(project)
+    packets = result["metrics"]["packets"]
+    delivered = [p for p in packets if p["fragments"] and p["status"] == "delivered"]
+    first = delivered[0]
+    assert first["path"] == ["PC-A", "S1", "R1", "R2", "R3", "R4", "S2", "PC-B"]
+    events = [e for e in result["events"] if e["traceId"] == first["traceId"]]
+    split, = [e["data"] for e in events if e["kind"] == "SPLIT"]
+    assert [(h["len"], h["offset"], h["mf"]) for h in split["headersOut"]] == [
+        (620, 0, True), (620, 75, True), (300, 150, False)]
+    complete, = [e["data"] for e in events if e["kind"] == "REASSEMBLED"]
+    assert complete["ranges"] == [[0, 600], [600, 1200], [1200, 1480]]
+    assert len(complete["relatedSeq"]) == 2
+    assert sum(e["kind"] == "DELIVER" for e in events) == 1
+    project["settings"]["dropOnce"] = dict(flowId=first["flowId"], ordinal=first["ordinal"],
+                                           nodeId="R2", portId="ppp23", fragmentIndex=2)
+    missing = run(project)
+    events = [e for e in missing["events"] if e["traceId"] == first["traceId"]]
+    assert any(e["kind"] == "WIRE_DROP" and e["data"]["reason"] == "injected" for e in events)
+    assert not any(e["kind"] in ("DELIVER", "REASSEMBLED") for e in events)
+    start = min(e["tMs"] for e in events if e["nodeId"] == "PC-B" and e["kind"] == "RX")
+    timeout, = [e for e in events if e["kind"] == "DROP" and e["data"]["reason"] == "reassembly_timeout"]
+    assert timeout["tMs"] - start == 1000
+    assert missing["metrics"]["delivered"] == len([p for p in packets if p["status"] == "delivered"]) - 1
+
+
+def test_no_split_or_df():
+    project = read("campus")
+    port = next(p for n in project["nodes"] if n["id"] == "R2" for p in n["ports"] if p["id"] == "ppp23")
+    port["mtu"] = 1500
+    result = run(project)
+    assert result["metrics"]["fragments"] == 0
+    assert any("R2" in p["path"] and p["status"] == "delivered" for p in result["metrics"]["packets"])
+    project = read("campus")
+    project["flows"][0]["df"] = True
+    result = run(project)
+    assert result["metrics"]["fragments"] == 0
+    assert result["metrics"]["packets"][0]["status"] == "delivered"
+    assert any(e["kind"] == "ICMP" and e["data"] == dict(type=3, code=4, phase="received", mtu=620)
+               for e in result["events"])
