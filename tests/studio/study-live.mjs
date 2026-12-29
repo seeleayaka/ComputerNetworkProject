@@ -65,7 +65,10 @@ export async function studySuite(ctx, { run, starts, until }) {
   assert.deepEqual(completed.map(m => m.payload.metrics.delivered), [0, 1, 1]);
   assert.equal(new Set(completed.map(m => m.runId)).size, 3);
   await label('绘图指标').selectOption('1');
-  assert.match(await page.locator('.study-bar').first().innerText(), /无样本/);
+  const points = page.locator('.study-line circle');
+  assert.equal(await points.count(), 2);
+  await points.first().focus();
+  assert.match(await page.locator('.study-plot output').innerText(), /第 2 组/);
   await resize(390, 844);
   await resize(1280, 800);
   await shot('study-results');
@@ -77,8 +80,12 @@ export async function studySuite(ctx, { run, starts, until }) {
   }
   const svg = await save('导出黑白图');
   assert.match(svg, /无样本/);
+  assert.match(svg, /折线图/);
   assert.match(svg, /已完成 3 \/ 3 组/);
   assert.doesNotMatch(svg, /NaN|undefined|<script/);
+  await click('条形图');
+  assert.match(await page.locator('.study-bar').first().innerText(), /无样本/);
+  assert.match(await save('导出黑白图'), /按运行顺序/);
   const event = rows.nth(1).locator('.study-reading button').first();
   const seq = +(await event.innerText()).match(/#(\d+)/)[1];
   assert.equal(completed[1].payload.events[seq - 1].kind, 'DELIVER');

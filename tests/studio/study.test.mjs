@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { presets, keyOf } from '../../studio/src/project.js';
 import { StudyBatch, editStudy, makeStudy, checkRows, challengeVerdict } from '../../studio/src/study.js';
-import { series, studyMarkdown, studySvg } from '../../studio/src/study-report.js';
+import { series, curveData, durationNote, metricTitle, studyMarkdown, studySvg } from '../../studio/src/study-report.js';
 
 const project = structuredClone(presets.direct);
 const catalog = { maxRows: 12, variables: [{ id: 'flow.data.ttl', min: 1, max: 255 }] };
@@ -121,6 +121,7 @@ test('导出 · 只保留已完成组的真实读数，标记中止组并转义�
   await assert.rejects(batch.execute(project, study, true));
   const row = batch.rows[0];
   row.replay.result.endMs = 12;
+  row.warnings.push('dropOnce 未命中 | <注入>\n[链接](local)');
   row.replay.project = { programs: [{ source: 'NO_CODE_IN_REPORT' }] };
   row.results[0].label = '交付个数';
   row.results[1].label = '平均时延';
@@ -133,6 +134,7 @@ test('导出 · 只保留已完成组的真实读数，标记中止组并转义�
   assert.match(md, /未完成/);
   assert.match(md, /#1 · 8 ms/);
   assert.match(md, /无样本/);
+  assert.ok(md.includes('运行提示** · dropOnce 未命中 \\| &lt;注入&gt; \\[链接\\](local)'));
   assert.doesNotMatch(md, /NO_CODE_IN_REPORT|<img|NaN|undefined/);
   report.metric = 1;
   assert.equal(series(report).bars[0].width, null);
@@ -140,4 +142,27 @@ test('导出 · 只保留已完成组的真实读数，标记中止组并转义�
   assert.match(svg, /TTL &lt;A&gt;/);
   assert.match(svg, /已完成 1 \/ 2 组/);
   assert.doesNotMatch(svg, /NO_CODE_IN_REPORT|NaN|undefined/);
+});
+
+test('折线图 · 数值间隔、断点、零值、近邻标签和原有运行顺序', () => {
+  const values = [1500, 700, 900, 907, 908];
+  const rows = values.map((value, index) => ({ value, index, results: [{ actual: [0, 3, 2, null, 2][index] }] }));
+  const { points, path } = curveData({ rows, metric: 0 });
+  assert.deepEqual(rows.map(r => r.value), values);
+  assert.deepEqual(points.map(p => p.value), [700, 900, 907, 908, 1500]);
+  assert.deepEqual(points.filter(p => p.label).map(p => p.value), [700, 900, 1500]);
+  assert.equal(points[1].x - points[0].x, (points[4].x - points[0].x) / 4);
+  assert.equal(points[2].y, undefined);
+  assert.equal(points[4].y, 180);
+  assert.equal(path.replace(/[^ML]/g, ''), 'MLML');
+  assert.equal(curveData({ rows: [rows[3]], metric: 0 }).path, '');
+  assert.doesNotMatch(curveData({ rows: [rows[0]], metric: 0 }).path, /NaN|Infinity/);
+});
+
+test('实测范围 · 区分同名设备和通信流，不同结束时刻提示核对观测时长', () => {
+  const metric = { label: '发出帧', unit: '帧' };
+  assert.equal(metricTitle({ nodeId: 'R1', flowId: 'R1' }, metric), '发出帧（帧） · 设备 R1 · 流 R1');
+  const row = endMs => ({ replay: { result: { endMs } } });
+  assert.equal(durationNote([row(2500), row(2500)]), '');
+  assert.match(durationNote([row(2500), row(3500)]), /观测时长/);
 });

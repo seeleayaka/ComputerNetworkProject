@@ -32,12 +32,16 @@ dialog.study-dialog { width: min(960px, 96vw); }
 .study-results :is(th, td) { white-space: normal; min-width: 165px; max-width: 310px; overflow-wrap: anywhere; vertical-align: top; }
 .study-results :is(th, td):nth-child(2) { min-width: 74px; width: 80px; }
 .study-results td:first-child { min-width: 140px; }
-.study-results td:first-child > b { display: block; }
+.study-results td:first-child > :is(b, small) { display: block; }
 .study-results td .text { justify-content: start; padding: 3px 0; text-decoration: underline; text-underline-offset: 3px; }
 .study-reading { display: flex; flex-direction: column; gap: 3px; }
 .study-reading b { font-size: .875rem; }
 .study-plot { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; font-size: .8rem; }
 .study-plot figcaption { margin-bottom: 10px; }
+.study-plot output { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.study-line-wrap { overflow-x: auto; }
+.study-line { display: block; width: 100%; min-width: 550px; height: auto; }
+.study-line circle:is(:focus, :hover) { fill: #222; outline: none; stroke-width: 4; }
 .study-bar { display: grid; grid-template-columns: 70px minmax(0, 1fr) 132px; align-items: center; overflow-wrap: anywhere;
   gap: 10px; font: .75rem var(--mono); padding: 5px 0; }
 .study-bar > div { position: relative; height: 12px; background: #efefef; }

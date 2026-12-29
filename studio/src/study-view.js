@@ -1,8 +1,8 @@
-import { html, nothing, icon, button, select, table, showDialog, download, live } from './ui.js';
+import { html, svg, nothing, icon, button, select, table, showDialog, download, live } from './ui.js';
 import { Issue, parseJSON, limits } from './contract.js';
 import { studyRequest, studyExamples, challengeRequest } from './transport.js';
 import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows, challengeVerdict } from './study.js';
-import { unit, metricTitle, observed, target, series, studyMarkdown, studySvg } from './study-report.js';
+import { unit, metricTitle, observed, target, series, curveData, durationNote, studyMarkdown, studySvg } from './study-report.js';
 
 const describe = error => [error.message, error.path].filter(Boolean).join(' · ');
 const initialRule = catalog => ({
@@ -22,7 +22,7 @@ function ruleEditor(ctx, rule, i) {
   return html`<div class="study-rule">
     <div class="study-rule-line">
       <b>${i + 1}</b>
-      ${select(label + ' 指标', rule.metric, catalog.metrics.map(m => [m.id, m.label + unit(m.unit)]),
+      ${select(label + ' 指标', rule.metric, catalog.metrics.map(m => [m.id, metricTitle({}, m)]),
         id => change({ metric: id, nodeId: '', flowId: '', ordinal: '' }))}
       ${select(label + ' 条件', rule.op, Object.entries(operators), op => change({ op }))}
       ${rule.op !== 'observe' ? input(label + ' 期望', rule.expected, v => { rule.expected = v; },
@@ -205,6 +205,8 @@ class StudyDialog {
     }
     const project = structuredClone(ui.draft.data);
     const count = study.sweep?.values.length ?? 1;
+    this.point = '';
+    const variable = catalog.variables.find(v => v.id === form.variable);
     const batch = ui.studyBatch = new StudyBatch(ui.session, (row, phase) => {
       this.message = '第 ' + (row.index + 1) + ' / ' + count + ' 组 · ' + phase;
       this.showResults = true;
@@ -213,7 +215,7 @@ class StudyDialog {
       this.refresh();
     });
     const report = {
-      study, rows: batch.rows, metric: 0, variable: catalog.variables.find(v => v.id === form.variable),
+      study, rows: batch.rows, metric: 0, variable, chart: variable?.max === 1 && variable.min === 0 ? 'bar' : 'line',
       source: existing ? '已有整网回放' : '本机整网运行',
       topology: project.nodes.length + ' 台设备、' + project.links.length + ' 条链路、' + project.flows.length + ' 条通信流',
     };
@@ -265,7 +267,7 @@ class StudyDialog {
           <button @click=${() => download(this.report.study.name + '.md', studyMarkdown(this.report), 'text/markdown')}>
             ${icon('FileText')}导出 Markdown</button>
           ${this.report.variable && this.report.rows.length ? html`
-            <button @click=${() => download(this.report.study.name + '.svg', studySvg(this.report), 'image/svg+xml')}>
+            <button @click=${event => exportPlot(this.report, event.currentTarget.closest('dialog'))}>
               ${icon('Download')}导出黑白图</button>` : nothing}
         ` : nothing}
         ${this.report && !this.challenge ? html`<button ?disabled=${busy} @click=${toggle}>
@@ -340,17 +342,61 @@ function edit(ctx) {
   </fieldset>`;
 }
 
+function exportPlot(report, dialog) {
+  const line = dialog.querySelector('svg.study-line');
+  // Serialize the rendered plot with the same axes, gaps and labels as the screen.
+  const content = line ? new XMLSerializer().serializeToString(line).replace(/<!--[\s\S]*?-->/g, '') : studySvg(report);
+  download(report.study.name + '.svg', content, 'image/svg+xml');
+}
+
+function curve(ctx, { x, y }) {
+  const { points, path, ticks } = curveData(ctx.report);
+  const missing = points.filter(p => p.actual === null).map(p => p.value);
+  const readout = p => '第 ' + (p.index + 1) + ' 组 · ' + x + ' = ' + p.value + ' · ' + y + ' = ' + p.actual;
+  const read = p => () => { ctx.point = readout(p); ctx.refresh(); };
+  const fit = s => [...s].reduce((w, c) => w + (c.codePointAt(0) > 127 ? 16 : 10), 0) > 780 ? 780 : nothing;
+  return html`<div class="study-line-wrap">
+    <svg class="study-line" viewBox="0 0 860 264" width="860" height="264"
+      font-family="sans-serif" font-size="14" fill="#222" role="group" aria-label=${x + ' 与 ' + y + ' 折线图'}>
+      <title>${x} → ${y} · 折线图</title>
+      <rect width="860" height="264" fill="white"></rect>
+      <text x="24" y="21" textLength=${fit(y)} lengthAdjust="spacingAndGlyphs">${y}</text>
+      ${ticks.map(t => svg`<line x1="96" x2="810" y1=${t.y} y2=${t.y} stroke="#ddd"></line>
+        <text x="84" y=${t.y + 5} text-anchor="end">${t.label}</text>`)}
+      <path d="M96 44V180H810" fill="none" stroke="#333"></path>
+      ${points.filter(p => p.label).map(p => svg`
+        <path d=${'M' + p.x + ' 180v5'} stroke="#333"></path>
+        <text x=${p.x} y="202" text-anchor="middle">${p.value}</text>`)}
+      <text x="430" y="227" text-anchor="middle" textLength=${fit(x)} lengthAdjust="spacingAndGlyphs">${x}</text>
+      <path d=${path} stroke="#222" stroke-width="2.5" stroke-linejoin="round" fill="none"></path>
+      ${points.filter(p => p.actual !== null).map(p => svg`
+        <circle cx=${p.x} cy=${p.y} r="4.5" fill="white" stroke="#111" stroke-width="2" tabindex="0"
+          aria-label=${readout(p)} @pointerenter=${read(p)} @focus=${read(p)}>
+          <title>${readout(p)}</title>
+        </circle>`)}
+      <text x="24" y="253" font-size="12">NetLab · 已完成 ${points.length} / ${ctx.report.study.sweep.values.length} 组</text>
+      ${missing.length ? svg`<text x="830" y="253" text-anchor="end" font-size="12">无样本 · ${missing.join(' / ')}</text>` : nothing}
+    </svg>
+  </div><output>${ctx.point || '悬停或用 Tab 聚焦数据点查看精确值。无样本处断开。'}</output>`;
+}
+
 function chart(ctx) {
   const { study, rows, metric } = ctx.report;
-  const { x, bars, zero } = series(ctx.report);
+  const data = series(ctx.report);
+  const { x, bars, zero } = data;
+  const update = props => { Object.assign(ctx.report, props); ctx.point = ''; ctx.refresh(); };
   return html`<figure class="study-plot">
     <figcaption class="row wrap">
       <b>${x}</b>${icon('ArrowRight')}
       ${select('绘图指标', metric, rows[0].results.map((r, i) => [i, (i + 1) + ' · ' + metricTitle(study.rules[i], r)]),
-        i => { ctx.report.metric = +i; ctx.refresh(); })}
-      <small class="right">按运行顺序 · 条长表示实测值</small>
+        i => update({ metric: +i }))}
+      <div class="row right">
+        ${[['line', '折线图'], ['bar', '条形图']].map(([key, label]) => html`
+          <button aria-pressed=${ctx.report.chart === key} class=${ctx.report.chart === key ? 'active' : ''}
+            @click=${() => update({ chart: key })}>${label}</button>`)}
+      </div>
     </figcaption>
-    ${bars.map(bar => html`<div class="study-bar">
+    ${ctx.report.chart === 'line' ? curve(ctx, data) : bars.map(bar => html`<div class="study-bar">
       <span>${bar.value}</span>
       <div><i style=${'left:' + zero + '%'}></i>
         ${bar.width === null ? nothing : html`<b style=${'left:' + bar.start + '%;width:' + bar.width + '%'}></b>`}</div>
@@ -377,9 +423,11 @@ function results(ctx) {
       <small>整轮实测 · 点击事件编号定位，返回草稿后可继续编辑</small>
     </div>
     ${variable ? chart(ctx) : nothing}
+    ${durationNote(rows) ? html`<p class="muted">${icon('Info', 14)} ${durationNote(rows)}</p>` : nothing}
     ${table([variable ? variable.label + unit(variable.unit) : '单轮', '结论',
       ...rows[0].results.map((r, i) => (i + 1) + ' · ' + metricTitle(study.rules[i], r))],
     rows.map(row => [html`<b>${row.value ?? '当前工程'}</b>
+      <small>结束 ${row.replay.result.endMs} ms</small>
       <button class="text" title=${row.replay.runId} ?disabled=${ctx.busy}
         @click=${() => jump(row, row.replay.events.length)}>回放 · ${row.replay.runId.slice(0, 8)}</button>`,
       outcomes[row.status], ...row.results.map(r => item(row, r))]))}
