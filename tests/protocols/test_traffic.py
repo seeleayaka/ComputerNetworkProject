@@ -1,10 +1,14 @@
 """Application payloads and real wire messages, independent of the runner."""
+from dataclasses import replace
 from types import MappingProxyType
 
 import pytest
 
-from protocols import echo, wire
+from netsim.api import Port
+from protocols import echo, rip, wire
 from protocols.echo import Echo
+from protocols.ip import Packet
+from tests.protocols.test_devices import device
 
 SRC, DST = "192.168.1.1", "192.168.1.2"
 BODY = bytes.fromhex("007d7eff55")
@@ -49,3 +53,13 @@ def test_echo_uses_original_packet_number_and_ip_size(size):
     assert message.fields("request") == dict(phase="request", identifier=3, sequence=3,
                                               payloadBytes=size - 28)
     assert len(message.encode(echo.REQUEST)) == len(message.encode(echo.REPLY)) == size - 20
+
+
+def test_expired_icmp_error_cannot_trigger_another_error():
+    port = Port("lan", "ethernet", True, "02:00:00:00:00:01", "192.168.1.254", 24)
+    ctx, router = device("R", [port], "router", rip=rip.Program())
+    original = Packet.parse(wire.datagram(SRC, DST, 1, 128, 1, False))
+    error = replace(original.icmp(DST, 11, 0, None), ttl=1)
+    router.on_frame("lan", wire.ethernet(port.mac, "02:00:00:00:00:02", wire.IPV4, error.encode()))
+    assert ctx.events[-1] == ("DROP", dict(reason="ttl_expired"))
+    assert not ctx.sent and not any(kind == "ICMP" for kind, _ in ctx.events)
