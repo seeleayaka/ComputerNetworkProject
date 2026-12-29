@@ -1,10 +1,12 @@
 """Full-stack scenarios against actual policy callbacks and encoded LAN frames."""
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
 from netsim.runner.engine import simulate
 from netsim.runner.programs import load_programs
+from netsim.runner.replay import Replay, Trace
 from netsim.service.app import message, sample
 from netsim.wire import WireError
 
@@ -161,6 +163,27 @@ def test_late_arp_broadcast_loss_cannot_override_request_timeout():
     assert (terminal["nodeId"], terminal["data"]["reason"]) == ("B", "arp_timeout")
     cause = result["events"][terminal["parentSeq"] - 1]
     assert cause["kind"] == "DROP" and cause["tMs"] == 1750
+
+
+@pytest.mark.parametrize("delay", [-1, 0, 240])
+@pytest.mark.parametrize("reason", ["disabled_line_receive", "disabled_ethernet_receive"])
+def test_filtered_flood_branch_does_not_replace_the_destinations_failure(delay, reason):
+    clock = SimpleNamespace(now_ms=0)
+    project = dict(flows=[dict(id="f", source="A", target="B")], links=[])
+    replay = Replay(clock, project, {})
+    sent = replay.record("SEND", "A", "eth0", dict(flowId="f", ordinal=1), Trace("p"))
+    branch = replay.record("RX", "S1", "in", {}, sent)
+    copies = [(68, "B", "disabled_udp_receive"), (68 + delay, "C", reason)]
+    for when, name, why in sorted(copies):
+        clock.now_ms = when
+        local = replay.record("RX", name, "eth0", {}, branch)
+        replay.record("DROP", name, "eth0", dict(reason=why), local)
+    result = replay.finish("test", [])
+    packet, = result["metrics"]["packets"]
+    assert packet["path"] == ["A", "S1", "B"] and packet["reason"] == "disabled_udp_receive"
+    lost = result["events"][-1]
+    assert lost["kind"] == "LOST" and lost["nodeId"] == "B"
+    assert result["events"][lost["parentSeq"] - 1]["nodeId"] == "B"
 
 
 def test_zero_traffic_and_unconnected_port_are_honest():

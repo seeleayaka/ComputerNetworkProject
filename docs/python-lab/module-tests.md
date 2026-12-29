@@ -10,14 +10,14 @@
 
 [按层实验](five-layers.md)在零设备下先跑七个正例，再分别破坏码型、帧校验、转发 TTL、分片完整性、UDP 伪首部和 DNS 事务号。每组只调用指定协议，输出不全时检查后继阻塞。观察层次切换前后，网络运行次数和工程内容应保持不变。
 
-集成源码中审阅输入后执行 `python -m tests.core.recheck_roles --device-roles --trusted-local --out check-devices`，使用新的输出目录。13 组比较保留工程、完整事件及计数。全量装配时同时核对源码、程序包、工作台回放、逐包 CSV，记录在 `manifest.deviceCases`。
+集成源码中审阅输入后执行 `python -m tests.core.recheck_roles --device-roles --trusted-local --out check-devices`，使用新的输出目录。16 组比较保留工程、完整事件及计数。全量装配时同时核对源码、程序包、工作台回放、逐包 CSV，记录在 `manifest.deviceCases`。
 
 | 输入 | 不可省略的核查 |
 | --- | --- |
-| udp-versions、udp-one-off | B 和 C 分用两个 UDP 接收版本。仅关 B，C 的两次交付不变 |
-| rip-idle、rip-outage | 零业务下有 RIP 更新和路由表变化。断开并恢复同一条 PPP 链路，不产生用户业务 |
+| udp-versions、udp-one-off、udp-flood | B 和 C 分用两个 UDP 接收版本。仅关 B，C 的两次交付不变。泛洪时 C 丢弃旁听副本不改变 B 的失败原因 |
+| rip-idle、rip-outage、rip-preheat | 零业务下有 RIP 更新和路由表变化。断开并恢复同一条 PPP 链路，不产生用户业务。低速端口的预热排队帧仍携带真实样值 |
 | line-native、line-pair、line-off、line-mismatch | 改变编解码，用同一帧核对两端样值。错配和关闭都不交给链路层 |
-| dns-native、dns-off、dns-lost-reply | 分别检查正向交付、应答到达。丢最后一片时第一笔应答缺区间 [48, 50)，第二笔仍能确认名称不存在 |
+| dns-native、dns-off、dns-lost-reply、dns-client-ignore | 分别检查正向交付、应答到达。丢最后一片时第一笔应答缺区间 [48, 50)，第二笔仍能确认名称不存在。回调主动忽略时需有客户端决定的序号 |
 | five-layers、five-fragmented | 同一笔查询经过五层。提取五个新增回调与独立输出比对。分别核对去、回程分片载荷 89 B 与 105 B |
 
 `tests.core.recheck_service --browser` 另在独立端口操作页面，检查不同设备独立选版本、同层七例和整网波形、DNS 往返、时间游标、完整记录与空白建网。

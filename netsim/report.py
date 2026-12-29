@@ -155,6 +155,11 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 sent_in[key] = windows[-1]
                 windows[-1]["sent"] += 1
                 windows[-1]["pending"] += 1
+        elif (key in queries and kind == "PROTOCOL" and data["protocol"] == "dns"
+              and data["callback"] == "on_response" and data["action"] == "ignore"):
+            # The response arrived, but this client declined to accept it.
+            # Keep the query delivery and withhold a successful address/RTT.
+            queries[key].update(phase="client_ignored", clientDecisionSeq=number)
         elif kind in ("ECHO", "DNS"):
             probe = (echoes if kind == "ECHO" else queries)[key]
             probe["phase"] = data["phase"]

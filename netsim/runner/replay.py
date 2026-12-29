@@ -141,8 +141,14 @@ class Replay:
         priority = 0
         if kind in ("DROP", "WIRE_DROP"):
             priority = 1 if trace.control or data["reason"] in ("mac_filter", "duplicate") else 2
-            if data["reason"] in ("arp_timeout", "reassembly_timeout"):
+            # A flooded copy can fail its line or link decoder before MAC
+            # filtering. Do not let this bystander override a witnessed
+            # failure on the data branch that actually reached the target.
+            if (kind == "DROP" and priority == 2 and node == self._targets[packet["flowId"]]
+                    and trace.path and trace.path[-1] == node):
                 priority = 3
+            if data["reason"] in ("arp_timeout", "reassembly_timeout"):
+                priority = 4
         if priority >= self._cause_priority.get(trace.key, 0):
             self._cause_priority[trace.key] = priority
             # A router may drop the incoming datagram before FORWARD, then

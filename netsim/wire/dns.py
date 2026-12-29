@@ -100,6 +100,8 @@ class DnsExchange(ExchangeState):
         d, events = event.data, result.events
         if event.kind == "PROTOCOL" and d.protocol == "dns":
             self._decision(event, events, path)
+            if d.callback == "on_response" and d.action == "ignore":
+                self.phase, self.pending = "client_ignored", None
         elif event.kind in ("FORWARD", "SPLIT"):
             check_headers(event, self.sent.data, self.phase, path, protocol=17)
         elif event.kind == "REASSEMBLED":
@@ -144,6 +146,6 @@ class DnsExchange(ExchangeState):
 
     def finish(self, done, path):
         if (self.pending or done.kind == "DELIVER" and (
-                self.phase not in ("reply", "ignored", "returned") or self.peer != done.nodeId)
+                self.phase not in ("reply", "ignored", "returned", "client_ignored") or self.peer != done.nodeId)
                 or done.kind == "LOST" and self.peer is not None):
             raise WireError(path, "DNS 往返状态与实际交付或接收不符")

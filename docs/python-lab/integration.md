@@ -20,7 +20,7 @@ $run = Read-Host "本轮装配目录"
 & $py -m tests.core.recheck_service --run $run --trusted-local --port 59351 --browser
 ```
 
-`manifest.json` 中 `cases`、`roleCases` 保留原 25 组，`deviceCases` 增加 13 组。[联调手册](module-tests.md)列出需核实的协议输入、反例及对应指标。浏览器与服务复测独立于装配，须分别记录结果。
+`manifest.json` 中 `cases`、`roleCases` 保留原 25 组，`deviceCases` 增加 16 组。[联调手册](module-tests.md)列出需核实的协议输入、反例及对应指标。浏览器与服务复测独立于装配，须分别记录结果。
 
 ## 第二轮联调
 

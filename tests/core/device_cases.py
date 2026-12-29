@@ -34,12 +34,32 @@ def scenarios():
     lan = scenario("lan")
     choose(lan, "B", "udp", "receive", None)
     yield "udp-one-off", lan
+    flood = deepcopy(lan)
+    flood["flows"] = [dict(flood["flows"][0], count=1)]
+    choose(flood, "C", "line", "receive", None)
+    bridge = next(p for p in flood["protocols"]["programs"] if p["protocol"] == "bridge")
+    bridge["source"] = bridge["source"].replace('"learn": True', '"learn": False')
+    yield "udp-flood", flood
     yield "rip-idle", scenario("rip")
     rip = scenario("rip")
     link = next(item for item in rip["links"] if item["a"]["portId"] == item["b"]["portId"] == "wan")
     rip["actions"] = [dict(linkId=link["id"], up=False, tMs=1000),
                       dict(linkId=link["id"], up=True, tMs=2500)]
     yield "rip-outage", rip
+    warm = scenario("rip")
+    warm["settings"]["warmupMs"] = 100
+    r1 = node(warm, "R1")
+    next(p for p in r1["ports"] if p["id"] == "wan")["mtu"] = 68
+    r1["ports"].append(dict(r1["ports"][0], id="lan2", ip="192.168.30.1"))
+    h1 = node(warm, "H1")
+    warm["nodes"].append(dict(h1, id="H3", y=360, ports=[
+        dict(h1["ports"][0], ip="192.168.30.10", gateway="192.168.30.1")]))
+    warm["links"].append(dict(id="H3-R1", a=dict(nodeId="H3", portId="eth0"),
+                              b=dict(nodeId="R1", portId="lan2"), rateKbps=1000, delayMs=50, up=True))
+    next(item for item in warm["links"] if item["id"] == link["id"])["rateKbps"] = 2
+    manchester = program(warm, "line")
+    warm["protocols"]["roles"]["line"] = dict(send=manchester, receive=manchester)
+    yield "rip-preheat", warm
     yield "line-native", scenario("builtin")
     line = scenario("builtin")
     line["protocols"] = dict(format="python-lab-protocols", version=1, roles={}, programs=[])
@@ -61,6 +81,15 @@ def scenarios():
     lost = scenario("dns")
     lost["settings"]["dropOnce"] = dict(nodeId="R2", portId="wan", flowId="lookup", ordinal=1, fragmentIndex=2)
     yield "dns-lost-reply", lost
+    ignored = scenario("dns")
+    program(ignored, "dns")
+    client = ignored["protocols"]["programs"][-1]
+    client["id"], client["name"] = "dns-ignore", "忽略应答的客户端"
+    client["source"] = client["source"].split("    def on_response(")[0] + (
+        "    def on_response(self, raw, name, txid, now_ms):\n"
+        "        return dict(action='ignore', address=None, reason='实验中主动忽略应答')\n")
+    choose(ignored, "H1", "dns", "initiator", client["id"])
+    yield "dns-client-ignore", ignored
     # Globally select the reviewed codecs. Only hosts run DNS. The same line
     # code is applied to every hop, including the two routers' PPP interfaces.
     stack = scenario("dns")
@@ -102,6 +131,15 @@ def _dns(name, summary, envelope, project, calls):
     if name == "dns-off":
         require(all(item["phase"] == "lost" for item in summary["dns"]), "禁用服务端仍收到应答")
         return
+    if name == "dns-client-ignore":
+        for client in summary["dns"]:
+            require(client["phase"] == "client_ignored" and client["address"] is None
+                    and client["rttMs"] is None, "客户端忽略应答与回程丢失未区分")
+            seq = client["clientDecisionSeq"]
+            before = report(envelope, seq=seq - 1)["dns"]
+            row = next(e for e in before if e["traceId"] == client["traceId"])
+            require(row["phase"] == "reply" and "clientDecisionSeq" not in row, "游标提前泄露忽略决定")
+        return
     require(absent["phase"] == "returned" and absent["address"] is None and absent["rttMs"],
             "名称不存在也应收到响应")
     if name == "dns-lost-reply":
@@ -131,7 +169,14 @@ def check(name, project, envelope):
     metrics = summary["metrics"]
     events = envelope["payload"]["events"]
     calls = [e for e in events if e["kind"] == "PROTOCOL"]
-    if name.startswith("udp-"):
+    if name == "udp-flood":
+        expected = 0
+        lost, = [e for e in events if e["kind"] == "LOST"]
+        require(lost["nodeId"] == "B" and lost["data"]["reason"] == "disabled_udp_receive"
+                and metrics["packets"][0]["path"] == ["A", "S1", "B"]
+                and any(e["nodeId"] == "C" and e["kind"] == "DROP" and e["seq"] > lost["parentSeq"]
+                        for e in events), "旁听设备覆盖了目标主机的失败原因或没有产生泛洪副本")
+    elif name.startswith("udp-"):
         expected = 4 if name == "udp-versions" else 2
         versions = {(e["nodeId"], e["data"]["programId"]) for e in calls
                     if (e["data"]["protocol"], e["data"]["role"]) == ("udp", "receive")}
@@ -146,6 +191,11 @@ def check(name, project, envelope):
         if name == "rip-outage":
             require([e["data"]["up"] for e in events if e["kind"] == "LINK"] == [False, True],
                     "缺少断线或恢复")
+        if name == "rip-preheat":
+            tx, = [e for e in events if e["kind"] == "TX" and e["data"]["queuedMs"] > e["tMs"]]
+            require(tx["parentSeq"] is None and tx["tMs"] - tx["data"]["queuedMs"] == -100
+                    and len(tx["data"]["preheatLevels"]) == 4 * tx["data"]["frameBytes"],
+                    "预热期编码的排队帧缺少电平样值")
     elif name.startswith("line-"):
         expected = int(name in ("line-native", "line-pair"))
         if name == "line-native":
