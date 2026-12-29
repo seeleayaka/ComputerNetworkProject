@@ -14,6 +14,7 @@ class Trace:
     control: bool = False
     warm_frame: bool = False
     split: int | None = None
+    returning: bool = False
 
 
 def _port_state(port):
@@ -42,6 +43,8 @@ class Replay:
         self.events = []
         self.packets = {}
         self._targets = {flow["id"]: flow["target"] for flow in project["flows"]}
+        self._sources = {flow["id"]: flow["source"] for flow in project["flows"]}
+        self._reply_splits = set()
         self._first_arrived = set()
         self._pieces = {}
         self._causes = {}
@@ -93,9 +96,10 @@ class Replay:
             )
         if kind == "SPLIT":
             trace = replace(trace, split=seq)
-        if (kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent")
-                or (kind == "ECHO" and data["phase"] == "reply")):
-            trace = replace(trace, control=True, split=None)
+        if kind == "ECHO" and data["phase"] == "reply":
+            trace = replace(trace, control=True, returning=True, split=None)
+        elif kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
+            trace = replace(trace, control=True, returning=False, split=None)
         if kind == "RX" and not trace.control:
             trace = replace(trace, path=trace.path + (node,))
         if trace.key in self.packets:
@@ -109,8 +113,12 @@ class Replay:
         packet = self.packets[trace.key]
         if kind == "SPLIT":
             packet["fragments"] += len(data["headersOut"])
-        if (kind == "RX" and packet["fragments"] and not trace.control
-                and node == self._targets[packet["flowId"]]):
+            if trace.returning:
+                self._reply_splits.add(trace.key)
+        if kind == "RX" and (
+            (packet["fragments"] and not trace.control and node == self._targets[packet["flowId"]])
+            or (trace.returning and trace.key in self._reply_splits and node == self._sources[packet["flowId"]])
+        ):
             self._pieces.setdefault((trace.key, node), []).append(event["seq"])
         if kind == "DELIVER":
             if node != self._targets[packet["flowId"]] or packet["status"] != "pending":

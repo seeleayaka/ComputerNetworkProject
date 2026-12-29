@@ -112,7 +112,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     epochs = {key: state["epoch"] for key, state in initial["links"].items()}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
     splits, joins, losses = [], [], []
-    sends, arrivals, echoes = {}, {}, {}
+    sends, arrivals, echoes, origins = {}, {}, {}, {}
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
@@ -129,13 +129,18 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
             flying[data["frameId"]] = (number, data["linkId"], data["epoch"])
         elif kind in ("RX", "WIRE_DROP"):
             flying.pop(data["frameId"], None)
-            if kind == "RX" and key in arrivals:
-                receipt = _fragment_rx(event, events, initial, sends[key])
+            returning = key in echoes and event["nodeId"] == origins[key]
+            if kind == "RX" and (key, returning) in arrivals:
+                sent = sends[key]
+                if returning:
+                    sent = dict(sent, src=sent["dst"], dst=sent["src"])
+                receipt = _fragment_rx(event, events, initial, sent)
                 if receipt is not None:
-                    arrivals[key]["receipts"].append(receipt)
+                    arrivals[key, returning]["receipts"].append(receipt)
         elif kind == "SEND":
             sends[key] = data
             if (data.get("traffic") or {}).get("kind") == "echo":
+                origins[key] = event["nodeId"]
                 echoes[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
                                    sentMs=now, phase="pending", rttMs=None, events=[])
             packets[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
@@ -152,14 +157,20 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 probe["rttMs"] = now - probe["sentMs"]
         elif kind == "SPLIT":
             packets[key]["fragments"] += len(data["headersOut"])
-            arrivals.setdefault(key, dict(traceId=key, ident=sends[key]["packetId"],
-                                          payloadBytes=sends[key]["ipBytes"] - 20, receipts=[]))
-            splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
+            returning = key in echoes and data["headerIn"]["dst"] == sends[key]["src"]
+            direction = dict(direction="reply" if returning else "request") if key in echoes else {}
+            arrivals.setdefault((key, returning), dict(traceId=key, ident=sends[key]["packetId"], **direction,
+                                                        payloadBytes=sends[key]["ipBytes"] - 20, receipts=[]))
+            splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"], **direction,
                                egress=data["egress"], mtu=data["mtu"],
                                headers=[{k: h[k] for k in ("len", "offset", "mf", "ident")}
                                         for h in data["headersOut"]]))
         elif kind == "REASSEMBLED":
+            direction = {}
+            if key in echoes:
+                direction["direction"] = "reply" if event["nodeId"] == origins[key] else "request"
             joins.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
+                              **direction,
                               parentSeq=event["parentSeq"], relatedSeq=list(data.get("relatedSeq", [])),
                               payloadBytes=data["payloadBytes"]))
         elif kind in ("DELIVER", "LOST"):

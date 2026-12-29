@@ -15,6 +15,49 @@ from netsim.wire.files import read_json
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def check_directions(command, out):
+    """Exercise both MTU bottlenecks and verify the cursor before any reply."""
+    checks = []
+    for drop in (None, "R2", "R3"):
+        project = read_json(ROOT / "scenarios/traffic.project.json")
+        next(p for n in project["nodes"] if n["id"] == "R3"
+             for p in n["ports"] if p["id"] == "ppp23")["mtu"] = 620
+        if drop:
+            project["settings"]["dropOnce"] = dict(flowId="split", ordinal=1, nodeId=drop,
+                                                   portId="ppp23", fragmentIndex=2)
+        source = out / f"both-{drop}.project.json"
+        source.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+        result = out / f"both-{drop}.json"
+        subprocess.run([*command, "run", source, "--stack", "protocols", "--trusted-local",
+                        "--output", result], check=True, timeout=45)
+        message = read_json(result, result=True)
+        summary = report(message, project=project)
+        probe = next(e for e in summary["echoes"] if e["flowId"] == "split")
+        key = probe["traceId"]
+        groups = {g["direction"]: g for g in summary["fragmentRx"] if g["traceId"] == key}
+        gaps = {k: g["unseenRanges"] for k, g in groups.items()}
+        expected = {"request": [[600, 1200]]} if drop == "R2" else {
+            "request": [], "reply": [[600, 1200]] if drop == "R3" else []}
+        if gaps != expected or probe["rttMs"] != (None if drop else 1000):
+            raise ValueError(f"双向分片接收区间或回显耗时不符 {drop}")
+        joins = [j for j in summary["reassembled"] if j["traceId"] == key]
+        if len(joins) != sum(not ranges for ranges in expected.values()):
+            raise ValueError("每个收到全片的方向应各自重组一次")
+        for join in joins:
+            actual = {row["seq"] for row in groups[join["direction"]]["receipts"]}
+            linked = set(join["relatedSeq"]) | {join["parentSeq"]}
+            if len(actual) != 3 or not actual <= linked:
+                raise ValueError("重组事件缺少同方向的实际到达帧")
+        if "reply" in groups:
+            first = groups["reply"]["receipts"][0]
+            prefix = report(message, seq=first["seq"] - 1)
+            reply = next(g for g in prefix["fragmentRx"] if g["traceId"] == key and g["direction"] == "reply")
+            if reply["receipts"] or reply["unseenRanges"] != [[0, 1480]]:
+                raise ValueError("回程片尚未到达时泄漏后续观测")
+        checks.append(dict(drop=drop, gaps=gaps, phase=probe["phase"], rttMs=probe["rttMs"]))
+    return checks
+
+
 def verify(command, out):
     project = read_json(ROOT / "scenarios/traffic.project.json")
     project["settings"]["captureInputs"] = True
@@ -73,6 +116,7 @@ def main():
     out.mkdir(parents=True)
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, "-m", "netsim"]
     data = verify(command, out)
+    data["directions"] = check_directions(command, out)
     (out / "summary.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
     print(f"复测 {sum(data['counts'].values())} 次，覆盖 {len(data['counts'])} 个回调，ARP 对照通过")
 

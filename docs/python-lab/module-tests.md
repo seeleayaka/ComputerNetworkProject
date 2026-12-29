@@ -6,12 +6,20 @@
 
 ## 第二轮 · 同网对照
 
-在包含 C `92e4e60` 的集成副本审阅标准库后运行 `python -m tests.core.recheck_layers --trusted-local --out ../layers`，结果目录必须是新的。使用同一协议库跑整网和逐次独立调用，检查覆盖协议目录全部入口，逐项比较实际返回、版本，再修改一次 ARP 输入做对照。当前混合场景实测 8 种协议、17 个回调、830 次调用输出一致。次数由真实输入决定。加 `--exe` 可检查解压版导出和复测流程。集成脚本会比较两份 summary.json。
+在包含 C `26c53be` 的集成副本审阅标准库后运行 `python -m tests.core.recheck_layers --trusted-local --out ../layers`，结果目录必须是新的。使用同一协议库跑整网和逐次独立调用，检查覆盖协议目录全部入口，逐项比较实际返回、版本，再修改一次 ARP 输入做对照。当前混合场景实测 8 种协议、17 个回调、830 次调用输出一致。次数由真实输入决定。加 `--exe` 可检查解压版导出和复测流程。集成脚本会比较两份 summary.json。
+
+将 traffic 工程的 R3.ppp23 也设为 MTU 620，使 split 流两个方向各产生三片。测试脚本对同一份原报复核以下三种情形。报告中 Echo 的 splits、fragmentRx、reassembled 增加 direction，取 request 或 reply，各自计算尚未收到的字节区间。重组事件引用本方向的到达帧，回程不会改写去程的路径和交付计数。
+
+| 丢片位置 | 去程缺口 | 回程缺口 | 去程交付 | RTT |
+| --- | --- | --- | --- | --- |
+| 无 | 无 | 无 | 1 | 1000 ms |
+| R2.ppp23 第二片 | [600, 1200) | 未发起 | 0 | 空 |
+| R3.ppp23 第二片 | 无 | [600, 1200) | 1 | 空 |
 
 A `bd581ed`、C `92e4e60` 在隔离的集成源码目录运行下列命令，C 的 22 项业务测试通过。两个主机以 1000 kbit/s、50 ms 单向时延直接相连。UDP、Echo、静默 Echo 均在目的主机交付，只有第二条流回到源端。该次回放里请求和应答各花 1 ms 发送与 50 ms 传播，RTT 为 102 ms。静默组的 RTT 为空。改动时延、首包 ARP 或排队后应按新事件重新计算。
 
 ```powershell
-python -m pytest -q tests/protocols/test_traffic.py tests/protocols/test_traffic_network.py
+python -m pytest -q tests/protocols -k traffic
 python -m netsim run contracts/v1/experiments/services.project.json --stack protocols --trusted-local --output ../services.result.json
 python -m netsim report ../services.result.json --project contracts/v1/experiments/services.project.json
 ```
