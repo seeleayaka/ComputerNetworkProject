@@ -124,11 +124,47 @@ def check_routes(event, events, path):
         if (not new or new.prefix != row.prefix or new.metric != metric or new.direct
                 or new.portId != event.portId or new.via != event.data.neighborIp):
             raise WireError(at, "RIP 决策与实际安装的路由不符")
-        for change in applied.data.patch:
-            if (change.path == f"/nodes/{event.nodeId}/routes"
-                    and [r for r in change.value if r.prefix == row.prefix] != [new]):
-                raise WireError(at, "RIP 决策与路由表补丁不符")
         parent = applied.seq
+    if parent < len(events):
+        extra = events[parent]
+        if (extra.kind == "ROUTE" and extra.parentSeq == parent
+                and (extra.nodeId, extra.traceId, extra.tMs) == (event.nodeId, event.traceId, event.tMs)):
+            raise WireError(path, "RIP 路由更新多于实际采用的决策")
+
+
+class RouteHistory:
+    """Keep one row per prefix. Never trust a replacement list as its own proof."""
+
+    def __init__(self, initial):
+        self.tables = {key: self._index(node.routes, "/payload/initial/nodes/" + key + "/routes")
+                       for key, node in initial.nodes.items()}
+
+    @staticmethod
+    def _index(rows, path):
+        table = {row.prefix: row for row in rows}
+        if len(table) != len(rows):
+            raise WireError(path, "路由表补丁或初态含重复前缀")
+        return table
+
+    def apply(self, event, path):
+        data = event.data
+        patches = [p for p in data.patch if p.path.endswith("/routes")]
+        if event.kind != "ROUTE":
+            if patches:
+                raise WireError(path, "修改路由表需要对应的 ROUTE 事件")
+            return
+        table = self.tables.get(event.nodeId)
+        if (table is None or data.causeSeq != event.parentSeq or data.before != table.get(data.prefix)
+                or data.after is not None and data.after.prefix != data.prefix):
+            raise WireError(path, "路由更新的原因、前缀或旧值与上一步不符")
+        if not patches and data.before == data.after:
+            return
+        if data.after is None:
+            table.pop(data.prefix, None)
+        else:
+            table[data.prefix] = data.after
+        if len(patches) != 1 or self._index(patches[0].value, path) != table:
+            raise WireError(path, "路由表补丁与当前前缀的变更及其余表项不符")
 
 
 def check_headers(event, sent, phase, path):

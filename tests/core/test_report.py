@@ -140,6 +140,28 @@ def test_route_delays_come_from_observations_not_fixed_campus_values():
     assert all(w["firstDeliveryMs"] is None for w in summary["windows"])
     assert report(result, seq=0, route=("R1", prefix))["routes"][0]["seq"] == 0
 
+    # Replacing the whole table for one prefix must preserve every other row,
+    # even when the program emits rows in a different order after each change.
+    other = dict(prefix="10.0.14.0/24", portId="ppp14", direct=True,
+                 via=None, metric=1, updatedMs=0)
+    payload = result["payload"]
+    payload["initial"]["nodes"]["R1"]["routes"].append(other)
+    changes = [e["data"] for e in payload["events"] if e["kind"] == "ROUTE"]
+    for i, change in enumerate(changes):
+        change["patch"][0]["value"].insert(i % 2, other.copy())
+    assert report(result, route=("R1", prefix))["routes"] == summary["routes"]
+    replacement = changes[1]["patch"][0]["value"]
+    replacement[1]["metric"] = 11
+    with pytest.raises(WireError, match="路由表补丁"):
+        report(result)
+    replacement[1]["metric"] = 1
+    replacement.append(other.copy())
+    with pytest.raises(WireError, match="重复前缀"):
+        report(result)
+    changes[1]["patch"] = []
+    with pytest.raises(WireError, match="路由表补丁"):
+        report(result)
+
 
 def test_csv_quoting_and_missing_values_are_safe_for_spreadsheets():
     project = sample("lan3.project.json")

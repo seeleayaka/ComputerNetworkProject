@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
-from .evidence import (EchoState, check_arp_input, check_arp_send, check_echo, check_echo_body,
+from .evidence import (EchoState, RouteHistory, check_arp_input, check_arp_send, check_echo, check_echo_body,
                        check_headers, check_routes, check_split)
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
@@ -241,6 +241,7 @@ def check_completed(result: Completed):
     arrivals, echoes = {}, {}
     control = set()
     transport = _Transport(result.initial)
+    routes = RouteHistory(result.initial)
     originals = set()
     fragments = Counter()
     previous = 0
@@ -252,6 +253,8 @@ def check_completed(result: Completed):
             raise WireError(path + "/parentSeq", "父事件须早于当前事件")
         previous = event.tMs
         _references(event, result.initial, path)
+        if event.kind == "ROUTE" or event.data.patch:
+            routes.apply(event, path)
         check_record(event, result.sourceDigests, path)
         trace, data = event.traceId, event.data
         # Control branches share a trace with the waiting original. An ARP

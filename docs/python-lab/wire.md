@@ -126,7 +126,7 @@ B 用纯文本显示 file。用户选择后直接 GET 返回的 url，得到完�
 | TX / RX / WIRE_DROP | frameId、linkId、epoch、from、to、medium、frameBytes。from、to 是端点对象。TX 另带 queuedMs、txMs、delayMs、arrivalMs 和 frameHex，RX 引用同一 frameId，丢弃附 reason |
 | ARP / SWITCH | ARP 记录 op、targetIp、portId、outcome。SWITCH 记录 srcMac、dstMac、ingress、outputs、learn、programId、reason |
 | RIP_TX / RIP_RX | neighborIp、payloadHex、entries。RX 每项另含 prefix、advertised、candidate、action、reason、programId。报文和决策可互查 |
-| ROUTE | prefix、before、after、reason、causeSeq。失效、刷新和回收都能还原，空路由用 null |
+| ROUTE | prefix、before、after、reason、causeSeq。失效、刷新和回收都能还原，空路由用 null。按设备和前缀核对 before 与上一步的表项。一条变更只更新这个前缀，附一次本机 routes 整表替换，其他表项必须保留。允许行次序变化，禁止重复前缀 |
 | FORWARD / SPLIT | ingress、egress、mtu、route、headerIn、headersOut。每个首部给出 hex、src、dst、ttl、protocol、ident、len、df、mf、offset、checksum。offset 单位 8 B |
 | REASSEMBLED / ICMP | 重组给出 ident、ranges、payloadBytes。差错给出 type、code、phase、mtu，phase 区分生成、接收、无法回送 |
 | DROP / DELIVER / LOST | DROP 说明局部丢弃 reason。DELIVER 记录目标与已验证长度。LOST 记录整份原报的最终 reason。局部丢弃不直接增加原报丢失数 |

@@ -375,6 +375,10 @@ def test_rip_uses_local_program_version_and_route_cause(capture):
     assert case["inputs"] == dict(ingress="s", neighbor_ip="10.0.0.2", entry=entry,
                                   current=None, now_ms=received["tMs"])
     assert extract(msg, data, seq=received["seq"], entry=0, part="result")["metric"] == 2
+    row.update(action="ignore", decisionMetric=None)
+    with pytest.raises(WireError, match="多于"):
+        extract(msg, data, seq=received["seq"], entry=0)
+    row["action"] = "install"
     row["decisionMetric"] = 15
     with pytest.raises(WireError, match="实际安装"):
         extract(msg, data, seq=received["seq"], entry=0, part="experiment")
