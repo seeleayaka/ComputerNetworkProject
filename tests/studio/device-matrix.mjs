@@ -57,9 +57,19 @@ const call = twins.events.find(e => receive(e) && e.nodeId === 'B');
 assert.equal(call.data.programId,'count-udp-v2');
 reject(twins, call, e => e.nodeId = 'C', /本机来源/);
 reject(twins, call, e => e.data.inputs.raw = '00', /UDP 输入/);
+reject(twins, call, e => {
+  e.data.action = 'drop';
+  e.data.outputs = {src_port:null,dst_port:null,payload:null};
+}, /UDP 拒绝/);
 
 const native = run('udp-builtin','builtin');
 const decoded = native.events.find(receive);
+const encoded = native.events.find(e => e.data.protocol === 'udp' && e.data.role === 'send');
+reject(native, encoded, e => e.nodeId = decoded.nodeId, /UDP 发送/);
+reject(native, encoded, e => {
+  e.data.action = 'drop';
+  e.data.outputs.raw = null;
+}, /UDP 拒绝/);
 assert.ok(decoded.data.builtin);
 reject(native, decoded, e => e.data.outputs.dst_port++, /UDP 端口/);
 reject(native, decoded, e => e.data.action = 'drop', /内置 UDP/);
@@ -69,7 +79,12 @@ const off = run('dual-off','builtin',p => {
 });
 const disabled = off.events.find(receive);
 assert.equal(disabled.kind,'PROTOCOL_OFF');
-reject(off, disabled, e => e.data.role = 'send', /停用的协议角色/);
+reject(off, disabled, e => e.data.role = 'send', /UDP 发送与本机子网选择/);
+reject(off, off.events[disabled.seq], e => e.parentSeq = disabled.parentSeq, /停用的协议角色/);
+const redirected = structuredClone(off.message);
+redirected.payload.events[disabled.seq-1].data.role = 'send';
+redirected.payload.events[disabled.seq].parentSeq = disabled.parentSeq;
+assert.throws(() => new Replay(off.project,redirected),/UDP 发送与本机子网选择/);
 
 const lost = run('cable','builtin',p => {
   p.actions = [{ tMs:10, linkId:p.links[0].id, up:false }];
@@ -87,6 +102,8 @@ for (const drop of [false,true]) {
     if (drop) p.settings.dropOnce = {flowId:'lookup',ordinal:1,nodeId:'R2',portId:'wan',fragmentIndex:2};
   });
   const [lookup,absent] = replay.result.metrics.packets;
+  const query = replay.events.find(e => e.traceId === lookup.traceId && e.data.protocol === 'udp' && e.data.role === 'send');
+  reject(replay,query,e => e.nodeId = replay.project.flows[0].target,/UDP 发送/);
   assert.equal(replay.result.metrics.delivered,2);
   assert.equal(dnsStatus(replay.history(absent.traceId),true).label,'名称不存在');
   assert.equal(dnsStatus(replay.history(lookup.traceId),true).label,drop ? '未收到应答' : '192.0.2.7');

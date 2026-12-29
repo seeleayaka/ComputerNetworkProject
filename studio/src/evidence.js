@@ -8,8 +8,9 @@ function requireEvent(ok, e, message) {
   if (!ok) throw new Issue(`事件 #${e.seq} · ${message}`, `/payload/events/${e.seq - 1}/data`);
 }
 
-function sameCall(a, b) {
-  return a && a.traceId === b.traceId && a.nodeId === b.nodeId && a.portId === b.portId && a.tMs === b.tMs;
+function sameCall(a, b, matchPort = true) {
+  return a && a.traceId === b.traceId && a.nodeId === b.nodeId && a.tMs === b.tMs &&
+    (!matchPort || a.portId === b.portId);
 }
 
 function localRx(e, events) {
@@ -190,11 +191,13 @@ export function dnsMessage(sent, response) {
 export function serviceEvidence(e, events, send, response) {
   const parent = events[e.parentSeq - 1], d = e.data;
   if (e.kind === 'DROP') {
+    if (d.reason.startsWith('disabled_')) {
+      requireEvent(parent?.kind === 'PROTOCOL_OFF', e, '停用原因缺少对应的本机停用记录');
+    }
     if (parent?.kind !== 'PROTOCOL_OFF') return;
     const { protocol, role } = parent.data;
     // Egress filtering may report the drop on the ingress port.
-    requireEvent(e.traceId === parent.traceId && e.nodeId === parent.nodeId && e.tMs === parent.tMs &&
-      (role !== 'receive' || e.portId === parent.portId) && d.reason === 'disabled_' + protocol + '_' + role,
+    requireEvent(sameCall(e, parent, role === 'receive') && d.reason === 'disabled_' + protocol + '_' + role,
     e, '丢弃原因或位置与本机停用的协议角色不符');
     return;
   }
@@ -202,8 +205,27 @@ export function serviceEvidence(e, events, send, response) {
   if (receive && ['ethernet','ppp','ipv4','udp','rip'].includes(d.protocol)) {
     requireEvent(parent ? sameCall(parent, e) : !send, e, '协议接收与本机来源设备、端口、业务或时刻不符');
   }
-  if (d.protocol !== 'udp' || e.kind === 'PROTOCOL_OFF' || !d.inputs ||
-      (!receive && (d.action !== 'send' || (!send && parent?.kind !== 'RIP_TX')))) return;
+  if (d.protocol !== 'udp') return;
+  // A timer or link change can announce routes on several ports. RIP_TX and
+  // its DROP use the triggering port (null for a timer), UDP uses the egress.
+  const announce = !receive && !send && parent?.kind === 'RIP_TX';
+  if (!receive) {
+    if (!send && !announce) return; // A standalone startup callback has no wire exchange.
+    requireEvent(sameCall(parent, e, !announce), e, 'UDP 发送与本机来源设备、端口、业务或时刻不符');
+    if (send) requireEvent(parent.kind === 'SUBNET' && (!d.inputs || parent.data.ip === d.inputs.src_ip),
+      e, 'UDP 发送与本机子网选择不符');
+  }
+  const off = e.kind === 'PROTOCOL_OFF';
+  if (off || d.action === 'drop') {
+    const drop = events[e.seq];
+    const reason = off ? 'disabled_udp_' + d.role : 'udp_' + d.role + '_drop';
+    const validReason = d.builtin ? ['udp_checksum','udp_header','rip_udp'].includes(drop?.data.reason) :
+      drop?.data.reason === reason;
+    requireEvent(drop?.kind === 'DROP' && drop.parentSeq === e.seq && sameCall(drop, e, !announce) &&
+      validReason, e, off ? '停用的协议角色缺少对应的 UDP 丢弃' :
+      d.builtin ? '内置 UDP 拒绝后缺少本机丢弃' : 'UDP 拒绝后缺少本机丢弃');
+  }
+  if (off || !d.inputs || (!receive && d.action !== 'send')) return;
   const { src_ip: src, dst_ip: dst } = d.inputs;
   const raw = (receive ? d.inputs : d.outputs)?.raw;
   requireEvent(typeof raw === 'string' && /^(?:[a-f0-9]{2})*$/.test(raw), e, 'UDP 缺少有效的报文字节');

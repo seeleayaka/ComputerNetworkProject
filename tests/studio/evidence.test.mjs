@@ -3,7 +3,49 @@ import assert from 'node:assert/strict';
 import recordings from '../../studio/examples/recordings.json' with { type: 'json' };
 import { unpack } from '../../studio/src/lessons.js';
 import { Replay } from '../../studio/src/replay.js';
-import { captureEvidence } from '../../studio/src/evidence.js';
+import { captureEvidence, serviceEvidence } from '../../studio/src/evidence.js';
+
+test('UDP 主动拒发、拒收与本机丢弃相连，停用的父事件不能被改写', () => {
+  const here = {nodeId:'B',portId:'eth0',traceId:'packet-1',tMs:25};
+  for (const role of ['send','receive']) {
+    const origin = {...here,seq:1,kind:role === 'send' ? 'SUBNET' : 'RX'};
+    const call = {...here,seq:2,parentSeq:1,kind:'PROTOCOL',data:{protocol:'udp',role,action:'drop'}};
+    const drop = {...here,seq:3,parentSeq:2,kind:'DROP',data:{reason:'udp_' + role + '_drop'}};
+    const check = () => serviceEvidence(call,[origin,call,drop],origin,false);
+    check();
+    for (const change of [{nodeId:'C'},{portId:'eth1'},{traceId:'packet-2'},{tMs:26}]) {
+      Object.assign(call,change);
+      assert.throws(check);
+      Object.assign(call,here);
+      Object.assign(drop,change);
+      assert.throws(check);
+      Object.assign(drop,here);
+    }
+    drop.kind = role === 'send' ? 'TX' : 'DELIVER';
+    assert.throws(check);
+    drop.kind = 'DROP';
+    drop.data.reason = 'disabled_udp_' + role;
+    call.kind = 'PROTOCOL_OFF';
+    delete call.data.action;
+    check();
+    drop.parentSeq = 1;
+    assert.throws(check);
+    assert.throws(() => serviceEvidence(drop,[origin,call,drop]),/停用原因/);
+  }
+});
+
+test('RIP 定时通告允许空触发端口，预热接收与独立启动允许无父事件', () => {
+  const here = {nodeId:'R1',traceId:'control-7',tMs:0};
+  const timer = {...here,seq:1,kind:'RIP_TX',portId:null};
+  const call = {...here,seq:2,parentSeq:1,kind:'PROTOCOL',portId:'wan',data:{protocol:'udp',role:'send',action:'drop'}};
+  const drop = {...here,seq:3,parentSeq:2,kind:'DROP',portId:null,data:{reason:'udp_send_drop'}};
+  serviceEvidence(call,[timer,call,drop]);
+  call.parentSeq = null;
+  serviceEvidence(call,[call]);
+  call.data = {protocol:'udp',role:'receive',action:'accept'};
+  serviceEvidence(call,[call]);
+  assert.throws(() => serviceEvidence(call,[call],timer),/来源/);
+});
 
 test('无预热时发送口的首帧不可凭空增加排队时间', async () => {
   const { project, message } = await unpack(recordings.campus);

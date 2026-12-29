@@ -34,12 +34,15 @@ node tests/studio/device-matrix.mjs
 node tests/studio/preheat.mjs --browser
 # 可选，两个参数分别指向 X 的原始目录，仅读取，不运行导入源码
 node tests/studio/device-replays.mjs $env:X_MATRIX $env:X_WHITEBOX --browser
+# 追加 X-20 至 X-22、3 份对照和 2 份合法策略丢弃
+node tests/studio/device-replays.mjs $env:X_MATRIX $env:X_WHITEBOX --browser --adjacent $env:X_ADJACENT
 ```
 
 - 另从 A `b7b234f` 取 `tests/core/recheck_instruments.mjs`，将 X 的 `output/five-layers.replay.json` 分离为组装目录下 `source-devices/five-layers.project.json` 和 `source-devices/five-layers.json`。在 `src` 目录运行 `node tests/core/recheck_instruments.mjs ..`。同一笔查询的 DNS 消息、UDP 载荷、IPv4 封装、以太网和真实线路样值逐层相符，游标回退时看不到未来 RTT。拓扑、波形、五个层次、时序和应答共九处截图均有深浅对比，未发现连续彩色笔画或色块。该脚本单独考虑了字体边缘的子像素抗锯齿。
+- `X_ADJACENT` 指向 X 的 `build/role-x/b7b234f-replay`。X-20 核对 UDP 业务发送与本机子网判断，X-21 检查主动拒绝是否紧接同次丢弃，X-22 核对停用方向和丢弃父记录。RIP 通告的触发端口可为空或与出口不同，按本机、业务和时刻关联。Edge 离线验证两份合法策略丢弃和 28 份异常文件，拒绝后保留草稿和游标，全程没有执行消息。另复核 A 的 16 份设备回放、旧场景 25 组、预热 7 组及普通业务和 RIP 各两个程序主动丢弃正例。
 - 第三轮修订在 A `97102fd`、C `8b4d95d` 上复验。`X_MATRIX` 为 `build/role-x/092033d-0476eb2-8b4d95d`，`X_WHITEBOX` 为 `build/round3/x-408-whitebox`。正常 33 份，损坏 18 份，额外验证 DNS 忽略和回程丢失，以及冷启动首帧把排队改为 1 或 5000 ms 两个反例。X-17 检查调用与父事件的端口、设备、时刻及业务，X-18 按实际收帧、重组、UDP 首部与校验和核对采集输入输出，X-19 核对丢弃原因和本机停用角色。离线 Edge 的逐包表分别显示“客户端忽略应答”和“未收到应答”。20 份损坏文件没有替换草稿或移动游标，无执行消息。
 - A `6926252`、C `8b4d95d` 的 `preheat.mjs` 从已审阅的 RIP 场景生成四种配置。帧在 −100 ms 编码，140 ms 发出。采集内置 NRZ、采集曼彻斯特、两者都不启用、只选程序的回放分别有 168、168、64、89 条事件。只有未采集且无自定义程序的老式帧不带 `preheatLevels`。其他三种都要求该字段，旧版缺失样值时必须用新版内核重新运行。跨零点 ARP 只选物理接收、只选以太网接收、两者均选时分别有 43、39、48 条事件，跳过解码父记录、调换物理帧均拒绝。
-- Node 在完整组装目录执行 82 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
+- Node 在完整组装目录执行 84 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
 - 离线 Edge 依次通过原五场景、源码页与纯文本降级、标准库、对照、错误导入保护和本机角色。实连按顺序选择物理、数据链路、网络、传输和应用，回退到 TX 时看不到实际 RX，未触发和关闭不生成假输入。内置结果没有程序提取按钮。
 - 原版 25 组完整结果共 14,942 条事件，逐组 CSV 一致，109 项截短损坏被拒绝。另用第二轮 `evidence.mjs` 复验正常回放 7 份、损坏 27 份，全部符合预期。
 - 浏览器截图由脚本生成在 `studio/build/screenshots`，包括 `device-roles`、`layers-device`、`layers-rip`、`layers-wire`、`line-peer`、`ipv4-peer`、`dns-peer`、`layers-line`、`layers-dns`。工程与回放导出在 `studio/build/{roles-lan,dns,line}.replay.json`。这些本地结果不随源码提交。

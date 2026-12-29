@@ -22,6 +22,19 @@ async function check({project,message}) {
   return replay;
 }
 const normal = await files('output'), damaged = await files('counterexamples');
+const extra = process.argv.indexOf('--adjacent');
+if (extra > 0) {
+  const dir = process.argv[extra + 1];
+  for (const name of ['send-owner','dns-send-owner','program-dropped','send-dropped','off-omits-parent',
+    'off-direct-control','port-control','receive-owner-control']) {
+    damaged.push(await read(dir,'adjacent',name + '.replay.json'));
+  }
+  for (const role of ['send','receive']) {
+    const file = await read(dir,'evidence','genuine-' + role + '.replay.json');
+    assert.equal(file.message.payload.metrics.lost,1);
+    normal.push(file);
+  }
+}
 for (const file of normal) await check(file);
 for (const file of damaged) await assert.rejects(check(file));
 const cold = await read(samples,'4-first-queue.fixed.json');
@@ -51,6 +64,16 @@ if (process.argv.includes('--browser')) {
   await withBrowser(pathToFileURL(join(root,'studio/dist/index.html')).href, async ctx => {
     const { click, page, messages, upload, save, events, wait, shot } = ctx;
     page.setDefaultTimeout(25000);
+    if (extra > 0) {
+      for (const file of normal.slice(-2)) {
+        await upload(file);
+        await click('仅导入草稿');
+        await click('跳到终点');
+        await click('逐包记录');
+        assert.match(await page.locator('#modal tbody').first().innerText(), /udp_(send|receive)_drop/);
+        await click('关闭窗口');
+      }
+    }
     for (const {file,label,name} of cases) {
       await upload(file);
       await click('仅导入草稿');
