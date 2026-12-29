@@ -1,0 +1,13 @@
+{
+  "format": "python-lab-study",
+  "version": 1,
+  "name": "没有业务流时，RIP 周期如何影响通告次数？",
+  "sweep": {"variable": "settings.periodMs", "values": [1000, 2000]},
+  "rules": [
+    {"metric": "sent", "op": "==", "expected": 0},
+    {"metric": "ripTx", "op": "==", "expected": [8, 6]},
+    {"metric": "ripRx", "op": "==", "expected": [8, 6]},
+    {"metric": "routeChanges", "nodeId": "R1", "op": "==", "expected": [6, 5]},
+    {"metric": "deliveryRate", "op": "observe"}
+  ]
+}

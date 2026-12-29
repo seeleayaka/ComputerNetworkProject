@@ -1,0 +1,13 @@
+{
+  "format": "python-lab-study",
+  "version": 1,
+  "name": "两次 DNS 查询都交付了，几次查到地址？",
+  "sweep": null,
+  "rules": [
+    {"metric": "delivered", "op": "==", "expected": 2},
+    {"metric": "dnsReturned", "nodeId": "H1", "op": "==", "expected": 2},
+    {"metric": "dnsAnswered", "nodeId": "H1", "op": "==", "expected": 1},
+    {"metric": "dnsMatched", "nodeId": "H1", "flowId": "lookup", "op": "==", "expected": 1},
+    {"metric": "dnsNegative", "nodeId": "H1", "flowId": "absent", "op": "==", "expected": 1}
+  ]
+}
