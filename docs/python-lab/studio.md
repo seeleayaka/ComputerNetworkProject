@@ -2,6 +2,34 @@
 
 本页是首期实施方案。学生在一台实体电脑的一个浏览器页面内自由搭网、独立编写 Python 协议、选择实验角色、运行与回放，只需启动本机服务。消息、字段、实体引用和校验规则以 [wire.md](wire.md) 为准。
 
+## B 本轮先做什么
+
+复测版本为 A `4ddfa82`、B `aa99946`、C `b9ca881`。保留已经通过的自由搭网、编辑器、故障回放和双轮对比。**优先解决协议库导入和审阅，再接独立编程与仪表。** B 只改 `studio/` 与 `tests/studio/`。
+
+| 顺序 | 动手位置与复现方式 | 完成条件 |
+| --- | --- | --- |
+| 1 · 导入和信任，M02、M06 | 选第六个场景 `programmable.project.json`，当前在 `contract.js` 报 forEach。给[两主机工程](../../contracts/v1/protocols/two-host.project.json) 的 `protocols` 填入 [ARP 库](../../contracts/v1/protocols/arp.library.json)，补 `programs: []` 和各节点的 `bindings: {}` 后，`editor.js` 错报“0 个版本” | 兼容省略的 `programs`、`bindings` 和显式的 `[]`、`{}`。按协议选择解析交换及 RIP，避免逐台补绑定。审阅窗列出 `programs` 与 `protocols.programs` 的源码、版本、实际启用角色，标准库共 9 份程序。修改源码或角色后撤销信任。无法完整审阅时禁用运行 |
+| 2 · 空画布编程，M01、M03–M05 | 在 `app.js` 增加顶层协议库。读 `GET /api/v1/protocols` 和 `GET /api/v1/protocols/standard`，区分工程、回放与独立库导入。用 [17 个算例](../../contracts/v1/protocols/callback-cases.json) 接通 `transport.js` 的 `protocol.test` 与 `protocol.completed` | 无设备可编辑、另存、导入导出。信任后可单测，不覆盖整网结果。ARP 发起端可改，应答端区分省略、指定版本、显式 null。保存重开后保留差异。同一库用于直连、交换网和跨网段 |
+| 3 · 回放与仪表，M06、M11 | `replay.js` 先核对冻结工程的 `protocols.roles` 和 `payload.protocolRoles`，再查实际版本。用 [仪表字段表](../../contracts/v1/protocols/instruments.json) 补齐 `report.js`、`protocol.js` 和时间轴 | 拒绝正常工程配静默回放。第 6 个事件看不到未来决策，第 7 个显示应答方、版本、reply 或 ignore、原因及附加输出。两轮分别在 154 ms 交付、1500 ms 解析超时。SWITCH 与 RIP_RX 保留原记录，不重复计数 |
+| 4 · 整机复测，M07–M13 | 打开新场景，按[多模块手册](module-tests.md)逐个核对原报，再走取消、断开重连、保存重开和回退 | 5 个原报中 3 个交付，另外 2 个分别触发 TTL 耗尽和禁止分片。核对 3 个分片及一次重组。旧校园网仍交付 28/30。旧工程可打开，导入与回放不执行 Python |
+
+### 如何复跑与交回结果
+
+在 B 的独立克隆记录待测提交号，执行 `git fetch origin lab/core lab/protocols` 和 `git worktree add --detach ../netlab-b-check origin/lab/core`，已有 A 检查目录可直接复用。确保该目录能读取 B 的提交与 C 的 `b9ca881`。按[源码说明](source.md)准备 Python 3.12，另需 Node 22 或更高版本。B 目录按锁文件安装过依赖后，组合构建复用同一 npm 缓存。以下在该 A 工作目录执行，只运行已审阅的提交。
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$b = "aa99946"  # 修复后换成待测的 B 提交号
+& $py -m netsim.integration --core 4ddfa82 --protocols b9ca881 --studio $b --with-studio --verify --trusted-local
+if ($LASTEXITCODE -ne 0) { throw "先处理组合测试失败" }
+$run = Read-Host "粘贴上一步显示的本轮目录"
+node tests/core/recheck_studio.mjs "$run"
+```
+
+[前端复核脚本](../../tests/core/recheck_studio.mjs)只读取本轮记录并调用前端模块。原版本的回放与逐包 CSV 为 **16/25**，附加检查为 **0/4**。9 组失败包括 `programmable`、5 组 `program-*`、`two-host`、`quiet` 和 `global`。修复后目标为 **25/25、4/4、退出码 0**。附加检查分别覆盖全局程序选择、改源码撤销信任、切换角色撤销信任和拒绝错配回放。
+
+脚本不检查界面。另在浏览器验证上述操作，保留审阅窗、第 7 个事件和完整场景的结果。提交时给出 B 提交号、用例号、实测和证据路径。未通过项附最小输入及首处差异。
+
 ## 1. 页面与目录
 
 在仓库根目录新增 `studio/`，保留原有 `workbench/` 和 `src/`。参考 [旧工作台](../../workbench/index.html) 的 SVG 分层、[画布](../../workbench/canvas.js) 的拖放缩放和 [交互控制](../../workbench/ui.js) 的选择与单步操作。新页面独立加载资源，Python 是唯一的仿真计算来源。不要沿用旧版 `load()` 的本地 JS 仿真回退，也不要用 `visiblePath()` 推算实际转发路径。
