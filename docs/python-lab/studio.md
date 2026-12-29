@@ -20,10 +20,15 @@
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
 $b = "aa99946"  # 修复后换成待测的 B 提交号
-& $py -m netsim.integration --core 4ddfa82 --protocols b9ca881 --studio $b --with-studio --verify --trusted-local
-if ($LASTEXITCODE -ne 0) { throw "先处理组合测试失败" }
-$run = Read-Host "粘贴上一步显示的本轮目录"
-node tests/core/recheck_studio.mjs "$run"
+& $py -m netsim.integration --core HEAD --protocols b9ca881 --studio $b --with-studio --verify --trusted-local
+```
+
+当前 A 的 `--with-studio` 会在核对工程与回放后自动运行前端复核。旧 B 会在这一步以非零退出码结束。打开本轮 `manifest.json` 查 `studioReplay.failures`。若 `recordingsStatus` 为 `verified`，保留该目录即可快速复测，无需重新运行 Python。第二个路径应指向已审阅、已构建的新版组合源码根目录，其中含 `studio/` 和 `contracts/`。省略第二个路径则复查原版本。
+
+```powershell
+$run = Read-Host "输入已完成回放核对的联调目录"
+$src = Read-Host "输入新版组合源码根目录"
+node tests/core/recheck_studio.mjs "$run" "$src"
 ```
 
 [前端复核脚本](../../tests/core/recheck_studio.mjs)只读取本轮记录并调用前端模块。原版本的回放与逐包 CSV 为 **16/25**，附加检查为 **0/4**。9 组失败包括 `programmable`、5 组 `program-*`、`two-host`、`quiet` 和 `global`。修复后目标为 **25/25、4/4、退出码 0**。附加检查分别覆盖全局程序选择、改源码撤销信任、切换角色撤销信任和拒绝错配回放。

@@ -115,6 +115,45 @@ def audit(source, portable=None):
     return summaries
 
 
+def _check_studio(work, manifest, env):
+    """Apply this driver's replay checks to the pinned B source and recorded inputs."""
+    label = "工作台回放、协议选择与信任"
+    manifest["step"] = label
+    result = manifest["studioReplay"] = {"status": "failed"}
+    print(f"\n{label}", flush=True)
+    node = shutil.which("node")
+    if not node:
+        raise ValueError("工作台复核需要 Node.js")
+    checker = ROOT / "tests/core/recheck_studio.mjs"
+    proc = subprocess.run(
+        (node, checker, work, "--integration"), cwd=work / "src", env=env,
+        input=json.dumps(manifest).encode("utf-8"), stdout=subprocess.PIPE, timeout=120,
+    )
+    if proc.returncode not in (0, 1) or not proc.stdout.strip():
+        raise ValueError("工作台复核未返回结果，请检查上方错误")
+    summary = json.loads(proc.stdout)
+    try:
+        replays, checks = summary["replays"], summary["checks"]
+        for stats in (replays, checks):
+            if any(type(stats[key]) is not int for key in ("passed", "total")):
+                raise ValueError("工作台复核计数无效")
+        failures = summary["failures"]
+        if not isinstance(failures, list) or not all(isinstance(name, str) for name in failures):
+            raise ValueError("工作台复核失败清单无效")
+    except (KeyError, TypeError) as exc:
+        raise ValueError("工作台复核结果不完整") from exc
+    if (replays["total"] != len(manifest["cases"]) + len(manifest["roleCases"])
+            or checks["total"] < 4):
+        raise ValueError("工作台复核数量与联调清单不符")
+    result.update(replays=replays, checks=checks, failures=failures)
+    print(f"回放与逐包 CSV {replays['passed']}/{replays['total']}，"
+          f"协议与信任 {checks['passed']}/{checks['total']}，浏览器操作另验", flush=True)
+    if proc.returncode or failures or any(r["passed"] != r["total"] for r in (replays, checks)):
+        raise ValueError("工作台复核未通过。工程和回放已核对，可保留本轮目录单独复测前端")
+    result["status"] = "verified"
+    manifest["passed"].append(label)
+
+
 def _verify(work, manifest, package):
     src = work / "src"
     env = dict(os.environ, PYTHONUTF8="1")
@@ -171,6 +210,9 @@ def _verify(work, manifest, package):
     if with_roles:
         manifest["roleCases"] = audit(role_source, role_portable)
     manifest["passed"].append(manifest["step"])
+    manifest["recordingsStatus"] = "verified"
+    if studio:
+        _check_studio(work, manifest, env)
 
 
 def main(argv=None, *, root=ROOT):
@@ -203,6 +245,8 @@ def main(argv=None, *, root=ROOT):
     work = Path(mkdtemp(prefix="integration-", dir=build))
     print(f"本轮目录 {work}", flush=True)
     manifest = dict(included=included, versions=versions, status="failed", step="导出源码", passed=[])
+    if args.with_studio:
+        manifest.update(studioReplay={"status": "not-run"}, browserStatus="not-run")
     try:
         for role in included:
             info = versions[role]

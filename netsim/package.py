@@ -57,7 +57,8 @@ def _check_integration(root, bundle=Bundle.INTEGRATED, *, runtime=False):
 
 def _source(root, target, bundle=Bundle.CORE):
     for directory in ("netsim", "contracts/v1", "tests/core", "docs/python-lab"):
-        _copy_tree(root / directory, target / directory, _BACKEND)
+        suffixes = _BACKEND | {".mjs"} if directory == "tests/core" else _BACKEND
+        _copy_tree(root / directory, target / directory, suffixes)
     shutil.copyfile(root / "requirements-dev.lock", target / "requirements-dev.lock")
     shutil.copyfile(root / "docs/python-lab/source.md", target / "环境及配置说明.md")
     if bundle is not Bundle.CORE:

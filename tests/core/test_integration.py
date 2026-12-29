@@ -98,6 +98,63 @@ def test_failure_keeps_manifest_and_stops_before_build(tmp_path, monkeypatch):
     assert manifest["included"] == ["A", "C", "B"]
     assert manifest["step"] == "v1 样例" and manifest["status"] == "failed"
     assert not manifest["passed"] and "archive" not in manifest
+    assert manifest["studioReplay"]["status"] == manifest["browserStatus"] == "not-run"
+
+
+@pytest.mark.parametrize("outcome", ["pass", "mismatch", "partial", "empty", "crash"])
+def test_studio_verification_counts_real_replays_separately(tmp_path, monkeypatch, outcome):
+    """Exercise the driver boundary, including failed checks after npm succeeded."""
+    monkeypatch.setattr(integration, "snapshot", lambda *a: dict(commit="a" * 40, paths=[], missing=[]))
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr("studio/dist/index.html", "test fixture")
+        archive.writestr("tests/core/recheck_roles.py", "")
+    empty = BytesIO()
+    with ZipFile(empty, "w"):
+        pass
+    archives = iter([buffer.getvalue(), empty.getvalue(), empty.getvalue()])
+    monkeypatch.setattr(integration, "_git", lambda *a: next(archives))
+    monkeypatch.setattr(shutil, "which", lambda tool: tool)
+    monkeypatch.setattr(integration, "audit", lambda folder, other: (
+        {"global": {}} if folder.name == "source-roles" else {"programmable": {}}))
+
+    def execute(cmd, **kwargs):
+        if cmd[0] != "node":
+            return
+        assert cmd[1].name == "recheck_studio.mjs" and cmd[-1] == "--integration"
+        data = json.loads(kwargs["input"])
+        assert data["recordingsStatus"] == "verified" and "前端测试" in data["passed"]
+        assert data["status"] != "verified"
+        mismatch = outcome == "mismatch"
+        reply = dict(replays=dict(passed=1 if mismatch else 2, total=1 if outcome == "partial" else 2),
+                     checks=dict(passed=4, total=4), failures=["roles/global"] if mismatch else [])
+        return subprocess.CompletedProcess(cmd, int(outcome in ("crash", "mismatch")),
+                                           stdout=b"" if outcome == "empty" else json.dumps(reply).encode())
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    args = ["--with-studio", "--verify", "--trusted-local"]
+    if outcome == "pass":
+        integration.main(args, root=tmp_path)
+    else:
+        with pytest.raises(ValueError, match="工作台"):
+            integration.main(args, root=tmp_path)
+    manifest_file, = (tmp_path / "build").glob("*/manifest.json")
+    data = json.loads(manifest_file.read_bytes())
+    assert data["status"] == data["studioReplay"]["status"] == ("verified" if outcome == "pass" else "failed")
+    assert data["browserStatus"] == "not-run" and data["recordingsStatus"] == "verified"
+    if outcome == "mismatch":
+        assert data["studioReplay"]["failures"] == ["roles/global"]
+        assert "工作台" in data["step"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is only needed for studio rechecks")
+def test_studio_recheck_rejects_partial_manifest_before_loading_studio(tmp_path):
+    script = Path(__file__).with_name("recheck_studio.mjs")
+    data = dict(status="verified", cases={"programmable": {}}, roleCases={"global": {}})
+    (tmp_path / "manifest.json").write_text(json.dumps(data), "utf-8")
+    proc = subprocess.run(["node", script, tmp_path], capture_output=True, timeout=15)
+    assert proc.returncode != 0 and "缺少对照" in proc.stderr.decode("utf-8")
+    assert b"ERR_MODULE_NOT_FOUND" not in proc.stderr
 
 
 def write_fixture(folder: Path, run_id):

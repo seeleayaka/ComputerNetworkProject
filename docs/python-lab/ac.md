@@ -25,6 +25,12 @@ $py = ".\.venv\Scripts\python.exe"
 
 默认仅检查 A+C。加 `--with-studio --studio origin/lab/studio` 要求纳入 B，缺少入口就停止。审阅前端脚本和依赖后，复测模式会按 `studio/package-lock.json` 从本机 npm 缓存离线安装依赖（如有锁文件），在 `studio` 下执行 `npm test`、`npm run build` 并检查 `dist/index.html`。B `aa99946` 的旧回放验证通过，完整库工程还需按[工作台复测步骤](studio.md)接入。构建成功仍需在浏览器验证从空白搭网、改程序、回退和重开。
 
+当前 `--with-studio` 还会在 `--verify` 或 `--package` 的最后调用 A 工具目录中的[回放复核脚本](../../tests/core/recheck_studio.mjs)，用本轮 B 的模块读取已核对的 25 组结果并执行 4 项专项检查。需使用包含 `programmable` 的 C 版本。看 `manifest.json` 中各项状态即可定位失败阶段。
+
+- `recordingsStatus=verified` 表示已核对工程、回放及计数。即使前端复核失败，这些记录仍可用于[快速复测](studio.md)。
+- `studioReplay` 单列回放、专项检查的通过数和失败项。有失败时命令以非零状态退出，总状态为 `failed`。已经生成的 ZIP 仅用于复现。
+- `browserStatus=not-run` 表示此命令未操作浏览器。自动检查通过后仍需在实际网页完成交互和离线启动检查。
+
 ## 双网段的物理参数对照
 
 用 A `9d20a4a`、C `549d12b` 的 `scenarios/direct.project.json`，从 PC-A 向 PC-B 发送一份 1500 B 的 IP 数据报，每次从原始工程重开，保留冷 ARP。下表为源码实测，时间从 SEND 到 DELIVER。
