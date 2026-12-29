@@ -29,10 +29,14 @@ def describe_node(project: dict, node_id: str, *, snapshot: dict | None = None) 
     node = nodes[node_id]
     profile = catalog()["devices"][node["type"]]
     state = snapshot["nodes"][node_id] if snapshot is not None else None
-    programs = {p["id"]: p for p in project["programs"]}
+    from netsim.wire.library import effective_bindings
+
+    library = project.get("protocols") or {}
+    programs = {p["id"]: p for p in project.get("programs", []) + library.get("programs", [])}
+    selected = effective_bindings(project, node)
     slots = profile["software"]["slots"]
     for slot in slots:
-        program_id = node["bindings"].get(slot["id"])
+        program_id = selected.get(slot["id"])
         program = programs.get(program_id)
         slot["binding"] = None if program is None else {
             key: program[key] for key in ("id", "revision", "name")

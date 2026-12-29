@@ -1,0 +1,371 @@
+{
+  "v": 1,
+  "protocols": {
+    "ethernet": {
+      "send": [
+        {
+          "callback": "on_encode",
+          "inputs": [
+            "src",
+            "dst",
+            "ether_type",
+            "payload",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_decode",
+          "inputs": [
+            "raw",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "src",
+            "dst",
+            "ether_type",
+            "payload",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "drop"
+          ]
+        }
+      ]
+    },
+    "ppp": {
+      "send": [
+        {
+          "callback": "on_encode",
+          "inputs": [
+            "payload",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_decode",
+          "inputs": [
+            "raw",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "payload",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "drop"
+          ]
+        }
+      ]
+    },
+    "ipv4": {
+      "send": [
+        {
+          "callback": "on_send",
+          "inputs": [
+            "header",
+            "payload",
+            "mtu",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "packets",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "need_fragment",
+            "drop"
+          ]
+        }
+      ],
+      "forward": [
+        {
+          "callback": "on_forward",
+          "inputs": [
+            "ingress",
+            "header",
+            "payload",
+            "route",
+            "mtu",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "packets",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "ttl_exceeded",
+            "need_fragment",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_receive",
+          "inputs": [
+            "header",
+            "payload",
+            "pieces",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "payload",
+            "reason"
+          ],
+          "actions": [
+            "deliver",
+            "wait",
+            "drop"
+          ]
+        }
+      ]
+    },
+    "icmp": {
+      "send": [
+        {
+          "callback": "on_error",
+          "inputs": [
+            "type",
+            "code",
+            "mtu",
+            "original",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_receive",
+          "inputs": [
+            "type",
+            "code",
+            "mtu",
+            "original",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "ignore"
+          ]
+        }
+      ]
+    },
+    "udp": {
+      "send": [
+        {
+          "callback": "on_encode",
+          "inputs": [
+            "src_ip",
+            "dst_ip",
+            "src_port",
+            "dst_port",
+            "payload",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_decode",
+          "inputs": [
+            "src_ip",
+            "dst_ip",
+            "raw",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "src_port",
+            "dst_port",
+            "payload",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "drop"
+          ]
+        }
+      ]
+    },
+    "arp": {
+      "initiator": [
+        {
+          "callback": "on_resolve",
+          "inputs": [
+            "local_ip",
+            "target_ip",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "reason"
+          ],
+          "actions": [
+            "request",
+            "skip"
+          ]
+        },
+        {
+          "callback": "on_reply",
+          "inputs": [
+            "local_ip",
+            "sender_ip",
+            "sender_mac",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "ignore"
+          ],
+          "optional": true
+        }
+      ],
+      "responder": [
+        {
+          "callback": "on_request",
+          "inputs": [
+            "local_ip",
+            "sender_ip",
+            "sender_mac",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "reason"
+          ],
+          "actions": [
+            "reply",
+            "ignore"
+          ]
+        }
+      ]
+    },
+    "bridge": {
+      "forward": [
+        {
+          "callback": "on_frame",
+          "inputs": [
+            "ingress",
+            "frame",
+            "ports",
+            "fdb",
+            "now_ms"
+          ],
+          "outputs": [
+            "learn",
+            "outputs",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "rip": {
+      "send": [
+        {
+          "callback": "on_advertise",
+          "inputs": [
+            "egress",
+            "neighbor_ip",
+            "routes",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "entries",
+            "reason"
+          ],
+          "actions": [
+            "advertise",
+            "skip"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_entry",
+          "inputs": [
+            "ingress",
+            "neighbor_ip",
+            "entry",
+            "current",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "metric",
+            "reason"
+          ],
+          "actions": [
+            "install",
+            "refresh",
+            "ignore",
+            "invalidate"
+          ]
+        }
+      ]
+    }
+  },
+  "coreRoles": [
+    "arp.initiator",
+    "arp.responder",
+    "bridge.forward",
+    "rip.receive"
+  ]
+}

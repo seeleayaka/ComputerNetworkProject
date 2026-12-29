@@ -1,9 +1,12 @@
-"""Generate the two standalone v1 schemas, or compare without writing."""
+"""Generate the standalone v1 schemas, or compare without writing."""
 
 import argparse
 import json
 from pathlib import Path
 
+from netsim.api import protocol_catalog
+
+from .library import ProtocolLibrary
 from .message import MESSAGE
 from .project import Project
 
@@ -11,16 +14,31 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 
 
 def schemas():
-    for name, model in (("project", Project.model_json_schema), ("message", MESSAGE.json_schema)):
+    for name, model in (("project", Project.model_json_schema), ("message", MESSAGE.json_schema),
+                        ("protocols", ProtocolLibrary.model_json_schema)):
         schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model()}
         yield CONTRACTS / f"{name}.schema.json", json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+
+
+def examples():
+    folder = CONTRACTS / "protocols"
+    programs = [
+        dict(id=key, protocol="arp", name=name, revision=1, source=(folder / file).read_text("utf-8"))
+        for key, name, file in (("arp-v1", "ARP 查询与应答", "arp.py"),
+                                ("quiet-v1", "静默接收", "arp-quiet.py"))
+    ]
+    for name, responder in (("arp", "arp-v1"), ("quiet", "quiet-v1")):
+        library = dict(format="python-lab-protocols", version=1, programs=programs,
+                       roles={"arp": dict(initiator="arp-v1", responder=responder)})
+        yield folder / f"{name}.library.json", json.dumps(library, indent=2, ensure_ascii=False) + "\n"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Fail if a schema is missing or out of date.")
     check = parser.parse_args().check
-    for path, content in schemas():
+    catalog = CONTRACTS / "protocol-catalog.json", json.dumps(protocol_catalog(), indent=2, ensure_ascii=False) + "\n"
+    for path, content in (*schemas(), catalog, *examples()):
         if check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 raise SystemExit(f"Regenerate {path.name} with python -m netsim.wire")

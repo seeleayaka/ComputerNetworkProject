@@ -1,0 +1,24 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {"id": "H1", "type": "host", "x": 120, "y": 160, "ports": [
+      {"id": "eth0", "medium": "ethernet", "mac": "02:00:00:00:00:01",
+       "ip": "192.168.1.10", "bits": 24, "mtu": 1500, "gateway": null}
+    ]},
+    {"id": "H2", "type": "host", "x": 480, "y": 160, "ports": [
+      {"id": "eth0", "medium": "ethernet", "mac": "02:00:00:00:00:02",
+       "ip": "192.168.1.20", "bits": 24, "mtu": 1500, "gateway": null}
+    ]}
+  ],
+  "links": [
+    {"id": "wire", "a": {"nodeId": "H1", "portId": "eth0"}, "b": {"nodeId": "H2", "portId": "eth0"},
+     "rateKbps": 1000, "delayMs": 50, "up": true}
+  ],
+  "flows": [
+    {"id": "data", "source": "H1", "target": "H2", "startMs": 0, "intervalMs": 500,
+     "count": 1, "ipBytes": 128, "ttl": 64, "df": false}
+  ],
+  "actions": [],
+  "settings": {"periodMs": 2000, "coldArp": true, "warmupMs": 0}
+}

@@ -23,10 +23,11 @@ A 维护本契约和后续 `contracts/v1/` 样例，开发组共同验证。首�
 
 | 字段 | v1 结构与语义 |
 | --- | --- |
-| nodes[] | `id, type, x, y, ports, bindings`。type 为 host、switch 或 router。x、y 为有限画布坐标。bindings 将槽名映射到程序版本 ID，主机为空映射 |
+| protocols | 可选，保存完整的[独立协议库](protocols.md)，与单独导出的库结构一致。优先按协议和角色选择版本 |
+| nodes[] | `id, type, x, y, ports, bindings`。type 为 host、switch 或 router。x、y 为有限画布坐标。bindings 是旧版可选适配字段，新实验可由协议库提供相应版本 |
 | ports[] | `id, medium, mtu, mac, ip, bits, gateway`。medium 为 ethernet 或 ppp，mtu 是这个出口的 IPv4 上限 68–1500 B。MAC 用六组冒号分隔的十六进制，IP 为点分十进制，bits 为前缀长度。无关字段填 null。仅主机有默认网关 |
 | links[] | `id, a, b, rateKbps, delayMs, up`。两端均为 `{nodeId, portId}`，方向取发送端。速率 1–100000 kbit/s，传播时延 0–1000 ms。up 为初始通断。设备数量、连接和端口配置完全由使用者选择 |
-| programs[] | `id, slot, name, revision, source`。每个 id 标识一个不可变版本，revision 从 1 递增。source 是保存的 Python 文本，统一 LF。slot 为 bridge 或 rip。复制或修改时分配新 id，旧版仍可引用。不能用本地文件路径替代源码 |
+| programs[]（兼容旧工程，可省略） | `id, slot, name, revision, source`。每个 id 标识一个不可变版本，revision 从 1 递增。source 是保存的 Python 文本，统一 LF。slot 为 bridge 或 rip。复制或修改时分配新 id，旧版仍可引用。不能用本地文件路径替代源码 |
 | flows[] | `id, source, target, startMs, intervalMs, count, ipBytes, ttl, df`。两端是不同主机 ID。起点非负，间隔至少 1 ms，count 至少 1，IP 总长 32–1500 B，TTL 1–255。首周流量统一为单向 UDP，可定义多条流 |
 | actions[] | `tMs, linkId, up`。同一毫秒按数组顺序生效。非负为正式实验，负时间只用于预热窗内接通链路。重复相同通断状态不刷新链路代际 |
 | settings | `periodMs` 为 1000–4000，`coldArp` 为布尔值，`warmupMs` 为 0–10000。需要预热 ARP 时预热窗至少 1650 ms。无预热时采用冷 ARP |
@@ -50,7 +51,7 @@ A 维护本契约和后续 `contracts/v1/` 样例，开发组共同验证。首�
 
 ## 2. 本机服务与消息
 
-D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，默认只回放合成样例。`GET /api/v1/catalog` 返回三种设备及独立链路的描述。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。受信任的本机模式在每轮新建的子进程中运行设备程序。
+D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，默认只回放合成样例。`GET /api/v1/catalog` 返回三种设备及独立链路的描述。`GET /api/v1/protocols` 返回独立协议目录。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。受信任的本机模式在每轮新建的子进程中运行设备程序。
 
 单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板只供同源读取。服务不提供远程文件执行地址。
 
@@ -92,6 +93,8 @@ B 用纯文本显示 file。用户选择后直接 GET 返回的 url，得到完�
 | LIMIT / TIMEOUT / INTERNAL | 资源超限、墙钟超时或未分类故障。回收工作进程后允许重跑。异常轮不出成功指标 |
 
 ## 3. 事件流和状态表
+
+新增 `PROTOCOL`，用 `protocol, role, callback, programId, action, reason, outputs` 记录决策，字段和仪表映射见[协议接口](protocols.md)。该事件不改表、不等于实际传输。旧版 SWITCH 和 RIP_RX 的版本字段不变。
 
 `initial` 是零时刻前、装配及预热后的展示快照。`nodes` 按设备 ID 索引，每台包含 `ports, fdb, arp, routes, reassembly`。ports 按端口 ID 索引，包含已解析的地址、MTU、介质和 up。其余四项均为有序行数组。`links` 按链路 ID 索引，含 up 和 epoch。无条目的表保留空数组。
 

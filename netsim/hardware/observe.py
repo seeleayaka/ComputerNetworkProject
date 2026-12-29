@@ -6,6 +6,7 @@ from dataclasses import asdict
 from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, transitions, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
+from netsim.wire.library import effective_bindings
 
 from . import describe_node
 
@@ -36,7 +37,7 @@ def _check_ports(project, initial):
 
 
 def _check_events(project, result, links):
-    versions = {node["id"]: node["bindings"] for node in project["nodes"]}
+    versions = {node["id"]: effective_bindings(project, node) for node in project["nodes"]}
     expected = list(transmissions(project))
     changes = [c for c in transitions(project) if c["tMs"] >= 0]
     if len(expected) != result["metrics"]["sent"]:

@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from netsim.api import protocol_catalog
 from netsim.core.plan import plan
 from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
@@ -197,6 +198,10 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     @app.get("/api/v1/catalog")
     async def device_catalog():
         return catalog()
+
+    @app.get("/api/v1/protocols")
+    async def protocols():
+        return protocol_catalog()
 
     @app.get("/api/v1/scenarios")
     def scenario_index():

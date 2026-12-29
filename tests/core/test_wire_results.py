@@ -90,7 +90,7 @@ def test_all_event_kinds_have_a_typed_payload_and_required_fields():
     definitions = schema["$defs"]
     mapping = schema["discriminator"]["mapping"]
     assert set(mapping) == set(
-        "LINK SEND SUBNET TX RX WIRE_DROP ARP SWITCH RIP_TX RIP_RX ROUTE FORWARD "
+        "LINK SEND PROTOCOL SUBNET TX RX WIRE_DROP ARP SWITCH RIP_TX RIP_RX ROUTE FORWARD "
         "SPLIT REASSEMBLED ICMP DROP DELIVER LOST".split()
     )
     for reference in mapping.values():

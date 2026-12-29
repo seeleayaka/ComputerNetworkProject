@@ -4,6 +4,8 @@
 
 ## 1. 每次开工先定位
 
+当前迭代优先看[独立协议库与上下层服务](docs/python-lab/protocols.md)和[多模块测试](docs/python-lab/module-tests.md)。程序从协议和角色进入，旧的设备槽仅用于兼容。用例号、选定提交和复测结果是交接依据。原七天计划用于追溯分工，不重复维护日程副本。
+
 1. 阅读 [项目入口](docs/python-lab/README.md)、[七天计划](docs/python-lab/team.md) 和自己的当日任务。A、C 共读 [运行时](docs/python-lab/runtime.md)，A、B、C 共读 [消息约定](docs/python-lab/wire.md)。B 另读[工作台规格](docs/python-lab/studio.md)。验收统一见[测试手册](docs/python-lab/acceptance.md)。
 2. 确认所在仓库、分支、基线提交及已有修改。保留用户和队友的未提交内容。在各自的独立克隆或 worktree 工作，不能让三个会话在同一个目录切换分支。
 3. 开发首日，A 公布 `feature/rogersherlock` 的基线提交。各人在同步远端后从同一提交建立任务分支。已有任务分支继续使用，先核对分叉点。每天开工同步已审核的集成版，记录对方正在等待的产物。

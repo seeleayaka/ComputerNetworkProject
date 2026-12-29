@@ -1,0 +1,91 @@
+# 协议编程接口 v1
+
+[设计入口](README.md) · [联调步骤](module-tests.md) · [机器可读目录](../../contracts/v1/protocol-catalog.json) · [协议库 Schema](../../contracts/v1/protocols.schema.json) · [示例](../../contracts/v1/protocols/)
+
+**协议可以在零设备时编辑和测试。** `protocol` 标明协议，`role` 标明一次交互里承担的职责，`callback` 标明当前要执行的步骤。每个程序只接收本次协议输入。不要向程序传递设备对象、全网拓扑、未来故障或动画对象。
+
+## B、C 同步所需的最小输入
+
+- B 先读 `protocol-catalog.json`，遍历 `protocols[协议][角色][]`，按 `inputs` 顺序生成方法签名，显示 `outputs`、`actions` 和可选方法标记 `optional`。同样的数据由本机 `GET /api/v1/protocols` 提供。离线样例不依赖服务器。
+- C 在 Python 中用 `netsim.api.check_protocol(实例, 协议, 角色, 回调名, **输入快照)` 做单测。参数名和返回字段与目录完全一致。内置实现与改写程序应使用同一组测试输入。
+- 目录中 `coreRoles` 为 A 接入的四个角色。其余角色有确定的接口和独立测试路径，整网运行要等 C 的对应服务声明支持。旧的标准协议仍能运行。B 应明确区分“可编辑、可单测”和“当前栈可运行”。没有声明支持时禁止静默切回标准实现。
+
+## 保存和选择
+
+独立文件 `*.library.json` 与工程中的 `project.protocols` 是同一对象。参考[完整样例](../../contracts/v1/protocols/arp.library.json)。下面是一份可直接保存的最小库。
+
+```json
+{
+  "format": "python-lab-protocols",
+  "version": 1,
+  "programs": [{
+    "id": "ask-v1", "protocol": "arp", "name": "查询", "revision": 1,
+    "source": "class Program:\n    def on_resolve(self, local_ip, target_ip, now_ms):\n        return dict(action='request', reason='解析下一跳')\n"
+  }],
+  "roles": {"arp": {"initiator": "ask-v1"}}
+}
+```
+
+每条源码记录是不可变版本，复制编辑分配新 ID 并递增 revision。同一版本可用于同一协议的多个角色。允许保存未启用的程序。只在明确启动可信实验时执行选中的代码。程序 ID 在新库和旧工程版本中不重复。源码采用 LF 和 UTF-8，单版本至多 64 KiB，整份运行请求至多 1 MiB。
+
+- 选用自定义 ARP 时 `initiator` 为必填程序 ID。`responder` 省略时沿用标准实现，填版本 ID 时执行其 `on_request`，明确填 `null` 时关闭应答。不得把这三种状态合并。`on_reply` 省略时由标准发起方接收应答。
+- 其他未选角色使用原实现。新 `bridge.forward` 和 `rip.receive` 的选择对本实验生效，优先于旧工程中的对应 `nodes[].bindings`。旧工程的独立版本保留，撤去全局选择后恢复。仅为旧协议栈适配时才需要内部映射。新库中没有实体引用。
+- 一台设备先接收、再发起，按两次实际交互调用不同角色。同一源码分配独立的本地运行状态。重跑、切换实验和重新导入不得继承上轮缓存、类变量或计时器。
+
+## 固定的 Python 接口
+
+每份源码定义无参 `class Program`，同步回调按下表参数顺序接收位置参数。**表中每个入口最后都另有一个 `now_ms`**，单位为虚拟毫秒。输入字典和序列只读，字节串使用 `bytes`。内部函数名和数据结构自由。以下输出均为普通 `dict`，必须带非空 `reason`。除 bridge 外还须带表中的 `action`。完整字段以机器目录为准。
+
+| 协议角色 | 回调及其余输入 | 动作和附加输出 |
+| --- | --- | --- |
+| arp.initiator | `on_resolve(local_ip, target_ip)` | request 或 skip |
+| arp.initiator | `on_reply(local_ip, sender_ip, sender_mac)`，可选 | accept 或 ignore |
+| arp.responder | `on_request(local_ip, sender_ip, sender_mac)` | reply 或 ignore |
+| bridge.forward | `on_frame(ingress, frame, ports, fdb)` | `learn: bool`、`outputs: list[str]`，空列表为过滤 |
+| rip.send | `on_advertise(egress, neighbor_ip, routes)` | advertise 或 skip，另给 `entries` |
+| rip.receive | `on_entry(ingress, neighbor_ip, entry, current)` | install、refresh、invalidate 或 ignore，另给 `metric` |
+| ethernet.send | `on_encode(src, dst, ether_type, payload)` | send 或 drop，另给 `raw` |
+| ethernet.receive | `on_decode(raw)` | accept 或 drop，另给 `src, dst, ether_type, payload` |
+| ppp.send | `on_encode(payload)` | send 或 drop，另给 `raw` |
+| ppp.receive | `on_decode(raw)` | accept 或 drop，另给 `payload` |
+| ipv4.send | `on_send(header, payload, mtu)` | send、need_fragment 或 drop，另给 `packets` |
+| ipv4.forward | `on_forward(ingress, header, payload, route, mtu)` | send、ttl_exceeded、need_fragment 或 drop，另给 `packets` |
+| ipv4.receive | `on_receive(header, payload, pieces)` | deliver、wait 或 drop，另给 `payload` |
+| icmp.send | `on_error(type, code, mtu, original)` | send 或 drop，另给 `raw` |
+| icmp.receive | `on_receive(type, code, mtu, original)` | accept 或 ignore |
+| udp.send | `on_encode(src_ip, dst_ip, src_port, dst_port, payload)` | send 或 drop，另给 `raw` |
+| udp.receive | `on_decode(src_ip, dst_ip, raw)` | accept 或 drop，另给 `src_port, dst_port, payload` |
+
+**字段解释**
+
+- `raw` 是当前协议完整的编码结果，`payload` 是该层载荷。二者均为 bytes。无有效输出的 drop、wait、ignore 等动作仍返回约定字段，标量或字节字段用 None，列表用空列表。禁止额外键。以太网地址用冒号分隔的六字节 MAC，IP 用点分十进制。端口号和以太类型用整数。MTU 单位 B，ICMP 未涉及 MTU 时填 None。`original` 是 ICMP 差错引用的原报字节。
+- `frame` 含 src、dst、ether_type。ports 为在线端口序列，fdb 为 MAC 到端口的映射。出口在线、去重且不可回送入口。`entry` 和 `entries[]` 含 prefix、metric。route、routes 中的各项和 current 含 prefix、metric、via、port、direct。current 可以为 None。RIP 安装度量为 1–15，失效为 16，刷新和忽略用 None。见[原有严格校验](../../netsim/api/README.md)。
+- IPv4 `header` 含 src、dst、ttl、protocol、ident、len、df、mf、offset、checksum，构造前 checksum 可为 0。offset 以 8 B 为单位，len 含首部。`packets` 是完整 IP 数据报或各片的 bytes 列表，send 时非空。`pieces` 为先前收到的同组分片序列，每项含 offset、mf、payload。C 在采取动作前检查头部、MTU、分片覆盖和交付条件。
+
+## 服务调用和仪表
+
+所有服务都在同一虚拟时钟运行。C 负责调用下一层、封装与接收分派，A 负责定时、端口和观测。B 按实际事件及游标绘图，禁止用预设包序号推算成功或失败。
+
+| 模块 | 消费什么，向谁提供什么 | 实际证据 → 工作台仪表 |
+| --- | --- | --- |
+| UDP | 应用数据或 RIP 通告交 IPv4，接收按端口交应用或 RIP | SEND 的流量和尺寸、DELIVER、LOST → 逐包交付与时延曲线。控制报文独立计数 |
+| IPv4 | 查子网与路由表，按出口 MTU 转发或分片。LAN 请求 ARP，PPP 直接封装。目的端重组后交上层 | SUBNET、FORWARD、SPLIT、REASSEMBLED → 网络号、TTL、MTU 标尺、按字节着色的重组条 |
+| ARP | 消费下一跳 IP，通过 Ethernet 广播并学习映射，唤醒待发队列 | ARP 的 targetIp、op、outcome 和 arp 补丁 → 请求与回复时间线、缓存表、等待时长 |
+| Ethernet | 承载 ARP 或 IPv4，提交含 FCS 的帧，接收后按类型分派 | TX.frameHex 与对应 RX、DROP → 帧字段、长度、校验结果。无校验结论时显示未知 |
+| 交换转发 | 消费帧头和本地 MAC 表，决定学习和复制到哪些出口 | SWITCH 的 ingress、outputs、learn 和 fdb 补丁 → 端口亮灯、MAC 表前后差异 |
+| PPP | 承载 IP，转义与 FCS 后交链路，还原验帧后交 IP | TX 的 frameHex、frameBytes 和 medium → 线上字节、转义位置与开销 |
+| RIP | 通过 UDP/IP 在 PPP 邻居间交换通告。更新路由表供后续 IP 转发使用 | RIP_TX、RIP_RX、ROUTE → 通告与候选度量、路由阶梯图、故障至恢复的耗时 |
+| ICMP | 接收 IPv4 差错条件，生成的差错重新经 IP 路由返回 | ICMP 的 type、code、phase、mtu → 差错表和实际返回路径。生成不等于收到 |
+| 链路 | 消费完整帧，按发送方向排队，传播后向对端提供字节或记录丢失 | LINK、TX、RX、WIRE_DROP → 端口状态灯、排队/发送/传播分段条。速率 kbit/s，时间 ms |
+
+### C 接入与 B 回放
+
+C 在 `register_devices(registry, settings)` 里仅为已接通的额外角色调用 `registry.support("rip", "send")` 等。处理协议时调用 `ctx.decide("rip", "send", "on_advertise", egress=..., neighbor_ip=..., routes=...)`。时间由上下文提供。返回 None 才走默认程序。程序主动返回 skip 或 drop 时执行对应动作。异常直接终止本轮，禁止默认程序补救。内核已处理的角色避免再次调用。
+
+新决策事件 `PROTOCOL.data` 含 protocol、role、callback、programId、action、reason、outputs。outputs 仅含附加输出，字节为小写十六进制字符串，packets 为字符串列表。关闭应答的 programId 为 null。原有 bridge.forward 与 rip.receive 从 SWITCH、RIP_RX.entries 读取版本和动作，不重复计数。决策说明“程序选择什么”，实际发送、到达和交付分别以 TX、RX、DELIVER 为准。用户文字按纯文本显示。记录用 runId 和 seq 定位，按 traceId 和 parentSeq 追溯。
+
+示例中选择静默版本时，B 应看到 `protocol=arp, role=responder, callback=on_request, programId=quiet-v1, action=ignore`，随后没有应答帧，原发送方在等待超时后丢弃原报。点回决策之前，仪表不显示这项选择。
+
+## 兼容和错误
+
+不携带新库的 D1、D2 和 C 工程使用旧协议栈和事件。新文件需搭配本版 Schema 和后端。角色引用不兼容、程序版本重复、未声明支持的服务在运行前或装配时拒绝。程序源码错误定位 `/protocols/programs/i/source`，角色错误定位 `/protocols/roles/协议/角色`。用户代码在本机独立进程运行，拥有当前用户权限。导入、预览、重播均不得执行代码。

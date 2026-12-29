@@ -3,5 +3,6 @@
 from .common import LIMITS, WireError, loads_json
 from .message import validate_message
 from .project import validate_project
+from .library import validate_library
 
-__all__ = ["LIMITS", "WireError", "loads_json", "validate_message", "validate_project"]
+__all__ = ["LIMITS", "WireError", "loads_json", "validate_library", "validate_message", "validate_project"]

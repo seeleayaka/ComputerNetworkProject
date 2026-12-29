@@ -115,12 +115,14 @@ def _instantiate(origin: _Source, text: str):
 
 def load_programs(project: dict) -> dict:
     """Build only the bindings of a validated run, in stable device order."""
-    versions = {item["id"]: (i, item) for i, item in enumerate(project["programs"])}
+    if (project.get("protocols") or {}).get("roles"):
+        raise WorkerError("INVALID_PROJECT", "已读取协议库，当前运行时尚未接入角色", path="/protocols/roles")
+    versions = {item["id"]: (i, item) for i, item in enumerate(project.get("programs", []))}
     result = {}
     for node in sorted(project["nodes"], key=lambda item: item["id"]):
         node_id = node["id"]
         result[node_id] = {}
-        for slot, version in node["bindings"].items():
+        for slot, version in node.get("bindings", {}).items():
             index, program = versions[version]
             origin = _Source(index, version, node_id, slot)
             result[node_id][slot] = _instantiate(origin, program["source"])

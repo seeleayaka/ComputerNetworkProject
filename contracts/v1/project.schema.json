@@ -26,6 +26,42 @@
       "title": "Action",
       "type": "object"
     },
+    "ArpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "initiator"
+      ],
+      "title": "ArpRoles",
+      "type": "object"
+    },
+    "BridgeRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "forward"
+      ],
+      "title": "BridgeRoles",
+      "type": "object"
+    },
     "DropOnce": {
       "additionalProperties": false,
       "properties": {
@@ -154,6 +190,22 @@
       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
       "type": "string"
     },
+    "IpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        },
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "IpRoles",
+      "type": "object"
+    },
     "Link": {
       "additionalProperties": false,
       "properties": {
@@ -247,10 +299,22 @@
         "type",
         "x",
         "y",
-        "ports",
-        "bindings"
+        "ports"
       ],
       "title": "Node",
+      "type": "object"
+    },
+    "PairRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "PairRoles",
       "type": "object"
     },
     "Port": {
@@ -368,6 +432,113 @@
       "title": "Program",
       "type": "object"
     },
+    "ProtocolLibrary": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "python-lab-protocols",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/ProtocolProgram"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "roles": {
+          "$ref": "#/$defs/Roles"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "programs",
+        "roles"
+      ],
+      "title": "ProtocolLibrary",
+      "type": "object"
+    },
+    "ProtocolProgram": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "protocol",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "ProtocolProgram",
+      "type": "object"
+    },
+    "Roles": {
+      "additionalProperties": false,
+      "properties": {
+        "arp": {
+          "$ref": "#/$defs/ArpRoles"
+        },
+        "bridge": {
+          "$ref": "#/$defs/BridgeRoles"
+        },
+        "rip": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ppp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "udp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "icmp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/IpRoles"
+        }
+      },
+      "title": "Roles",
+      "type": "object"
+    },
     "Settings": {
       "additionalProperties": false,
       "properties": {
@@ -442,6 +613,17 @@
       "title": "Programs",
       "type": "array"
     },
+    "protocols": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProtocolLibrary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "flows": {
       "items": {
         "$ref": "#/$defs/Flow"
@@ -465,7 +647,6 @@
     "version",
     "nodes",
     "links",
-    "programs",
     "flows",
     "actions",
     "settings"

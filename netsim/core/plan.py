@@ -1,6 +1,8 @@
 """Read-only, source-free wiring and timing checks for any v1 project."""
 from dataclasses import asdict
 
+from netsim.wire.library import effective_bindings
+
 from .topology import resolve
 
 UNMATCHED_DROP = "dropOnce 未命中指定出口的实际分片，本轮未注入丢片"
@@ -70,7 +72,7 @@ def plan(project: dict) -> dict:
             resolved["linkId"] = link
             resolved["up"] = link is not None and start[link]["up"]
             ports[name] = resolved
-        nodes[key] = dict(type=node["type"], ports=ports, bindings=dict(node["bindings"]))
+        nodes[key] = dict(type=node["type"], ports=ports, bindings=effective_bindings(project, node))
 
     domains = []
     for prefix, members in topology.networks:

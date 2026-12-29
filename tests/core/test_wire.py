@@ -22,6 +22,10 @@ def test_checked_in_schemas_and_standalone_consumers():
         schema = loads_json(generated)
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
+        if path.name == "protocols.schema.json":
+            for sample in (EXAMPLES.parent / "protocols").glob("*.library.json"):
+                validator.validate(loads_json(sample.read_text(encoding="utf-8")))
+            continue
         if path.name == "project.schema.json":
             for name in ("blank.project", "lan3.project", "script.project"):
                 validator.validate(example(name))

@@ -8,6 +8,7 @@ from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, IPv4, Mac, Model, Text, Version, WireError,
     check_size, model_error,
 )
+from .library import ProtocolLibrary, check_library
 
 Medium = Literal["ethernet", "ppp"]
 Slot = Literal["bridge", "rip"]
@@ -35,7 +36,7 @@ class Node(Model):
     x: FiniteFloat
     y: FiniteFloat
     ports: list[Port]
-    bindings: dict[Slot, Id]
+    bindings: dict[Slot, Id] = Field(default_factory=dict)
 
 
 class Endpoint(Model):
@@ -96,7 +97,8 @@ class Project(Model):
     version: Version
     nodes: list[Node] = Field(max_length=LIMITS["maxNodes"])
     links: list[Link] = Field(max_length=LIMITS["maxLinks"])
-    programs: list[Program]
+    programs: list[Program] = Field(default_factory=list)
+    protocols: ProtocolLibrary | None = None
     flows: list[Flow]
     actions: list[Action]
     settings: Settings
@@ -111,9 +113,10 @@ def _index(items, path):
     return index
 
 
-def _check_node(node: Node, path, programs, macs, ips):
+def _check_node(node: Node, path, programs, macs, ips, roles):
     slot = {"switch": "bridge", "router": "rip"}.get(node.type)
-    if slot and slot not in node.bindings:
+    role = {"bridge": "forward", "rip": "receive"}.get(slot)
+    if slot and slot not in node.bindings and role not in roles.get(slot, {}):
         raise WireError(f"{path}/bindings/{slot}", "请先绑定程序", nodeId=node.id)
     for name, ref in node.bindings.items():
         if name != slot or ref not in programs or programs[ref].slot != slot:
@@ -143,6 +146,10 @@ def check_project(project: Project, *, for_run: bool):
     nodes = _index(project.nodes, "/nodes")
     links = _index(project.links, "/links")
     programs = _index(project.programs, "/programs")
+    roles = {}
+    if project.protocols is not None:
+        check_library(project.protocols, prefix="/protocols", reserved=programs)
+        roles = project.protocols.roles
     flows = _index(project.flows, "/flows")
     ports = {n.id: _index(n.ports, f"/nodes/{i}/ports") for i, n in enumerate(project.nodes)}
     for i, program in enumerate(project.programs):
@@ -156,7 +163,7 @@ def check_project(project: Project, *, for_run: bool):
         raise WireError("/nodes", "请先添加设备")
     macs, ips = set(), set()
     for i, node in enumerate(project.nodes):
-        _check_node(node, f"/nodes/{i}", programs, macs, ips)
+        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles)
 
     def port_at(end, path):
         if end.nodeId not in nodes:

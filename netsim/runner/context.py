@@ -15,7 +15,7 @@ class Context:
     def __init__(self, engine, node, ports):
         self._engine = engine
         self._id = node["id"]
-        self._versions = node["bindings"]
+        self._versions = node.get("bindings", {})
         self._ports = ports
         self._view = MappingProxyType(ports)
         self._timers = {}

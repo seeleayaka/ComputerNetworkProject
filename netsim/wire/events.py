@@ -2,9 +2,12 @@
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, NonNegativeInt, PositiveInt
+from pydantic import AfterValidator, Field, NonNegativeInt, PositiveInt, model_validator
+
+from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
+from .library import ProtocolName
 from .project import Endpoint, IpBytes, Medium, Mtu, PortConfig, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
@@ -161,6 +164,28 @@ class WireDrop(Frame):
     reason: Text
 
 
+class ProtocolDecision(Data):
+    protocol: ProtocolName
+    role: Literal["initiator", "responder", "send", "forward", "receive"]
+    callback: Id
+    programId: Id | None
+    action: Text
+    reason: Text
+    outputs: dict[str, str | int | bool | None | list[str] | list[dict[str, str | int]]]
+
+    @model_validator(mode="after")
+    def check_hook(self):
+        spec = next((s for s in callbacks(self.protocol, self.role)
+                     if s["callback"] == self.callback), None)
+        if (not spec or self.action not in spec.get("actions", ())
+                or self.outputs.keys() != set(spec["outputs"]) - {"action", "reason"}
+                or not self.reason.strip() or self.patch):
+            raise ValueError("协议角色、回调或动作不匹配")
+        if self.programId is None and (self.callback, self.action) != ("on_request", "ignore"):
+            raise ValueError("仅关闭 ARP 应答可省略程序版本")
+        return self
+
+
 class Arp(Data):
     op: Text
     targetIp: IPv4
@@ -265,6 +290,7 @@ class Record[Kind, Payload](Model):
 
 Event = Annotated[
     Record[Literal["LINK"], LinkChange]
+    | Record[Literal["PROTOCOL"], ProtocolDecision]
     | Record[Literal["SEND"], Send]
     | Record[Literal["SUBNET"], Subnet]
     | Record[Literal["TX"], Transmission]

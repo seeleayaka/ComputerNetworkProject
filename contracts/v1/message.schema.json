@@ -137,6 +137,29 @@
       "title": "ArpPatch",
       "type": "object"
     },
+    "ArpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "initiator"
+      ],
+      "title": "ArpRoles",
+      "type": "object"
+    },
     "ArpRow": {
       "additionalProperties": false,
       "properties": {
@@ -161,6 +184,19 @@
         "expiresMs"
       ],
       "title": "ArpRow",
+      "type": "object"
+    },
+    "BridgeRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "forward"
+      ],
+      "title": "BridgeRoles",
       "type": "object"
     },
     "Cancelled": {
@@ -193,6 +229,7 @@
                 "ICMP": "#/$defs/Record_Literal__ICMP___Icmp_",
                 "LINK": "#/$defs/Record_Literal__LINK___LinkChange_",
                 "LOST": "#/$defs/Record_Literal__DROP____LOST___Reason_",
+                "PROTOCOL": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_",
                 "REASSEMBLED": "#/$defs/Record_Literal__REASSEMBLED___Reassembled_",
                 "RIP_RX": "#/$defs/Record_Literal__RIP_RX___Rip_Decision__",
                 "RIP_TX": "#/$defs/Record_Literal__RIP_TX___Rip_Advertisement__",
@@ -210,6 +247,9 @@
             "oneOf": [
               {
                 "$ref": "#/$defs/Record_Literal__LINK___LinkChange_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_"
               },
               {
                 "$ref": "#/$defs/Record_Literal__SEND___Send_"
@@ -704,7 +744,7 @@
         "path": {
           "anyOf": [
             {
-              "pattern": "^/(format|version|nodes|links|programs|flows|actions|settings)(/[A-Za-z0-9_-]+)*$",
+              "pattern": "^/(format|version|nodes|links|programs|protocols|flows|actions|settings)(/[A-Za-z0-9_-]+)*$",
               "type": "string"
             },
             {
@@ -1214,6 +1254,22 @@
       "title": "Initial",
       "type": "object"
     },
+    "IpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        },
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "IpRoles",
+      "type": "object"
+    },
     "Limits": {
       "additionalProperties": false,
       "properties": {
@@ -1489,8 +1545,7 @@
         "type",
         "x",
         "y",
-        "ports",
-        "bindings"
+        "ports"
       ],
       "title": "Node",
       "type": "object"
@@ -1627,6 +1682,19 @@
         "path"
       ],
       "title": "Packet",
+      "type": "object"
+    },
+    "PairRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "PairRoles",
       "type": "object"
     },
     "Port": {
@@ -1859,6 +1927,17 @@
           "title": "Programs",
           "type": "array"
         },
+        "protocols": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProtocolLibrary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "flows": {
           "items": {
             "$ref": "#/$defs/Flow"
@@ -1882,12 +1961,215 @@
         "version",
         "nodes",
         "links",
-        "programs",
         "flows",
         "actions",
         "settings"
       ],
       "title": "Project",
+      "type": "object"
+    },
+    "ProtocolDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FdbPatch"
+              },
+              {
+                "$ref": "#/$defs/ArpPatch"
+              },
+              {
+                "$ref": "#/$defs/RoutePatch"
+              },
+              {
+                "$ref": "#/$defs/ReassemblyPatch"
+              },
+              {
+                "$ref": "#/$defs/UpPatch"
+              },
+              {
+                "$ref": "#/$defs/EpochPatch"
+              }
+            ]
+          },
+          "title": "Patch",
+          "type": "array"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "initiator",
+            "responder",
+            "send",
+            "forward",
+            "receive"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "callback": {
+          "$ref": "#/$defs/Id"
+        },
+        "programId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/Text"
+        },
+        "reason": {
+          "$ref": "#/$defs/Text"
+        },
+        "outputs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Outputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "protocol",
+        "role",
+        "callback",
+        "programId",
+        "action",
+        "reason",
+        "outputs"
+      ],
+      "title": "ProtocolDecision",
+      "type": "object"
+    },
+    "ProtocolLibrary": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "python-lab-protocols",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/ProtocolProgram"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "roles": {
+          "$ref": "#/$defs/Roles"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "programs",
+        "roles"
+      ],
+      "title": "ProtocolLibrary",
+      "type": "object"
+    },
+    "ProtocolProgram": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "protocol",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "ProtocolProgram",
       "type": "object"
     },
     "Ready": {
@@ -2513,6 +2795,76 @@
         "data"
       ],
       "title": "Record[Literal['LINK'], LinkChange]",
+      "type": "object"
+    },
+    "Record_Literal__PROTOCOL___ProtocolDecision_": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "exclusiveMinimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "tMs": {
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "PROTOCOL",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "$ref": "#/$defs/Text"
+        },
+        "parentSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentseq"
+        },
+        "data": {
+          "$ref": "#/$defs/ProtocolDecision"
+        }
+      },
+      "required": [
+        "seq",
+        "tMs",
+        "kind",
+        "nodeId",
+        "portId",
+        "traceId",
+        "parentSeq",
+        "data"
+      ],
+      "title": "Record[Literal['PROTOCOL'], ProtocolDecision]",
       "type": "object"
     },
     "Record_Literal__REASSEMBLED___Reassembled_": {
@@ -3319,6 +3671,37 @@
         "entries"
       ],
       "title": "Rip[Decision]",
+      "type": "object"
+    },
+    "Roles": {
+      "additionalProperties": false,
+      "properties": {
+        "arp": {
+          "$ref": "#/$defs/ArpRoles"
+        },
+        "bridge": {
+          "$ref": "#/$defs/BridgeRoles"
+        },
+        "rip": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ppp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "udp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "icmp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/IpRoles"
+        }
+      },
+      "title": "Roles",
       "type": "object"
     },
     "RouteChange": {
