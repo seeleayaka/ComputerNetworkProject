@@ -154,6 +154,12 @@ if ($LASTEXITCODE -ne 0) { throw "满配或异常恢复复查失败" }
 
 ## 5. 当前验证范围
 
+**2026-12-29 · A `380e51c`、B `3672aa5`、C `2435814`**　A 在下面的组合上补上 [X-07 判失路径校验](x-feedback.md)。完整重跑 Python 543 项及 66 个子测试、前端 46 项通过。25 份源码和解压版结果与上版相同，逐包 CSV 25/25，协议与信任 4/4。解压版页面的五类场景、十组对照和自建工程撤销通过。Python 与 EXE 均拦截 X-07 的 4 份坏文件。页面仍待 B 修复。
+
+X-07 单独用 `node tests/core/recheck_loss_paths.mjs "$run"` 检查，详见[工作台复测](studio.md)。该命令脱机导入 TTL 耗尽与 DF 超 MTU 的回放，再分别截短路径，核对完整回放、原始事件、旧游标和 CSV。B `3672aa5` 会重现 8 次未拦截。自动联调清单的 `verified` 仅涵盖清单内的步骤。
+
+### 场景对照与首轮问题复验
+
 **2026-12-29 · A `552c2fb`、B `3672aa5`、C `2435814`**　Windows x64、CPython 3.12.16、Edge 150。A 在独立目录打包，完整复跑通过。B 的实现与自测见[工作台记录](https://github.com/seeleayaka/ComputerNetworkProject/blob/3672aa5/studio/verification.md)，X 的复现和结论见[整版检查](x-feedback.md)。
 
 | 检查 | A 的实测 |

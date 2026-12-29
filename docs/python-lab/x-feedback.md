@@ -15,14 +15,22 @@
 
 **证据索引**　X 的原始 Markdown 及脚本在本机 `build/role-x-552c2fb-3672aa5-2435814/`。两套页面见 `evidence/offline.json` 和 `evidence/pkg-six.json`，实连见 `evidence/pair.json`，命令行见 `results/summary.json`。M16、M17 另见 `evidence/pkg-m16.json`、`evidence/m17.json` 和 `evidence/m17-lan3.json`。三主机首跑脚本把反向出口用于正向断言。修正后单独复跑通过，A → B 的出口分别为 p2 和 p2、p3。A 的独立复测步骤和范围见[多模块手册](module-tests.md)。
 
+X 另核对两套工作台各 11 组离线操作、5 组实连、12 次 X-04 命令行检查，以及从空白搭网到保存重开、编辑协议、语法错误恢复的操作。选跑 Python 87 项、前端 14 项通过。9 组额外白盒检查中 8 组通过，余下 1 组跟踪为 X-07。
+
 ## X-07 · 未分片判失报文的路径可被截短
 
-**中优先级，A 已复现，A 和 B 分别处理。** 仅在导入被改写或损坏的记录时复现。正常仿真未观察到错误路径。X-04 已拦截虚构的一跳，X-07 检查漏掉的尾段。
+**中优先级，A 命令行已修复，B 页面仍待修复。** 仅在导入被改写或损坏的记录时复现。正常仿真未观察到错误路径。X-04 已拦截虚构的一跳，X-07 检查漏掉的尾段。
 
 1. 在双网段直连场景令 TTL 为 1。正常路径为 PC-A → S1 → R1。事件 #23 在 R1 收帧，#24 在 R1 丢弃，#33 判失。只把 `payload.metrics.packets[0].path` 改为 `["PC-A"]`，再试仅去掉 R1。其余事件和输入不变。
 2. 在全协议校园网对第 4 个原报的 `df_mtu` 重复两种截短。B `3672aa5` 解压页面、A `552c2fb` 的 Python 和 EXE 各接受 4/4 份坏样本，CSV 保留错误路径。X 的证据见 `evidence/pkg-short.json` 和 `evidence/cli/summary.json`。
 
-**处理与通过条件**　A 在 `netsim/wire/result.py`、B 在 `studio/src/replay.js` 分别核对。未分片原报若由同一原报的明确数据帧接收和本机 DROP 导致 LOST，不能将缺少该节点的前缀作为完整路径。定位到 `/payload/metrics/packets/{i}/path`。拒绝导入时保留上轮的页面与 CSV，命令行不得生成错误 CSV。不要把 LOST 的节点无条件当成最后一跳。链路中途丢帧、旁路副本、ARP 或 ICMP 控制帧、非首片超时都要保留原语义。另跑未改写的 25 组结果和原 X-04 反例。
+**处理与通过条件**　A 已在 `netsim/wire/result.py` 实现[判失路径核验](wire.md)。B 在 `studio/src/replay.js` 同步。未分片原报若由同一原报的明确数据帧接收和本机 DROP 导致 LOST，不能将缺少该节点的前缀作为完整路径。定位到 `/payload/metrics/packets/{i}/path`。拒绝导入时保留上轮的页面与 CSV，命令行不得生成错误 CSV。不要把 LOST 的节点无条件当成最后一跳。链路中途丢帧、旁路副本、ARP 或 ICMP 控制帧、非首片超时都要保留原语义。另跑未改写的 25 组结果和原 X-04 反例。
+
+**A 复测**　[`380e51c`](https://github.com/seeleayaka/ComputerNetworkProject/commit/380e51c) 的 Python 与 Windows EXE 各拒绝 4 份坏样本，分别定位到第 1、第 4 个原报的 `path`，未写出错误 CSV。两份正常样本逐字节一致。在 25 份回放中保留全部 280 个原报的正常结果，另将符合条件的判失路径逐段截短，拒绝 109/109 次，其中无路由 60、DF 超 MTU 39、TTL 耗尽 10。
+
+**X 独立复验**　两份正常样本和四份坏样本分别交给源码与 EXE，共 12/12 通过，错误 CSV 为 0。证据见 `build/role-x-380e51c-3672aa5-2435814/evidence/summary.json`。B 的版本未变，浏览器项仍开放。
+
+**B 复测入口**　从 A 工作区运行 [浏览器检查](../../tests/core/recheck_loss_paths.mjs)。B `3672aa5` 仍有 8/8 次进入导入确认。每次都取消，未执行导入的 Python。将错误改成 X-04 的虚构跳转后，脚本能识别正确拦截并核对旧轮 CSV。两类问题分别保留。
 
 ## 首轮复现与修复方案
 

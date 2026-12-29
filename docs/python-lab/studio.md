@@ -6,6 +6,8 @@
 
 M16、M17 和首轮六项通过复验。接下来按[X-07 复现步骤与检查条件](x-feedback.md)修复未分片判失报文截短路径的导入。范围为 `studio/src/replay.js`、`tests/studio/`。对完整回放和原始事件配对使用相同校验。覆盖 TTL 耗尽和 DF 超 MTU 两种判失，分别仅留起点和仅去除终点。保留旧轮与 CSV，另跑正常回放、丢帧和分片对照。无需改协议、v1 字段或场景生成逻辑。
 
+A 已提交 [`380e51c`](https://github.com/seeleayaka/ComputerNetworkProject/commit/380e51c)。核对[判失条件](wire.md)后，在包含新版检查脚本的 A 工作区对已验证组合运行 `node tests/core/recheck_loss_paths.mjs "$run"`。可再传入解压版的本地 `index.html` 路径。B `3672aa5` 会列出 8 个失败输入，修复后应保留两份正确回放、拦截所有 8 次损坏导入，且游标和 CSV 不变。
+
 ## 场景对照的实现与复测
 
 B 在 [4cce656](https://github.com/seeleayaka/ComputerNetworkProject/commit/4cce656) 修改工作台，[3672aa5](https://github.com/seeleayaka/ComputerNetworkProject/blob/3672aa5/studio/evidence/m16-m17/browser.md) 补齐浏览器记录与自建工程快照。接口沿用 v1。A 的整版验证见[多模块手册](module-tests.md)，六项问题的复测和后续安排见[X 的反馈](x-feedback.md)。
