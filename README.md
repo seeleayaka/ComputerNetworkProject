@@ -2,6 +2,8 @@
 
 ## Python 可编程网络实验平台
 
+**[第二版开发规划](docs/python-lab/iteration-2.md)** · 协议独立复测、跨层组合和整网实验的范围、分工、七日安排与验收依据。
+
 **开发组从这里同步**　[当前设计](docs/python-lab/README.md) · [协议编程与服务接口](docs/python-lab/protocols.md) · [多模块联调](docs/python-lab/module-tests.md) · [机器可读回调目录](contracts/v1/protocol-catalog.json)
 
 独立协议库按角色选择版本，实验运行时按实际报文触发。A+C 的完整栈支持 8 种协议、16 个角色、17 个回调。空画布独立编程的后端接口和标准库已可用。网页接入请从[工作台兼容复测](docs/python-lab/studio.md)与[五个原报的完整实验](docs/python-lab/module-tests.md)开始，旧工程继续兼容。
