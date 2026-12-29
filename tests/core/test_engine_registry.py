@@ -157,6 +157,11 @@ def test_loss_path_stops_at_the_router_that_dropped_the_data_before_returning_ic
     loss, = report(message)["losses"]
     assert loss["traceId"] == packet["traceId"] and loss["doneMs"] == packet["doneMs"]
     assert loss["cause"] == dict(seq=dropped["seq"], tMs=3, kind="DROP", nodeId="R", portId="lan")
+    packet["path"].pop()
+    with pytest.raises(WireError) as truncated:
+        report(message)
+    assert truncated.value.path == "/payload/metrics/packets/0/path"
+    packet["path"].append("R")
     # A third-party v1 import may omit its optional parent. Never infer one.
     lost["parentSeq"] = None
     assert report(message)["losses"][0]["cause"] is None
@@ -164,6 +169,39 @@ def test_loss_path_stops_at_the_router_that_dropped_the_data_before_returning_ic
     packet["path"].append("A")
     with pytest.raises(WireError, match="路径"):
         validate_message(message)
+
+
+def test_in_flight_loss_does_not_append_the_receiver_to_the_path():
+    class Sender(Stack):
+        def on_send(self, *args):
+            self.ctx.send("p", b"original")
+
+    data = project(count=1)
+    data["actions"] = [dict(tMs=2, linkId="L0", up=False)]
+    result = run(data, Sender)
+    packet, = result["metrics"]["packets"]
+    lost = result["events"][-1]
+    assert lost["kind"] == "LOST" and lost["nodeId"] == "B"
+    assert result["events"][lost["parentSeq"] - 1]["kind"] == "WIRE_DROP"
+    assert packet["path"] == ["A"]
+    assert packet["reason"] == "link_changed_in_flight"
+
+
+@pytest.mark.parametrize("reason", ["mac_filter", "duplicate"])
+def test_filtered_copy_cannot_force_a_data_path_endpoint(reason):
+    class Observer(Stack):
+        def on_send(self, *args):
+            self.ctx.send("p", b"copy")
+
+        def on_frame(self, port_id, raw):
+            self.ctx.emit("DROP", dict(reason=reason))
+
+    data = project([node("A"), node("R", port("lan"), port("out")), node("B")],
+                   [("A", "p", "R", "lan"), ("R", "out", "B", "p")], count=1)
+    result = run(data, Observer)
+    packet, = result["metrics"]["packets"]
+    assert result["events"][-1]["nodeId"] == "R"
+    assert packet["path"] == ["A"] and packet["reason"] == reason
 
 
 def test_one_clock_per_node_timer_names_and_arrival_before_timer():

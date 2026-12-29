@@ -210,6 +210,28 @@ def _check_hops(packet, send, arrivals, index):
                             "逐包路径缺少同一原报按顺序发送和接收的帧")
 
 
+def _check_loss_endpoint(packet, done, events, control, index):
+    """Require a witnessed local data drop to terminate the unfragmented path."""
+    if (done.kind != "LOST" or packet.fragments or done.parentSeq is None
+            or packet.path[-1] == done.nodeId):
+        return
+    cause = events[done.parentSeq - 1]
+    # A WIRE_DROP can be recorded at an endpoint that never received the frame.
+    # Filtered flood copies and control traffic do not describe the data path.
+    if (cause.kind != "DROP" or cause.data.reason != packet.reason
+            or packet.reason in ("mac_filter", "duplicate")):
+        return
+    # Follow only this local branch. Programmable routers may emit several
+    # decisions between RX and DROP. An absent parent proves no extra hop.
+    while cause.traceId == packet.traceId and cause.nodeId == done.nodeId and cause.seq not in control:
+        if cause.kind == "RX":
+            raise WireError(f"/payload/metrics/packets/{index}/path",
+                            "未分片原报的路径缺少已收帧并丢弃该报的设备")
+        if cause.parentSeq is None:
+            return
+        cause = events[cause.parentSeq - 1]
+
+
 def check_completed(result: Completed):
     sends, terminals = {}, {}
     arrivals = {}
@@ -297,3 +319,4 @@ def check_completed(result: Completed):
         ):
             raise WireError(f"/payload/metrics/packets/{i}", "逐包记录与事件不符")
         _check_hops(packet, send, arrivals[send.traceId], i)
+        _check_loss_endpoint(packet, done, result.events, control, i)

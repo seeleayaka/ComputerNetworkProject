@@ -90,6 +90,29 @@ def test_lost_is_terminal_but_local_drop_is_not(message):
         validate_message(message)
 
 
+@pytest.mark.parametrize("prefix", [["A"], ["A", "S1"]])
+def test_unfragmented_loss_path_cannot_stop_before_the_local_drop(message, prefix):
+    payload = message["payload"]
+    events = payload["events"]
+    # Retain both receipts A -> S1 -> B and insert a protocol decision
+    # between the last RX and the router's DROP, as in programmable mode.
+    last = events[-1]
+    payload["protocolRoles"] = {"ipv4": {"forward": "test-ipv4"}}
+    last.update(kind="PROTOCOL", data=dict(protocol="ipv4", role="forward", callback="on_forward",
+                programId="test-ipv4", action="ttl_exceeded", reason="TTL 耗尽", outputs={"packets": []}))
+    for kind in ("DROP", "LOST"):
+        events.append(dict(last, kind=kind, seq=len(events) + 1, parentSeq=len(events),
+                           data={"reason": "ttl_expired"}))
+    payload["metrics"].update(delivered=1, lost=1)
+    packet = payload["metrics"]["packets"][-1]
+    packet.update(status="lost", reason="ttl_expired")
+    validate_message(message)
+    packet["path"] = prefix
+    with pytest.raises(WireError, match="路径") as failure:
+        validate_message(message)
+    assert failure.value.path == "/payload/metrics/packets/1/path"
+
+
 def test_split_counts_all_generated_fragments_once_per_original(message):
     payload = message["payload"]
     last = payload["events"].pop()
