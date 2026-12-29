@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "callbackFields": {
+    "action": {"label": "动作", "view": "indicator"},
+    "reason": {"label": "决策原因", "view": "text"},
+    "src": {"label": "源 MAC", "view": "address"},
+    "dst": {"label": "目的 MAC", "view": "address"},
+    "src_port": {"label": "源端口", "view": "integer"},
+    "dst_port": {"label": "目的端口", "view": "integer"},
+    "ether_type": {"label": "以太类型", "view": "hex16"},
+    "entries": {"label": "通告前缀与度量", "view": "route-table"},
+    "metric": {"label": "路由度量", "view": "step-chart", "unit": "hop", "unreachable": 16},
+    "learn": {"label": "学习源地址", "view": "indicator"},
+    "outputs": {"label": "选定出口", "view": "port-lights"},
+    "raw": {"label": "编码结果", "view": "hex-dump", "unit": "B"},
+    "payload": {"label": "上交载荷", "view": "hex-dump", "unit": "B"},
+    "packets": {"label": "待发送 IP 数据报", "view": "packet-list", "unit": "B"}
+  },
+  "events": {
+    "PROTOCOL": {"label": "程序决策", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs"]},
+    "LINK": {"label": "链路通断", "view": "indicator", "fields": ["linkId", "up", "epoch"]},
+    "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "epoch"]},
+    "RX": {"label": "对端收到帧", "view": "port-lights", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "epoch"]},
+    "WIRE_DROP": {"label": "线上丢帧", "view": "loss-marker", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "reason", "epoch"]},
+    "SEND": {"label": "业务原报", "view": "packet-list", "fields": ["flowId", "ordinal", "packetId", "src", "dst", "ipBytes", "ttl", "df"]},
+    "SUBNET": {"label": "网络号与下一跳", "view": "subnet-bits", "fields": ["ip", "mask", "localNet", "targetNet", "nextHop"]},
+    "ARP": {"label": "地址解析", "view": "exchange-timeline", "fields": ["op", "targetIp", "portId", "outcome"]},
+    "SWITCH": {"label": "二层交换", "view": "port-lights", "fields": ["srcMac", "dstMac", "ingress", "outputs", "learn", "programId", "reason"]},
+    "RIP_TX": {"label": "路由通告", "view": "route-table", "fields": ["neighborIp", "payloadHex", "entries"]},
+    "RIP_RX": {"label": "通告与决策", "view": "route-table", "fields": ["neighborIp", "payloadHex", "entries"]},
+    "ROUTE": {"label": "路由变化", "view": "step-chart", "fields": ["prefix", "before", "after", "reason", "causeSeq"]},
+    "FORWARD": {"label": "逐跳首部", "view": "header-diff", "fields": ["ingress", "egress", "mtu", "route", "headerIn", "headersOut"]},
+    "SPLIT": {"label": "出口 MTU 与分片", "view": "byte-ranges", "fields": ["ingress", "egress", "mtu", "route", "headerIn", "headersOut"]},
+    "REASSEMBLED": {"label": "目的端重组", "view": "byte-ranges", "fields": ["ident", "ranges", "payloadBytes", "relatedSeq"]},
+    "ICMP": {"label": "差错及回送", "view": "exchange-timeline", "fields": ["type", "code", "phase", "mtu"]},
+    "DROP": {"label": "协议丢弃", "view": "loss-marker", "fields": ["reason"]},
+    "DELIVER": {"label": "业务交付", "view": "delivery-counter", "fields": ["dst", "ipBytes"]},
+    "LOST": {"label": "原报丢失", "view": "loss-counter", "fields": ["reason"]}
+  },
+  "units": {
+    "tMs": "ms", "queuedMs": "ms", "txMs": "ms", "delayMs": "ms", "arrivalMs": "ms",
+    "rateKbps": "kbit/s", "frameBytes": "B", "ipBytes": "B", "mtu": "B",
+    "len": "B", "payloadBytes": "B", "offset": "8 B", "metric": "hop"
+  }
+}

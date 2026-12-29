@@ -10,6 +10,12 @@
 - C 在 Python 中用 `netsim.api.check_protocol(实例, 协议, 角色, 回调名, **输入快照)` 做单测。参数名和返回字段与目录完全一致。内置实现与改写程序应使用同一组测试输入。
 - 目录中 `coreRoles` 为 A 接入的四个角色。其余角色有确定的接口和独立测试路径，整网运行要等 C 的对应服务声明支持。旧的标准协议仍能运行。B 应明确区分“可编辑、可单测”和“当前栈可运行”。没有声明支持时禁止静默切回标准实现。
 
+### 可以直接拿来联调的数据
+
+- [17 个回调的输入与返回](../../contracts/v1/protocols/callback-cases.json)中，每项 `case` 可放入 `protocol.test` 的同名字段，同时提供选中相应角色的协议库。配对的 `result` 是这个算例的一种合法输出。自编程序可有不同决策，接入整网仍需验证协议之间的实际调用。
+- [仪表字段表](../../contracts/v1/protocols/instruments.json)用 `callbackFields` 描述程序返回字段，用 `events` 描述每类事件的 data 字段和建议视图。状态补丁 patch 单独回放。按 `units` 标注单位，十六进制串每两个字符为 1 B，片偏移乘 8 得到字节位置。保留 0，缺值显示为未提供。
+- [正常应答](../../contracts/v1/protocols/arp.replay.json)和[静默应答](../../contracts/v1/protocols/quiet.replay.json)来自 A `cfec282` 与 C `549d12b` 的两主机实跑，只替换了外层 runId。回到 seq 6，原报仍在等待。前进到 seq 7，分别显示 reply 和 ignore。继续播放才会看到交付或超时。
+
 ## 保存和选择
 
 独立文件 `*.library.json` 与工程中的 `project.protocols` 是同一对象。参考[完整样例](../../contracts/v1/protocols/arp.library.json)。下面是一份可直接保存的最小库。

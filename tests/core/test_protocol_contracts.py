@@ -5,14 +5,19 @@ from runpy import run_path
 from types import SimpleNamespace
 
 import pytest
+from pydantic import TypeAdapter
 
 from netsim.api import BadDecision, check_protocol, protocol_catalog
 from netsim.hardware import CONTRACTS
+from netsim.report import compare, report
+from netsim.runner import probe_frames
+from netsim.runner.roles import _decode, output
 from netsim.wire import WireError, validate_library, validate_project
 from netsim.wire.__main__ import examples
-from netsim.wire.events import ProtocolDecision
+from netsim.wire.events import Event, ProtocolDecision
 
 FOLDER = CONTRACTS / "protocols"
+VECTORS = json.loads((FOLDER / "callback-cases.json").read_bytes())["cases"]
 
 
 def read(name="arp"):
@@ -95,25 +100,111 @@ def test_draft_and_legacy_free_project_accept_nonexecuted_source_and_preserve_nu
     assert "responder" not in validate_library(profile).roles["arp"]
 
 
-EXTERNAL = [
-    (protocol, role, spec)
-    for protocol, roles in protocol_catalog()["protocols"].items()
-    for role, callbacks in roles.items()
-    if f"{protocol}.{role}" not in protocol_catalog()["coreRoles"]
-    for spec in callbacks
-]
+def test_every_hook_has_exactly_one_complete_reference_case():
+    expected = {(p, r, hook["callback"]) for p, roles in protocol_catalog()["protocols"].items()
+                for r, hooks in roles.items() for hook in hooks}
+    keys = [(c["protocol"], c["role"], c["callback"]) for c in (v["case"] for v in VECTORS)]
+    assert set(keys) == expected and len(keys) == len(expected)
 
 
-@pytest.mark.parametrize("protocol,role,spec", EXTERNAL)
-def test_additional_role_signatures_and_no_output_actions(protocol, role, spec):
+def test_instrument_map_covers_all_callback_outputs_and_event_fields():
+    book = json.loads((FOLDER / "instruments.json").read_bytes())
+    fields = {name for roles in protocol_catalog()["protocols"].values()
+              for hooks in roles.values() for hook in hooks for name in hook["outputs"]}
+    assert set(book["callbackFields"]) == fields
+    schema = TypeAdapter(Event).json_schema()
+    types = schema["discriminator"]["mapping"]
+    assert types.keys() == book["events"].keys()
+    for kind, ref in types.items():
+        event = schema["$defs"][ref.rsplit("/", 1)[1]]
+        payload = schema["$defs"][event["properties"]["data"]["$ref"].rsplit("/", 1)[1]]
+        assert set(book["events"][kind]["fields"]) == set(payload["properties"]) - {"patch"}
+    assert book["units"]["offset"] == "8 B" and book["units"]["txMs"] == "ms"
+
+
+@pytest.mark.parametrize("vector", VECTORS, ids=lambda v: v["case"]["protocol"] + "-" + v["case"]["callback"])
+def test_valid_reference_output_and_read_only_inputs(vector):
+    case = vector["case"]
+    protocol, role, callback = case["protocol"], case["role"], case["callback"]
+    args = _decode(case["inputs"])
+    expected = _decode(vector["result"])
+    if "packets" in expected:
+        expected["packets"] = [bytes.fromhex(raw) for raw in expected["packets"]]
+
+    def handler(*values):
+        assert values[-1] == args["now_ms"]
+        return expected
+
+    actual = check_protocol(SimpleNamespace(**{callback: handler}), protocol, role, callback, **args)
+    assert output(actual) == vector["result"] and actual is not expected
+
+
+@pytest.mark.parametrize("protocol,role,field,invalid", [
+    ("udp", "send", "src_ip", "192.168.1.999"),
+    ("udp", "send", "dst_port", True),
+    ("udp", "send", "src_port", 65536),
+    ("ppp", "receive", "raw", "7e7e"),
+    ("ethernet", "send", "dst", "not-a-mac"),
+    ("icmp", "send", "code", -1),
+    ("ipv4", "send", "mtu", 67),
+    ("ipv4", "send", "header", {"ttl": 64}),
+    ("ipv4", "receive", "pieces", [{"mf": True, "payload": b"12345678", "offset": 8192}]),
+    ("rip", "send", "routes", [{"prefix": "10.0.0.0/24", "metric": 2,
+                               "port": "wan1", "direct": False, "via": None}]),
+])
+def test_invalid_input_is_rejected_before_user_code(protocol, role, field, invalid):
+    case = next(v["case"] for v in VECTORS if (v["case"]["protocol"], v["case"]["role"]) == (protocol, role))
+    args = _decode(case["inputs"])
+    assert field in args
+    args[field] = invalid
+    callback = case["callback"]
+    program = SimpleNamespace(**{callback: lambda *values: pytest.fail("invalid input reached user code")})
+    with pytest.raises(ValueError):
+        check_protocol(program, protocol, role, callback, **args)
+
+
+def test_byte_vectors_chain_udp_ipv4_ethernet_ppp_and_verify_checksums():
+    hooks = {(v["case"]["protocol"], v["case"]["role"]): v for v in VECTORS}
+    ip = hooks["ipv4", "send"]["result"]["packets"][0]
+    udp = hooks["udp", "send"]["result"]["raw"]
+    assert ip[40:] == udp == hooks["udp", "receive"]["case"]["inputs"]["raw"]
+    assert hooks["ipv4", "receive"]["result"]["payload"] == udp
+    assert probe_frames.read_datagram(bytes.fromhex(ip), "192.168.1.20") == ("192.168.1.10", 1, 46)
+    for layer in ("ethernet", "ppp"):
+        tx, rx = hooks[layer, "send"], hooks[layer, "receive"]
+        assert tx["case"]["inputs"]["payload"] == rx["result"]["payload"] == ip
+        assert tx["result"]["raw"] == rx["case"]["inputs"]["raw"]
+    frame = bytes.fromhex(hooks["ethernet", "send"]["result"]["raw"])
+    assert probe_frames.read_ethernet(frame).payload == bytes.fromhex(ip)
+    forwarded = bytes.fromhex(hooks["ipv4", "forward"]["result"]["packets"][0])
+    assert forwarded[8] == 63 and probe_frames._checksum(forwarded[:20]) == 0
+    assert probe_frames._checksum(bytes.fromhex(hooks["icmp", "send"]["result"]["raw"])) == 0
+
+
+def test_replays_match_their_library_and_the_documented_cursor():
+    topology = json.loads((FOLDER / "two-host.project.json").read_bytes())
+    normal, quiet = (json.loads((FOLDER / f"{key}.replay.json").read_bytes()) for key in ("arp", "quiet"))
+    assert compare(normal, quiet)["firstSeq"] == 7
+    for name, replay, delivered in [("arp", normal, 1), ("quiet", quiet, 0)]:
+        p = dict(topology, protocols=read(name))
+        assert report(replay, project=p)["metrics"]["delivered"] == delivered
+        assert report(replay, project=p, seq=6)["metrics"]["pending"] == 1
+
+
+EXTERNAL = [(v["case"]["protocol"], v["case"]["role"], v["case"]) for v in VECTORS
+            if v["case"]["protocol"] + "." + v["case"]["role"] not in protocol_catalog()["coreRoles"]]
+
+
+@pytest.mark.parametrize("protocol,role,case", EXTERNAL)
+def test_additional_role_signatures_and_no_output_actions(protocol, role, case):
+    spec, = protocol_catalog()["protocols"][protocol][role]
     name = spec["callback"]
     ref = dict(action=spec["actions"][-1], reason="对照")
     ref.update({key: [] if key in ("entries", "packets") else None for key in spec["outputs"][1:-1]})
-    inputs = {key: b"sample" for key in spec["inputs"]}
-    inputs["now_ms"] = 501
+    inputs = _decode(case["inputs"])
 
     def handler(*values):
-        assert list(values) == list(inputs.values())
+        assert values[-1] == inputs["now_ms"]
         return ref
 
     program = SimpleNamespace(**{name: handler})
@@ -134,7 +225,8 @@ def test_rip_send_routes_are_read_only_and_output_is_detached():
             routes[0]["metric"] = 16
         return dict(action="advertise", entries=rows, reason="通告")
 
-    args = dict(egress="wan1", neighbor_ip="224.0.0.9", routes=rows, now_ms=1)
+    args = dict(egress="wan1", neighbor_ip="224.0.0.9",
+                routes=[dict(rows[0], port="wan2", via="10.0.0.1", direct=False)], now_ms=1)
     program = SimpleNamespace(on_advertise=advertise)
     result = check_protocol(program, "rip", "send", "on_advertise", **args)
     result["entries"][0]["metric"] = 99

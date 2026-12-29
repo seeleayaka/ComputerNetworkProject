@@ -15,7 +15,7 @@
 .\NetworkLab.exe check examples\direct.json
 ```
 
-工作进程具有本机用户权限。先审核 `programs[].source`，仅对可信程序显式使用 `--trusted-local`。不要执行陌生工程。以下命令都使用新建文件名，重复运行时换个名字。
+工作进程具有本机用户权限。先审核工程和独立库的 `programs[].source`，以及工程内嵌的 `protocols.programs[].source`，仅对可信程序显式使用 `--trusted-local`。不要执行陌生工程。以下命令都使用新建文件名，重复运行时换个名字。
 
 ```powershell
 .\NetworkLab.exe run examples\learn.json --trusted-local --output learn-result.json
@@ -24,6 +24,23 @@
 ```
 
 第 6 条事件发生在 261 ms，S1 从 p2 学到 B 的 MAC。将序号改为 5 就能查看学习之前的空表。逐包 CSV 共两行数据，A、B 在 318 ms 和 1274 ms 各交付一次。
+
+## 从独立协议实验到整网
+
+下面使用含 C 的协议联调包或集成联调包。先单独调用 Python 应答程序，再把同一份库装入两主机工程。两轮只改变应答方的程序选择。
+
+```powershell
+$lab = "examples/protocols"
+foreach ($name in "arp", "quiet") {
+    .\NetworkLab.exe protocol --library "$lab/$name.library.json" --test "$lab/request.case.json" --trusted-local
+    if ($LASTEXITCODE -ne 0) { throw "独立回调失败" }
+    .\NetworkLab.exe run "$lab/two-host.project.json" --library "$lab/$name.library.json" --trusted-local --stack protocols --output "$name.run.json"
+    if ($LASTEXITCODE -ne 0) { throw "整网运行失败" }
+}
+.\NetworkLab.exe compare arp.run.json quiet.run.json
+```
+
+普通应答返回 reply，154 ms 交付。静默应答返回 ignore，1500 ms 地址解析超时。比较命令应在第 7 个事件首次发现动作不同，返回码为 1。
 
 ## 只改交换决策
 

@@ -31,6 +31,9 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
         assert "NetworkLab-Core/源程序/环境及配置说明.md" in paths
         assert "NetworkLab-Core/可直接运行程序/环境及配置说明.md" in paths
         assert "NetworkLab-Core/可直接运行程序/examples/campus.json" in paths
+        assert "NetworkLab-Core/可直接运行程序/examples/protocols/arp.library.json" in paths
+        assert "NetworkLab-Core/可直接运行程序/examples/protocols/request.case.json" in paths
+        assert "NetworkLab-Core/可直接运行程序/examples/protocols/instruments.json" in paths
         assert not any(".venv" in n or "__pycache__" in n or "separate.json" in n
                        or n.endswith((".pyc", ".log")) for n in paths)
     with pytest.raises(FileExistsError):

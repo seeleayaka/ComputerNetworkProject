@@ -1,0 +1,384 @@
+{
+  "v": 1,
+  "cases": [
+    {
+      "case": {
+        "protocol": "arp",
+        "role": "initiator",
+        "callback": "on_resolve",
+        "inputs": {
+          "local_ip": "192.168.1.10",
+          "target_ip": "192.168.1.20",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "request",
+        "reason": "查询同一链路上的下一跳"
+      }
+    },
+    {
+      "case": {
+        "protocol": "arp",
+        "role": "initiator",
+        "callback": "on_reply",
+        "inputs": {
+          "local_ip": "192.168.1.10",
+          "sender_ip": "192.168.1.20",
+          "sender_mac": "02:00:00:00:00:02",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "reason": "使用应答中的地址映射"
+      }
+    },
+    {
+      "case": {
+        "protocol": "arp",
+        "role": "responder",
+        "callback": "on_request",
+        "inputs": {
+          "local_ip": "192.168.1.20",
+          "sender_ip": "192.168.1.10",
+          "sender_mac": "02:00:00:00:00:01",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "reply",
+        "reason": "为本地地址应答"
+      }
+    },
+    {
+      "case": {
+        "protocol": "bridge",
+        "role": "forward",
+        "callback": "on_frame",
+        "inputs": {
+          "ingress": "p1",
+          "frame": {
+            "src": "02:00:00:00:00:01",
+            "dst": "02:00:00:00:00:02",
+            "ether_type": 2048
+          },
+          "ports": [
+            "p1",
+            "p2"
+          ],
+          "fdb": {
+            "02:00:00:00:00:02": "p2"
+          },
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "learn": true,
+        "outputs": [
+          "p2"
+        ],
+        "reason": "已知目的，单播"
+      }
+    },
+    {
+      "case": {
+        "protocol": "rip",
+        "role": "send",
+        "callback": "on_advertise",
+        "inputs": {
+          "egress": "wan",
+          "neighbor_ip": "224.0.0.9",
+          "routes": [
+            {
+              "prefix": "192.168.1.0/24",
+              "metric": 1,
+              "via": null,
+              "port": "lan",
+              "direct": true
+            }
+          ],
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "advertise",
+        "entries": [
+          {
+            "prefix": "192.168.1.0/24",
+            "metric": 1
+          }
+        ],
+        "reason": "通告直连网段"
+      }
+    },
+    {
+      "case": {
+        "protocol": "rip",
+        "role": "receive",
+        "callback": "on_entry",
+        "inputs": {
+          "ingress": "wan",
+          "neighbor_ip": "10.0.0.2",
+          "entry": {
+            "prefix": "192.168.1.0/24",
+            "metric": 1
+          },
+          "current": null,
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "install",
+        "metric": 2,
+        "reason": "邻居度量加一"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ethernet",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src": "02:00:00:00:00:01",
+          "dst": "02:00:00:00:00:02",
+          "ether_type": 2048,
+          "payload": "4500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "02000000000202000000000108004500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f50275b73d3e",
+        "reason": "Ethernet II"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ethernet",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": "02000000000202000000000108004500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f50275b73d3e",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "src": "02:00:00:00:00:01",
+        "dst": "02:00:00:00:00:02",
+        "ether_type": 2048,
+        "payload": "4500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+        "reason": "FCS 正确"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ppp",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "payload": "4500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "7eff0300214500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f5022e177e",
+        "reason": "PPP IPv4"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ppp",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": "7eff0300214500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f5022e177e",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "payload": "4500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+        "reason": "FCS 正确"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ipv4",
+        "role": "send",
+        "callback": "on_send",
+        "inputs": {
+          "header": {
+            "src": "192.168.1.10",
+            "dst": "192.168.1.20",
+            "ttl": 64,
+            "protocol": 17,
+            "ident": 1,
+            "len": 46,
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 0
+          },
+          "payload": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "mtu": 1500,
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "packets": [
+          "4500002e000100004011f74fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502"
+        ],
+        "reason": "在出口 MTU 内"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ipv4",
+        "role": "forward",
+        "callback": "on_forward",
+        "inputs": {
+          "ingress": "wan",
+          "header": {
+            "src": "192.168.1.10",
+            "dst": "192.168.1.20",
+            "ttl": 64,
+            "protocol": 17,
+            "ident": 1,
+            "len": 46,
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 63311
+          },
+          "payload": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "route": {
+            "prefix": "192.168.1.0/24",
+            "metric": 1,
+            "via": null,
+            "port": "lan",
+            "direct": true
+          },
+          "mtu": 1500,
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "packets": [
+          "4500002e000100003f11f84fc0a8010ac0a801149c402328001a27f100000001596673808d9aa7b4c1cedbe8f502"
+        ],
+        "reason": "TTL 减一"
+      }
+    },
+    {
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "src": "192.168.1.10",
+            "dst": "192.168.1.20",
+            "ttl": 64,
+            "protocol": 17,
+            "ident": 1,
+            "len": 46,
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 63311
+          },
+          "payload": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "pieces": [],
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "deliver",
+        "payload": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+        "reason": "完整数据报"
+      }
+    },
+    {
+      "case": {
+        "protocol": "icmp",
+        "role": "send",
+        "callback": "on_error",
+        "inputs": {
+          "type": 11,
+          "code": 0,
+          "mtu": null,
+          "original": "4500002e0001000001113650c0a8010ac0a801149c402328001a27f1",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "0b000d8c000000004500002e0001000001113650c0a8010ac0a801149c402328001a27f1",
+        "reason": "TTL 耗尽"
+      }
+    },
+    {
+      "case": {
+        "protocol": "icmp",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "type": 11,
+          "code": 0,
+          "mtu": null,
+          "original": "4500002e0001000001113650c0a8010ac0a801149c402328001a27f1",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "reason": "收到 TTL 超时差错"
+      }
+    },
+    {
+      "case": {
+        "protocol": "udp",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src_ip": "192.168.1.10",
+          "dst_ip": "192.168.1.20",
+          "src_port": 40000,
+          "dst_port": 9000,
+          "payload": "00000001596673808d9aa7b4c1cedbe8f502",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+        "reason": "UDP 封装"
+      }
+    },
+    {
+      "case": {
+        "protocol": "udp",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "src_ip": "192.168.1.10",
+          "dst_ip": "192.168.1.20",
+          "raw": "9c402328001a27f100000001596673808d9aa7b4c1cedbe8f502",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "src_port": 40000,
+        "dst_port": 9000,
+        "payload": "00000001596673808d9aa7b4c1cedbe8f502",
+        "reason": "UDP 校验通过"
+      }
+    }
+  ]
+}

@@ -1,0 +1,289 @@
+{
+  "v": 1,
+  "type": "run.completed",
+  "runId": "example-quiet",
+  "payload": {
+    "initial": {
+      "nodes": {
+        "H1": {
+          "ports": {
+            "eth0": {
+              "medium": "ethernet",
+              "up": true,
+              "mac": "02:00:00:00:00:01",
+              "ip": "192.168.1.10",
+              "bits": 24,
+              "gateway": null,
+              "mtu": 1500
+            }
+          },
+          "arp": [],
+          "fdb": [],
+          "routes": [],
+          "reassembly": []
+        },
+        "H2": {
+          "ports": {
+            "eth0": {
+              "medium": "ethernet",
+              "up": true,
+              "mac": "02:00:00:00:00:02",
+              "ip": "192.168.1.20",
+              "bits": 24,
+              "gateway": null,
+              "mtu": 1500
+            }
+          },
+          "arp": [],
+          "fdb": [],
+          "routes": [],
+          "reassembly": []
+        }
+      },
+      "links": {
+        "wire": {
+          "up": true,
+          "epoch": 0
+        }
+      }
+    },
+    "events": [
+      {
+        "seq": 1,
+        "tMs": 0,
+        "kind": "SEND",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": null,
+        "data": {
+          "flowId": "data",
+          "ordinal": 1,
+          "packetId": 1,
+          "src": "192.168.1.10",
+          "dst": "192.168.1.20",
+          "ipBytes": 128,
+          "ttl": 64,
+          "df": false
+        }
+      },
+      {
+        "seq": 2,
+        "tMs": 0,
+        "kind": "SUBNET",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 1,
+        "data": {
+          "ip": "192.168.1.10",
+          "mask": "255.255.255.0",
+          "localNet": "192.168.1.0",
+          "targetNet": "192.168.1.0",
+          "nextHop": "192.168.1.20"
+        }
+      },
+      {
+        "seq": 3,
+        "tMs": 0,
+        "kind": "PROTOCOL",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 2,
+        "data": {
+          "protocol": "arp",
+          "role": "initiator",
+          "callback": "on_resolve",
+          "programId": "arp-v1",
+          "action": "request",
+          "reason": "查询同一链路上的下一跳",
+          "outputs": {}
+        }
+      },
+      {
+        "seq": 4,
+        "tMs": 0,
+        "kind": "ARP",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 3,
+        "data": {
+          "portId": "eth0",
+          "targetIp": "192.168.1.20",
+          "op": "request",
+          "outcome": "sent",
+          "patch": [
+            {
+              "path": "/nodes/H1/arp",
+              "value": []
+            }
+          ]
+        }
+      },
+      {
+        "seq": 5,
+        "tMs": 0,
+        "kind": "TX",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 4,
+        "data": {
+          "frameId": "wire:1",
+          "linkId": "wire",
+          "epoch": 0,
+          "from": {
+            "nodeId": "H1",
+            "portId": "eth0"
+          },
+          "to": {
+            "nodeId": "H2",
+            "portId": "eth0"
+          },
+          "medium": "ethernet",
+          "frameBytes": 64,
+          "queuedMs": 0,
+          "txMs": 1,
+          "delayMs": 50,
+          "arrivalMs": 51,
+          "frameHex": "ffffffffffff02000000000108060001080006040001020000000001c0a8010a000000000000c0a8011400000000000000000000000000000000000034cbc59c"
+        }
+      },
+      {
+        "seq": 6,
+        "tMs": 51,
+        "kind": "RX",
+        "nodeId": "H2",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 5,
+        "data": {
+          "frameId": "wire:1",
+          "linkId": "wire",
+          "epoch": 0,
+          "from": {
+            "nodeId": "H1",
+            "portId": "eth0"
+          },
+          "to": {
+            "nodeId": "H2",
+            "portId": "eth0"
+          },
+          "medium": "ethernet",
+          "frameBytes": 64
+        }
+      },
+      {
+        "seq": 7,
+        "tMs": 51,
+        "kind": "PROTOCOL",
+        "nodeId": "H2",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 6,
+        "data": {
+          "protocol": "arp",
+          "role": "responder",
+          "callback": "on_request",
+          "programId": "quiet-v1",
+          "action": "ignore",
+          "reason": "对照实验，收到请求但不应答",
+          "outputs": {}
+        }
+      },
+      {
+        "seq": 8,
+        "tMs": 51,
+        "kind": "ARP",
+        "nodeId": "H2",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 7,
+        "data": {
+          "op": "request",
+          "targetIp": "192.168.1.20",
+          "portId": "eth0",
+          "outcome": "ignored"
+        }
+      },
+      {
+        "seq": 9,
+        "tMs": 1500,
+        "kind": "ARP",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 2,
+        "data": {
+          "portId": "eth0",
+          "targetIp": "192.168.1.20",
+          "op": "lookup",
+          "outcome": "timeout",
+          "patch": [
+            {
+              "path": "/nodes/H1/arp",
+              "value": []
+            }
+          ]
+        }
+      },
+      {
+        "seq": 10,
+        "tMs": 1500,
+        "kind": "DROP",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 9,
+        "data": {
+          "reason": "arp_timeout"
+        }
+      },
+      {
+        "seq": 11,
+        "tMs": 2500,
+        "kind": "LOST",
+        "nodeId": "H1",
+        "portId": "eth0",
+        "traceId": "packet-1",
+        "parentSeq": 10,
+        "data": {
+          "reason": "arp_timeout"
+        }
+      }
+    ],
+    "metrics": {
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 0,
+      "packets": [
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 0,
+          "doneMs": 2500,
+          "status": "lost",
+          "reason": "arp_timeout",
+          "fragments": 0,
+          "path": [
+            "H1"
+          ]
+        }
+      ]
+    },
+    "endMs": 2500,
+    "build": "protocols-v1",
+    "warnings": [],
+    "protocolRoles": {
+      "arp": {
+        "initiator": "arp-v1",
+        "responder": "quiet-v1"
+      }
+    }
+  }
+}

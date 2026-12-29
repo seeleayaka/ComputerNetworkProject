@@ -87,6 +87,65 @@ def _freeze(value):
     raise ValueError("协议参数只能包含不可变值和只读快照")
 
 
+def _route(row):
+    if not isinstance(row, Mapping) or not {"prefix", "metric", "via", "port", "direct"} <= row.keys():
+        raise ValueError("路由快照缺少字段")
+    _fields.prefix(row["prefix"])
+    _fields.integer(row["metric"], "metric", 1, 16)
+    _fields.identifier(row["port"])
+    if type(row["direct"]) is not bool or row["direct"] != (row["via"] is None):
+        raise ValueError("路由类型和下一跳不符")
+    if row["via"] is not None:
+        _fields.ipv4(row["via"])
+
+
+def _inputs(protocol, values):
+    """Validate service boundaries. Internals of a received frame belong to its decoder."""
+    for name, value in values.items():
+        if name in ("src", "dst"):
+            _fields.mac(value)
+        elif name in ("src_ip", "dst_ip", "neighbor_ip"):
+            _fields.ipv4(value)
+        elif name in ("type", "code"):
+            _fields.integer(value, name, 0, 255)
+        elif name in ("src_port", "dst_port", "ether_type"):
+            _fields.integer(value, name, 0, 65535)
+        elif name in ("raw", "payload", "original"):
+            if type(value) is not bytes:
+                raise ValueError("报文需要 bytes")
+        elif name in ("ingress", "egress"):
+            _fields.identifier(value)
+        elif name == "mtu" and not (protocol == "icmp" and value is None):
+            _fields.integer(value, name, 68, 1500)
+        elif name == "route":
+            _route(value)
+        elif name == "routes":
+            if not isinstance(value, (list, tuple)):
+                raise ValueError("路由表需要行序列")
+            for row in value:
+                _route(row)
+        elif name == "header":
+            required = {"src", "dst", "ttl", "protocol", "ident", "len", "df", "mf", "offset", "checksum"}
+            if not isinstance(value, Mapping) or not required <= value.keys():
+                raise ValueError("IPv4 头缺少字段")
+            _fields.ipv4(value["src"])
+            _fields.ipv4(value["dst"])
+            for field, limit in (("ttl", 255), ("protocol", 255), ("ident", 65535),
+                                 ("offset", 8191), ("checksum", 65535)):
+                _fields.integer(value[field], field, 0, limit)
+            _fields.integer(value["len"], "len", 20, 65535)
+            if type(value["mf"]) is not bool or type(value["df"]) is not bool:
+                raise ValueError("IPv4 标志位需要布尔值")
+        elif name == "pieces":
+            if not isinstance(value, (list, tuple)):
+                raise ValueError("分片缓冲需要序列")
+            for piece in value:
+                if (not isinstance(piece, Mapping) or type(piece.get("mf")) is not bool
+                        or type(piece.get("payload")) is not bytes):
+                    raise ValueError("分片字段无效")
+                _fields.integer(piece.get("offset"), "offset", 0, 8191)
+
+
 def _validate_output(data, spec):
     _result(data, set(spec["outputs"]))
     action = data["action"]
@@ -133,6 +192,7 @@ def check_protocol(program, protocol, role, callback, **inputs):
         return check_arp(program, callback, inputs["local_ip"],
                          inputs.get("sender_ip", inputs.get("target_ip")), inputs["now_ms"],
                          inputs.get("sender_mac"))
+    _inputs(protocol, inputs)
     args = [_freeze(inputs[name]) for name in spec["inputs"]]
     result = getattr(program, callback)(*args)
     try:
