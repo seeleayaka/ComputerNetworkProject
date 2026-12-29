@@ -14,7 +14,8 @@ main{width:min(100% - 32px,930px);margin:36px auto 54px}header{padding:20px 0 25
 <a href="#lab-07"><small>07</small><span>没有业务包时，路由器怎样学习和恢复路由</span><small>网络层</small></a>
 <a href="#lab-08"><small>08</small><span>从同一份校园网工程区分缺片超时与禁止分片</span><small>综合实验</small></a>
 <a href="#lab-09"><small>09</small><span>组合三层协议，改坏一帧再接回上游输出</span><small>协议组合</small></a>
-<a href="#lab-10"><small>10</small><span>把一次 UDP 拒收提取成可复用的边界测试</span><small>协议测试</small></a></nav><div class="doc"><section id="lab-00"><small>00　/　平台导览</small><h2>功能总览</h2><p>使用已经启动的 NetLab 工作台。此附件含配置、回放与数据，不含运行程序。</p>
+<a href="#lab-10"><small>10</small><span>把一次 UDP 拒收提取成可复用的边界测试</span><small>协议测试</small></a>
+<a href="#lab-11"><small>11</small><span>只改 TTL 做对照，再排查 DNS 故障</span><small>实验方案</small></a></nav><div class="doc"><section id="lab-00"><small>00　/　平台导览</small><h2>功能总览</h2><p>使用已经启动的 NetLab 工作台。此附件含配置、回放与数据，不含运行程序。</p>
 <p>想看结果，请点左上角“导入工程或回放”，选择 .replay.json，点“仅导入草稿”，再播放或跳到终点。导入已有回放不需要执行其中的 Python。</p>
 <p>要重新实验，请打开 .project.json，检查并审阅代码。只有确认程序可信时才允许其使用本机权限运行。修改后另存，保留原始基线。</p>
 <p>同层实验在“协议库 → 组合实验 → 导入实验”打开 .experiment.json。无需搭网。原始事件编号仅用于定位同一份回放。</p>
@@ -241,4 +242,17 @@ main{width:min(100% - 32px,930px);margin:36px auto 54px}header{padding:20px 0 25
 <p class="dot"><code>E-t4000</code>　accept</p>
 <h3>在自己的电脑上复测</h3>
 <p>在「协议库 → 组合实验 → 导入实验」选择 <code>.experiment.json</code>。配套的 <code>.steps.json</code> 是本次计算的原始步骤结果，供查阅。若保留原来的预期，改变条件后出现差异可用来定位行为变化。</p>
-<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section></div></main></body></html>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-11"><small>11　/　实验方案</small><h2>只改 TTL 做对照，再排查 DNS 故障</h2><h3>先做三组对照</h3>
+<p>1. 在新版 NetLab 导入 direct.project.json。保持流 data 和中间路由器不变。进入「实验方案」，导入 direct.study.json，或按下列数值自己建一份。</p>
+<p>2. 唯一变量选流 data 的初始 TTL，依次填 1、2、64。第一条规则选「交付原报」，限定流 data 的第 1 包，比较方式选等于，三组期望依次为 0、1、1。第二条选「平均交付时延」，改为「仅观察」。</p>
+<p>3. 阅读工程中的协议程序，确认可信后授权本机运行。点「开始对照」，在图表切换交付数与平均时延。观察第一组缺失的时延点，再点判据的事件序号回到对应回放。</p>
+<div class="tablewrap"><table><thead><tr><th>初始 TTL</th><th>交付原报</th><th>平均时延</th><th>在这次录制中能找到什么</th></tr></thead><tbody><tr><td>1</td><td>0</td><td>无样本</td><td>R1 上的 #33 记录 TTL 耗尽</td></tr><tr><td>2</td><td>1</td><td>660 ms</td><td>#44 记录原报交付</td></tr><tr><td>64</td><td>1</td><td>660 ms</td><td>路径没变，时延也没变</td></tr></tbody></table></div>
+<p>「无样本」表示没有收到可供计算时延的原报。把第一组期望改成 1 再试，能否只让这一组未通过？检查结束后回到草稿，确认初始 TTL 仍为 64。</p>
+<h3>再修一次 DNS</h3>
+<p>1. 在「全部场景」进入故障题「查询都送到了，地址去哪了？」。先点「检查修复」和「运行并核对」，分别看 H2 的交付记录、H1 的 DNS 回答和返回地址数。</p>
+<p>2. 修复前两个请求都送到了，两个回答都没有地址。题目只要求 lab.test 返回 192.0.2.7。打开「发包」，只给 lookup 流填入这个应答 IPv4，保留 absent.test 的空值。</p>
+<p>3. 再次运行并核对。应看到两个请求交付、客户端收到两个回答、一个带地址，一个是否定回答。打开 H1 的 #192 与 #259 对读。两条流都填地址能通过吗？</p>
+<h3>和录制结果对读</h3>
+<p>ttl.md 和 ttl.svg 是三组实验导出的报告与黑白图。dns-before.md 和 dns-after.md 分别给出修复前后的各条规则与代表事件。summary.json 按视频顺序列出五次运行编号、输入摘要、事件数与交付数。重新运行会产生新编号，事件序号以各自回放为准。</p>
+<p>本课使用仿真核心 57e359e、工作台 f5a2907 和协议库 62cd6ac。旧版没有「实验方案」入口时，请使用上述版本的集成程序。实验只在本机仿真，无需查询外部 DNS。</p><a class="totop" href="#contents">回到目录 ↑</a></section></div></main></body></html>
