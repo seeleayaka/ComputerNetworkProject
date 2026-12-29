@@ -6,7 +6,11 @@
 
 6 个原报依次为正常 Echo、指定二进制内容的 UDP、TTL 耗尽的 Echo、绕行分三片的 Echo、目的端静默的 Echo 和自动生成载荷的 UDP。预期去程交付 5 个，Echo 有 2 个有效应答。按同一 trace 查 `request → received → DELIVER → reply → returned`，静默时交付后只出现 `ignored`。识别号和序号均取 packetId，回程独立选路，初始 TTL 64，允许分片。两种 UDP 均从 12001 发到 5300，RIP 仍使用 520。
 
-## 当前完整协议库
+在独立源码副本用 A `bd581ed`、C `f2a4714` 实测。运行 `python -m pytest -q tests/protocols/test_traffic_codec.py tests/protocols/test_traffic_network.py` 可复测 27 项。执行 `python -m netsim report traffic-result.json --project scenarios/traffic.project.json` 可见两个有效 RTT 分别为 934 和 1046 ms。A 的 `contracts/v1/experiments/services.project.json` 去程 3/3 交付，正常应答 102 ms，静默组无 RTT。原 25 组工程、回放内容与逐包 CSV 和 C `2435814` 基线一致。
+
+将混合工程的 R3.ppp23 出口 MTU 也设为 620 B，第 4 报去程由 R2 分片、回程由 R3 分片，实测 RTT 1000 ms。分别在两个出口丢第二片，前者没有交付，后者在 PC-B 交付一次、PC-A 重组超时且无 RTT。A `bd581ed` 的报告只识别去程分片，检查回程缺片需按方向核对实际 `RX`、`WIRE_DROP` 与 `REASSEMBLED` 事件。
+
+## 早期完整协议库与 Windows 包复测
 
 在 `lab/core` 工作区准备 Python 3.12 环境，获取并审阅 A、C 对应提交。下列命令把确认过的源码导出到独立目录，在 Windows x64 复测、打包、解压并比较全部回放。只运行已审阅的本机代码，程序拥有本机用户权限。
 
