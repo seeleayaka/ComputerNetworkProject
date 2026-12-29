@@ -1,6 +1,7 @@
-import { bytes, checkDraft, checkMessage, envelope, Issue, limits, parseJSON } from './contract.js';
+import { bytes, checkDraft, checkLibrary, checkMessage, envelope, Issue, limits, parseJSON } from './contract.js';
 import { problems } from './project.js';
 import { Replay } from './replay.js';
+import { catalog, checkTrial, isResult, roleEntries, selectedId } from './library.js';
 
 export const SERVICE = 'http://127.0.0.1:8792';
 
@@ -53,6 +54,7 @@ export class Session {
     const generation = ++this.generation;
     const present = () => this.generation === generation;
     this.status = 'connecting';
+    this.directory = this.standard = this.protocolIssue = null;
     this.notify('connecting');
     const get = async name => (await request('/api/v1/' + name, {}, this.fetch)).json();
     try {
@@ -82,6 +84,40 @@ export class Session {
     }
   }
 
+  async discover() {
+    const generation = this.generation;
+    this.directory = this.standard = this.protocolIssue = null;
+    const get = async key => parseJSON(await (await request('/api/v1/protocols' + key, {}, this.fetch)).text());
+    try {
+      const dir = await get('');
+      if (dir.v !== catalog.v || !Array.isArray(dir.coreRoles) || !dir.protocols) throw new Issue('协议目录不兼容');
+      for (const [name, roles] of Object.entries(catalog.protocols)) {
+        for (const [role, hooks] of Object.entries(roles)) {
+          const remote = dir.protocols[name]?.[role];
+          if (!Array.isArray(remote) || hooks.some((s, i) =>
+            ['callback', 'inputs', 'outputs', 'optional', 'actions'].some(k =>
+              JSON.stringify(remote[i]?.[k]) !== JSON.stringify(s[k])))) throw new Issue('回调目录与工作台版本不同');
+        }
+      }
+      const library = await get('/standard').then(data => checkLibrary(data)).catch(() => null);
+      if (generation !== this.generation) return;
+      this.directory = dir;
+      this.standard = library;
+    } catch (e) {
+      if (generation !== this.generation) return;
+      this.protocolIssue = e instanceof Issue ? e.message : '服务未提供协议目录';
+    }
+    this.notify('directory');
+  }
+
+  get trials() { return this.status === 'ready' && this.build !== 'd1-synthetic' && !!this.directory; }
+
+  supports(protocol, role) {
+    if (!this.trials) return false;
+    return this.directory.coreRoles.includes(protocol + '.' + role) ||
+      (this.build === 'protocols-v1' && selectedId(this.standard, protocol, role) !== undefined);
+  }
+
   disconnect(message) {
     const active = this.active;
     this.generation++;
@@ -101,17 +137,40 @@ export class Session {
     }
   }
 
-  start(project, trusted) {
+  requireReady(trusted) {
     if (this.status !== 'ready' || this.active) throw new Issue('本机服务未就绪或已有运行中的实验');
     if (trusted !== true) throw new Issue('请先审阅并信任本轮源码');
+  }
+
+  start(project, trusted) {
+    this.requireReady(trusted);
     checkDraft(project);
     const [issue] = problems(project, this.budget);
     if (issue) throw issue;
+    if (project.protocols) {
+      if (!this.trials) throw new Issue('当前服务未提供兼容的协议目录，请连接新版服务');
+      for (const { protocol, role } of roleEntries(project.protocols.roles)) {
+        if (!this.supports(protocol, role)) throw new Issue('当前栈未确认支持 ' + protocol + '.' + role,
+          `/protocols/roles/${protocol}/${role}`);
+      }
+    }
+    this.submit('run.start', { project, trusted: true });
+  }
+
+  trial(protocols, test, trusted) {
+    this.requireReady(trusted);
+    if (!this.trials) throw new Issue('当前服务不支持独立试运行');
+    checkTrial(protocols, test);
+    this.submit('protocol.test', { protocols, case: test, trusted: true });
+  }
+
+  submit(type, payload) {
     const runId = crypto.randomUUID();
-    const frozen = structuredClone(project);
-    const frame = envelope('run.start', runId, { project: frozen, trusted: true });
+    const frozen = structuredClone(payload);
+    const frame = envelope(type, runId, frozen);
     if (bytes(JSON.stringify(frame)) > this.budget.maxInputBytes) throw new Issue('提交消息超过服务上限');
-    this.active = { runId, project: frozen, phase: 'waiting', warnings: [] };
+    checkMessage(frame);
+    this.active = { runId, ...frozen, type, phase: 'waiting', warnings: [] };
     this.timer = setTimeout(() => this.disconnect('响应超时，请重新连接'), this.budget.timeoutMs + 12000);
     this.send(frame);
     if (this.active) this.notify('waiting');
@@ -144,7 +203,9 @@ export class Session {
       this.notify(active.phase);
       return;
     }
-    if (!['run.completed', 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
+    const trial = active.type === 'protocol.test';
+    const completed = trial ? 'protocol.completed' : 'run.completed';
+    if (![completed, 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
     // Invalid frames must close this generation, just like invalid JSON.
     let replay;
     if (msg.type === 'run.completed') {
@@ -152,11 +213,17 @@ export class Session {
       if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
     } else {
       checkMessage(msg);
+      if (msg.type === 'protocol.completed') {
+        const { protocol, role } = active.case;
+        const id = selectedId(active.protocols, protocol, role);
+        if (!isResult(active.case, msg.payload, id)) throw new Issue('试运行结果与本次角色、回调或版本不符');
+      }
     }
     clearTimeout(this.timer);
     this.active = null;
     if (replay) this.notify('completed', { replay });
+    else if (msg.type === 'protocol.completed') this.notify('tested', { active, result: msg.payload });
     else if (msg.type === 'run.error') this.notify('error', { error: msg.payload, active });
-    else this.notify('cancelled');
+    else this.notify('cancelled', { active });
   }
 }

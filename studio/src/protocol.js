@@ -2,9 +2,10 @@ import { html, icon, nothing, kv, table } from './ui.js';
 import { labels, summary, displayHex, checksum, statuses, dropCondition } from './report.js';
 import { endpoint } from './project.js';
 import { byte, frameFields, receipts } from './frames.js';
+import { decisionDetail } from './instruments.js';
+import { arpTimeline, icmpReport, routeChart, subnetBits, switchDiff, timeBar } from './measurements.js';
 
 const hex = n => n.toString(16).padStart(4, '0').toUpperCase();
-const phase = { generated: '生成', received: '收到', undeliverable: '无回送路径' };
 
 const seqButton = (ui, seq, name = '') => seq ?
   html`<button class="seq-link" @click=${() => ui.seek(seq)}>#${seq} ${name}</button>` : '未记录';
@@ -38,7 +39,7 @@ function frame(ui, event) {
     ${kv('帧长', d.frameBytes + ' B')}
     ${fields.map(([label, value]) => kv(label, value))}
     ${tx?.kind === 'TX' ? html`
-      ${kv('排队 / 串行化 / 传播', [tx.data.queuedMs, tx.data.txMs, tx.data.delayMs].join(' / ') + ' ms')}
+      ${timeBar(ui, event)}
       ${kv('发送事件', seqButton(ui, tx.seq))}
       ${h ? header(h, '帧内 IPv4 首部') : nothing}
       <details><summary>完整线上字节</summary><pre class="hex">${displayHex(tx.data.frameHex)}</pre></details>` : nothing}
@@ -73,11 +74,12 @@ function forward(ui, event) {
 function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
+    case 'PROTOCOL': return decisionDetail(ui, e);
     case 'TX': case 'RX': case 'WIRE_DROP': return frame(ui, e);
     case 'FORWARD': case 'SPLIT': return forward(ui, e);
     case 'SUBNET':
       return html`<h3>子网掩码按位与</h3>${kv('本机地址', d.ip)}${kv('掩码', d.mask)}
-        ${kv('本机网络号', d.localNet)}${kv('目标网络号', d.targetNet)}${kv('下一跳', d.nextHop)}`;
+        ${kv('本机网络号', d.localNet)}${kv('目标网络号', d.targetNet)}${kv('下一跳', d.nextHop)}${subnetBits(d)}`;
     case 'RIP_RX': case 'RIP_TX': {
       const rx = e.kind === 'RIP_RX';
       return html`<h3>RIPv2 · ${d.neighborIp}</h3>
@@ -89,13 +91,14 @@ function details(ui, e) {
     case 'ROUTE': return html`<h3>路由表变化 · ${d.prefix}</h3>
       ${table(['状态', '下一跳', '端口', '度量', '更新时间 ms'], [d.before, d.after].map((r, i) =>
         [i ? '更新后' : '更新前', r?.direct ? '直连' : r?.via, r?.portId, r?.metric, r?.updatedMs]))}
-      ${kv('原因', d.reason)}${kv('触发记录', seqButton(ui, d.causeSeq))}`;
+      ${kv('原因', d.reason)}${kv('触发记录', seqButton(ui, d.causeSeq))}
+      ${routeChart(ui.run, e.nodeId, d.prefix)}`;
     case 'SWITCH': return html`<h3>二层转发 · ${d.programId}</h3>
       ${kv('源 MAC', d.srcMac)}${kv('目的 MAC', d.dstMac)}${kv('入端口', d.ingress)}
       ${kv('学习', d.learn ? '是' : '否')}
       ${kv('出端口', d.outputs.join('、') || '无')}
-      ${kv('理由', d.reason)}`;
-    case 'ARP': return html`${kv('操作', d.op)}${kv('目标 IP', d.targetIp)}${kv('端口', d.portId)}${kv('结果', d.outcome)}`;
+      ${kv('理由', d.reason)}${switchDiff(ui.run, e)}`;
+    case 'ARP': return arpTimeline(ui, e);
     case 'SEND': return html`${kv('流 / 序号', d.flowId + ' / ' + d.ordinal)}${kv('源 → 目的', d.src + ' → ' + d.dst)}
       ${kv('IP 总长', d.ipBytes + ' B')}
       ${kv('TTL / DF', d.ttl + ' / ' + Number(d.df))}`;
@@ -103,7 +106,10 @@ function details(ui, e) {
       ${kv('有效载荷', d.payloadBytes + ' B')}
       ${kv('区间', d.ranges.map(([a, b]) => `[${a}, ${b})`).join('、'))}
       <div class="row wrap">关联入帧 ${[...(d.relatedSeq ?? []), e.parentSeq].map(seq => seqButton(ui, seq))}</div>`;
-    case 'ICMP': return html`${kv('类型 / 代码', d.type + ' / ' + d.code)}${kv('阶段', phase[d.phase])}${kv('MTU', d.mtu)}`;
+    case 'ICMP': return icmpReport(ui, e);
+    case 'LINK': return html`${kv('链路', d.linkId)}${kv('代际', d.epoch)}
+      ${kv('状态', d.up ? '接通' : '断开')}${kv('切换时间', e.tMs + ' ms')}
+      ${kv('在途帧', [...ui.run.state.flights.values()].filter(tx => tx.data.linkId === d.linkId).length + ' 帧')}`;
     case 'DROP': case 'LOST': return html`${kv(e.kind === 'LOST' ? '最终判失时刻' : '局部丢弃时刻', e.tMs + ' ms')}
       ${kv('原因', d.reason)}<p class="muted">局部丢弃与原报最终判失分别记录。</p>`;
     default: return html`<p>${summary(e)}</p>`;

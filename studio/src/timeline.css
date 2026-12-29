@@ -49,6 +49,12 @@
 .chapters button.current { color: var(--ink); font-weight: 650; }
 .dock-bar { height: 51px; gap: 18px; }
 .dock-bar .tabs { gap: 20px; }
+.decision-at { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+.decision-at .jump { padding: 0; min-height: 22px; overflow-wrap: anywhere; white-space: normal; text-align: left; }
+.decision-meta details { margin-block: 4px; }
+.decision-meta pre { overflow-wrap: anywhere; }
+.observed-list { margin-top: 5px; }
+.observed-list .text { min-height: 20px; padding: 2px; }
 .dock-bar .tabs button {
   padding: 3px 0; font-weight: 400; min-width: min-content; border: none; color: var(--muted);
   border-radius: 0; border-bottom: 2px solid transparent; transition: border-color .12s;
@@ -124,12 +130,15 @@
   .pieces button:hover { background: #17181a; }
 }
 @container (max-width: 1130px) {
+  .has-decisions .document-actions span { display: none; }
   .dock-bar { gap: 12px; }
   .dock-bar .metrics { gap: 10px; }
   .dock-bar .metrics :is(.pending, .fragments) { display: none; }
   .readout > section { padding-inline: 16px; }
 }
 @container (max-width: 945px) {
+  .has-decisions .tabs { gap: 11px; }
+  .has-decisions .metrics .delivered, .has-decisions .metrics .sent { display: none; }
   .dock-bar .metrics .lost { display: none; }
   .document-actions .text { gap: 3px; padding-inline: 3px; }
   .dock-bar .tabs { gap: 14px; }
@@ -151,6 +160,9 @@
   .document-actions .text { width: 31px; height: 31px; }
 }
 @container (max-width: 710px) {
+  .dock-bar.has-decisions .tabs { gap: 9px; }
+  .dock-bar.has-decisions .tabs button { font-size: .75rem; }
+  .has-decisions .document-actions { gap: 1px; }
   .dock-bar { gap: 6px; }
   .dock-bar .metrics, .seq > span { display: none; }
   .readout { grid-template-columns: 40% 60%; overflow-y: auto; }
@@ -179,6 +191,8 @@
   .event-row span:last-child { display: none; }
 }
 @container (max-width: 366px) {
+  .dock-bar.has-decisions .tabs { gap: 5px; }
+  .dock-bar.has-decisions .tabs button { font-size: .6875rem; }
   .player .time { display: grid; gap: 0; line-height: 1; }
   .dock-bar .tabs { gap: 8px; }
   .dock-bar .metrics { gap: 7px; }

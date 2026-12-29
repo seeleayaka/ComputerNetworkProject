@@ -1,6 +1,7 @@
 import { visit } from 'jsonc-parser';
 import validProject from '../build/project.cjs';
 import validMessage from '../build/message.cjs';
+import validLibrary from '../build/protocols.cjs';
 
 export const limits = {
   maxNodes: 32, maxLinks: 48, maxPackets: 60, maxEvents: 50000,
@@ -48,7 +49,8 @@ function schemaError(check, prefix) {
   const bound = { minimum: '最小值', exclusiveMinimum: '必须大于', maximum: '最大值',
     maxItems: '数量上限', maxLength: '长度上限' }[keyword];
   const msg = bound ? `${bound} ${params.limit}` : errors[keyword] || '字段不符合 v1 契约';
-  const path = instancePath + (keyword === 'required' ? '/' + params.missingProperty : '');
+  const property = params.missingProperty ?? params.additionalProperty;
+  const path = instancePath + (property === undefined ? '' : '/' + property);
   const seq = path.match(/^\/payload\/events\/(\d+)/);
   throw new Issue(`${prefix}${seq ? ' · 事件 #' + (+seq[1] + 1) : ''} · ${msg}`, path);
 }
@@ -61,15 +63,39 @@ function unique(items, path) {
   });
 }
 
+function checkSource(source, path) {
+  if (bytes(source) > 65536) throw new Issue('源码超过 64 KiB', path);
+  if (source.includes('\r') || !source.isWellFormed()) throw new Issue('源码需要有效的 UTF-8 和 LF 换行', path);
+}
+
+export function checkLibrary(library, reserved = [], prefix = '') {
+  if (!validLibrary(library)) schemaError(validLibrary, '协议库');
+  const used = new Set(reserved.map(v => v.id));
+  const versions = new Map();
+  library.programs.forEach(({ id, source, protocol }, i) => {
+    const base = `${prefix}/programs/${i}`;
+    if (used.has(id) || versions.has(id)) throw new Issue(`程序版本 ${id} 重复`, base + '/id');
+    checkSource(source, base + '/source');
+    versions.set(id, protocol);
+  });
+  for (const [protocol, roles] of Object.entries(library.roles)) {
+    for (const [role, id] of Object.entries(roles)) {
+      if (id !== null && versions.get(id) !== protocol) {
+        throw new Issue('程序不存在或协议不匹配', `${prefix}/roles/${protocol}/${role}`);
+      }
+    }
+  }
+  if (bytes(JSON.stringify(library)) > limits.maxInputBytes) throw new Issue('协议库超过 1 MiB');
+  return library;
+}
+
 export function checkDraft(p) {
   if (p?.format !== 'python-lab' || p.version !== 1) throw new Issue('工程版本不兼容，需要 python-lab v1');
   if (!validProject(p)) schemaError(validProject, '工程');
-  for (const key of ['nodes', 'links', 'programs', 'flows']) unique(p[key], '/' + key);
+  for (const key of ['nodes', 'links', 'programs', 'flows']) unique(p[key] ?? [], '/' + key);
   p.nodes.forEach((node, i) => unique(node.ports, `/nodes/${i}/ports`));
-  p.programs.forEach(({ source }, i) => {
-    if (bytes(source) > 65536) throw new Issue('源码超过 64 KiB', `/programs/${i}/source`);
-    if (source.includes('\r') || !source.isWellFormed()) throw new Issue('源码需要有效的 UTF-8 和 LF 换行');
-  });
+  p.programs?.forEach(({ source }, i) => checkSource(source, `/programs/${i}/source`));
+  if (p.protocols) checkLibrary(p.protocols, p.programs, '/protocols');
   if (p.flows.reduce((n, flow) => n + flow.count, 0) > limits.maxPackets) throw new Issue('业务原报总数上限 60', '/flows');
   if (bytes(JSON.stringify(p)) > limits.maxInputBytes) throw new Issue('工程超过 1 MiB');
   return p;

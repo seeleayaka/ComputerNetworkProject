@@ -1,6 +1,7 @@
 import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
-import { types, slots, bound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
+import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
+import { slotRole } from './library.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
 
@@ -22,11 +23,19 @@ export function stateTables(state, type) {
 }
 
 function program(ui, node) {
-  const p = ui.data, slot = slots[node.type], v = bound(p, node);
-  const options = p.programs.filter(item => item.slot === slot).map(item =>
+  const p = ui.data, slot = slots[node.type], v = localBound(p, node);
+  const active = bound(p, node);
+  if (active?.protocol) return html`<section>
+    <div class="section-title"><h3>${icon('Code2')}全局程序</h3><code>${slot}.${slotRole[slot]}</code></div>
+    <strong>${versionName(active)}</strong>
+    <p class="muted">${v ? '单机版本 ' + v.id + ' 已保留，撤回全局选择后恢复。' : '此设备使用协议库中的版本。'}</p>
+    ${ui.old ? nothing : html`<button @click=${() => ui.openLibrary(slot, slotRole[slot])}>${icon('BookOpen')}打开协议库</button>`}
+    <details class="source"><summary>查看源码 · ${active.id}</summary><pre>${active.source}</pre></details>
+  </section>`;
+  const options = (p.programs || []).filter(item => item.slot === slot).map(item =>
     [item.id, versionName(item) + ' · ' + item.id]);
   if (!v || v.slot !== slot) options.unshift(['', '请选择兼容版本']);
-  const builtins = templates.filter(t => t.slot === slot && !p.programs.some(a => a.slot === slot && a.source === t.source));
+  const builtins = templates.filter(t => t.slot === slot && !p.programs?.some(a => a.slot === slot && a.source === t.source));
   for (const t of builtins) options.push(['@' + t.id, '内置 · ' + t.name]);
   const refs = v ? users(p, v.id) : [];
   return html`<section>

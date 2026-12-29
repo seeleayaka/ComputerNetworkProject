@@ -13,14 +13,17 @@ export function frameFields(d) {
     const tag = raw.slice(24, 28);
     fields = [['源 MAC', mac(raw.slice(12, 24))], ['目的 MAC', mac(raw.slice(0, 12))],
       ['类型', tag + (tag === '0800' ? ' · IPv4' : tag === '0806' ? ' · ARP' : '')]];
+    if (raw.length >= 128) fields.push(['FCS（线上顺序）', displayHex(raw.slice(-8))]);
     if (tag === '0800') payload = raw.slice(28);
   }
   if (d.medium === 'ppp' && raw.startsWith('7e') && raw.endsWith('7e')) {
     const bytes = raw.slice(2, -2).match(/../g) ?? [];
+    const escapes = [];
     let body = '';
     for (let i = 0; i < bytes.length; i++) {
       const next = bytes[i];
       if (next === '7d') {
+        escapes.push(i + 1);
         if (++i === bytes.length) return {};
         body += (parseInt(bytes[i], 16) ^ 32).toString(16).padStart(2, '0');
       } else body += next;
@@ -28,6 +31,8 @@ export function frameFields(d) {
     if (body.startsWith('ff030021')) {
       fields = [['地址 / 控制', 'FF 03'], ['协议', '0021 · IPv4'], ['FCS（线上顺序）', displayHex(body.slice(-4))]];
       payload = body.slice(8, -4);
+      fields.push(['转义开销', escapes.length + ' B'], ['线上转义位置（从 0 起，B）', escapes.join('、') || '无'],
+        ['PPP 封装及转义开销', (raw.length - payload.length) / 2 + ' B']);
     }
   }
   if (!payload.startsWith('45') || payload.length < 40) return { fields };

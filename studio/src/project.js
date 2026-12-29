@@ -4,21 +4,28 @@ import direct from '../examples/direct.project.json' with { type: 'json' };
 import campus from '../examples/campus.project.json' with { type: 'json' };
 import flood from '../examples/flood.json' with { type: 'json' };
 import { Issue, checkDraft, limits } from './contract.js';
+import { globalId, program } from './library.js';
 
 export const presets = { lan3, direct, campus };
 export const types = { host: '主机', switch: '交换机', router: '路由器' };
 export const slots = { switch: 'bridge', router: 'rip' };
 export const templates = [...campus.programs, flood];
-export const byId = (list, id) => list.find(item => item.id === id);
+export const byId = (list, id) => list?.find(item => item.id === id);
 export const endpoint = end => `${end.nodeId} · ${end.portId}`;
 export const ends = link => [link.a, link.b];
 export const same = (a, b) => a.nodeId === b.nodeId && a.portId === b.portId;
 export const portAt = (p, end) => byId(byId(p.nodes, end.nodeId)?.ports ?? [], end.portId);
 export const linkAt = (p, end) => p.links.find(link => ends(link).some(e => same(e, end)));
-export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings).includes(id));
-export const bound = (p, node) => byId(p.programs, node.bindings[slots[node.type]]);
+export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings || {}).includes(id));
+export const localBound = (p, node) => byId(p.programs, node.bindings?.[slots[node.type]]);
+export function bound(p, node) {
+  const id = globalId(p, slots[node.type]);
+  return id === undefined ? localBound(p, node) : program(p.protocols, id);
+}
 export const keyOf = p => JSON.stringify({ ...p, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
-export const sourceKey = p => JSON.stringify(p.programs.map(({ id, slot, revision, source }) => [id, slot, revision, source]));
+export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols,
+  p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
+const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || [])];
 
 export class Draft {
   constructor(data = blank) {
@@ -72,9 +79,11 @@ export function nextId(list, prefix) {
 }
 
 function install(p, template) {
+  p.programs ??= [];
   const sameProgram = p.programs.find(v => v.source === template.source && v.slot === template.slot);
   if (sameProgram) return sameProgram.id;
-  const id = byId(p.programs, template.id) ? nextId(p.programs, template.slot + '-') : template.id;
+  const versions = allVersions(p);
+  const id = byId(versions, template.id) ? nextId(versions, template.slot + '-') : template.id;
   p.programs.push({ ...template, id });
   return id;
 }
@@ -90,11 +99,12 @@ export function bind(p, id, target) {
 export function saveVersion(p, nodeId, source, references = [nodeId]) {
   const node = byId(p.nodes, nodeId);
   const slot = slots[node.type];
-  const old = bound(p, node);
+  const old = localBound(p, node);
   if (!slot || !references.length) throw new Issue('请选择要更新的设备');
   const allowed = new Set(old ? users(p, old.id).map(n => n.id) : [nodeId]);
   if (references.some(id => !allowed.has(id))) throw new Issue('程序绑定已变化，请重新打开编辑器');
-  const id = nextId(p.programs, slot + '-edit-');
+  p.programs ??= [];
+  const id = nextId(allVersions(p), slot + '-edit-');
   const name = old?.name || slot;
   const revision = 1 + p.programs.reduce((max, item) =>
     item.slot === slot && item.name === name ? Math.max(item.revision, max) : max, 0);
@@ -145,7 +155,9 @@ export function addNodes(p, counts, at, budget = limits) {
       const media = { host: ['ethernet'], switch: Array(4).fill('ethernet'), router: ['ethernet', 'ethernet', 'ppp', 'ppp'] };
       media[type].forEach(medium => addPort(node, medium));
       p.nodes.push(node);
-      if (slots[type]) bind(p, id, templates.find(v => v.slot === slots[type]));
+      if (slots[type] && globalId(p, slots[type]) === undefined) {
+        bind(p, id, templates.find(v => v.slot === slots[type]));
+      }
       added.push(id);
     }
   }
@@ -240,7 +252,9 @@ export function problems(p, budget = limits) {
   p.nodes.forEach((n, i) => {
     const slot = slots[n.type];
     const path = '/nodes/' + i;
-    if (slot && bound(p, n)?.slot !== slot || Object.keys(n.bindings).some(k => k !== slot)) {
+    const legacy = n.bindings?.[slot];
+    if ((slot && (legacy || !globalId(p, slot)) && localBound(p, n)?.slot !== slot) ||
+        Object.keys(n.bindings || {}).some(k => k !== slot)) {
       issue(`${n.id} · ${slot || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
     }
     if (n.type === 'host' && n.ports.length !== 1) issue(`${n.id} · 主机需要一张网卡`, path + '/ports', n.id);

@@ -13,7 +13,8 @@ export function packetRows(run) {
     const drop = events.find(e => e.kind === 'WIRE_DROP' || e.kind === 'DROP');
     const merged = events.find(e => e.kind === 'REASSEMBLED');
     const end = run.atEnd && run.result.metrics.packets.find(row => row.traceId === p.traceId);
-    return { ...p, current, terminal, split, drop, merged, path: end ? end.path : null };
+    return { ...p, current, terminal, split, drop, merged, path: end ? end.path : null,
+      latency: terminal?.kind === 'DELIVER' ? terminal.tMs - p.sentMs : null };
   });
 }
 
@@ -39,6 +40,34 @@ function chart(rows, now) {
   </div>`;
 }
 
+function latencyChart(rows, now) {
+  const completed = rows.filter(row => row.latency !== null);
+  if (!completed.length) return nothing;
+  const max = Math.max(...completed.map(row => row.latency));
+  const last = new Map();
+  const x = row => 42 + row.sentMs * 710 / Math.max(1, now);
+  const y = row => 116 - row.latency * 102 / Math.max(1, max);
+  const segments = [];
+  for (const p of completed) {
+    const prior = last.get(p.flowId);
+    if (prior && prior.ordinal + 1 === p.ordinal) segments.push([prior, p]);
+    last.set(p.flowId, p);
+  }
+  return html`<div class="trend">
+    <div class="row"><strong>交付时延 (ms)</strong><span>按原报发送时刻排列</span></div>
+    <svg viewBox="0 0 790 142" role="img" aria-label="截至游标的原报交付时延">
+      <path d="M42 14H752M42 65H752M42 116H752" fill="none" stroke="#dedee1" stroke-dasharray="4 4"/>
+      ${segments.map(([a, b]) => svg`<line x1=${x(a)} x2=${x(b)} y1=${y(a)} y2=${y(b)} stroke="#77787e" stroke-width="2"/>`)}
+      ${completed.map(p => svg`<circle data-latency=${p.latency} cx=${x(p)} cy=${y(p)} r="4" fill="#242426">
+        <title>${p.flowId} #${p.ordinal} · ${p.latency} ms</title></circle>`)}
+      <g font-size="12" fill="#585a60">
+        <text x="37" y="18" text-anchor="end">${max}</text><text x="33" y="135">0 ms</text>
+        <text x="752" y="135" text-anchor="end">${now} ms</text>
+      </g>
+    </svg>
+  </div>`;
+}
+
 export async function packets(ui) {
   const run = ui.run;
   if (!run) return;
@@ -50,13 +79,14 @@ export async function packets(ui) {
       @click=${() => done(e)}>${label ?? '#' + e.seq}</button>` : '—';
     return html`<small class="mono">${run.result.build} · ${run.runId}</small>
       ${metrics(run.state.counts)}
-      ${rows.length ? chart(rows, run.state.tMs) : html`<p class="muted">游标前尚未发出原报。</p>`}
+      ${rows.length ? html`<div class="packet-trends">${chart(rows, run.state.tMs)}
+        ${latencyChart(rows, run.state.tMs)}</div>` : html`<p class="muted">游标前尚未发出原报。</p>`}
       <p class="muted">${run.atEnd ? '路径来自本轮逐包统计。' : '仅列出已发生的记录，完整路径在终点显示。'}
         局部丢弃不代表原报判失。点击序号查看对应事件。</p>
-      ${rows.length ? table(['流 · 序号', '发送 ms', '当前状态', '终态 ms', '分片', '重组', '首次局部丢弃 ms', '最终原因', '终点路径'],
+      ${rows.length ? table(['流 · 序号', '发送 ms', '当前状态', '终态 ms', '时延 ms', '分片', '重组', '首次局部丢弃 ms', '最终原因', '终点路径'],
         rows.map(p => [
           jump(p.current, p.flowId + ' · ' + p.ordinal), jump(run.events[p.seq - 1], p.sentMs), statuses[p.status],
-          jump(p.terminal, p.doneMs), p.split ? jump(p.split, p.fragments + ' 片') : '—',
+          jump(p.terminal, p.doneMs), p.latency, p.split ? jump(p.split, p.fragments + ' 片') : '—',
           jump(p.merged), jump(p.drop, p.drop?.tMs), p.reason, p.path?.join(' → '),
         ])) : nothing}
       <h3>在途帧 · ${run.state.flights.size}</h3>

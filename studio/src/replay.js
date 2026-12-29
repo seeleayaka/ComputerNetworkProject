@@ -1,6 +1,7 @@
 import { checkDraft, checkMessage, Issue } from './contract.js';
 import { ends, same, keyOf, problems } from './project.js';
 import { frameFields } from './frames.js';
+import { effectiveId, sameRoles, validDecision } from './library.js';
 
 export function upperBound(items, tMs) {
   let a = 0, b = items.length;
@@ -77,6 +78,7 @@ function checkInjection(project, result, traces) {
 // pointers can be replaced. Validation finishes before a run is published.
 function verify(project, result) {
   const { initial, events, endMs, metrics } = result;
+  requireAt(sameRoles(project.protocols?.roles, result.protocolRoles), '协议角色与本轮工程不符');
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
   checkActions(project, result);
@@ -173,10 +175,14 @@ function verify(project, result) {
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
       const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
+    } else if (kind === 'PROTOCOL') {
+      expect(node && validDecision(result.protocolRoles, d), '协议决策与本轮角色、版本或回调不符');
     } else if (kind === 'SWITCH') {
-      expect(node?.bindings.bridge === d.programId && [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
+      expect(node?.type === 'switch' && effectiveId(project, node, 'bridge') === d.programId &&
+        [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
     } else if (kind === 'RIP_RX') {
-      expect(node && d.entries.every(entry => entry.programId === node.bindings.rip), 'RIP 程序与绑定不符');
+      expect(node?.type === 'router' && d.entries.every(entry =>
+        entry.programId === effectiveId(project, node, 'rip')), 'RIP 程序与绑定不符');
     } else if (kind === 'ROUTE') {
       expect((d.causeSeq === null || d.causeSeq < seq) &&
         [d.before, d.after].every(row => !row || hasPort(row.portId)), '路由原因或端口无效');
@@ -224,13 +230,15 @@ function verify(project, result) {
 
 function start(initial) {
   return { ...structuredClone(initial), seq: 0, tMs: 0, flights: new Map(), packets: new Map(),
+    frames: { TX: 0, RX: 0, WIRE_DROP: 0 }, advertisements: { RIP_TX: 0, RIP_RX: 0 },
     counts: { sent: 0, delivered: 0, lost: 0, pending: 0, fragments: 0 } };
 }
 
 // Tables and event objects are immutable. Copy the mutable containers only.
 function copy(s) {
   return {
-    ...s, counts: { ...s.counts }, flights: new Map(s.flights), packets: new Map(s.packets),
+    ...s, counts: { ...s.counts }, frames: { ...s.frames }, advertisements: { ...s.advertisements },
+    flights: new Map(s.flights), packets: new Map(s.packets),
     nodes: { ...s.nodes }, links: { ...s.links },
   };
 }
@@ -239,6 +247,8 @@ function apply(s, e) {
   const { data: d, kind, traceId, tMs, seq } = e;
   s.seq = seq;
   s.tMs = tMs;
+  if (Object.hasOwn(s.frames, kind)) s.frames[kind]++;
+  if (Object.hasOwn(s.advertisements, kind)) s.advertisements[kind]++;
   for (const { path, value } of d.patch ?? []) {
     const [, group, id, key, portId] = path.split('/');
     const prev = s[group][id];
@@ -273,6 +283,8 @@ function apply(s, e) {
   }
 }
 
+export const isDecision = e => ['PROTOCOL', 'SWITCH', 'RIP_RX'].includes(e.kind);
+
 export class Replay {
   constructor(project, message) {
     checkDraft(project);
@@ -287,11 +299,23 @@ export class Replay {
     this.result = message.payload;
     this.events = this.result.events;
     this.traces = verify(this.project, this.result);
+    this.decisions = this.events.filter(isDecision);
     this.snapshots = new Map([[0, start(this.result.initial)]]);
     this.state = copy(this.snapshots.get(0));
   }
 
   get current() { return this.events[this.state.seq - 1] ?? null; }
+  get decision() {
+    if (!this.current) return null;
+    if (isDecision(this.current)) return this.current;
+    return this.history(this.current.traceId).findLast(isDecision) ?? null;
+  }
+
+  stepDecision(direction) {
+    const index = this.state.seq;
+    return direction > 0 ? this.decisions.find(e => e.seq > index) : this.decisions.findLast(e => e.seq < index);
+  }
+
   get atEnd() { return this.state.seq === this.events.length && this.state.tMs === this.result.endMs; }
 
   seek(seq, time = null) {

@@ -1,26 +1,38 @@
 import { html, icon, showDialog, toast, nothing } from './ui.js';
-import { users, bound, slots, byId, saveVersion, templates } from './project.js';
+import { users, localBound, slots, byId, saveVersion, templates } from './project.js';
+import { roleEntries, roleTitle, effectiveId, selectedId, addVersion } from './library.js';
 import { bytes } from './contract.js';
 
 export const versionName = v => v ? `${v.name} · v${v.revision}` : '未绑定';
-const owners = (p, v) => users(p, v.id).map(n => n.id).join('、') || '未引用';
+const owners = (p, v) => users(p, v.id).filter(n => effectiveId(p, n, v.slot) === v.id)
+  .map(n => n.id).join('、') || '未启用';
+
+const allPrograms = p => [...(p.protocols?.programs || []), ...(p.programs || [])];
 
 export function reviewContent(p, previous) {
+  const roles = roleEntries(p.protocols?.roles);
+  const versions = allPrograms(p), originals = allPrograms(previous);
   return html`<div class="notice warning">${icon('ShieldQuestion', 20)}
-    <div>Python 程序可使用本机权限。请核对来源和每个设备的绑定。确认信任后，仍需手动点击运行。</div>
+    <div>Python 程序可使用本机权限。请核对源码、角色和设备绑定。确认后仍需手动运行。</div>
   </div>
+  ${p.protocols ? html`<h3>协议库 · 全局选择</h3>
+    <div class="review-grid">${roles.map(({ protocol, role, id }) =>
+      html`<span>${roleTitle(protocol, role)} → <code>${id ?? '关闭'}</code></span>`)}
+      ${!roles.length ? '未启用全局版本' : nothing}</div>
+    ${!Object.hasOwn(p.protocols.roles.arp || {}, 'responder') ? html`<small>ARP 应答端使用标准处理</small>` : nothing}` : nothing}
   <h3>设备绑定</h3>
-  <div class="tags">${p.nodes.filter(n => slots[n.type]).map(n =>
-    html`<span class="chip">${n.id} · ${slots[n.type]} → ${bound(p, n)?.id || '未绑定'}</span>`)}
-    ${p.nodes.every(n => !slots[n.type]) ? '没有可编程设备' : nothing}</div>
-  <h3>Python 源码 · ${p.programs.length} 个版本</h3>
-  ${p.programs.length === 0 ? html`<p class="muted">当前工程没有附带 Python 源码。</p>` : nothing}
-  ${p.programs.map((v, i) => {
-    const old = byId(previous.programs, v.id);
-    const changed = old && (old.source !== v.source || old.slot !== v.slot || old.revision !== v.revision);
+  <div class="review-grid">${p.nodes.filter(n => slots[n.type]).map(n =>
+    html`<span>${n.id} · ${slots[n.type]} → <code>${effectiveId(p, n, slots[n.type]) || '未绑定'}</code></span>`)}
+    ${p.nodes.every(n => !slots[n.type]) ? '没有单机绑定' : nothing}</div>
+  <h3>Python 源码 · ${versions.length} 个版本</h3>
+  ${versions.length === 0 ? html`<p class="muted">当前工程没有附带 Python 源码。</p>` : nothing}
+  ${versions.map((v, i) => {
+    const old = byId(originals, v.id);
+    const used = roles.filter(r => r.id === v.id).map(r => roleTitle(r.protocol, r.role)).join('、');
+    const changed = old && ['name', 'source', 'protocol', 'slot', 'revision'].some(key => old[key] !== v[key]);
     return html`<details class="source" ?open=${i === 0 || changed}>
       <summary>${versionName(v)} · ${v.id} <span class="tag">${!old ? '新增' : changed ? '内容有变化' : '与原版本一致'}</span></summary>
-      <p>槽 ${v.slot} · ${owners(p, v)} · ${bytes(v.source)} B</p>
+      <p>${v.protocol ? (used || v.protocol + ' · 未启用') : '槽 ' + v.slot + ' · ' + owners(p, v)} · ${bytes(v.source)} B</p>
       ${changed ? html`<details><summary>查看原版本</summary><pre>${old.source}</pre></details>` : nothing}
       <pre>${v.source}</pre>
     </details>`;
@@ -70,9 +82,43 @@ export async function editCode(ui, id, shared = false, error = null) {
   const node = byId(project.nodes, id);
   if (!node || !slots[node.type]) return;
   const slot = slots[node.type];
-  const version = bound(project, node);
+  const version = localBound(project, node);
   const refs = shared && version ? users(project, version.id) : [node];
   const initial = version?.source ?? templates.find(v => v.slot === slot).source;
+  return editSource(ui, {
+    title: `${id} · ${slot} · ${shared ? '更新共享模板' : '仅修改本设备'}`,
+    version, initial, error,
+    options: html`<div class="row wrap"><span>保存后切换</span>${refs.map(n =>
+      html`<label class="toggle"><input type="checkbox" checked .value=${n.id} ?disabled=${!shared}>${n.id}</label>`)}</div>`,
+    commit(modal, source) {
+      const ids = [...modal.querySelectorAll('input[type=checkbox]:checked')].map(el => el.value);
+      if (!ids.length) throw new Error('请选择需要更新的设备');
+      if (source === initial && version && !shared && !error) return false;
+      ui.draft.edit(p => saveVersion(p, id, source, ids));
+      return true;
+    },
+  });
+}
+
+export function editLibraryCode(ui, protocol, role, version, error = null) {
+  const canEnable = protocol !== 'arp' || role !== 'responder' || !!selectedId(ui.data.protocols, 'arp', 'initiator');
+  return editSource(ui, {
+    title: roleTitle(protocol, role) + ' · 复制编辑', version, initial: version.source, error,
+    options: html`<div class="row wrap library-save">
+      <label>版本名称 <input name="version" .value=${version.name} autocomplete="off"></label>
+      <label class="toggle"><input name="enable" type="checkbox" ?checked=${canEnable} ?disabled=${!canEnable}>
+        保存后用于${roleTitle(protocol, role)}</label>
+      ${canEnable ? nothing : html`<small>启用前请先选择发起端。</small>`}</div>`,
+    commit(modal, source) {
+      const name = modal.querySelector('[name=version]').value;
+      const enable = modal.querySelector('[name=enable]').checked;
+      ui.draft.edit(p => addVersion(p, protocol, role, { ...version, name, source }, enable));
+      return true;
+    },
+  });
+}
+
+async function editSource(ui, { title, version, initial, error, options, commit }) {
   const offset = sourceOffset(initial, error?.line, error?.column);
   let source = initial;
   const modal = document.querySelector('#modal');
@@ -84,28 +130,25 @@ export async function editCode(ui, id, shared = false, error = null) {
     notice.scrollIntoView({ block: 'nearest' });
   };
   const save = done => {
-    const ids = [...modal.querySelectorAll('input[type=checkbox]:checked')].map(el => el.value);
-    if (!ids.length) return warn('请选择需要更新的设备');
     if (bytes(source) > 65536) return warn('源码超过 64 KiB，请精简后再保存');
-    if (source === initial && version && !shared && !error) return done(null);
     try {
-      ui.draft.edit(p => saveVersion(p, id, source, ids));
-      done('saved');
+      done(commit(modal, source) ? 'saved' : null);
     } catch (err) {
       warn(err.message + ' ' + (err.path || ''));
     }
   };
   const cancel = done => {
-    if (source === initial) return done(null);
+    const name = modal.querySelector('[name=version]');
+    if (source === initial && (!name || name.value === version.name)) return done(null);
     modal.querySelector('.unsaved').hidden = false;
     modal.querySelector('.actions').hidden = true;
   };
-  const dialog = showDialog(`${id} · ${slot} · ${shared ? '更新共享模板' : '仅修改本设备'}`,
+  const dialog = showDialog(title,
     html`<div class="row wrap"><strong>${versionName(version)}</strong><span class="tag">只读原版</span>
-      <span class="muted">保存时创建新版本，旧版可从绑定列表恢复。</span></div>
-      <div class="row wrap"><span>保存后切换</span>${refs.map(n =>
-        html`<label class="toggle"><input type="checkbox" checked .value=${n.id} ?disabled=${!shared}>${n.id}</label>`)}</div>
-      ${error ? html`<div class="notice error">${error.message} · 第 ${error.line ?? '—'} 行，第 ${error.column ?? '—'} 列</div>` : nothing}
+      <span class="muted">保存时创建新版本，保留原版。</span></div>
+      ${options}
+      ${error ? html`<div class="notice error">${error.message}${error.line ? ' · 第 ' + error.line + ' 行' : ''}
+        ${error.column ? '第 ' + error.column + ' 列' : ''}</div>` : nothing}
       <div class="bad" role="alert"></div>
       <div class="muted" role="status"></div>
       <div class="editor"><textarea aria-label="Python 源码" spellcheck="false" .value=${initial}></textarea></div>`,

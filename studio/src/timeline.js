@@ -4,6 +4,7 @@ import { chapters, splitMoment } from './trace.js';
 import { packetReadout, deviceReadout, seconds } from './readout.js';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { labels, summary } from './report.js';
+import { decisionReadout } from './instruments.js';
 
 export const metricNames = { sent: '已发送', delivered: '已交付', lost: '已判失', pending: '待决', fragments: '生成片数' };
 export function metrics(counts) {
@@ -169,9 +170,11 @@ function player(ui, run, seq, time, end) {
 }
 
 function dockTabs(ui, run) {
-  return html`<div class="dock-bar">
+  const tabs = [['packet', '数据报'], ['device', '设备详情'], ['events', '事件记录']];
+  if (run.project.protocols) tabs.splice(1, 0, ['decision', '协议决策']);
+  return html`<div class="dock-bar ${run.project.protocols ? 'has-decisions' : ''}">
     <nav class="tabs" aria-label="回放详情">
-      ${[['packet', '数据报'], ['device', '设备详情'], ['events', '事件记录']].map(([key, title]) =>
+      ${tabs.map(([key, title]) =>
         html`<button aria-pressed=${ui.logs && ui.dock === key} @click=${() => ui.showDock(key)}>${title}</button>`)}
     </nav>
     <div class="row document-actions">
@@ -211,7 +214,7 @@ export function timeline(ui) {
     ${dockTabs(ui, run)}
     ${ui.logs ? html`<div class="dock-body">
       ${ui.dock === 'events' ? eventLog(ui, run, run.state.seq) : html`<div class="readout">
-        ${ui.dock === 'device' ? deviceReadout(ui) : packetReadout(ui)}
+        ${ui.dock === 'decision' ? decisionReadout(ui) : ui.dock === 'device' ? deviceReadout(ui) : packetReadout(ui)}
       </div>`}
     </div>` : nothing}
   </section>`;

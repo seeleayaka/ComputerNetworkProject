@@ -9,9 +9,11 @@ const require = createRequire(join(root, 'studio/package.json'));
 const { chromium } = require('playwright-core');
 export const example = async name => JSON.parse(await readFile(join(root, 'contracts/v1/examples', name + '.json'), 'utf8'));
 
-export async function withBrowser(url, test) {
+export async function withBrowser(url, test, isolatedPort = null) {
   const channel = process.env.STUDIO_BROWSER || 'msedge';
-  const browser = await chromium.launch({ channel, headless: true });
+  // Only this test browser connects to the isolated socket. Keep the real page origin.
+  const args = isolatedPort ? ['--host-resolver-rules=MAP 127.0.0.1:8792 127.0.0.1:' + isolatedPort] : [];
+  const browser = await chromium.launch({ channel, headless: true, args });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const errors = [], requests = [], messages = [];
   page.setDefaultTimeout(6000);
@@ -52,13 +54,15 @@ export async function withBrowser(url, test) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const overflow = await page.evaluate(() => [...document.querySelectorAll(
-      '#app, .topbar, .workspace-heading, .player, .work, .dock-bar, .timeline, .commands, .tabs, .modal-body',
+      '#app, .topbar, .workspace-heading, .player, .work, .dock-bar, .timeline, .commands, .tabs, .modal-body,' +
+      '.lab-body, .lab-code, .lab-heading, .role-controls, .trial-pane, .source-meta, .trial-action',
     )].filter(el => el.scrollWidth > el.clientWidth + 2).map(el => [el.className, el.scrollWidth - el.clientWidth]));
     assert.deepEqual(overflow, [], '横向溢出 ' + width + 'px · ' + JSON.stringify(overflow));
   };
   const context = { page, btn, click, label, text, shot, fill, save, upload, wait, events, nodes, links, resize, messages };
   try {
-    await page.goto(url);
+    const response = await page.goto(url);
+    if (isolatedPort) assert.equal((await response.serverAddr())?.port, isolatedPort, '未连接到隔离测试服务');
     await wait('#surface');
     await test(context);
     assert.deepEqual(errors, []);

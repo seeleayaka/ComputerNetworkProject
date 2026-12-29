@@ -3,13 +3,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv/dist/2020.js';
 import standalone from 'ajv/dist/standalone/index.js';
+import { materials, schema as loadSchema } from './materials.mjs';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 await Promise.all(['build', 'dist'].map(dir => mkdir(dir, { recursive: true })));
 
 // Precompile the shared v1 schemas so the browser does not need eval or a CDN.
-for (const name of ['project', 'message']) {
-  const raw = await readFile(`../contracts/v1/${name}.schema.json`, 'utf8');
+await materials();
+for (const name of ['project', 'message', 'protocols']) {
+  const raw = JSON.stringify(await loadSchema(name));
   const schema = JSON.parse(raw, (key, value) => {
     // Ajv derives the mapping from literal tags, rather than OpenAPI's mapping table.
     if (key === 'discriminator') return { propertyName: value.propertyName };

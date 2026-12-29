@@ -1,3 +1,4 @@
+import { inspectRoute } from './measurements.js';
 import { html, icon, nothing, table, kv, button } from './ui.js';
 import { byId, types, endpoint, ends } from './project.js';
 import { labels, statuses, summary } from './report.js';
@@ -64,10 +65,11 @@ export function packetReadout(ui) {
   <section><h3>逐跳记录</h3>${hops.map(e => eventLink(ui, e, hopNames[e.kind]))}</section>`;
 }
 
-function stateTable(state, node) {
+function stateTable(ui, state, node) {
   if (node.type === 'router') return html`<h3>路由表</h3>
-    ${state.routes.length ? table(['目的网络', '下一跳', '度量'], state.routes.map(r =>
-      [r.prefix, r.direct ? '直连' : r.via, r.metric])) : html`<small>当前无记录</small>`}`;
+    ${state.routes.length ? table(['目的网络', '下一跳', '度量 (跳)'], state.routes.map(r =>
+      [html`<button class="text" aria-label="路由变化 ${r.prefix}" @click=${() => inspectRoute(ui, node.id, r.prefix)}>
+        ${r.prefix}</button>`, r.direct ? '直连' : r.via, r.metric])) : html`<small>当前无记录</small>`}`;
   if (node.type === 'switch') return html`<h3>MAC 地址表</h3>
     ${state.fdb.length ? table(['MAC 地址', '端口', '学习时间'], state.fdb.map(r =>
       [r.mac, r.portId, seconds(r.learnedMs)])) : html`<small>当前无记录</small>`}`;
@@ -108,10 +110,10 @@ export function deviceReadout(ui) {
     <h3>设备事件</h3>${list.length ? list.map(e => eventLink(ui, e)) : html`<small>当前无记录</small>`}
   </section>
   <section><h3>接口</h3>
-    ${table(['接口', node.type === 'switch' ? '链路' : '地址', 'MTU'], Object.entries(state.ports).map(([id, port]) => [
+    ${table(['接口', node.type === 'switch' ? '链路' : '地址', 'MTU (B)'], Object.entries(state.ports).map(([id, port]) => [
       html`<button class="text" aria-label="编辑接口 ${id}" title="编辑接口 ${id}" @click=${() => { ui.port = id; ui.setPanel('right'); }}>${id}</button>`,
       node.type === 'switch' ? port.linkId : port.ip, port.mtu,
     ]))}
   </section>
-  <section data-table=${ui.panel === 'right' ? nothing : type}>${stateTable(state, node)}</section>`;
+  <section data-table=${ui.panel === 'right' ? nothing : type}>${stateTable(ui, state, node)}</section>`;
 }

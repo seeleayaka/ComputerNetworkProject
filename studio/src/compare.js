@@ -3,6 +3,7 @@ import { differences, firstDifference, pairPackets, statuses, summary } from './
 import { Replay } from './replay.js';
 import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
+import { sentHeader, switchInput } from './trace.js';
 
 function show(value) {
   if (value === undefined) return '—';
@@ -44,10 +45,8 @@ function comparePacket(run, packet, other) {
   const history = run.traces.get(packet.traceId);
   const switches = history.filter(e => {
     if (e.kind !== 'SWITCH') return false;
-    const rx = run.events[e.parentSeq - 1];
-    const tx = run.events[rx?.parentSeq - 1];
-    return tx?.kind === 'TX' && tx.data.medium === 'ethernet' && tx.data.frameHex.slice(24, 28) === '0800' &&
-      tx.data.frameHex.slice(46, 48) === '11';
+    const tx = switchInput(run.events, e);
+    return tx?.data.medium === 'ethernet' && sentHeader(tx)?.protocol === 17;
   });
   const groups = new Map();
   for (const e of switches) {
@@ -56,6 +55,7 @@ function comparePacket(run, packet, other) {
     groups.get(key).push(e);
   }
   const drops = history.filter(e => e.kind === 'DROP' || e.kind === 'WIRE_DROP');
+  const answers = history.filter(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
   return html`<div class="packet-detail">
     <div class="section-title">
       <strong class=${packet.status === 'lost' ? 'bad' : ''}>${statuses[packet.status]}</strong>
@@ -63,6 +63,7 @@ function comparePacket(run, packet, other) {
     </div>
     ${route(packet.path, other)}
     <p>发送 ${packet.sentMs} ms · ${packet.status === 'lost' ? '判失' : '交付'} ${packet.doneMs} ms</p>
+    ${answers.map(e => html`<p>#${e.seq} · ${e.nodeId} · ${e.data.programId ?? '关闭应答'} · ${e.data.action} · ${e.data.reason}</p>`)}
     ${[...groups].map(([key, entries]) => entries.length > 1 ?
       html`<details><summary>UDP · ${key}（${entries.length} 帧）</summary>
         ${entries.map(e => html`<p>#${e.seq} · ${e.tMs} ms · ${summary(e)}</p>`)}</details>` :

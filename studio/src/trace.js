@@ -13,6 +13,19 @@ function isPayload(tx, send) {
   return !!h && h.protocol === 17 && h.src === send.src && h.dst === send.dst && h.ident === send.packetId;
 }
 
+// Whole-run comparison can inspect a completed trace at either cursor position.
+export function switchInput(events, decision) {
+  let parent = events[decision.parentSeq - 1];
+  while (parent?.kind === 'PROTOCOL' && parent.nodeId === decision.nodeId && parent.traceId === decision.traceId) {
+    if (!parent.parentSeq || parent.parentSeq >= parent.seq) return null;
+    parent = events[parent.parentSeq - 1];
+  }
+  if (parent?.kind !== 'RX' || parent.nodeId !== decision.nodeId || parent.portId !== decision.data.ingress ||
+      parent.traceId !== decision.traceId) return null;
+  const tx = events[parent.parentSeq - 1];
+  return tx?.kind === 'TX' && tx.data.frameId === parent.data.frameId ? tx : null;
+}
+
 // Derive the highlighted path from transmissions already visible at the cursor.
 const visiblePackets = new WeakMap();
 export function packetView(run) {
@@ -62,8 +75,13 @@ export function chapters(run) {
 
 // Pick a recorded moment when all pieces share the same segment, if one exists.
 export function splitMoment(run, split) {
-  const frames = run.traces.get(split.traceId).filter(e => e.kind === 'TX' && e.parentSeq === split.seq &&
-    e.nodeId === split.nodeId && e.portId === split.data.egress);
+  // Encoders may record one or more decisions between the split and each TX.
+  const parents = new Set([split.seq]), frames = [];
+  for (const e of run.traces.get(split.traceId)) {
+    if (e.seq <= split.seq || e.nodeId !== split.nodeId || !parents.has(e.parentSeq)) continue;
+    if (e.kind === 'PROTOCOL') parents.add(e.seq);
+    if (e.kind === 'TX' && e.portId === split.data.egress) frames.push(e);
+  }
   if (frames.length !== split.data.headersOut.length) return split.tMs;
   const start = frames.at(-1).tMs, end = Math.min(...frames.map(e => e.data.arrivalMs));
   if (end <= start) return split.tMs;

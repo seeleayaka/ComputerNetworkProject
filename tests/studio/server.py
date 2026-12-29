@@ -20,8 +20,9 @@ def main():
     else:
         raise SystemExit("Specify synthetic or protocols")
 
+    port = int(os.environ.get("STUDIO_TEST_PORT") or PORT)
     server = uvicorn.Server(uvicorn.Config(
-        app, host=HOST, port=PORT, proxy_headers=False, access_log=False,
+        app, host=HOST, port=port, proxy_headers=False, access_log=False,
         ws_max_size=LIMITS["maxInputBytes"], log_level="warning",
         timeout_graceful_shutdown=5, timeout_keep_alive=1,
     ))

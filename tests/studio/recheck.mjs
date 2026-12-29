@@ -1,6 +1,6 @@
 // Read the unmodified output of C's CLI recheck. Never execute imported code.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseJSON, limits } from '../../studio/src/contract.js';
 import { Replay } from '../../studio/src/replay.js';
@@ -12,8 +12,13 @@ if (!source) throw new Error('用法：node tests/studio/recheck.mjs 源码记�
 const read = async (directory, file, max) => parseJSON(
   (await readFile(join(directory, file + '.json'), 'utf8')).replace(/^\uFEFF/, ''), max);
 const load = async (dir, name) => new Replay(await read(dir, name + '.project'), await read(dir, name, limits.maxResultBytes));
-const cases = ['lan3', 'lan3-flood', 'direct', 'campus', 'campus-repeat', 'campus-reject',
-  'mtu1500', 'df', 'missing', 'mask16', 'ttl1'];
+const names = async dir => (await readdir(dir)).filter(f => f.endsWith('.project.json'))
+  .map(f => f.slice(0, -'.project.json'.length)).sort();
+const cases = await names(source);
+const required = cases.includes('two-host') ? ['two-host', 'quiet', 'lan3', 'direct', 'global', 'slower', 'delay', 'mtu620'] :
+  ['lan3', 'lan3-flood', 'direct', 'campus', 'campus-repeat', 'campus-reject', 'mtu1500', 'df', 'missing', 'mask16', 'ttl1'];
+for (const key of required) assert.ok(cases.includes(key), '缺少 ' + key);
+if (portable) assert.deepEqual(await names(portable), cases);
 let total = 0;
 for (const name of cases) {
   const run = await load(source, name);
@@ -52,7 +57,10 @@ for (const name of cases) {
     const { seq, ...observed } = run.state.packets.get(packet.traceId);
     assert.deepEqual(observed, packet);
   }
-  const csv = await readFile(join(source, name + '.csv'), 'utf8').catch(e => {
+  const csv = await readFile(join(source, name + '.packets.csv'), 'utf8').catch(e => {
+    if (e.code !== 'ENOENT') throw e;
+    return readFile(join(source, name + '.csv'), 'utf8');
+  }).catch(e => {
     if (e.code !== 'ENOENT') throw e;
   });
   if (csv !== undefined) assert.equal(packetsCSV(run.result), csv.replace(/^\uFEFF/, ''), name + ' 逐包 CSV');

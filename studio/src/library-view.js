@@ -1,0 +1,250 @@
+import { html, icon, button, select, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
+import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
+import { editLibraryCode, versionName } from './editor.js';
+import { signature, outputRows, namedField } from './decision-fields.js';
+import {
+  catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
+  roleNames, roleEntries, roleTitle, specFor, exampleFor,
+} from './library.js';
+
+const glyphs = { arp: 'Search', bridge: 'Network', rip: 'Waypoints', ethernet: 'Cable',
+  ppp: 'Link2', ipv4: 'Layers3', icmp: 'Activity', udp: 'Send' };
+const standardFor = ui => ui.session.standard || standard;
+const blocked = ui => !!ui.session.active;
+const octets = ['original', 'payload', 'raw'];
+const textValue = v => typeof v === 'string' ? v : JSON.stringify(v);
+
+export function labState(protocol = 'arp', role, callback) {
+  const group = catalog.protocols[protocol];
+  role ??= Object.keys(group)[0];
+  callback ??= group[role][0].callback;
+  const { inputs } = exampleFor(protocol, role, callback);
+  return { protocol, role, callback, inputs, fields: Object.fromEntries(
+    Object.entries(inputs).map(([key, value]) => [key, textValue(value)])), result: null };
+}
+
+export function openLibrary(ui, protocol, role, callback) {
+  if (ui.old) ui.showDraft();
+  if (protocol) ui.lab = labState(protocol, role, callback);
+  ui.setView('library');
+  document.querySelector('.lab-source')?.scrollTo(0, 0);
+  document.querySelector('.trial-pane')?.scrollTo(0, 0);
+  document.querySelector('.lab-body')?.scrollTo(0, 0);
+}
+
+export function locateLibrary(ui, error, test) {
+  const [, , group, index, child] = error.path.split('/');
+  const lib = ui.draft.data.protocols;
+  const version = program(lib, error.programId) || (group === 'programs' && lib?.programs[+index]);
+  const ref = version && roleEntries(lib.roles).find(r => r.id === version.id);
+  const protocol = version?.protocol || (group === 'roles' && Object.hasOwn(titles, index) ? index : ui.lab.protocol);
+  const role = (test?.protocol === protocol && test.role) || (group === 'roles' && child) || ref?.role;
+  if (ui.lab.protocol !== protocol || (role && ui.lab.role !== role)) {
+    openLibrary(ui, protocol, Object.hasOwn(catalog.protocols[protocol], role) ? role : undefined);
+  } else openLibrary(ui);
+  if (version) editLibraryCode(ui, protocol, ui.lab.role, version, error);
+}
+
+export async function replaceLibrary(ui, lib) {
+  if (blocked(ui)) throw new Issue('请等待本轮结束或先取消');
+  const p = ui.draft.data;
+  checkLibrary(lib, p.programs);
+  if (p.protocols?.programs.length && !await confirmAction('替换当前协议库？',
+    '新库将替换全部协议版本和角色选择，保留网络配置。可用 Ctrl Z 撤销。', '替换协议库')) return;
+  if (ui.old) ui.showDraft();
+  const first = Object.keys(lib.roles)[0] || lib.programs[0]?.protocol || 'arp';
+  ui.edit(q => { q.protocols = structuredClone(lib); }, () => {
+    ui.draft.trusted = false;
+    ui.lab = labState(first);
+    ui.panel = '';
+    ui.view = 'library';
+    toast('已载入 ' + lib.programs.length + ' 个版本，未执行 Python');
+  });
+}
+
+function exportLibrary(ui) {
+  try {
+    const lib = checkLibrary(ui.data.protocols || newLibrary(), ui.data.programs);
+    download(ui.name + '.library.json', lib);
+    toast('已导出协议库，不含设备和连线');
+  } catch (e) { ui.error(e); }
+}
+
+export function libraryPanel(ui, brand, commands) {
+  const busy = blocked(ui), lib = ui.data.protocols;
+  const install = source => replaceLibrary(ui, source).catch(e => ui.error(e));
+  const link = (glyph, title, fn) => html`<button class="row-link" ?disabled=${busy} @click=${fn}>
+    ${icon(glyph)}<span>${title}</span></button>`;
+  return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="协议与示例">
+    ${brand}
+    <div class="scroll">
+      <section class="devices"><div class="section-title"><h3>协议</h3></div>
+        ${Object.entries(titles).map(([id, title]) => {
+          const total = Object.keys(catalog.protocols[id]).length;
+          const count = Object.values(lib?.roles[id] || {}).filter(Boolean).length;
+          return html`<button class="row-link node-row" aria-pressed=${ui.lab.protocol === id}
+            ?disabled=${busy} aria-label=${title} @click=${() => openLibrary(ui, id)}>
+            ${icon(glyphs[id])}<span>${title}</span><small title="已选程序 / 角色数">${count} / ${total}</small>
+          </button>`;
+        })}
+      </section>
+      <section class="experiments"><div class="section-title"><h3>示例库</h3></div>
+        ${link('BookOpen', '载入标准库', () => install(standardFor(ui)))}
+        ${link('FileJson2', 'ARP 示例库', () => install(samples.arp.project.protocols))}
+      </section>
+      <section class="experiments"><div class="section-title"><h3>两主机回放</h3></div>
+        ${link('ArrowLeftRight', '正常应答', () => ui.openRecording('arp'))}
+        ${link('Ban', '静默应答', () => ui.openRecording('quiet'))}
+      </section>
+    </div>
+    <div class="bottom">${commands}</div>
+  </aside>`;
+}
+
+function libraryHeader(ui) {
+  const tool = (glyph, title, fn, disabled) => html`<button class="lab-tool" title=${title} aria-label=${title}
+    ?disabled=${disabled} @click=${fn}>${icon(glyph)}<span>${title}</span></button>`;
+  return html`<header class="topbar lab-topbar">
+    ${button('PanelLeft', '协议与配置', () => ui.toggleSidebar())}
+    <button class="back" aria-label="网络拓扑" @click=${() => ui.setView('topology')}>
+      ${icon('ArrowLeft')}<span>网络拓扑</span></button>
+    <i class="divider"></i><h1>协议库${ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
+    <div class="workspace-heading">
+      ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}
+      ${tool('Download', '导出协议库', () => exportLibrary(ui))}
+      <i class="divider"></i>
+      ${tool('Network', '换用拓扑', () => ui.switchTopology(), blocked(ui))}
+    </div>
+  </header>`;
+}
+
+async function templateDialog(ui, version) {
+  const { protocol, role } = ui.lab;
+  const result = await showDialog(roleTitle(protocol, role) + ' · 标准模板', html`
+    <p class="muted">${version.id} · 只读 · ${bytes(version.source)} B</p>
+    <pre>${version.source}</pre>`, (done, back) => html`<button @click=${back}>关闭</button>
+      <button class="primary" @click=${() => done(true)}>${icon('Copy')}复制编辑</button>`, 'wide');
+  if (result) editLibraryCode(ui, protocol, role, version);
+}
+
+function sourcePane(ui) {
+  const { protocol, role } = ui.lab;
+  const lib = ui.data.protocols, templates = standardFor(ui);
+  const id = selectedId(lib, protocol, role);
+  const active = program(lib, id);
+  const source = program(templates, selectedId(templates, protocol, role)) ? templates : standard;
+  const template = program(source, selectedId(source, protocol, role));
+  const view = active || template;
+  const entries = (lib?.programs || []).filter(v => v.protocol === protocol);
+  const isResponder = protocol === 'arp' && role === 'responder';
+  const missing = isResponder && !selectedId(lib, 'arp', 'initiator');
+  const legacy = slotRole[protocol] === role;
+  const options = [['@default', legacy ? '沿用设备绑定' : '标准处理']];
+  if (isResponder) options.push(['@off', '关闭应答']);
+  for (const v of entries) options.push([v.id, versionName(v) + ' · ' + v.id]);
+  const busy = blocked(ui);
+  const update = key => ui.edit(p => choose(p, protocol, role,
+    key === '@default' ? undefined : key === '@off' ? null : key));
+  const enable = () => ui.edit(p => useTemplate(p, source, protocol, role));
+  const note = ui.session.supports(protocol, role) ? '支持整网运行' : ui.session.trials ? '仅支持独立试运行' :
+    ui.online ? ui.session.protocolIssue || '等待协议目录' : '离线编辑';
+  return html`<section class="lab-code">
+    <div class="lab-heading">
+      <h2>${titles[protocol]}</h2>
+      <nav class="tabs" aria-label="选择角色">${Object.keys(catalog.protocols[protocol]).map(key =>
+        html`<button aria-pressed=${key === role} ?disabled=${busy} @click=${() => openLibrary(ui, protocol, key)}>
+          ${roleNames[key]}</button>`)}</nav>
+      <small>${note}</small>
+    </div>
+    <div class="role-controls">
+      <label>角色版本</label>
+      ${select('角色版本', id === null ? '@off' : id ?? '@default', options, update, '', busy || missing)}
+      ${active ? html`<button ?disabled=${busy} @click=${() => templateDialog(ui, template)}>查看模板</button>` :
+        html`<button ?disabled=${busy || missing} @click=${enable}>启用模板</button>`}
+      <button ?disabled=${busy} @click=${() => editLibraryCode(ui, protocol, role, view)}>
+        ${icon('Copy', 15)}复制编辑</button>
+    </div>
+    ${missing ? html`<p class="role-hint">先选择发起端的程序，再设置应答端。
+      <button class="text" @click=${() => openLibrary(ui, 'arp', 'initiator')}>选择发起端</button></p>` : nothing}
+    ${legacy ? html`<p class="role-hint">${active ? '全局版本优先，单机绑定已保留。' : '当前使用各设备的单机绑定。'}</p>` : nothing}
+    <div class="source-meta">${icon('Code2')}<strong>${view.id}</strong>
+      <span>${active ? '只读版本' : id === null ? '已关闭 · 仅预览模板' : '只读模板'}</span>
+      <span class="right">Python · ${bytes(view.source)} B</span></div>
+    <div class="lab-source" tabindex="0" aria-label="只读源码"><pre aria-hidden="true" class="line-nums">${
+      Array.from({ length: view.source.split('\n').length }, (_, i) => i + 1).join('\n')}</pre><pre>${view.source}</pre></div>
+  </section>`;
+}
+
+export function trialInput(lab) {
+  const { protocol, role, callback, fields } = lab;
+  const inputs = {};
+  for (const key of specFor(lab).inputs) {
+    try {
+      inputs[key] = typeof lab.inputs[key] === 'string' ? fields[key] : parseJSON(fields[key]);
+    } catch (error) { throw new Issue(key + ' · ' + error.message); }
+  }
+  return { protocol, role, callback, inputs };
+}
+
+function trial(ui) {
+  if (!ui.draft.trusted) return ui.trust();
+  ui.failure = ui.lab.result = null;
+  try { ui.session.trial(ui.data.protocols, trialInput(ui.lab), true); }
+  catch (e) { ui.error(e); }
+}
+
+function inputField(ui, key) {
+  const { lab } = ui;
+  const isHex = octets.includes(key);
+  const multi = isHex || (lab.inputs[key] !== null && typeof lab.inputs[key] === 'object');
+  const update = e => {
+    lab.fields[key] = e.target.value;
+    if (lab.result) { lab.result = null; ui.draw(); }
+  };
+  return html`<label class="trial-input">
+    <span>${namedField(key)}${multi ? html`<small>${isHex ? '十六进制' : 'JSON'}</small>` : nothing}</span>
+    ${multi ? html`<textarea spellcheck="false" aria-label=${key} .value=${live(lab.fields[key])}
+      rows=${lab.fields[key].length > 100 ? 4 : 2} ?disabled=${blocked(ui)} @input=${update}></textarea>` :
+      html`<input aria-label=${key} autocomplete="off" spellcheck="false" .value=${live(lab.fields[key])}
+        ?disabled=${blocked(ui)} @input=${update}>`}
+  </label>`;
+}
+
+function trialPane(ui) {
+  const { lab, session } = ui;
+  const { protocol, role, callback, result } = lab;
+  const spec = specFor(lab), busy = blocked(ui);
+  const id = selectedId(ui.data.protocols, protocol, role);
+  const reset = cb => { ui.lab = labState(protocol, role, cb); ui.failure = null; ui.draw(); };
+  const options = catalog.protocols[protocol][role].map(s => [s.callback, s.callback]);
+  const hint = !session.trials ? '连接支持协议库的本机服务后可试运行。' :
+    id === undefined ? '先启用模板或选择一个版本。' : !ui.draft.trusted ? '首次运行前请审阅源码。' : '';
+  return html`<section class="trial-pane" aria-label="独立试运行">
+    <div class="trial-title"><h3>独立试运行</h3>
+      ${button('RotateCcw', '恢复示例输入', () => reset(callback), 'right', busy)}</div>
+    <div class="trial-form">
+      <label class="trial-input"><span>测试回调</span>
+        ${select('测试回调', callback, options, reset, 'mono', busy)}</label>
+      ${spec.inputs.map(key => inputField(ui, key))}
+    </div>
+    ${signature(spec)}
+    <div class="trial-action">
+      ${session.active?.type === 'protocol.test' ? html`<button class="danger"
+        ?disabled=${session.active.phase === 'cancelling'} @click=${() => session.cancel()}>${icon('Square', 13)}取消试运行</button>` :
+        html`<button class="primary" ?disabled=${busy || !session.trials || id === undefined} @click=${() => trial(ui)}>
+          ${icon('Play', 13)}试运行</button>`}
+      ${hint ? html`<small>${hint}</small>` : nothing}
+    </div>
+    ${result ? html`<div class="trial-result" role="status">
+      <div class="section-title"><h3>回调结果</h3><small title=${lab.runId}>${lab.runId.slice(0, 8)}</small></div>
+      <p class="muted">${result.callback} · ${result.programId ?? '关闭应答'}</p>
+      ${outputRows(spec.outputs, result.result)}
+    </div>` : nothing}
+  </section>`;
+}
+
+export function libraryWorkspace(ui, notice) {
+  return html`<main class="lab">${libraryHeader(ui)}${notice}
+    <div class="lab-body">${sourcePane(ui)}${trialPane(ui)}</div>
+  </main>`;
+}

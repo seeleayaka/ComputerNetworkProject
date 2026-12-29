@@ -3,6 +3,7 @@ import { keyOf } from './project.js';
 
 export const statuses = { delivered: '已交付', pending: '待决', lost: '已判失' };
 export const labels = {
+  PROTOCOL: '程序决策',
   SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
@@ -12,6 +13,7 @@ export const labels = {
 
 export function summary({ kind, data: d }) {
   switch (kind) {
+    case 'PROTOCOL': return `${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
     case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes} B · TTL ${d.ttl}`;
     case 'SUBNET': return `${d.localNet} / ${d.targetNet} · 下一跳 ${d.nextHop ?? '未记录'}`;
     case 'ARP': return `${d.op} · ${d.targetIp} · ${d.outcome}`;

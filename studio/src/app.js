@@ -11,6 +11,7 @@ import { protocol } from './protocol.js';
 import { packets } from './packets.js';
 import { timeline, follow } from './timeline.js';
 import { review } from './editor.js';
+import { labState, libraryPanel, libraryWorkspace, openLibrary } from './library-view.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -71,6 +72,8 @@ function header(ui) {
       ${button('PinOff', '清除基线', () => { ui.baseline = ui.comparison = ui.pinnedRun = null; ui.draw(); })}
     </div>` : nothing}
     <div class="workspace-heading">
+      <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
+        ${icon('BookOpen', 17)}<span>协议库</span></button>
       ${graph && (draft.undoStack.length || draft.redoStack.length) ? html`<div class="row undo-tools">
         ${button('Undo2', '撤销 (Ctrl+Z)', () => ui.undo(false), '', ui.old || !draft.undoStack.length)}
         ${button('Redo2', '重做 (Ctrl+Y)', () => ui.undo(true), '', ui.old || !draft.redoStack.length)}
@@ -122,6 +125,7 @@ function notice(ui) {
 
 class Studio {
   draft = new Draft();
+  lab = labState();
   session = new Session((type, data) => this.receive(type, data));
   name = '未命名工程';
   view = 'topology';
@@ -167,8 +171,8 @@ class Studio {
   draw() {
     render(html`<div class="work ${this.sidebarVisible ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
       ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
-      ${setupPanel(this, fileTools(this), runControls(this))}
-      ${workspace(this)}
+      ${(this.view === 'library' ? libraryPanel : setupPanel)(this, fileTools(this), runControls(this))}
+      ${this.view === 'library' ? libraryWorkspace(this, notice(this)) : workspace(this)}
     </div>`, root);
     this.observeCanvas();
   }
@@ -207,10 +211,24 @@ class Studio {
     } else if (type === 'ready') {
       this.errors = problems(this.draft.data, this.session.budget);
       if (this.session.build !== 'd1-synthetic') this.failure = null;
+      if (this.session.build !== 'd1-synthetic') void this.session.discover();
+    } else if (type === 'tested') {
+      const { active, result } = data;
+      if (JSON.stringify(this.draft.data.protocols) === JSON.stringify(active.protocols) &&
+          ['protocol', 'role', 'callback'].every(k => this.lab[k] === active.case[k])) {
+        this.lab.result = result;
+        this.lab.runId = active.runId;
+        this.draw();
+        document.querySelector('.trial-result')?.scrollIntoView({ block: 'nearest' });
+      } else toast('试运行期间配置已变化，请重新试运行');
+      return;
     } else if (type === 'error') {
       this.error(data.error);
-      if (!modal.open && data.error.path && JSON.stringify(this.draft.data) === JSON.stringify(data.active.project)) {
-        actions.locate(this, data.error);
+      const trial = data.active.type === 'protocol.test';
+      if (!modal.open && data.error.path && (trial ?
+          JSON.stringify(this.draft.data.protocols) === JSON.stringify(data.active.protocols) :
+          JSON.stringify(this.draft.data) === JSON.stringify(data.active.project))) {
+        actions.locate(this, data.error, data.active.case);
       }
     } else if (type === 'cancelled') {
       toast('本轮已取消，保留上次成功回放');
@@ -228,7 +246,7 @@ class Studio {
     this.fragment = this.logScroll = 0;
     this.filter = { node: '', trace: '', kind: '' };
     this.logs = true;
-    this.dock = 'packet';
+    this.dock = run.project.protocols ? 'decision' : 'packet';
     this.palette = false;
     this.picked = false;
     this.lesson = null;
@@ -254,7 +272,7 @@ class Studio {
     if (await review(p, this.run?.project || { programs: [] }) === 'trust' && this.draft.data === p) {
       this.draft.trusted = true;
       this.draw();
-      toast('已确认信任，点击运行开始计算');
+      toast(this.view === 'library' ? '已确认信任，可手动试运行或运行整网' : '已确认信任，点击运行开始计算');
     }
   }
 
@@ -283,7 +301,8 @@ class Studio {
       this.wire = null;
       this.pointer = null;
       this.lastKey = this.draft.key;
-      if (this.stale) this.view = 'topology';
+      this.lab.result = null;
+      if (this.stale && this.view !== 'library') this.view = 'topology';
     }
     this.old = false;
     this.failure = null;
@@ -416,6 +435,7 @@ class Studio {
 
   showPrevious() {
     if (!this.stale || this.old) return;
+    if (this.view === 'library') this.view = 'topology';
     this.old = true;
     this.restoreSelection();
   }
@@ -508,6 +528,9 @@ class Studio {
   }
 
   batch() { return batch(this); }
+  openLibrary(protocol, role) { openLibrary(this, protocol, role); }
+  switchTopology() { return actions.switchTopology(this); }
+  openRecording(key) { return actions.openRecording(this, key); }
   fit() { fit(this); }
   check() { return actions.check(this); }
   openLesson(id) { return actions.openLesson(this, id); }
@@ -551,10 +574,15 @@ document.addEventListener('keydown', e => {
   if (command && ['z', 'y', 's'].includes(key)) {
     e.preventDefault();
     if (key === 's') actions.save(ui);
-    else ui.undo(key === 'y' || e.shiftKey);
+    else if (ui.session.active?.type !== 'protocol.test') ui.undo(key === 'y' || e.shiftKey);
     return;
   }
   if (command || e.altKey) return;
+  if (ui.view === 'library') {
+    if (key === 'escape') ui.setPanel('');
+    if (key === '?') ui.help();
+    return;
+  }
   if (key === 'escape') ui.clear();
   else if (key === '?') ui.help();
   else if (key === 'delete' && ui.view === 'topology') ui.deleteSelection();

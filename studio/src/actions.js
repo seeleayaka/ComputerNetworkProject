@@ -2,6 +2,8 @@ import { html, icon, detail, showDialog, download, table, confirmAction, toast, 
 import { presets, byId, bound } from './project.js';
 import { Issue, checkDraft, parseJSON, limits } from './contract.js';
 import { review, editCode } from './editor.js';
+import { samples, direct as twoHosts, programmable } from './library.js';
+import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
@@ -12,9 +14,49 @@ import recordings from '../examples/recordings.json' with { type: 'json' };
 import synthetic from '../../contracts/v1/examples/run.completed.json' with { type: 'json' };
 
 const names = {
+  twoHosts: '两主机直连', programmable: '全协议校园网',
   lan3: '三主机交换', direct: '双网段直连', campus: '校园网故障切换',
   'campus-reject': '拒绝备用路由', 'lan3-flood': '三主机 · 始终泛洪',
 };
+
+const topologies = { twoHosts, ...presets };
+const localScenarios = { ...presets, twoHosts, programmable };
+
+export async function switchTopology(ui) {
+  ui.pause();
+  const key = await showDialog('换用拓扑', done => html`
+    <p class="muted">保留当前协议库，替换设备、连线、单机绑定和发包设置。可用 Ctrl Z 撤销。</p>
+    <div class="scenes">${Object.entries(topologies).map(([key, p]) =>
+      html`<button aria-label=${names[key]} @click=${() => done(key)}>${miniGraph(p)}
+        <strong>${names[key]}</strong><small>${p.nodes.length} 台设备 · ${p.links.length} 条链路</small></button>`)}
+    </div>`, (done, back) => html`<button @click=${back}>取消</button>`, 'wide');
+  if (!key || ui.session.active) return;
+  ui.edit(p => {
+    const { protocols } = p;
+    for (const name of Object.keys(p)) delete p[name];
+    Object.assign(p, structuredClone(topologies[key]));
+    if (protocols) p.protocols = protocols;
+  }, () => {
+    ui.view = 'topology';
+    ui.name = names[key];
+    ui.panel = '';
+    ui.selected = [];
+    ui.link = ui.lesson = null;
+    ui.left = 'devices';
+    ui.palette = false;
+  });
+  ui.fit();
+}
+
+export async function openRecording(ui, key) {
+  const { project, message } = samples[key];
+  try {
+    await load(ui, project, key === 'arp' ? 'ARP 正常应答' : 'ARP 静默应答', false, message);
+    if (ui.run?.runId !== message.runId) return;
+    const event = ui.run.events.find(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
+    if (event) ui.seek(event.seq);
+  } catch (error) { ui.error(error); }
+}
 
 export async function openLesson(ui, id) {
   if (ui.loading || ui.session.active) return;
@@ -45,7 +87,7 @@ export async function examples(ui) {
         ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file.replace(/\.project\.json$/, '')}
         <small>${file.file}</small></span>${icon('ChevronRight')}</button>`)}</div>` : nothing}
     <h3>离线预设</h3>
-    <div class="scenes">${Object.entries(presets).map(([id, p]) => html`<button @click=${() => done({ id })}>
+    <div class="scenes">${Object.entries(localScenarios).map(([id, p]) => html`<button @click=${() => done({ id })}>
       ${miniGraph(p)}<strong>${names[id]}</strong><small>${id} · ${p.nodes.length} 台设备</small></button>`)}
     </div>
     ${message ? html`<p class="muted">${message}</p>` : nothing}`,
@@ -54,7 +96,7 @@ export async function examples(ui) {
   if (!select) return;
   if (select.sample) return ui.sample();
   try {
-    const project = select.file ? await readScenario(select.file.url) : presets[select.id];
+    const project = select.file ? await readScenario(select.file.url) : localScenarios[select.id];
     const id = select.file ? select.file.file.replace(/\.project\.json$/, '') : select.id;
     await load(ui, project, names[id] || id, !!select.file);
   } catch (err) {
@@ -76,7 +118,8 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.lesson = lesson;
   document.querySelector('.left .scroll')?.scrollTo(0, 0);
   ui.palette = !p.nodes.length || !message;
-  ui.dock = 'packet';
+  ui.dock = replay && p.protocols ? 'decision' : 'packet';
+  ui.lab = labState();
   ui.picked = false;
   ui.run = replay;
   if (lesson) {
@@ -111,7 +154,9 @@ export async function importFile(ui, file) {
     if (file.size > max) throw new Issue('文件过大');
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
     const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
-    if (input?.format === 'python-lab-replay') {
+    if (input?.format === 'python-lab-protocols') {
+      await replaceLibrary(ui, input);
+    } else if (input?.format === 'python-lab-replay') {
       if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');
       await load(ui, input.project, name, true, input.message);
     } else if (input?.type === 'run.completed') {
@@ -162,7 +207,8 @@ export function exportsDialog(ui) {
     }}>${icon('Download')}<span>${title}<small>${hint}</small></span></button>`)}</div>`);
 }
 
-export function locate(ui, error) {
+export function locate(ui, error, test) {
+  if (error.path?.startsWith('/protocols/')) return locateLibrary(ui, error, test);
   ui.showDraft();
   const [, group, index, child, portIndex] = (error.path || '').split('/');
   const p = ui.draft.data;
@@ -219,6 +265,10 @@ export function help(ui) {
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
     <p>在“发包”设置 UDP 流，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
     <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
+    <h3>试验协议</h3>
+    <p>在“协议库”载入 ARP 示例库。选发起端，修改 target_ip，审阅后点“试运行”。独立回调不发帧，也不会替换整网回放。</p>
+    <p>点“换用拓扑”选择两主机直连。整网运行后，在“协议决策”按事件查看应答。选用 quiet-v1 再次运行，比较超时和最终判失时刻。</p>
+    <p>“导出协议库”只保存全局角色和程序。保存工程会同时保留拓扑、流量和协议库。</p>
     <h3>追踪原报</h3>
     <p>计算完成后用左右键逐条移动，或拖动到某毫秒的最后一条事件。事件序号栏可直接跳转。下方筛选只改变列表。</p>
     <p>打开协议详情，选择 SPLIT 查看偏移和校验和。可指定下一轮丢片，重跑后核对 WIRE_DROP 和重组超时。局部丢弃和最终判失时刻不同。</p>

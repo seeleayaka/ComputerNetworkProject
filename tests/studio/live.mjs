@@ -7,6 +7,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { root, withBrowser, buildNetwork, buildLan, example } from './helpers.mjs';
 
 const url = 'http://127.0.0.1:8792/';
+const isolated = process.argv.includes('--running') ? null : Number(process.env.STUDIO_TEST_PORT || 0);
+if (isolated !== null && isolated !== 0) assert.ok(Number.isInteger(isolated) && isolated >= 49152 && isolated <= 65535);
 const project = resolve(process.env.STUDIO_LAB_ROOT || root);
 const python = process.env.STUDIO_PYTHON || 'python';
 const mode = process.argv.includes('--synthetic') ? 'synthetic' : 'protocols';
@@ -22,7 +24,8 @@ async function until(predicate, timeout = 20000) {
 
 async function available() {
   try {
-    const response = await fetch(url + 'api/v1/health', { signal: AbortSignal.timeout(1500), headers: { Connection: 'close' } });
+    const base = isolated ? 'http://127.0.0.1:' + isolated + '/' : url;
+    const response = await fetch(base + 'api/v1/health', { signal: AbortSignal.timeout(1500), headers: { Connection: 'close' } });
     await response.body?.cancel();
     return true;
   } catch { return false; }
@@ -84,6 +87,12 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--library') || process.argv.includes('--library-failures')) {
+    assert.equal(mode, 'protocols');
+    const { librarySuite } = await import('./library-live.mjs');
+    return librarySuite(ctx, { until, trust, run, open, seek, atEnd, cleanShot, evidence });
+  }
+
   if (process.argv.includes('--failures')) {
     assert.equal(mode, 'protocols');
     // Close only this test page's real socket, without stopping the service.
@@ -132,7 +141,7 @@ async function suite(ctx) {
     await page.locator('.notice-bar.error').getByText(/状态未知/).waitFor();
     assert.ok(await btn('运行').isDisabled());
     const count = starts();
-    await until(async () => (await (await fetch(url + 'api/v1/health')).json()).status === 'ready');
+    await until(() => page.evaluate(async () => (await (await fetch('/api/v1/health')).json()).status === 'ready'));
     await click('离线编辑');
     await text('本机已连接').waitFor();
     assert.equal(starts(), count);
@@ -145,6 +154,7 @@ async function suite(ctx) {
     await click('返回草稿');
     await click('交换机 S1');
     await label('绑定版本').selectOption('bridge-v1');
+    await trust();
     assert.deepEqual(await run(), good);
     console.log('P0-11 实际语法及回调错误定位、取消、断线与重连、超时和重跑恢复通过');
     return;
@@ -358,6 +368,7 @@ async function suite(ctx) {
   await trust();
   await click('查看属性');
   await label('绑定版本').selectOption('reject-v1');
+  await trust();
   const rejected = await run();
   assert.deepEqual(counts(rejected), [30, 18, 12, 0]);
   await click('实验对比');
@@ -366,6 +377,7 @@ async function suite(ctx) {
   await click('网络拓扑');
   await click('查看属性');
   await label('绑定版本').selectOption('rip-v1');
+  await trust();
   assert.deepEqual(await run(), campus);
   await click('导出整轮记录');
   const csv = await save('逐包 CSV 每个原报一行，时间单位为 ms');
@@ -408,7 +420,7 @@ const existing = process.argv.includes('--running');
 if (existing) {
   await withBrowser(url, suite);
 } else {
-  if (await available()) throw new Error('8792 已占用。请先核对本机服务，勿中断他人实验。');
+  if (await available()) throw new Error((isolated || 8792) + ' 已占用。请先核对本机服务，勿中断他人实验。');
   const proc = spawn(python, [join(root, 'tests/studio/server.py'), mode],
     { cwd: project, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   const closed = once(proc, 'close');
@@ -417,7 +429,7 @@ if (existing) {
       if (proc.exitCode !== null) throw new Error('请核对 Python 环境和集成目录');
       return available();
     }, 10000);
-    await withBrowser(url, suite);
+    await withBrowser(url, suite, isolated);
   } finally {
     proc.stdin.end('q');
     await closed;
