@@ -1,6 +1,14 @@
 # 角色 X 整版检查与 A 处理记录
 
-## 2026-12-29 · 整版复验
+## 2026-12-29 · X-07 关闭
+
+A `8914c81`、B [`335328c`](https://github.com/seeleayaka/ComputerNetworkProject/blob/335328c/studio/verification.md)、C `2435814`。B 在 [`d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a844) 补齐未分片判失报文的路径终点核验。已报告的 X-01 至 X-07 均已复验。以下为本轮增量检查。
+
+- A 在源码页面和 Windows 解压版页面分别导入两份正常回放，各拒绝 8/8 次截短输入。旧轮游标及逐包 CSV 均保留。实连源码服务，在丢弃事件 #24、#710 停住重试，8/8 拦截且草稿保留。
+- X 在独立构建的页面分别停在 #23、#709。两个导入入口共拒绝 8/8 次截短和 2/2 次 X-04 虚构跳转，基线、整轮导出及 CSV 保持不变。前端模块接受 25 份正常记录，拒绝 109/109 个截短前缀。A 和 X 使用同组反例，计数不相加。
+- X 的 Markdown 报告在本轮本机目录 `build/role-x-8914c81-335328c-2435814/报告.md`，原始记录见同目录 `evidence/audit.json`、`evidence/offline.json`、`evidence/whitebox.json`。在其他电脑上按下文的输入与[工作台复测步骤](studio.md)重建。
+
+## 2026-12-29 · 首轮六项复验
 
 **首轮 X-01 至 X-06 的原始反例均通过复验。** A `552c2fb`、B [`3672aa5`](https://github.com/seeleayaka/ComputerNetworkProject/blob/3672aa5/studio/verification.md)、C `2435814`。工作台修复在 [`4cce656`](https://github.com/seeleayaka/ComputerNetworkProject/commit/4cce656)，后端路径修复在 [`9f8a84a`](https://github.com/seeleayaka/ComputerNetworkProject/commit/9f8a84a)。本轮另发现 X-07，见下文。
 
@@ -19,7 +27,7 @@ X 另核对两套工作台各 11 组离线操作、5 组实连、12 次 X-04 命
 
 ## X-07 · 未分片判失报文的路径可被截短
 
-**中优先级，A 命令行已修复，B 页面仍待修复。** 仅在导入被改写或损坏的记录时复现。正常仿真未观察到错误路径。X-04 已拦截虚构的一跳，X-07 检查漏掉的尾段。
+**中优先级，已关闭。** 仅在导入被改写或损坏的记录时复现。正常仿真未观察到错误路径。X-04 检查虚构的一跳，X-07 检查漏掉的尾段。
 
 1. 在双网段直连场景令 TTL 为 1。正常路径为 PC-A → S1 → R1。事件 #23 在 R1 收帧，#24 在 R1 丢弃，#33 判失。只把 `payload.metrics.packets[0].path` 改为 `["PC-A"]`，再试仅去掉 R1。其余事件和输入不变。
 2. 在全协议校园网对第 4 个原报的 `df_mtu` 重复两种截短。B `3672aa5` 解压页面、A `552c2fb` 的 Python 和 EXE 各接受 4/4 份坏样本，CSV 保留错误路径。X 的证据见 `evidence/pkg-short.json` 和 `evidence/cli/summary.json`。
@@ -28,7 +36,7 @@ X 另核对两套工作台各 11 组离线操作、5 组实连、12 次 X-04 命
 
 **A 复测**　[`380e51c`](https://github.com/seeleayaka/ComputerNetworkProject/commit/380e51c) 的 Python 与 Windows EXE 各拒绝 4 份坏样本，分别定位到第 1、第 4 个原报的 `path`，未写出错误 CSV。两份正常样本逐字节一致。在 25 份回放中保留全部 280 个原报的正常结果，另将符合条件的判失路径逐段截短，拒绝 109/109 次，其中无路由 60、DF 超 MTU 39、TTL 耗尽 10。
 
-**X 独立复验**　两份正常样本和四份坏样本分别交给源码与 EXE，共 12/12 通过，错误 CSV 为 0。证据见 `build/role-x-380e51c-3672aa5-2435814/evidence/summary.json`。B 的版本未变，浏览器项仍开放。
+**X 先前的命令行复验**　两份正常样本和四份坏样本分别交给源码与 EXE，共 12/12 通过，错误 CSV 为 0。证据见 `build/role-x-380e51c-3672aa5-2435814/evidence/summary.json`。当时 B 的版本为 `3672aa5`。
 
 **B 复测入口**　从 A 工作区运行 [浏览器检查](../../tests/core/recheck_loss_paths.mjs)。B `3672aa5` 仍有 8/8 次进入导入确认。每次都取消，未执行导入的 Python。将错误改成 X-04 的虚构跳转后，脚本能识别正确拦截并核对旧轮 CSV。两类问题分别保留。
 
