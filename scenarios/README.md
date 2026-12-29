@@ -1,5 +1,31 @@
 # C 组复测与答辩记录
 
+## 逐设备选择与分层仪表
+
+在审阅过的 A+C 组合源码目录中运行。设备开关和内置采集需要 A `ae27548`，整网 DNS 需要 A `8eb6183`，下列同层实验需要 A `9531649` 或更新版本。
+
+先在无设备的应用层实验中运行 DNS。核对查询、回答与客户端解析三个回调，单独把第二步的 `answer_ip` 改为 `null` 可观察 `not_found` 和它与原预期的差异。
+
+```powershell
+python -m netsim experiment contracts/v1/experiments/dns-peer.experiment.json --trusted-local
+```
+
+再生成六份可编辑整网工程，使用新目录和新输出文件。下例先验证没有业务流的 RIP，把两条命令中的 `roles-rip` 换成下表的工程名可检查其他现象。
+
+```powershell
+python -m scenarios.device_roles ../role-inputs
+python -m netsim run ../role-inputs/roles-rip.project.json --stack protocols --trusted-local --output ../roles-rip.json
+python -m netsim report ../roles-rip.json --project ../role-inputs/roles-rip.project.json
+python -m pytest -q tests/protocols/test_role_instruments.py tests/protocols/test_dns_network.py
+```
+
+| 工程 | 在回放中核对 |
+|---|---|
+| [roles-rip](roles-rip.project.json) 与生成的 `roles-rip-off` | 零业务流。R1 自选发送程序，R2 内置发送。双方在 52 ms 学到对端网段，2000 ms 再次通告，共 6 帧。只关 R2 的 RIP 接收后有 5 帧，R1 仍能学到 192.168.20.0/24，R2 只保留直连路由。 |
+| [roles-builtin](roles-builtin.project.json) | 没有程序库，沿 ARP 请求、应答、UDP 交付核对实际输入、结果与 3 个以太网帧。 |
+| [roles-lan](roles-lan.project.json) 与生成的 `roles-lan-off` | B 选择标准 UDP，C 选择计数版。只关闭 B 的接收后，18 次发帧不变，交付从 4 变为 2，C 的计数仍为 1、2。 |
+| [roles-dns](roles-dns.project.json) | 两次 DNS A 查询经双路由器往返。首个回答为 192.0.2.7，R2 的 68 B 出口把 70 B 应答分成两片。第二个名称不存在，客户端仍收到有效响应。每个查询只交付一次。 |
+
 ## Echo 与可配置 UDP
 
 [混合业务工程](traffic.project.json)需要支持 `Flow.traffic` 的内核。它与原 25 组对照分开运行。审阅工程源码后，在组合源码目录执行 `python -m netsim run scenarios/traffic.project.json --stack protocols --trusted-local --output traffic-result.json`，输出文件需尚不存在。
