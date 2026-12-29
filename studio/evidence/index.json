@@ -1,0 +1,74 @@
+{
+  "built": {
+    "runId": "6394d224-5c26-43a0-b9fe-276495daf974",
+    "seq": 37,
+    "tMs": 352,
+    "kind": "DELIVER"
+  },
+  "edit": {
+    "runId": "d390c59f-83b4-4075-980d-c32a25121ade",
+    "seq": 31,
+    "tMs": 1262,
+    "kind": "SWITCH"
+  },
+  "switch-compare": {
+    "runId": "e4316bc8-0544-4b15-b0d6-55ea8928f48a",
+    "seq": null
+  },
+  "reroute": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 371,
+    "tMs": 6053,
+    "kind": "ROUTE"
+  },
+  "split-topology": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 405,
+    "tMs": 6474,
+    "kind": "SPLIT"
+  },
+  "split-laptop": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 405,
+    "tMs": 6474,
+    "kind": "SPLIT"
+  },
+  "split": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 405,
+    "tMs": 6474,
+    "kind": "SPLIT"
+  },
+  "reassembled": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 442,
+    "tMs": 6750,
+    "kind": "REASSEMBLED"
+  },
+  "packets": {
+    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "seq": 1264,
+    "tMs": 17250,
+    "kind": "LOST"
+  },
+  "missing": {
+    "runId": "bf09a0bf-bc4d-4c09-acb5-4febafe3519d",
+    "seq": 528,
+    "tMs": 7726,
+    "kind": "DROP"
+  },
+  "rip-edit": {
+    "runId": "a152e314-8d29-443c-b8df-ccbbcdc8cb71",
+    "seq": 0
+  },
+  "rip-reject": {
+    "runId": "baa3e00b-b2a2-4c46-8c42-e64e0e1fd070",
+    "seq": 370,
+    "tMs": 6053,
+    "kind": "RIP_RX"
+  },
+  "compare": {
+    "runId": "5864c470-89ca-4b64-8d22-d41dc624ab4f",
+    "seq": null
+  }
+}
