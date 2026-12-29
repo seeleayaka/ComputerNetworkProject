@@ -46,8 +46,11 @@ class Endpoint:
             self.arp_event(port, target, "lookup", "waiting")
             return
         self.ctx.after("wait:" + key, 1500)
-        self.arp_event(port, target, "request", "sent")
-        self.ctx.send(port.id, wire.arp(port.mac, port.ip, target))
+        # ARP emits a control trace. Keep sibling fragments on the original
+        # SPLIT trace even when the first transmission needs address resolution.
+        with self.ctx.resume(self.ctx.capture()):
+            self.arp_event(port, target, "request", "sent")
+            self.ctx.send(port.id, wire.arp(port.mac, port.ip, target))
 
     def receive_arp(self, port, frame):
         op, sender, target = wire.read_arp(frame)
@@ -146,10 +149,29 @@ class Host(Endpoint):
                                      targetNet=str(remote.network_address), nextHop=target))
         if not target:
             self.drop("no_gateway")
-        elif ip_bytes > port.mtu:
-            self.drop("source_mtu")
-        else:
-            self.transmit(port, target, wire.datagram(port.ip, dst_ip, packet_id, ip_bytes, ttl, df))
+            return
+        if not port.up:
+            self.drop("link_down")
+            return
+        if ip_bytes > port.mtu and df:
+            self.drop("df_mtu")
+            return
+        raw = wire.datagram(port.ip, dst_ip, packet_id, ip_bytes, ttl, df)
+        if ip_bytes <= port.mtu:
+            self.transmit(port, target, raw)
+            return
+
+        # on_send injects at the host's single NIC. No router hop at the source.
+        packet = Packet.parse(raw)
+        parts = packet.fragments(port.mtu)
+        route = dict(prefix=str(local) if local == remote else "0.0.0.0/0",
+                     metric=1, via=None if local == remote else target,
+                     portId=port.id, direct=local == remote, updatedMs=self.ctx.now_ms)
+        self.ctx.emit("SPLIT", dict(ingress=port.id, egress=port.id, mtu=port.mtu,
+                                    route=route, headerIn=packet.fields(),
+                                    headersOut=[part.fields() for part in parts]))
+        for part in parts:
+            self.transmit(port, target, part.encode())
 
     def receive_ip(self, port, packet):
         ip = Packet.parse(packet)

@@ -42,3 +42,9 @@
 ## D6、D7 准备 · P0-10 与复测边界
 
 2026-12-29，前序 9b6f1df。见 scenarios/README.md 的三轮独立工作进程、逐包导出、手算与协作事项。新增 test_devices.py。初次尝试把 RecordingContext 推进到 300000 ms，超过接口上限 120000 ms。现分别验证默认 300000 ms 注册值和仅测试时缩至 1000 ms 的老化行为。补测还包括 ARP 合并、RIP 超时和回收、毒性逆转与按 MTU 拆报。C 单分支 22 项通过，A 的 runner 模块未集成故跳过一组；按 D2 命令联调 30 项通过。
+
+## 2026-12-29 · P0-02 补查
+
+基线 cd24114 与 A 0e18c89。direct 只改 R1 的 lan2.mtu 为 620，冷 ARP 原先会令后两片继承 ARP 控制归属，收齐三片后 relatedSeq 只列出一个先前 RX。把 ARP 广播限定在独立的 resume 作用域，保留各分片原有 SPLIT 归属。另测 PC-A 的 eth0.mtu 为 620，修复原先无条件 source_mtu 丢弃。主机以 on_send 注入的网卡作为 SPLIT 入口和出口，源分片不减 TTL，DF 置位时本地拒发。
+
+组合源码运行 python -m pytest -q tests/protocols，共 33 项通过。test_split_before_cold_arp 分别验证主机与路由器分片、3 个接收事件、单次交付和注入第 2 片超时。

@@ -126,3 +126,37 @@ def test_no_split_or_df():
     assert result["metrics"]["packets"][0]["status"] == "delivered"
     assert any(e["kind"] == "ICMP" and e["data"] == dict(type=3, code=4, phase="received", mtu=620)
                for e in result["events"])
+
+
+@pytest.mark.parametrize("node,pid,ttl", [("PC-A", "eth0", 64), ("R1", "lan2", 63)])
+def test_split_before_cold_arp(node, pid, ttl):
+    project = read("direct")
+    port = next(p for n in project["nodes"] if n["id"] == node for p in n["ports"] if p["id"] == pid)
+    port["mtu"] = 620
+    result = run(project)
+    assert result["metrics"]["delivered"] == 1
+    events = result["events"]
+    split, = [e for e in events if e["kind"] == "SPLIT"]
+    assert split["nodeId"] == node
+    assert [h["ttl"] for h in split["data"]["headersOut"]] == [ttl] * 3
+    complete, = [e for e in events if e["kind"] == "REASSEMBLED"]
+    frames = {e["data"]["frameId"] for e in events
+              if e["kind"] == "TX" and e["data"]["frameHex"][24:28] == "0800"}
+    receipts = [e["seq"] for e in events if e["kind"] == "RX" and
+                e["nodeId"] == "PC-B" and e["data"]["frameId"] in frames]
+    assert len(receipts) == 3
+    assert complete["data"]["relatedSeq"] + [complete["parentSeq"]] == receipts
+    project["settings"]["dropOnce"] = dict(flowId="data", ordinal=1, nodeId=node,
+                                           portId=pid, fragmentIndex=2)
+    missing = run(project)
+    assert not missing["warnings"]
+    assert missing["metrics"]["packets"][0]["reason"] == "reassembly_timeout"
+
+
+def test_source_df():
+    project = read("direct")
+    next(n for n in project["nodes"] if n["id"] == "PC-A")["ports"][0]["mtu"] = 620
+    project["flows"][0]["df"] = True
+    result = run(project)
+    assert result["metrics"]["packets"][0]["reason"] == "df_mtu"
+    assert not any(e["kind"] in ("SPLIT", "TX", "ICMP") for e in result["events"])
