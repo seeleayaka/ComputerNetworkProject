@@ -186,6 +186,49 @@ export function dnsMessage(sent, response) {
     (success ? 'c00c000100010000003c0004' + ipv4Hex(answerIp) : '');
 }
 
+// Cross-check the recorded service boundary without running the protocol.
+export function serviceEvidence(e, events, send, response) {
+  const parent = events[e.parentSeq - 1], d = e.data;
+  if (e.kind === 'DROP') {
+    if (parent?.kind !== 'PROTOCOL_OFF') return;
+    const { protocol, role } = parent.data;
+    // Egress filtering may report the drop on the ingress port.
+    requireEvent(e.traceId === parent.traceId && e.nodeId === parent.nodeId && e.tMs === parent.tMs &&
+      (role !== 'receive' || e.portId === parent.portId) && d.reason === 'disabled_' + protocol + '_' + role,
+    e, '丢弃原因或位置与本机停用的协议角色不符');
+    return;
+  }
+  const receive = d.role === 'receive';
+  if (receive && ['ethernet','ppp','ipv4','udp','rip'].includes(d.protocol)) {
+    requireEvent(parent ? sameCall(parent, e) : !send, e, '协议接收与本机来源设备、端口、业务或时刻不符');
+  }
+  if (d.protocol !== 'udp' || e.kind === 'PROTOCOL_OFF' || !d.inputs ||
+      (!receive && (d.action !== 'send' || (!send && parent?.kind !== 'RIP_TX')))) return;
+  const { src_ip: src, dst_ip: dst } = d.inputs;
+  const raw = (receive ? d.inputs : d.outputs)?.raw;
+  requireEvent(typeof raw === 'string' && /^(?:[a-f0-9]{2})*$/.test(raw), e, 'UDP 缺少有效的报文字节');
+  if (send) {
+    const sent = send.data;
+    requireEvent(src === (response ? sent.dst : sent.src) && dst === (response ? sent.src : sent.dst),
+      e, 'UDP 调用地址与传输方向不符');
+    if (receive) {
+      const length = response ? dnsMessage(sent, true).length / 2 + 8 : sent.ipBytes - 20;
+      requireEvent(raw === datagram(e, events, sent, response, send.seq, 17, length),
+        e, 'UDP 输入与本机收帧或重组字节不符');
+    }
+  }
+  const size = raw.length / 2;
+  const valid = size >= 8 && size <= 65535 && byte(raw, 4, 2) === size && byte(raw, 6, 2) !== 0 &&
+    checksum(ipv4Hex(src) + ipv4Hex(dst) + '0011' + numberHex(size, 4) + raw) === 'FFFF';
+  if (d.action === 'drop') {
+    requireEvent(!d.builtin || !valid, e, '内置 UDP 解码拒绝了校验通过的完整报文');
+    return;
+  }
+  const fields = receive ? d.outputs : d.inputs;
+  requireEvent(valid && byte(raw, 0, 2) === fields?.src_port && byte(raw, 2, 2) === fields.dst_port &&
+    raw.slice(16) === fields.payload, e, 'UDP 端口、校验和或载荷与报文不符');
+}
+
 function dnsDatagram(e, events, sent, response, start) {
   const expected = dnsMessage(sent, response);
   const length = expected.length / 2 + 8;

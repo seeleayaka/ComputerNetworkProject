@@ -4,7 +4,7 @@ import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
-import { captureEvidence, echoEvidence, dnsEvidence, lineEvidence, splitEvidence } from './evidence.js';
+import { captureEvidence, echoEvidence, dnsEvidence, lineEvidence, serviceEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 import { overrides } from './roles.js';
 
@@ -157,6 +157,7 @@ function verify(project, result) {
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
   const frames = new Map(), busy = new Map(), sends = new Map(), done = new Map();
   const traces = new Map(), control = new Set(), routeTables = new Map();
+  const dnsReplies = new Set();
   for (const n of project.nodes) {
     const node = initial.nodes[n.id];
     assertKeys(node.ports, n.ports, n.id + ' 的端口');
@@ -266,6 +267,7 @@ function verify(project, result) {
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
     } else if (kind === 'DNS') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'dns', '缺少对应的 DNS 业务');
+      if (d.phase === 'reply') dnsReplies.add(trace);
     } else if (kind === 'ECHO') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'echo', '缺少对应的回显业务');
     } else if (kind === 'PROTOCOL_OFF') {
@@ -308,6 +310,9 @@ function verify(project, result) {
       done.set(trace, e);
     }
     if (isDecision(e) && e.kind !== 'PROTOCOL_OFF') checkRecord(e, result.sourceDigests);
+    if (kind === 'PROTOCOL' || kind === 'PROTOCOL_OFF' || kind === 'DROP') {
+      serviceEvidence(e, events, sends.get(trace)?.event, dnsReplies.has(trace));
+    }
     if (kind === 'TX' || kind === 'RX' || d.protocol === 'line') lineEvidence(e, result, sends.has(trace));
     if (!traces.has(trace)) traces.set(trace, []);
     traces.get(trace).push(e);

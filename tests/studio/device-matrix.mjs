@@ -2,7 +2,7 @@
 // project, paths or executable text are taken from the command line.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { Replay } from '../../studio/src/replay.js';
@@ -12,8 +12,7 @@ import { dnsStatus } from '../../studio/src/traffic.js';
 import { framePair, meterSlice } from '../../studio/src/layers.js';
 
 const root = fileURLToPath(new URL('../../',import.meta.url));
-const dir = join(root,'studio/build/matrix');
-mkdirSync(dir,{recursive:true});
+const dir = mkdtempSync(join(root,'studio/build/matrix-'));
 function run(name, sample, edit) {
   const project = JSON.parse(readFileSync(join(root,'scenarios/roles-' + sample + '.project.json')));
   edit?.(project);
@@ -44,6 +43,33 @@ for (const [sample,id,protocol,role,layer] of [
   assert.equal(replay.result.metrics.delivered,0);
   if (protocol === 'rip') assert.ok(replay.state.nodes[id].routes.some(r => r.direct));
 }
+
+function reject(replay, event, edit, pattern) {
+  const copy = structuredClone(replay.message);
+  edit(copy.payload.events[event.seq - 1]);
+  assert.throws(() => new Replay(replay.project,copy),pattern);
+}
+const receive = e => e.data.protocol === 'udp' && e.data.role === 'receive';
+const twins = run('twins','lan',p => {
+  for (const n of p.nodes.filter(n => ['B','C'].includes(n.id))) setRole(n,'udp','receive','count-udp-v2');
+});
+const call = twins.events.find(e => receive(e) && e.nodeId === 'B');
+assert.equal(call.data.programId,'count-udp-v2');
+reject(twins, call, e => e.nodeId = 'C', /本机来源/);
+reject(twins, call, e => e.data.inputs.raw = '00', /UDP 输入/);
+
+const native = run('udp-builtin','builtin');
+const decoded = native.events.find(receive);
+assert.ok(decoded.data.builtin);
+reject(native, decoded, e => e.data.outputs.dst_port++, /UDP 端口/);
+reject(native, decoded, e => e.data.action = 'drop', /内置 UDP/);
+const off = run('dual-off','builtin',p => {
+  const target = p.nodes.find(n => n.id === p.flows[0].target);
+  for (const role of ['send','receive']) setRole(target,'udp',role,null);
+});
+const disabled = off.events.find(receive);
+assert.equal(disabled.kind,'PROTOCOL_OFF');
+reject(off, disabled, e => e.data.role = 'send', /停用的协议角色/);
 
 const lost = run('cable','builtin',p => {
   p.actions = [{ tMs:10, linkId:p.links[0].id, up:false }];

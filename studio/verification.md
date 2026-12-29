@@ -12,6 +12,9 @@ B 从 `71481eb` 起，在独立目录用 A、C 的固定提交和 B 的 `studio`
 | `0476eb2` | A `c7387c4`、C `8b4d95d`。本机版本对照、物理层和 DNS 双向字节校验。Edge 在两台 PC 本机选择 DNS 模板，保持全局空映射。正常和名称不存在均交付，关闭服务端接收不交付，关闭查询方 UDP 接收时只有去程交付、无 RTT。物理编解码匹配交付 1 份，单端不匹配及关闭均为 0 份，篡改收发样值均拒绝。 |
 | `4eb45d2` | `device-matrix.mjs` 实测 9 组整网配置，涵盖交换、RIP、IPv4、PPP、线路、跨路由 DNS 和回程缺片。 |
 | `357540f` | IPv4 首部按上下文标为源 IP 和目的 IP，以太网地址保留源 MAC 和目的 MAC。Edge 在独立测试、IPv4 同层实验、整网仪表均有断言。 |
+| `5cce794` | 预热入队电平、RX 校验、跨零点 ARP 来源与反例。Edge 的 `preheat-levels` 核对负入队时刻、前 32 个样值和完整电平，草稿导入没有执行消息。 |
+| `50b0c07` | 图表、拓扑、时序和五层仪表改为黑白灰。发送、交付与判失依次使用实线、虚线与点线。排队用斜纹，RIP 不可达用方框叉号，链路断开用虚线和叉号。Edge 在截图时核对可见数据区域的文字、底色、线条、SVG 填充、阴影与边框 RGB 三个通道相等。 |
+| `4890eca` | 首帧排队、同发送口连续排队及链路代际校验，按游标区分 DNS 客户端忽略、服务端忽略与未收到应答。 |
 
 ### 复测
 
@@ -28,10 +31,13 @@ node tests/studio/live.mjs --native-port --services
 node tests/studio/live.mjs --native-port --chain
 node tests/studio/device-matrix.mjs
 node tests/studio/preheat.mjs --browser
+# 可选，两个参数分别指向 X 的原始目录，仅读取，不运行导入源码
+node tests/studio/device-replays.mjs $env:X_MATRIX $env:X_WHITEBOX --browser
 ```
 
+- 第三轮修订在 A `97102fd`、C `8b4d95d` 上复验。`X_MATRIX` 为 `build/role-x/092033d-0476eb2-8b4d95d`，`X_WHITEBOX` 为 `build/round3/x-408-whitebox`。正常 33 份，损坏 18 份，额外验证 DNS 忽略和回程丢失，以及冷启动首帧把排队改为 1 或 5000 ms 两个反例。X-17 检查调用与父事件的端口、设备、时刻及业务，X-18 按实际收帧、重组、UDP 首部与校验和核对采集输入输出，X-19 核对丢弃原因和本机停用角色。离线 Edge 的逐包表分别显示“客户端忽略应答”和“未收到应答”。20 份损坏文件没有替换草稿或移动游标，无执行消息。
 - A `6926252`、C `8b4d95d` 的 `preheat.mjs` 从已审阅的 RIP 场景生成四种配置。帧在 −100 ms 编码，140 ms 发出。采集内置 NRZ、采集曼彻斯特、两者都不启用、只选程序的回放分别有 168、168、64、89 条事件。只有未采集且无自定义程序的老式帧不带 `preheatLevels`。其他三种都要求该字段，旧版缺失样值时必须用新版内核重新运行。跨零点 ARP 只选物理接收、只选以太网接收、两者均选时分别有 43、39、48 条事件，跳过解码父记录、调换物理帧均拒绝。
-- Node 在完整组装目录执行 80 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
+- Node 在完整组装目录执行 82 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
 - 离线 Edge 依次通过原五场景、源码页与纯文本降级、标准库、对照、错误导入保护和本机角色。实连按顺序选择物理、数据链路、网络、传输和应用，回退到 TX 时看不到实际 RX，未触发和关闭不生成假输入。内置结果没有程序提取按钮。
 - 原版 25 组完整结果共 14,942 条事件，逐组 CSV 一致，109 项截短损坏被拒绝。另用第二轮 `evidence.mjs` 复验正常回放 7 份、损坏 27 份，全部符合预期。
 - 浏览器截图由脚本生成在 `studio/build/screenshots`，包括 `device-roles`、`layers-device`、`layers-rip`、`layers-wire`、`line-peer`、`ipv4-peer`、`dns-peer`、`layers-line`、`layers-dns`。工程与回放导出在 `studio/build/{roles-lan,dns,line}.replay.json`。这些本地结果不随源码提交。
