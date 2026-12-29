@@ -171,13 +171,16 @@ class Host(Endpoint):
         if ip_bytes > port.mtu and df:
             self.drop("df_mtu")
             return
-        raw = wire.datagram(port.ip, dst_ip, packet_id, ip_bytes, ttl, df)
+        udp = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, 40000, 9000,
+                                  wire.application(packet_id, ip_bytes - 28))
+        if udp is None:
+            return
+        packet = Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df)
         if ip_bytes <= port.mtu:
-            self.transmit(port, target, raw)
+            self.transmit(port, target, packet.encode())
             return
 
         # on_send injects at the host's single NIC. No router hop at the source.
-        packet = Packet.parse(raw)
         parts = packet.fragments(port.mtu)
         route = dict(prefix=str(local) if local == remote else "0.0.0.0/0",
                      metric=1, via=None if local == remote else target,
@@ -197,13 +200,14 @@ class Host(Endpoint):
             ip = self.receiver.receive(ip)
             if ip is None:
                 return
-            packet = ip.encode()
         if ip.protocol == 1:
             self.ctx.emit("ICMP", ip.read_error())
             return
-        src, ident, size = wire.read_datagram(packet, port.ip)
-        if (src, ident) in self.delivered:
+        if ip.protocol != 17:
+            raise wire.FrameError("unsupported_ipv4")
+        wire.check_application(ip.ident, *services.decode_udp(self.ctx, port.id, ip))
+        if (ip.src, ip.ident) in self.delivered:
             self.drop("duplicate")
             return
-        self.delivered.add((src, ident))
-        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=size))
+        self.delivered.add((ip.src, ip.ident))
+        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=len(ip.data) + 20))

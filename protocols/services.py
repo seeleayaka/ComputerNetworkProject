@@ -9,6 +9,7 @@ EXPLICIT = hasattr(DeviceContext, "use_explicit_arp")
 ROLES = (
     ("ethernet", "send"), ("ethernet", "receive"),
     ("ppp", "send"), ("ppp", "receive"),
+    ("udp", "send"), ("udp", "receive"), ("rip", "send"),
 )
 
 
@@ -93,3 +94,37 @@ def receive_ppp(ctx, port_id, raw):
     if choice["action"] == "drop":
         raise wire.FrameError("ppp_receive_drop")
     return choice["payload"]
+
+
+def encode_udp(ctx, port_id, src, dst, src_port, dst_port, payload):
+    def verify(result):
+        if result["action"] == "send":
+            require(wire.read_udp(src, dst, result["raw"]) == (src_port, dst_port, payload),
+                    "UDP 报文与提交的端口或数据不符")
+
+    choice = decide(ctx, "udp", "send", "on_encode", port_id=port_id, validate=verify,
+                    src_ip=src, dst_ip=dst, src_port=src_port, dst_port=dst_port, payload=payload)
+    if choice is None:
+        return wire.udp(src, dst, src_port, dst_port, payload)
+    if choice["action"] == "drop":
+        ctx.emit("DROP", dict(reason="udp_send_drop"))
+        return None
+    return choice["raw"]
+
+
+def decode_udp(ctx, port_id, packet):
+    def decoded(result):
+        return result["src_port"], result["dst_port"], result["payload"]
+
+    def verify(result):
+        if result["action"] == "accept":
+            require(decoded(result) == wire.read_udp(packet.src, packet.dst, packet.data),
+                    "UDP 解码结果与报文不符")
+
+    choice = decide(ctx, "udp", "receive", "on_decode", port_id=port_id, validate=verify,
+                    src_ip=packet.src, dst_ip=packet.dst, raw=packet.data)
+    if choice is None:
+        return wire.read_udp(packet.src, packet.dst, packet.data)
+    if choice["action"] == "drop":
+        raise wire.FrameError("udp_receive_drop")
+    return decoded(choice)

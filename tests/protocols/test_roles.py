@@ -123,3 +123,61 @@ def test_bad_frame_is_a_program_error_and_cannot_fall_back(protocol):
     problem = caught.value.payload
     assert problem["code"] == "BAD_DECISION" and problem["programId"] == f"lab-{protocol}-send"
     assert problem["path"] == "/protocols/programs/0/source" and problem["line"] == 2
+
+
+@pytest.mark.parametrize("role", ["send", "receive"])
+def test_udp_carries_both_business_and_rip_but_policy_can_drop_just_business(role):
+    project = load("campus")
+    original = run(project)
+    choose(project, "udp", role)
+    normal = run(project)
+    assert normal["metrics"] == original["metrics"]
+    assert {e["nodeId"] for e in hooks(normal, "udp", role)} == {
+        "R1", "R2", "R3", "R4", "PC-A" if role == "send" else "PC-B"}
+    source = project["protocols"]["programs"][0]
+    if role == "send":
+        source["source"] = source["source"].replace(
+            "        header =", "        if dst_port == 9000:\n"
+            "            return dict(action='drop', raw=None, reason='业务暂停')\n        header =")
+    else:
+        source["source"] = source["source"].replace("if size == len(raw)", "if dport != 9000 and size == len(raw)")
+    blocked = run(project)
+    assert blocked["metrics"]["delivered"] == 0
+    assert len(events(blocked, "RIP_RX")) == len(events(original, "RIP_RX"))
+    assert any(e["data"]["reason"] == f"udp_{role}_drop" for e in events(blocked, "DROP"))
+
+
+def test_rip_send_controls_actual_advertised_metric_and_can_be_silenced():
+    project = load("campus")
+    baseline = run(project)
+    choose(project, "rip", "send")
+    standard = run(project)
+    assert standard["metrics"] == baseline["metrics"]
+    assert all(e["portId"] for e in hooks(standard, "rip", "send"))
+    program = project["protocols"]["programs"][0]
+    program["source"] = program["source"].replace('else route["metric"]', "else 16")
+    changed = run(project)
+    assert events(changed, "RIP_RX") and changed["metrics"]["delivered"] == 0
+    assert all(row["advertised"] == 16 for e in events(changed, "RIP_RX") for row in e["data"]["entries"])
+    program["source"] = policy("on_advertise", "action='skip', entries=[]")
+    silent = run(project)
+    assert hooks(silent, "rip") and not events(silent, "RIP_TX") and not events(silent, "RIP_RX")
+    assert silent["metrics"]["delivered"] == 0
+    assert not any(e["data"]["medium"] == "ppp" for e in events(silent, "TX"))
+
+
+@pytest.mark.parametrize("protocol,role,callback,invalid", [
+    ("udp", "send", "on_encode", "action='send', raw=b'bad'"),
+    ("udp", "receive", "on_decode", "action='accept', src_port=1, dst_port=2, payload=b''"),
+    ("rip", "send", "on_advertise", "action='advertise', entries=[dict(prefix='10.9.9.0/24', metric=1)]"),
+    ("ethernet", "receive", "on_decode", "action='accept', src='02:00:00:00:00:01', "
+                                         "dst='02:00:00:00:00:02', ether_type=2048, payload=b''"),
+    ("ppp", "receive", "on_decode", "action='accept', payload=b'bad'"),
+])
+def test_semantically_invalid_values_are_rejected(protocol, role, callback, invalid):
+    project = load("campus")
+    choose(project, protocol, role, policy(callback, invalid))
+    with pytest.raises(WorkerError) as exc:
+        run(project)
+    assert exc.value.payload["code"] == "BAD_DECISION"
+    assert exc.value.payload["programId"] == f"lab-{protocol}-{role}"

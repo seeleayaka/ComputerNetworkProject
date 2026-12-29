@@ -71,20 +71,45 @@ def _checksum(raw: bytes) -> int:
     return total ^ 0xffff
 
 
-def _application(packet_id: int, size: int) -> bytes:
+def application(packet_id: int, size: int) -> bytes:
     # v1 examples inherit the appBytes sequence from src/lan.js at db0efed.
     return pack("!I", packet_id) + bytes((packet_id * 37 + i * 13) % 256 for i in range(4, size))
 
 
+def _pseudo(src_ip, dst_ip, size):
+    return IPv4Address(src_ip).packed + IPv4Address(dst_ip).packed + pack("!BBH", 0, 17, size)
+
+
+def udp(src_ip, dst_ip, src_port, dst_port, payload):
+    size = _UDP.size + len(payload)
+    raw = _UDP.pack(src_port, dst_port, size, 0) + payload
+    checksum = _checksum(_pseudo(src_ip, dst_ip, size) + raw) or 0xffff
+    return _UDP.pack(src_port, dst_port, size, checksum) + payload
+
+
+def read_udp(src_ip, dst_ip, raw):
+    if len(raw) < _UDP.size:
+        raise FrameError("udp_header")
+    src_port, dst_port, length, check = _UDP.unpack_from(raw)
+    if length != len(raw):
+        raise FrameError("udp_header")
+    if not check or _checksum(_pseudo(src_ip, dst_ip, length) + raw):
+        raise FrameError("udp_checksum")
+    return src_port, dst_port, raw[_UDP.size:]
+
+
+def check_application(ident, src_port, dst_port, payload):
+    if (src_port, dst_port) != (40000, 9000):
+        raise FrameError("udp_header")
+    if payload != application(ident, len(payload)):
+        raise FrameError("udp_payload")
+
+
 def datagram(src_ip: str, dst_ip: str, packet_id: int, ip_bytes: int, ttl: int, df: bool) -> bytes:
     src, dst = IPv4Address(src_ip).packed, IPv4Address(dst_ip).packed
-    size = ip_bytes - _IP.size
-    payload = _application(packet_id, size - _UDP.size)
-    pseudo = src + dst + pack("!BBH", 0, 17, size)
-    checksum = _checksum(pseudo + _UDP.pack(40000, 9000, size, 0) + payload) or 0xffff
-    udp = _UDP.pack(40000, 9000, size, checksum) + payload
+    data = udp(src_ip, dst_ip, 40000, 9000, application(packet_id, ip_bytes - 28))
     header = _IP.pack(0x45, 0, ip_bytes, packet_id, 0x4000 if df else 0, ttl, 17, 0, src, dst)
-    return header[:10] + pack("!H", _checksum(header)) + header[12:] + udp
+    return header[:10] + pack("!H", _checksum(header)) + header[12:] + data
 
 
 def read_datagram(raw: bytes, local_ip: str) -> tuple[str, int, int]:
@@ -100,12 +125,6 @@ def read_datagram(raw: bytes, local_ip: str) -> tuple[str, int, int]:
         raise FrameError("ipv4_destination")
     if flags & ~0x4000 or proto != 17:
         raise FrameError("unsupported_ipv4")
-    udp = raw[_IP.size:size]
-    sport, dport, length, check = _UDP.unpack_from(udp)
-    if (sport, dport, length) != (40000, 9000, len(udp)):
-        raise FrameError("udp_header")
-    if not check or _checksum(src + dst + pack("!BBH", 0, 17, length) + udp):
-        raise FrameError("udp_checksum")
-    if udp[_UDP.size:] != _application(ident, length - _UDP.size):
-        raise FrameError("udp_payload")
-    return str(IPv4Address(src)), ident, size
+    address = str(IPv4Address(src))
+    check_application(ident, *read_udp(address, local_ip, raw[_IP.size:size]))
+    return address, ident, size
