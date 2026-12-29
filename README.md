@@ -12,6 +12,7 @@
 | --- | --- | --- | --- |
 | [01　从空白搭建校园网](./labs/01-campus.md) | [06:07](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/01-campus.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/01-campus.zip) | 给 8 台设备接线。比较两种 MTU 下的改道、分片与重组。 |
 | [02　丢了同样的两包，怎样找出故障位置](./labs/02-diagnosis.md) | [03:47](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/02-diagnosis.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/02-diagnosis.zip) | 断开网线或改写 B 的 UDP 接收程序。逐包查出故障位置。 |
+| [03　两台主机争用同一出口，第二帧要等多久](./labs/03-queue.md) | [03:15](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/03-queue.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/03-queue.zip) | 两帧同时到达。手算并核对排队、发送和传播各占多久。 |
 
 ## 功能总览的章节
 
