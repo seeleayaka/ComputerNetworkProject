@@ -1,4 +1,5 @@
 """Ethernet, ARP and UDP adapted from lab/core f68dd4b probe_frames.py."""
+from binascii import unhexlify
 from ipaddress import IPv4Address
 from struct import Struct, iter_unpack, pack
 from typing import NamedTuple
@@ -98,21 +99,41 @@ def read_udp(src_ip, dst_ip, raw):
     return src_port, dst_port, raw[_UDP.size:]
 
 
-def check_application(ident, src_port, dst_port, payload):
-    if (src_port, dst_port) != (40000, 9000):
+def udp_application(ident, size, traffic=None):
+    """Return application arguments for the UDP service. RIP supplies its own."""
+    if traffic is None:
+        return 40000, 9000, application(ident, size)
+    if traffic["kind"] != "udp":
+        raise FrameError("traffic_kind")
+    if "payload" in traffic:
+        try:
+            payload = unhexlify(traffic["payload"])
+        except (TypeError, ValueError) as exc:
+            raise FrameError("udp_payload") from exc
+        if len(payload) != size:
+            raise FrameError("udp_payload")
+    else:
+        payload = application(ident, size)
+    return traffic["srcPort"], traffic["dstPort"], payload
+
+
+def check_application(ident, src_port, dst_port, payload, *, traffic=None):
+    source, target, expected = udp_application(ident, len(payload), traffic)
+    if (src_port, dst_port) != (source, target):
         raise FrameError("udp_header")
-    if payload != application(ident, len(payload)):
+    if payload != expected:
         raise FrameError("udp_payload")
 
 
-def datagram(src_ip: str, dst_ip: str, packet_id: int, ip_bytes: int, ttl: int, df: bool) -> bytes:
+def datagram(src_ip: str, dst_ip: str, packet_id: int, ip_bytes: int, ttl: int, df: bool,
+             *, traffic=None) -> bytes:
     src, dst = IPv4Address(src_ip).packed, IPv4Address(dst_ip).packed
-    data = udp(src_ip, dst_ip, 40000, 9000, application(packet_id, ip_bytes - 28))
+    data = udp(src_ip, dst_ip, *udp_application(packet_id, ip_bytes - 28, traffic))
     header = _IP.pack(0x45, 0, ip_bytes, packet_id, 0x4000 if df else 0, ttl, 17, 0, src, dst)
     return header[:10] + pack("!H", _checksum(header)) + header[12:] + data
 
 
-def read_datagram(raw: bytes, local_ip: str) -> tuple[str, int, int]:
+def read_datagram(raw: bytes, local_ip: str, *, traffic=None) -> tuple[str, int, int]:
     """Check through the application payload, ignoring Ethernet padding."""
     if len(raw) < _IP.size:
         raise FrameError("ipv4_length")
@@ -126,5 +147,5 @@ def read_datagram(raw: bytes, local_ip: str) -> tuple[str, int, int]:
     if flags & ~0x4000 or proto != 17:
         raise FrameError("unsupported_ipv4")
     address = str(IPv4Address(src))
-    check_application(ident, *read_udp(address, local_ip, raw[_IP.size:size]))
+    check_application(ident, *read_udp(address, local_ip, raw[_IP.size:size]), traffic=traffic)
     return address, ident, size
