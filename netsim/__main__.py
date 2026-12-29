@@ -28,6 +28,35 @@ def _provider_options(args):
     return {}
 
 
+def _read_results(args) -> int:
+    from netsim.report import compare, packet_csv, report
+    from netsim.wire import WireError
+    from netsim.wire.files import read_json
+
+    try:
+        first = read_json(args.result, result=True)
+        if args.command == "compare":
+            delta = compare(first, read_json(args.other, result=True))
+            sys.stdout.buffer.write(_json_line(delta))
+            return 0 if delta["equal"] else 1
+        project = read_json(args.project) if args.project else None
+        summary = report(first, project=project, seq=args.seq, link_id=args.link, route=args.route)
+        if args.csv:
+            data = packet_csv(summary)
+            with args.csv.open("xb") as output:
+                output.write(data)
+        sys.stdout.buffer.write(_json_line(summary))
+        return 0
+    except WireError as exc:
+        problem = dict(code=exc.code, path=exc.path, message=exc.message)
+    except FileExistsError:
+        problem = dict(code="OUTPUT_EXISTS", path=None, message="CSV 已存在，请使用新文件名")
+    except OSError:
+        problem = dict(code="IO", path=None, message="无法写入文件或标准输出")
+    sys.stderr.buffer.write(_json_line(problem))
+    return 2
+
+
 def _run(args) -> int:
     from netsim.service import app
     from netsim.wire.files import read_json
@@ -82,6 +111,16 @@ def main():
     check = commands.add_parser("check", help="检查工程装配和时序，不执行源码。省略工程时自检 D1 样例")
     check.add_argument("project", type=Path, nargs="?", metavar="PROJECT")
     viewer = configure(commands.add_parser("inspect", help="只读查看设备及其历史状态", allow_abbrev=False))
+    report = commands.add_parser("report", help="从回放复核逐包指标和故障时序", allow_abbrev=False)
+    report.add_argument("result", type=Path, metavar="RESULT")
+    report.add_argument("--project", type=Path, help="与本轮工程核对端口、连线、动作和流量")
+    report.add_argument("--seq", type=int, help="只汇总指定事件及以前的观测，0 为初始状态")
+    report.add_argument("--csv", type=Path, help="新建 UTF-8 逐包 CSV 文件")
+    report.add_argument("--link", help="按指定链路每次实际通断变化分组")
+    report.add_argument("--route", nargs=2, metavar=("NODE", "PREFIX"), help="关注指定节点的路由前缀")
+    compare = commands.add_parser("compare", help="对比两轮回放，忽略 runId", allow_abbrev=False)
+    compare.add_argument("result", type=Path, metavar="FIRST")
+    compare.add_argument("other", type=Path, metavar="SECOND")
     serve = commands.add_parser("serve", help="启动本机服务，默认仅回放样例", allow_abbrev=False)
     run = commands.add_parser("run", help="在独立进程中运行已审核的本机工程", allow_abbrev=False)
     run.add_argument("project", type=Path, metavar="PROJECT")
@@ -92,6 +131,8 @@ def main():
         command.add_argument("--stack", choices=("probe", "protocols"),
                              help="可信运行时默认使用同网段 probe。protocols 使用本机 C 组实现")
     args = parser.parse_args()
+    if args.command in ("report", "compare"):
+        return _read_results(args)
     if args.command == "inspect":
         return inspect(args, viewer)
     if args.command == "check":

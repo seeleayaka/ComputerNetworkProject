@@ -1,0 +1,179 @@
+"""Offline observation of v1 results. Never instantiate policies or rerun a project."""
+from copy import deepcopy
+import csv
+from io import StringIO
+from itertools import zip_longest
+from ipaddress import IPv4Network
+
+from netsim.hardware.observe import verify_project
+from netsim.wire import WireError, validate_message
+
+_COLUMNS = ("traceId", "flowId", "ordinal", "sentMs", "doneMs", "status", "reason", "fragments", "path")
+
+
+def _payload(message):
+    validate_message(message)
+    if message["type"] != "run.completed":
+        raise WireError(None, "仅支持完整的 run.completed 信封")
+    return message["payload"]
+
+
+def _window(start, seq, state):
+    return dict(startMs=start, startSeq=seq, up=state["up"], epoch=state["epoch"],
+                sent=0, delivered=0, lost=0, pending=0,
+                firstDeliveryMs=None, firstRouteSeq=None, routeDelayMs=None)
+
+
+def _active(route):
+    if route is None or route["metric"] >= 16:
+        return None
+    return route["via"], route["portId"]
+
+
+def report(message, *, project=None, seq=None, link_id=None, route=None):
+    """Aggregate only the visible prefix. Group outcomes by injection, not arrival."""
+    result = _payload(message)
+    if project is not None:
+        verify_project(project, result)
+    events, initial = result["events"], result["initial"]
+    if seq is None:
+        seq = len(events)
+    if type(seq) is not int or not 0 <= seq <= len(events):
+        raise WireError(None, f"游标须为 0 到 {len(events)} 之间的整数")
+    windows, routes = [], []
+    if link_id is not None:
+        if link_id not in initial["links"]:
+            raise WireError(None, "指定链路不存在")
+        windows.append(_window(0, 0, initial["links"][link_id]))
+    if route is not None:
+        node, prefix = route
+        if node not in initial["nodes"]:
+            raise WireError(None, "指定路由设备不存在")
+        try:
+            if str(IPv4Network(prefix)) != prefix:
+                raise ValueError
+        except ValueError:
+            raise WireError(None, "路由前缀需要 IPv4 网络号和前缀长度") from None
+        for row in initial["nodes"][node]["routes"]:
+            if row["prefix"] == prefix:
+                routes.append(dict(seq=0, tMs=0, after=deepcopy(row), reason="initial"))
+
+    packets, sent_in, flying = {}, {}, {}
+    paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
+    splits, joins = [], []
+    for event in events[:seq]:
+        kind, data, key = event["kind"], event["data"], event["traceId"]
+        now, number = event["tMs"], event["seq"]
+        if kind == "LINK" and data["linkId"] == link_id:
+            windows.append(_window(now, number, data))
+        elif kind == "ROUTE" and route and event["nodeId"] == node and data["prefix"] == prefix:
+            routes.append(dict(seq=number, tMs=now, after=deepcopy(data["after"]), reason=data["reason"]))
+            if (len(windows) > 1 and windows[-1]["firstRouteSeq"] is None
+                    and _active(data["after"]) is not None and _active(data["before"]) != _active(data["after"])):
+                windows[-1].update(firstRouteSeq=number, routeDelayMs=now - windows[-1]["startMs"])
+        elif kind == "TX":
+            flying[data["frameId"]] = number
+        elif kind in ("RX", "WIRE_DROP"):
+            flying.pop(data["frameId"], None)
+        elif kind == "SEND":
+            packets[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
+                                sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[])
+            if windows:
+                sent_in[key] = windows[-1]
+                windows[-1]["sent"] += 1
+                windows[-1]["pending"] += 1
+        elif kind == "SPLIT":
+            packets[key]["fragments"] += len(data["headersOut"])
+            splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
+                               egress=data["egress"], mtu=data["mtu"],
+                               headers=[{k: h[k] for k in ("len", "offset", "mf", "ident")}
+                                        for h in data["headersOut"]]))
+        elif kind == "REASSEMBLED":
+            joins.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
+                              parentSeq=event["parentSeq"], relatedSeq=list(data.get("relatedSeq", [])),
+                              payloadBytes=data["payloadBytes"]))
+        elif kind in ("DELIVER", "LOST"):
+            status = "delivered" if kind == "DELIVER" else "lost"
+            packets[key].update(doneMs=now, status=status, reason=data.get("reason"), path=list(paths[key]))
+            if windows:
+                window = sent_in[key]
+                window["pending"] -= 1
+                window[status] += 1
+                if kind == "DELIVER" and window["firstDeliveryMs"] is None:
+                    window["firstDeliveryMs"] = now
+
+    rows = list(packets.values())
+    counts = {status: sum(row["status"] == status for row in rows)
+              for status in ("delivered", "lost", "pending")}
+    metrics = dict(sent=len(rows), **counts, fragments=sum(row["fragments"] for row in rows), packets=rows)
+    return dict(build=result["build"], runId=message["runId"], seq=seq,
+                tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
+                inFlightTxSeq=list(flying.values()), splits=splits, reassembled=joins,
+                linkId=link_id, windows=windows, routes=routes)
+
+
+def _cell(value):
+    if isinstance(value, list):
+        return " -> ".join(value)
+    if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
+                                   or value.startswith(("\t", "\r", "\n"))):
+        # Editable explanations and imported IDs must remain text in Excel.
+        return "'" + value
+    return value
+
+
+def packet_csv(summary):
+    """UTF-8 CSV with one row per original, blank fields until observed."""
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(_COLUMNS)
+    for packet in summary["metrics"]["packets"]:
+        writer.writerow([_cell(packet[key]) for key in _COLUMNS])
+    return buffer.getvalue().encode("utf-8")
+
+
+def _difference(a, b, path):
+    if type(a) is type(b) and isinstance(a, dict):
+        for field in sorted(a.keys() | b.keys()):
+            key = f"{path}/{field}"
+            if field not in a or field not in b:
+                return key
+            if (diff := _difference(a[field], b[field], key)) is not None:
+                return diff
+    elif type(a) is type(b) and isinstance(a, list):
+        for i, (x, y) in enumerate(zip(a, b)):
+            if (diff := _difference(x, y, f"{path}/{i}")) is not None:
+                return diff
+        if len(a) != len(b):
+            return f"{path}/{min(len(a), len(b))}"
+    elif type(a) is not type(b) or a != b:
+        return path
+    return None
+
+
+def compare(first, second):
+    """Report the first observable discrepancy, ignoring envelope run IDs."""
+    a, b = _payload(first), _payload(second)
+    diff = _difference(a["initial"], b["initial"], "/initial")
+    seq = None
+    if diff is None:
+        for i, (left, right) in enumerate(zip_longest(a["events"], b["events"])):
+            if left != right:
+                diff = _difference(left, right, f"/events/{i}")
+                seq = i + 1
+                break
+    if diff is None:
+        for key in ("metrics", "endMs", "build", "warnings"):
+            if (diff := _difference(a[key], b[key], "/" + key)) is not None:
+                break
+
+    def index(payload):
+        return {(p["flowId"], p["ordinal"]): p for p in payload["metrics"]["packets"]}
+
+    left, right = index(a), index(b)
+    changed = []
+    for key in sorted(left.keys() | right.keys()):
+        x, y = left.get(key), right.get(key)
+        if x is None or y is None or any(x[k] != y[k] for k in _COLUMNS[3:]):
+            changed.append(dict(flowId=key[0], ordinal=key[1], before=x, after=y))
+    return dict(equal=diff is None, firstSeq=seq, path=diff, changedPackets=changed)
