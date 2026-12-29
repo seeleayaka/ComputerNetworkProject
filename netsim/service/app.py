@@ -26,6 +26,11 @@ BUILD = "d1-synthetic"
 EXAMPLES = CONTRACTS / "examples"
 
 
+def server_options():
+    return dict(host=HOST, port=PORT, workers=1, proxy_headers=False,
+                ws_max_size=LIMITS["maxInputBytes"], access_log=False)
+
+
 def sample(name):
     return loads_json((EXAMPLES / name).read_text(encoding="utf-8"))
 

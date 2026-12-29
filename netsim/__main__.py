@@ -106,6 +106,14 @@ class _Parser(argparse.ArgumentParser):
 def main():
     from netsim.hardware.__main__ import configure, inspect
 
+    if len(sys.argv) == 1 and getattr(sys, "frozen", False):
+        from netsim.hardware import CONTRACTS
+
+        if (CONTRACTS.parents[1] / "studio/dist/index.html").is_file():
+            from netsim.service.desktop import launch
+
+            return launch()
+
     parser = _Parser(description="Python 网络实验平台", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="检查工程装配和时序，不执行源码。省略工程时自检 D1 样例")
@@ -170,8 +178,8 @@ def main():
               "| events:", len(response["payload"]["events"]))
     elif args.command == "serve":
         import uvicorn
-        from netsim.service.app import HOST, PORT, create_app
-        from netsim.wire import LIMITS, WireError
+        from netsim.service.app import create_app, server_options
+        from netsim.wire import WireError
 
         if args.stack and not args.trusted_local:
             parser.error("指定协议栈须显式传入 --trusted-local")
@@ -179,8 +187,7 @@ def main():
             server = create_app(trusted_local=args.trusted_local, **_provider_options(args))
         except WireError as exc:
             parser.error(exc.message)
-        uvicorn.run(server, host=HOST, port=PORT, workers=1, proxy_headers=False,
-                    ws_max_size=LIMITS["maxInputBytes"], access_log=False)
+        uvicorn.run(server, **server_options())
     else:
         return _run(args)
     return 0
