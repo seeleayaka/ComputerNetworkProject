@@ -1,5 +1,6 @@
 """Exercise application flows through the real virtual clock, links and callbacks."""
 from dataclasses import replace
+import json
 
 import pytest
 
@@ -9,6 +10,8 @@ from netsim.api.testing import RecordingContext
 if not hasattr(Registry, "support_traffic"):
     pytest.skip("requires A's traffic-aware runner", allow_module_level=True)
 
+from netsim.hardware import CONTRACTS
+from netsim.report import report
 from protocols import echo, ppp, wire
 from protocols.distance import GROUP
 from protocols.echo import Echo
@@ -38,6 +41,35 @@ def ethernet_ip(result):
                 yield e, Packet.parse(frame.payload)
 
 
+def echo_stats(project, result):
+    message = dict(v=1, type="run.completed", runId="services", payload=result)
+    return {probe["flowId"]: (probe["phase"], probe["rttMs"])
+            for probe in report(message, project=project)["echoes"]}
+
+
+def test_services_contract_on_the_wire_with_and_without_protocol_programs():
+    project = json.loads((CONTRACTS / "experiments/services.project.json").read_bytes())
+    default = run(project)
+    udp, request, reply, quiet = [ip for _, ip in ethernet_ip(default)]
+    assert wire.read_udp(udp.src, udp.dst, udp.data) == (12001, 5300, b"Lab!")
+    assert Echo.decode(request.data) == (echo.REQUEST, Echo.request(2, 32))
+    assert Echo.decode(reply.data) == (echo.REPLY, Echo.request(2, 32))
+    assert Echo.decode(quiet.data) == (echo.REQUEST, Echo.request(3, 32))
+    assert echo_stats(project, default) == {"ping": ("returned", 102), "quiet": ("ignored", None)}
+
+    def transmissions(result):
+        return [(e["tMs"], e["nodeId"], e["portId"], e["data"]["frameHex"])
+                for e in events(result, "TX")]
+
+    project["protocols"] = standard_library()
+    programmed = run(project)
+    assert transmissions(programmed) == transmissions(default)
+    assert programmed["metrics"] == default["metrics"]
+    assert programmed["metrics"]["delivered"] == 3
+    assert {e["traceId"] for e in hooks(programmed, "udp")} == {"packet-1"}
+    assert not hooks(programmed, "icmp")
+
+
 @pytest.mark.parametrize("reply,cut", [(True, False), (False, False), (True, True)])
 def test_echo_direct_reply_silence_and_break_in_flight(reply, cut):
     project = echo_project(reply=reply)
@@ -46,6 +78,8 @@ def test_echo_direct_reply_silence_and_break_in_flight(reply, cut):
         project["actions"] = [dict(tMs=175, linkId="wire", up=False)]
     result = run(project)
     delivered, = events(result, "DELIVER")
+    expected = ("ignored", None) if not reply else ("reply", None) if cut else ("returned", 206)
+    assert echo_stats(project, result) == {"data": expected}
     assert (delivered["nodeId"], delivered["tMs"]) == ("H2", 154)
     assert result["metrics"]["delivered"] == 1 and not events(result, "LOST")
     assert result["metrics"]["packets"][0]["path"] == ["H1", "H2"]
@@ -113,6 +147,9 @@ def test_mixed_project_crosses_ppp_and_keeps_rip_independent():
     project = load("traffic")
     assert project == traffic_project()
     result = run(project)
+    assert echo_stats(project, result) == {
+        "ping": ("returned", 934), "expired": ("lost", None),
+        "split": ("returned", 1046), "quiet": ("ignored", None)}
     assert [p["status"] for p in result["metrics"]["packets"]] == [
         "delivered", "delivered", "lost", "delivered", "delivered", "delivered"]
     assert phases(result, "packet-3") == ["request"]
@@ -140,6 +177,50 @@ def test_mixed_project_crosses_ppp_and_keeps_rip_independent():
     udp = [e["data"]["outputs"] for e in hooks(result, "udp", "receive") if e["nodeId"] == "PC-B"]
     assert [(p["src_port"], p["dst_port"], bytes.fromhex(p["payload"])) for p in udp] == [
         (12001, 5300, b"NetLab\x00\x7d\x7e"), (12001, 5300, wire.application(6, 100))]
+
+
+@pytest.mark.parametrize("drop,phase,rtt,joined", [
+    (None, "returned", 1000, ["PC-B", "PC-A"]),
+    ("R2", "lost", None, []),
+    ("R3", "reply", None, ["PC-B"]),
+])
+def test_ppp_fragment_loss_distinguishes_the_two_echo_directions(drop, phase, rtt, joined):
+    project = load("traffic")
+    # Both directions cross the R2-R3 cable at MTU 620 after the primary link fails.
+    next(p for n in project["nodes"] if n["id"] == "R3"
+         for p in n["ports"] if p["id"] == "ppp23")["mtu"] = 620
+    if drop:
+        project["settings"]["dropOnce"] = dict(flowId="split", ordinal=1, nodeId=drop,
+                                                portId="ppp23", fragmentIndex=2)
+    result = run(project)
+
+    def trace(kind):
+        return [e for e in events(result, kind) if e["traceId"] == "packet-4"]
+
+    assert echo_stats(project, result)["split"] == (phase, rtt)
+    assert [e["nodeId"] for e in trace("REASSEMBLED")] == joined
+    assert [e["nodeId"] for e in trace("DELIVER")] == ([] if drop == "R2" else ["PC-B"])
+    assert [e["nodeId"] for e in trace("SPLIT")] == (["R2"] if drop == "R2" else ["R2", "R3"])
+    assert bool(trace("LOST")) == (drop == "R2")
+    if drop:
+        lost, = trace("WIRE_DROP")
+        assert lost["data"]["reason"] == "injected"
+        timeout, = trace("DROP")
+        assert timeout["data"]["reason"] == "reassembly_timeout"
+        assert timeout["nodeId"] == ("PC-B" if drop == "R2" else "PC-A")
+
+
+def test_fragmented_udp_using_port_520_is_still_application_data():
+    project = load("traffic")
+    body = (bytes(range(256)) * 6)[:1472]
+    project["flows"][3]["traffic"] = dict(kind="udp", srcPort=520, dstPort=520, payload=body.hex())
+    result = run(project)
+    assert result["metrics"]["packets"][3]["status"] == "delivered"
+    assert not phases(result, "packet-4")
+    delivery, = [e for e in hooks(result, "udp", "receive") if e["traceId"] == "packet-4"]
+    assert delivery["nodeId"] == "PC-B"
+    assert delivery["data"]["outputs"]["payload"] == body.hex()
+    assert not any(e["traceId"] == "packet-4" for e in hooks(result, "rip"))
 
 
 def test_mixed_flows_share_cold_arp_but_keep_their_own_ports_and_payload():
