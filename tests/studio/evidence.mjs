@@ -92,6 +92,19 @@ const captured = [
     const { patch, prefix } = installation(events, 'install').data;
     patch[0].value.find(r => r.prefix === prefix).metric = 15;
   }],
+  ['RIP 忽略后仍安装', events => {
+    const e = events[installation(events, 'install').parentSeq - 1];
+    const row = e.data.entries.find(r => r.action === 'install');
+    row.action = 'ignore';
+    row.decisionMetric = null;
+  }],
+  ['RIP 缺少路由表补丁', events => { installation(events, 'install').data.patch = []; }],
+  ['ROUTE 连续更新时暗改前一条路由', events => {
+    const e = events.find((e, i) => e.kind === 'ROUTE' && events[i - 1].kind === 'ROUTE' &&
+      events[i - 1].nodeId === e.nodeId && events[i - 1].data.prefix !== e.data.prefix);
+    const prefix = events[e.seq - 2].data.prefix;
+    e.data.patch.find(p => p.path.endsWith('/routes')).value.find(r => r.prefix === prefix).metric = 11;
+  }],
   ['调用时间不符', events => { query(events).data.inputs.now_ms++; }],
   ['程序摘要不符', (_, result) => { result.sourceDigests[Object.keys(result.sourceDigests)[0]] = '0'.repeat(64); }],
 ];

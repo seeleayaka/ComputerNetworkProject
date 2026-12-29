@@ -217,19 +217,19 @@ function routes(e, events) {
     const update = events[parent];
     requireEvent(sameCall(update, e) && update.kind === 'ROUTE' && update.parentSeq === parent &&
       update.data.causeSeq === parent && update.data.prefix === row.prefix, e, 'RIP 决策缺少对应的本机路由更新');
-    const { before, after, patch } = update.data;
+    const { before, after } = update.data;
     const current = before ? { prefix: before.prefix, metric: before.metric, via: before.via,
       port: before.portId, direct: before.direct } : null;
     requireEvent(equalJSON(current, row.inputs.current), e, 'RIP 采集与更新前的路由不符');
     const metric = row.action === 'refresh' && before ? before.metric : row.decisionMetric;
     requireEvent(after && after.prefix === row.prefix && !after.direct && after.portId === e.portId &&
       after.via === e.data.neighborIp && after.metric === metric, e, 'RIP 决策与实际安装的路由不符');
-    for (const { path, value } of patch) {
-      if (path === `/nodes/${e.nodeId}/routes`) {
-        requireEvent(equalJSON(value.filter(v => v.prefix === row.prefix), [after]), update, 'RIP 实装与路由补丁不符');
-      }
-    }
     parent = update.seq;
+  }
+  const next = events[parent];
+  if (next?.kind === 'ROUTE' && next.parentSeq === parent && next.nodeId === e.nodeId &&
+      next.traceId === e.traceId && next.tMs === e.tMs) {
+    requireEvent(false, next, 'RIP 实际更新多于决策，忽略条目不能安装路由');
   }
 }
 

@@ -5,6 +5,48 @@ import { unpack } from '../../studio/src/lessons.js';
 import { Replay } from '../../studio/src/replay.js';
 import { captureEvidence } from '../../studio/src/evidence.js';
 
+test('ROUTE 按初态逐前缀核对整表，顺序可变，其他前缀不能被覆盖、删除或复制', async () => {
+  const { project, message } = await unpack(recordings.campus);
+  const events = message.payload.events;
+  const i = events.findIndex((e, i) => e.kind === 'ROUTE' && events[i - 1].kind === 'ROUTE' &&
+    events[i - 1].nodeId === e.nodeId && events[i - 1].data.prefix !== e.data.prefix);
+  assert.ok(i > 0);
+  const { nodeId, data } = events[i], prior = events[i - 1].data.after;
+  const rows = data.patch.find(p => p.path === `/nodes/${nodeId}/routes`).value;
+  rows.reverse();
+  const good = new Replay(project, message);
+  assert.deepEqual(good.seek(i + 1).nodes[nodeId].routes, rows);
+  const index = rows.findIndex(row => row.prefix === prior.prefix);
+  assert.ok(index >= 0);
+  for (const change of [
+    r => { r[index].metric = 11; },
+    r => { r.splice(index, 1); },
+    r => { r[index] = r.find(v => v.prefix === data.prefix); },
+  ]) {
+    const copy = structuredClone(message);
+    change(copy.payload.events[i].data.patch.find(p => p.path.endsWith('/routes')).value);
+    assert.throws(() => new Replay(project, copy), /路由表补丁/);
+  }
+  const original = data.before;
+  data.before = null;
+  assert.throws(() => new Replay(project, message), /更新前的路由/);
+  data.before = original;
+  data.patch = [];
+  assert.throws(() => new Replay(project, message), /整表补丁/);
+});
+
+test('ROUTE 无变化可省略补丁，仍须引用同一原因', async () => {
+  const { project, message } = await unpack(recordings.campus);
+  const events = message.payload.events, end = events.at(-1);
+  const sample = events.findLast(e => e.kind === 'ROUTE' && e.data.after);
+  const route = sample.data.after;
+  events.push({ ...sample, seq: end.seq + 1, tMs: end.tMs, parentSeq: end.seq,
+    data: { ...sample.data, patch: [], before: route, causeSeq: end.seq } });
+  assert.doesNotThrow(() => new Replay(project, message));
+  events.at(-1).data.causeSeq = null;
+  assert.throws(() => new Replay(project, message), /原因与父事件/);
+});
+
 test('X-15 旧 UDP 回放允许乱序输出，拒绝重复偏移、截短和错向', async () => {
   const { project, message } = await unpack(recordings.campus);
   const { headerIn, headersOut } = message.payload.events.find(e => e.kind === 'SPLIT').data;
@@ -33,7 +75,7 @@ test('X-12 没有可编程以太网接收角色的预热调用可从 ARP 开始�
   assert.throws(() => captureEvidence(project, result), /解码证据/);
 });
 
-test('X-13 一次通告可连续安装、忽略和刷新，逐项核对前后路由、因果和对应前缀补丁', () => {
+test('X-13 一次通告可连续安装、忽略和刷新，逐项核对前后路由和因果', () => {
   const call = { traceId: 'control-1', nodeId: 'R1', portId: 'ppp12', tMs: 53 };
   const via = '10.0.12.2', portId = call.portId;
   const first = { prefix: '192.168.10.0/24', direct: false, via, portId, metric: 4 };
@@ -51,13 +93,18 @@ test('X-13 一次通告可连续安装、忽略和刷新，逐项核对前后路
     route(2, null, first), route(3, last, last)];
   const check = log => captureEvidence({}, { events: log, sourceDigests: {} });
   assert.doesNotThrow(() => check(events));
+  const ignored = structuredClone(events);
+  ignored[0].data.entries.at(-1).action = 'ignore';
+  assert.throws(() => check(ignored), /忽略条目/);
+  ignored[2].portId = 'ppp14';
+  assert.throws(() => check(ignored), /忽略条目/);
+  ignored[2].parentSeq = null;
+  assert.doesNotThrow(() => check(ignored));
   for (const mutate of [
     e => { e.data.causeSeq = 1; },
     e => { e.parentSeq = 1; },
     e => { e.data.after = { ...last, portId: 'ppp14' }; },
     e => { e.data.before = null; },
-    e => { e.data.patch[0].value.push(last); },
-    e => { e.data.patch[0].value.pop(); },
   ]) {
     const copy = structuredClone(events);
     mutate(copy[2]);

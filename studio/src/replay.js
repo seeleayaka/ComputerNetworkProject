@@ -34,6 +34,23 @@ function checkTables(node, key, rows, e) {
   }
 }
 
+// Each ROUTE replaces the entire table but may change only its own prefix.
+// Keep the independently derived rows, never the order supplied by the file.
+function checkRouteUpdate(table, e) {
+  const { prefix, before, after, patch = [] } = e.data;
+  const changes = patch.filter(item => item.path === `/nodes/${e.nodeId}/routes`);
+  requireAt(table && e.data.causeSeq === e.parentSeq, '路由更新的原因与父事件不符', e);
+  requireAt(equalJSON(table.get(prefix) ?? null, before), '更新前的路由与上一时刻不符', e);
+  requireAt(!after || after.prefix === prefix, '更新后的路由前缀不符', e);
+  if (!changes.length && equalJSON(before, after)) return;
+  requireAt(changes.length === 1, '路由更新缺少唯一的整表补丁', e);
+  if (after) table.set(prefix, after);
+  else table.delete(prefix);
+  const rows = changes[0].value;
+  requireAt(rows.length === table.size && new Set(rows.map(r => r.prefix)).size === table.size &&
+    rows.every(r => equalJSON(r, table.get(r.prefix))), '路由表补丁与本次更新不符或改动了其他前缀', e);
+}
+
 function checkActions(project, { initial, events }) {
   const links = new Map(project.links.map(l => [l.id, { up: l.up, epoch: 0 }]));
   const changes = events.filter(e => e.kind === 'LINK');
@@ -126,7 +143,7 @@ function verify(project, result) {
   const links = new Map(project.links.map(l => [l.id, l]));
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
   const frames = new Map(), busy = new Map(), sends = new Map(), done = new Map();
-  const traces = new Map(), control = new Set();
+  const traces = new Map(), control = new Set(), routeTables = new Map();
   for (const n of project.nodes) {
     const node = initial.nodes[n.id];
     assertKeys(node.ports, n.ports, n.id + ' 的端口');
@@ -137,6 +154,9 @@ function verify(project, result) {
       `${n.id} · ${port.id} 配置不符`);
     }
     for (const table of ['fdb', 'arp', 'routes', 'reassembly']) checkTables(node, table, node[table]);
+    const routes = new Map(node.routes.map(row => [row.prefix, row]));
+    requireAt(routes.size === node.routes.length, n.id + ' 初始路由前缀重复');
+    routeTables.set(n.id, routes);
   }
   for (const link of project.links) {
     for (const end of ends(link)) {
@@ -173,6 +193,7 @@ function verify(project, result) {
         const [, group, key, field] = path.split('/');
         expect(node && group === 'nodes' && key === nodeId &&
           ['arp', 'routes', 'fdb', 'reassembly'].includes(field), '无效的协议表补丁 ' + path);
+        expect(field !== 'routes' || kind === 'ROUTE', '路由表只能由 ROUTE 事件更新');
         checkTables(initial.nodes[key], field, value, e);
       }
     }
@@ -235,6 +256,7 @@ function verify(project, result) {
     } else if (kind === 'ROUTE') {
       expect((d.causeSeq === null || d.causeSeq < seq) &&
         [d.before, d.after].every(row => !row || hasPort(row.portId)), '路由原因或端口无效');
+      checkRouteUpdate(routeTables.get(nodeId), e);
     } else if (kind === 'SPLIT' || kind === 'FORWARD') {
       expect(hasPort(d.egress) && hasPort(d.ingress), '转发端口不存在');
       if (kind === 'SPLIT') {
