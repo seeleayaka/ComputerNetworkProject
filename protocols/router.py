@@ -1,6 +1,6 @@
 from ipaddress import IPv4Address, IPv4Network
 
-from . import echo, internet
+from . import echo, internet, services
 from .distance import DistanceVector, GROUP
 from .ip import Packet
 from .lan import Endpoint
@@ -9,7 +9,7 @@ from .lan import Endpoint
 class Router(DistanceVector, Endpoint):
     def __init__(self, ctx, bindings, settings):
         super().__init__(ctx, settings)
-        self.program = bindings["rip"]
+        self.program = bindings.get("rip")
         self.routes = {}
 
     def on_start(self):
@@ -72,6 +72,8 @@ class Router(DistanceVector, Endpoint):
         self.send_control(port, route["via"] or packet.src, reply)
 
     def send_control(self, port, target, packet):
+        if not services.enabled(self.ctx, "ipv4", "send", port.id):
+            return
         action, parts = internet.outgoing(self.ctx, packet, port, control=True)
         if action == "send":
             self.transmit(port, target, parts[0].encode())
@@ -90,6 +92,8 @@ class Router(DistanceVector, Endpoint):
                 internet.receive_error(self.ctx, port, packet)
             else:
                 self.drop("local_protocol")
+            return
+        if not services.enabled(self.ctx, "ipv4", "forward", port.id):
             return
         route = self.lookup(packet.dst)
         if not route:

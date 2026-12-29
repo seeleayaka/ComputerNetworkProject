@@ -42,6 +42,8 @@ class Endpoint:
                                        wire.IPV4, packet)
             return
         first = key not in self.pending
+        if first and not services.enabled(self.ctx, "arp", "initiator", port.id):
+            return
         queue = self.pending.setdefault(key, [])
         if packet:
             queue.append((self.ctx.capture(), packet))
@@ -52,9 +54,13 @@ class Endpoint:
         # ARP emits a control trace. Keep sibling fragments on the original
         # SPLIT trace even when the first transmission needs address resolution.
         with self.ctx.resume(self.ctx.capture()):
+            inputs = dict(local_ip=port.ip, target_ip=target)
             choice = services.decide(self.ctx, "arp", "initiator", "on_resolve",
-                                     port_id=port.id, local_ip=port.ip, target_ip=target)
-            if choice is not None and choice["action"] == "skip":
+                                     port_id=port.id, **inputs)
+            if choice is None:
+                services.observe(self.ctx, "arp", "initiator", "on_resolve", port.id, inputs,
+                                 action="request", reason="缓存未命中，广播查询下一跳")
+            elif choice["action"] == "skip":
                 self.arp_event(port, target, "request", "skipped")
                 return
             self.arp_event(port, target, "request", "sent")
@@ -67,9 +73,14 @@ class Endpoint:
             self.arp_event(port, target, op, "ignored")
             return
         role, callback = ("responder", "on_request") if op == "request" else ("initiator", "on_reply")
-        choice = services.decide(self.ctx, "arp", role, callback, port_id=port.id,
-                                 local_ip=port.ip, sender_ip=sender, sender_mac=frame.src)
-        if choice is not None and choice["action"] == "ignore":
+        if not services.allowed(self.ctx, "arp", role, port.id):
+            return
+        inputs = dict(local_ip=port.ip, sender_ip=sender, sender_mac=frame.src)
+        choice = services.decide(self.ctx, "arp", role, callback, port_id=port.id, **inputs)
+        if choice is None:
+            services.observe(self.ctx, "arp", role, callback, port.id, inputs,
+                             action="reply" if op == "request" else "accept", reason="目标为本机")
+        elif choice["action"] == "ignore":
             self.ctx.emit("ARP", dict(op=op, targetIp=target, portId=port.id, outcome="ignored"))
             return
         key = f"{port.id}:{sender}"
@@ -196,6 +207,8 @@ class Host(Endpoint):
             self.send_ip(port, target, packet)
 
     def send_ip(self, port, target, packet):
+        if not services.enabled(self.ctx, "ipv4", "send", port.id):
+            return
         action, parts = internet.outgoing(self.ctx, packet, port)
         if action == "drop":
             self.drop("ipv4_send_drop")

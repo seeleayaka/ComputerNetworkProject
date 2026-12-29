@@ -11,7 +11,7 @@ def _patch(ctx: DeviceContext, name: str, table: dict) -> list[dict]:
 
 class Switch:
     def __init__(self, ctx: DeviceContext, bindings: Bindings):
-        self.ctx, self.program = ctx, bindings["bridge"]
+        self.ctx, self.program = ctx, bindings.get("bridge")
         self.fdb: dict[str, dict] = {}
 
     def on_start(self):
@@ -25,6 +25,8 @@ class Switch:
             frame = services.receive_ethernet(self.ctx, port_id, raw)
         except wire.FrameError as exc:
             self.ctx.emit("DROP", {"reason": str(exc)})
+            return
+        if not services.enabled(self.ctx, "bridge", "forward", port_id) or self.program is None:
             return
         # The user's policy sees only the table as it was before this frame.
         header = dict(src=frame.src, dst=frame.dst, ether_type=frame.ether_type)

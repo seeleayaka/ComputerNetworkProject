@@ -52,7 +52,7 @@ def parse_response(packet, ctx=None, port_id=None):
         src, dst, data = (wire.read_udp(packet.src, packet.dst, packet.data) if ctx is None
                           else services.decode_udp(ctx, port_id, packet))
     except FrameError as exc:
-        if str(exc) == "udp_receive_drop":
+        if str(exc) in ("udp_receive_drop", "disabled_udp_receive"):
             raise
         raise FrameError("rip_udp") from exc
     if (src, dst) != (520, 520):
@@ -77,6 +77,8 @@ class DistanceVector:
         for port in self.ctx.ports.values():
             if port.medium != "ppp" or not port.up:
                 continue
+            if not services.allowed(self.ctx, "rip", "send", port.id):
+                continue
             routes = [route_snapshot(row) for _, row in sorted(self.routes.items())
                       if not (row["direct"] and self.ctx.ports[row["portId"]].medium == "ppp")]
             def verify(result):
@@ -85,11 +87,15 @@ class DistanceVector:
                                  and set(prefixes) <= {row["prefix"] for row in routes},
                                  "通告中有重复或本机没有的前缀")
 
+            inputs = dict(egress=port.id, neighbor_ip=GROUP, routes=routes)
             choice = services.decide(self.ctx, "rip", "send", "on_advertise", port_id=port.id,
-                                     validate=verify, egress=port.id, neighbor_ip=GROUP, routes=routes)
+                                     validate=verify, **inputs)
             if choice is None:
                 entries = [dict(prefix=r["prefix"], metric=16 if r["port"] == port.id else r["metric"])
                            for r in routes]
+                services.observe(self.ctx, "rip", "send", "on_advertise", port.id, inputs,
+                                 action="advertise" if entries else "skip", entries=entries,
+                                 reason="按出口执行毒性逆转" if entries else "没有可通告的网段")
             elif choice["action"] == "skip":
                 continue
             else:
@@ -110,7 +116,10 @@ class DistanceVector:
             raise FrameError("rip_interface")
         decisions = []
         changes = []
-        for entry in parse_response(packet, self.ctx, port.id):
+        entries = parse_response(packet, self.ctx, port.id)
+        if not services.allowed(self.ctx, "rip", "receive", port.id) or self.program is None:
+            return
+        for entry in entries:
             prefix = entry["prefix"]
             old = self.routes.get(prefix)
             current = route_snapshot(old) if old else None

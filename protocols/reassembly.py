@@ -1,7 +1,7 @@
 """Destination-only IPv4 reassembly. Half-open byte intervals, one fixed deadline."""
 from dataclasses import replace
 
-from . import internet
+from . import internet, services
 from .wire import FrameError
 
 
@@ -51,6 +51,7 @@ class Receiver:
             self.ctx.emit("DROP", dict(reason="reassembly_timeout"))
 
     def receive(self, packet, port_id=None):
+        services.require_receive(self.ctx, "ipv4", port_id)
         if not packet.mf and not packet.offset:
             return internet.receive(self.ctx, port_id, packet, (), packet)
         key = f"reasm:{packet.src}:{packet.dst}:{packet.protocol}:{packet.ident}"

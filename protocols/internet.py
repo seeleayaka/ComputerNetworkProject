@@ -62,10 +62,16 @@ def outgoing(ctx, packet, out, *, ingress=None, route=None, control=False):
     if choice is not None:
         return choice["action"], parts
     if ttl <= 0:
-        return "ttl_exceeded", []
-    if packet.df and oversized:
-        return "need_fragment", []
-    return "send", replace(packet, ttl=ttl).fragments(out.mtu)
+        action, reason = "ttl_exceeded", "转发时 TTL 耗尽"
+    elif packet.df and oversized:
+        action, reason = "need_fragment", "超过出口 MTU 且禁止分片"
+    else:
+        parts = replace(packet, ttl=ttl).fragments(out.mtu)
+        action, reason = "send", "按出口 MTU 分片" if len(parts) > 1 else "符合出口 MTU"
+    if getattr(ctx, "capture_builtins", False):
+        services.observe(ctx, "ipv4", role, "on_" + role, ingress or out.id, values,
+                         action=action, packets=[part.encode() for part in parts], reason=reason)
+    return action, parts
 
 
 def receive(ctx, port_id, packet, previous, complete):
@@ -78,9 +84,14 @@ def receive(ctx, port_id, packet, previous, complete):
             services.require(complete is None, "分片已经收齐")
 
     pieces = [dict(offset=p.offset, mf=p.mf, payload=p.data) for p in previous]
+    inputs = dict(header=header(packet), payload=packet.data, pieces=pieces)
     choice = services.decide(ctx, "ipv4", "receive", "on_receive", port_id=port_id,
-                             validate=verify, header=header(packet), payload=packet.data, pieces=pieces)
+                             validate=verify, **inputs)
     if choice is None:
+        services.observe(ctx, "ipv4", "receive", "on_receive", port_id, inputs,
+                         action="deliver" if complete else "wait",
+                         payload=complete.data if complete else None,
+                         reason="报文完整" if complete else "等待剩余分片")
         return complete
     if choice["action"] == "drop":
         raise wire.FrameError("ipv4_receive_drop")
@@ -90,15 +101,19 @@ def receive(ctx, port_id, packet, previous, complete):
 
 
 def error_packet(ctx, out, packet, kind, code, mtu):
+    if not services.allowed(ctx, "icmp", "send", out.id):
+        return None
     reference = packet.icmp(out.ip, kind, code, mtu)
 
     def verify(result):
         if result["action"] == "send":
             services.require(result["raw"] == reference.data, "差错类型、引用原报或校验和错误")
 
-    choice = services.decide(ctx, "icmp", "send", "on_error", port_id=out.id, validate=verify,
-                             type=kind, code=code, mtu=mtu, original=reference.data[8:])
+    inputs = dict(type=kind, code=code, mtu=mtu, original=reference.data[8:])
+    choice = services.decide(ctx, "icmp", "send", "on_error", port_id=out.id, validate=verify, **inputs)
     if choice is None:
+        services.observe(ctx, "icmp", "send", "on_error", out.id, inputs,
+                         action="send", raw=reference.data, reason="生成差错并引用原报")
         return reference
     if choice["action"] == "drop":
         return None
@@ -106,9 +121,13 @@ def error_packet(ctx, out, packet, kind, code, mtu):
 
 
 def receive_error(ctx, port, packet):
+    services.require_receive(ctx, "icmp", port.id)
     data = packet.read_error()
-    choice = services.decide(ctx, "icmp", "receive", "on_receive", port_id=port.id,
-                             type=data["type"], code=data["code"], mtu=data["mtu"], original=packet.data[8:])
-    if choice is not None and choice["action"] == "ignore":
+    inputs = dict(type=data["type"], code=data["code"], mtu=data["mtu"], original=packet.data[8:])
+    choice = services.decide(ctx, "icmp", "receive", "on_receive", port_id=port.id, **inputs)
+    if choice is None:
+        services.observe(ctx, "icmp", "receive", "on_receive", port.id, inputs,
+                         action="accept", reason="差错报文校验通过")
+    elif choice["action"] == "ignore":
         raise wire.FrameError("icmp_ignored")
     ctx.emit("ICMP", data)

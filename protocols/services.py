@@ -20,6 +20,30 @@ def require(condition, message):
         raise BadDecision(message)
 
 
+def allowed(ctx, protocol, role, port_id):
+    """Ask once at the actual entry point. A refusal already records PROTOCOL_OFF."""
+    check = getattr(ctx, "allow_protocol", None)
+    return check is None or check(protocol, role, port_id=port_id)
+
+
+def enabled(ctx, protocol, role, port_id):
+    if allowed(ctx, protocol, role, port_id):
+        return True
+    ctx.emit("DROP", dict(reason=f"disabled_{protocol}_{role}"))
+    return False
+
+
+def require_receive(ctx, protocol, port_id):
+    # Endpoint.on_frame and Switch.on_frame own the single DROP on receive.
+    if not allowed(ctx, protocol, "receive", port_id):
+        raise wire.FrameError(f"disabled_{protocol}_receive")
+
+
+def observe(ctx, protocol, role, callback, port_id, inputs, **result):
+    if getattr(ctx, "capture_builtins", False):
+        ctx.observe_builtin(protocol, role, callback, inputs=inputs, result=result, port_id=port_id)
+
+
 def decide(ctx, protocol, role, callback, *, port_id=None, validate=None, **inputs):
     if not EXPLICIT:
         return None
@@ -34,6 +58,45 @@ def decide(ctx, protocol, role, callback, *, port_id=None, validate=None, **inpu
                       validate=checked if validate else None, **inputs)
 
 
+def _encode(ctx, protocol, port_id, inputs, verify, native):
+    if not enabled(ctx, protocol, "send", port_id):
+        return None
+    choice = decide(ctx, protocol, "send", "on_encode", port_id=port_id, validate=verify, **inputs)
+    if choice is None:
+        raw = native()
+        observe(ctx, protocol, "send", "on_encode", port_id, inputs,
+                action="send", raw=raw, reason="完成封装与校验")
+        return raw
+    if choice["action"] == "drop":
+        ctx.emit("DROP", dict(reason=f"{protocol}_send_drop"))
+        return None
+    return choice["raw"]
+
+
+def _decode(ctx, protocol, port_id, inputs, fields, native, unpack, error):
+    require_receive(ctx, protocol, port_id)
+
+    def verify(result):
+        if result["action"] == "accept":
+            require(unpack(result) == native(), error)
+
+    choice = decide(ctx, protocol, "receive", "on_decode", port_id=port_id, validate=verify, **inputs)
+    if choice is not None:
+        if choice["action"] == "drop":
+            raise wire.FrameError(f"{protocol}_receive_drop")
+        return unpack(choice)
+    try:
+        decoded = native()
+    except wire.FrameError as exc:
+        observe(ctx, protocol, "receive", "on_decode", port_id, inputs,
+                action="drop", reason=str(exc), **dict.fromkeys(fields))
+        raise
+    if getattr(ctx, "capture_builtins", False):
+        observe(ctx, protocol, "receive", "on_decode", port_id, inputs,
+                action="accept", reason="校验通过", **dict(zip(fields, decoded, strict=True)))
+    return decoded
+
+
 def send_ethernet(ctx, port_id, dst, src, ether_type, payload, *, forwarded=None):
     """A transparent switch preserves the exact input bytes unless re-encoding."""
     def verify(result):
@@ -43,16 +106,11 @@ def send_ethernet(ctx, port_id, dst, src, ether_type, payload, *, forwarded=None
                     and len(frame.payload) == max(46, len(payload)) and frame.payload.startswith(payload),
                     "以太网帧头或载荷与上层提交不符")
 
-    choice = decide(ctx, "ethernet", "send", "on_encode", port_id=port_id, validate=verify,
-                    src=src, dst=dst, ether_type=ether_type, payload=payload)
-    if choice is None:
-        raw = forwarded if forwarded is not None else wire.ethernet(dst, src, ether_type, payload)
-    elif choice["action"] == "drop":
-        ctx.emit("DROP", dict(reason="ethernet_send_drop"))
-        return
-    else:
-        raw = choice["raw"]
-    ctx.send(port_id, raw)
+    inputs = dict(src=src, dst=dst, ether_type=ether_type, payload=payload)
+    raw = _encode(ctx, "ethernet", port_id, inputs, verify,
+                  lambda: forwarded if forwarded is not None else wire.ethernet(dst, src, ether_type, payload))
+    if raw is not None:
+        ctx.send(port_id, raw)
 
 
 def receive_ethernet(ctx, port_id, raw):
@@ -60,17 +118,8 @@ def receive_ethernet(ctx, port_id, raw):
         return wire.Ethernet(result["dst"].lower(), result["src"].lower(),
                              result["ether_type"], result["payload"])
 
-    def verify(result):
-        if result["action"] == "accept":
-            require(decoded(result) == wire.read_ethernet(raw), "以太网解码结果与帧不符")
-
-    choice = decide(ctx, "ethernet", "receive", "on_decode", port_id=port_id,
-                    validate=verify, raw=raw)
-    if choice is None:
-        return wire.read_ethernet(raw)
-    if choice["action"] == "drop":
-        raise wire.FrameError("ethernet_receive_drop")
-    return decoded(choice)
+    return _decode(ctx, "ethernet", port_id, dict(raw=raw), wire.Ethernet._fields,
+                   lambda: wire.read_ethernet(raw), decoded, "以太网解码结果与帧不符")
 
 
 def send_ppp(ctx, port_id, payload):
@@ -78,24 +127,16 @@ def send_ppp(ctx, port_id, payload):
         if result["action"] == "send":
             require(ppp.decode(result["raw"]) == payload, "PPP 编码改变了 IP 报文")
 
-    choice = decide(ctx, "ppp", "send", "on_encode", port_id=port_id, validate=verify, payload=payload)
-    if choice is not None and choice["action"] == "drop":
-        ctx.emit("DROP", dict(reason="ppp_send_drop"))
-        return
-    ctx.send(port_id, ppp.encode(payload) if choice is None else choice["raw"])
+    raw = _encode(ctx, "ppp", port_id, dict(payload=payload), verify, lambda: ppp.encode(payload))
+    if raw is not None:
+        ctx.send(port_id, raw)
 
 
 def receive_ppp(ctx, port_id, raw):
-    def verify(result):
-        if result["action"] == "accept":
-            require(result["payload"] == ppp.decode(raw), "PPP 解码结果与帧不符")
-
-    choice = decide(ctx, "ppp", "receive", "on_decode", port_id=port_id, validate=verify, raw=raw)
-    if choice is None:
-        return ppp.decode(raw)
-    if choice["action"] == "drop":
-        raise wire.FrameError("ppp_receive_drop")
-    return choice["payload"]
+    payload, = _decode(ctx, "ppp", port_id, dict(raw=raw), ("payload",),
+                       lambda: (ppp.decode(raw),), lambda result: (result["payload"],),
+                       "PPP 解码结果与帧不符")
+    return payload
 
 
 def encode_udp(ctx, port_id, src, dst, src_port, dst_port, payload):
@@ -104,29 +145,16 @@ def encode_udp(ctx, port_id, src, dst, src_port, dst_port, payload):
             require(wire.read_udp(src, dst, result["raw"]) == (src_port, dst_port, payload),
                     "UDP 报文与提交的端口或数据不符")
 
-    choice = decide(ctx, "udp", "send", "on_encode", port_id=port_id, validate=verify,
-                    src_ip=src, dst_ip=dst, src_port=src_port, dst_port=dst_port, payload=payload)
-    if choice is None:
-        return wire.udp(src, dst, src_port, dst_port, payload)
-    if choice["action"] == "drop":
-        ctx.emit("DROP", dict(reason="udp_send_drop"))
-        return None
-    return choice["raw"]
+    inputs = dict(src_ip=src, dst_ip=dst, src_port=src_port, dst_port=dst_port, payload=payload)
+    return _encode(ctx, "udp", port_id, inputs, verify,
+                   lambda: wire.udp(src, dst, src_port, dst_port, payload))
 
 
 def decode_udp(ctx, port_id, packet):
     def decoded(result):
         return result["src_port"], result["dst_port"], result["payload"]
 
-    def verify(result):
-        if result["action"] == "accept":
-            require(decoded(result) == wire.read_udp(packet.src, packet.dst, packet.data),
-                    "UDP 解码结果与报文不符")
-
-    choice = decide(ctx, "udp", "receive", "on_decode", port_id=port_id, validate=verify,
-                    src_ip=packet.src, dst_ip=packet.dst, raw=packet.data)
-    if choice is None:
-        return wire.read_udp(packet.src, packet.dst, packet.data)
-    if choice["action"] == "drop":
-        raise wire.FrameError("udp_receive_drop")
-    return decoded(choice)
+    inputs = dict(src_ip=packet.src, dst_ip=packet.dst, raw=packet.data)
+    return _decode(ctx, "udp", port_id, inputs, ("src_port", "dst_port", "payload"),
+                   lambda: wire.read_udp(packet.src, packet.dst, packet.data), decoded,
+                   "UDP 解码结果与报文不符")
