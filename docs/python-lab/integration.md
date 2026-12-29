@@ -80,10 +80,14 @@ $r = & $py -m netsim report campus-run.json --project $campus --link L14 --route
 $r.windows
 $r.routes
 $r.splits
+$r.fragmentRx
 $r.reassembled
+$r.losses
 ```
 
 按实际 LINK 事件分段，以 SEND 所在时段归属原报。`firstDeliveryMs` 为该组最先成功交付的绝对时间，可以在下一时段。`routeDelayMs` 是本时段起点到指定前缀首次切换或恢复有效下一跳的间隔。单纯刷新、失效和同一下一跳的度量更新不算改道。未观察到则为 null。该时间关系本身不能证明因果，需结合 ROUTE.causeSeq、RIP_RX 和实际经过的节点检查。重组记录使用 parentSeq 指向直接原因，relatedSeq 可追溯同一原报的其他入帧。
+
+`fragmentRx` 按原报列出目的网卡收到的 IPv4 分片。每个 receipts 条目用 seq 和 txSeq 指向实际 RX 和对应 TX。按 v1 的 Ethernet、20 B IPv4 首部和 UDP 格式核对两端地址与标识，使用偏移乘 8 计算数据区间。unseenRanges 是当前游标尚未在目的网卡观察到的半开区间，例如 `[[600,1200]]` 表示第 600 到 1199 字节。空缺可能仍在路上。收齐时仍应等到 REASSEMBLED 再展示重组完成，等到 DELIVER 再计交付。报告不会推断协议栈内部是否已接纳某一片，也不增加 v1 事件类型。
 
 ## 4. 复测和交接
 

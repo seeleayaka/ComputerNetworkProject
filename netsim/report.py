@@ -3,7 +3,7 @@ from copy import deepcopy
 import csv
 from io import StringIO
 from itertools import zip_longest
-from ipaddress import IPv4Network
+from ipaddress import IPv4Address, IPv4Network
 
 from netsim.hardware.observe import verify_project
 from netsim.wire import WireError, validate_message
@@ -42,6 +42,43 @@ def _loss(event, events):
                 reason=event["data"]["reason"], cause=cause)
 
 
+def _fragment_rx(event, events, initial, sent):
+    """Observe destination Ethernet bytes. RX alone says nothing about acceptance."""
+    if event["data"]["medium"] != "ethernet":
+        return None
+    port = initial["nodes"][event["nodeId"]]["ports"][event["portId"]]
+    if port["ip"] != sent["dst"]:
+        return None
+    # Transport validation has already paired this RX to its one real TX.
+    frame = events[event["parentSeq"] - 1]["data"]["frameHex"]
+    if len(frame) < 68 or frame[24:30] != "080045":
+        return None
+    header = bytes.fromhex(frame[28:68])
+    size = int.from_bytes(header[2:4])
+    ident = int.from_bytes(header[4:6])
+    flags = int.from_bytes(header[6:8])
+    offset, more = flags & 0x1fff, bool(flags & 0x2000)
+    start, stop = offset * 8, offset * 8 + size - 20
+    if (header[9] != 17 or ident != sent["packetId"] or not (offset or more)
+            or header[12:16] != IPv4Address(sent["src"]).packed
+            or header[16:] != IPv4Address(sent["dst"]).packed
+            or size <= 20 or 14 + size > len(frame) // 2 or stop > sent["ipBytes"] - 20):
+        return None
+    return dict(seq=event["seq"], txSeq=event["parentSeq"], tMs=event["tMs"],
+                nodeId=event["nodeId"], offset=offset, mf=more, range=[start, stop])
+
+
+def _unseen(group):
+    cursor, gaps = 0, []
+    for start, stop in sorted(item["range"] for item in group["receipts"]):
+        if start > cursor:
+            gaps.append([cursor, start])
+        cursor = max(cursor, stop)
+    if cursor < group["payloadBytes"]:
+        gaps.append([cursor, group["payloadBytes"]])
+    return gaps
+
+
 def report(message, *, project=None, seq=None, link_id=None, route=None):
     """Aggregate only the visible prefix. Group outcomes by injection, not arrival."""
     result = _payload(message)
@@ -73,6 +110,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     packets, sent_in, flying = {}, {}, {}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
     splits, joins, losses = [], [], []
+    sends, arrivals = {}, {}
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
@@ -87,7 +125,12 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
             flying[data["frameId"]] = number
         elif kind in ("RX", "WIRE_DROP"):
             flying.pop(data["frameId"], None)
+            if kind == "RX" and key in arrivals:
+                receipt = _fragment_rx(event, events, initial, sends[key])
+                if receipt is not None:
+                    arrivals[key]["receipts"].append(receipt)
         elif kind == "SEND":
+            sends[key] = data
             packets[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
                                 sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[])
             if windows:
@@ -96,6 +139,8 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 windows[-1]["pending"] += 1
         elif kind == "SPLIT":
             packets[key]["fragments"] += len(data["headersOut"])
+            arrivals.setdefault(key, dict(traceId=key, ident=sends[key]["packetId"],
+                                          payloadBytes=sends[key]["ipBytes"] - 20, receipts=[]))
             splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
                                egress=data["egress"], mtu=data["mtu"],
                                headers=[{k: h[k] for k in ("len", "offset", "mf", "ident")}
@@ -116,6 +161,8 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 if kind == "DELIVER" and window["firstDeliveryMs"] is None:
                     window["firstDeliveryMs"] = now
 
+    for group in arrivals.values():
+        group["unseenRanges"] = _unseen(group)
     rows = list(packets.values())
     counts = {status: sum(row["status"] == status for row in rows)
               for status in ("delivered", "lost", "pending")}
@@ -123,7 +170,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     return dict(build=result["build"], runId=message["runId"], seq=seq,
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
                 inFlightTxSeq=list(flying.values()), splits=splits, reassembled=joins, losses=losses,
-                linkId=link_id, windows=windows, routes=routes)
+                fragmentRx=list(arrivals.values()), linkId=link_id, windows=windows, routes=routes)
 
 
 def _cell(value):

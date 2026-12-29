@@ -312,6 +312,50 @@ class Fragments(Stack):
             self.ctx.send("out", bytes([packet_id, index]).ljust(part["len"], b"\x00"))
 
 
+def test_fragment_observations_use_destination_frames_and_only_visible_receipts():
+    from netsim.runner.probe_frames import IPV4, _checksum, datagram, ethernet
+
+    src, dst = "192.168.1.10", "192.168.2.10"
+
+    class EthernetPieces(Fragments):
+        def send_parts(self, packet_id, parts):
+            raw = datagram(src, dst, packet_id, 1500, 63, False)
+            for part in parts:
+                start = 20 + 8 * part["offset"]
+                header = bytearray(raw[:20])
+                header[2:4] = part["len"].to_bytes(2)
+                header[6:8] = (part["offset"] | (0x2000 if part["mf"] else 0)).to_bytes(2)
+                header[10:12] = b"\x00\x00"
+                header[10:12] = _checksum(header).to_bytes(2)
+                payload = bytes(header) + raw[start:start + part["len"] - 20]
+                self.ctx.send("out", ethernet("02:00:00:00:00:02", self.ctx.ports["out"].mac, IPV4, payload))
+
+        def on_frame(self, port_id, raw):
+            if self.ctx.node_id == "B":
+                ident = int.from_bytes(raw[18:20])
+                offset = int.from_bytes(raw[20:22]) & 0x1fff
+                raw = bytes([ident, 1 + offset // 75])
+            super().on_frame(port_id, raw)
+
+    data = split_project(2)
+    data["nodes"][0]["ports"][0]["ip"] = src
+    data["nodes"][2]["ports"][0].update(ip=dst, mac="02:00:00:00:00:02")
+    result = run(data, EthernetPieces)
+    msg = dict(v=1, type="run.completed", runId="fragments", payload=result)
+    missing, complete = report(msg)["fragmentRx"]
+    assert missing["unseenRanges"] == [[600, 1200]]
+    assert [r["range"] for r in missing["receipts"]] == [[0, 600], [1200, 1480]]
+    assert complete["unseenRanges"] == []
+    assert [r["offset"] for r in complete["receipts"]] == [0, 75, 150]
+    first = missing["receipts"][0]
+    assert report(msg, seq=first["txSeq"])["fragmentRx"][0]["unseenRanges"] == [[0, 1480]]
+    assert report(msg, seq=first["seq"])["fragmentRx"][0]["unseenRanges"] == [[600, 1480]]
+    at_last_rx = report(msg, seq=complete["receipts"][-1]["seq"])
+    assert at_last_rx["fragmentRx"][-1]["unseenRanges"] == []
+    assert at_last_rx["reassembled"] == []
+    assert len(report(msg)["reassembled"]) == 1
+
+
 def test_drop_once_charges_queue_and_propagation_before_injection():
     result = run(split_project(2), Fragments)
     tx = [e for e in result["events"] if e["kind"] == "TX" and e["nodeId"] == "R"]
