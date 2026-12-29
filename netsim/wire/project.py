@@ -61,6 +61,24 @@ class Program(Model):
     source: str = Field(pattern=r"^[^\r]*$", max_length=MAX_SOURCE_BYTES)
 
 
+PortNumber = Annotated[int, Field(ge=1, le=65_535)]
+
+
+class UdpTraffic(TypedDict):
+    kind: Literal["udp"]
+    srcPort: PortNumber
+    dstPort: PortNumber
+    payload: NotRequired[Annotated[str, Field(pattern=r"^(?:[0-9A-Fa-f]{2})+$", max_length=2944)]]
+
+
+class EchoTraffic(TypedDict):
+    kind: Literal["echo"]
+    reply: bool
+
+
+Traffic = Annotated[UdpTraffic | EchoTraffic, Field(discriminator="kind")]
+
+
 class Flow(Model):
     id: Id
     source: Id
@@ -71,6 +89,7 @@ class Flow(Model):
     ipBytes: IpBytes
     ttl: Ttl
     df: bool
+    traffic: Traffic | None = None
 
 
 class Action(Model):
@@ -189,6 +208,10 @@ def check_project(project: Project, *, for_run: bool):
             occupied.add(key)
 
     for i, flow in enumerate(project.flows):
+        traffic = flow.traffic
+        if traffic and traffic["kind"] == "udp" and "payload" in traffic:
+            if len(traffic["payload"]) != (flow.ipBytes - 28) * 2:
+                raise WireError(f"/flows/{i}/traffic/payload", "UDP 载荷字节数应为 IP 总长减去 28 B")
         for name, ref in (("source", flow.source), ("target", flow.target)):
             if ref not in nodes or nodes[ref].type != "host":
                 raise WireError(f"/flows/{i}/{name}", "流量端点必须是已有主机")

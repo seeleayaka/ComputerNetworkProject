@@ -103,6 +103,7 @@ def _check_events(project, result, links):
             when, flow, ordinal = expected[data["packetId"] - 1]
             if (flow["id"] != data["flowId"] or flow["source"] != node
                     or data["ordinal"] != ordinal or event["tMs"] != when
+                    or data.get("traffic") != flow.get("traffic")
                     or any(data[k] != flow[k] for k in ("ipBytes", "ttl", "df"))):
                 raise WireError(None, "发包记录与工程流量不符")
             target[event["traceId"]] = flow["target"]

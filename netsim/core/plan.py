@@ -83,7 +83,8 @@ def plan(project: dict) -> dict:
         ))
     packets = [dict(packetId=index, tMs=t, flowId=flow["id"], ordinal=ordinal,
                     source=flow["source"], target=flow["target"], ipBytes=flow["ipBytes"],
-                    ttl=flow["ttl"], df=flow["df"])
+                    ttl=flow["ttl"], df=flow["df"],
+                    **({"traffic": dict(flow["traffic"])} if flow.get("traffic") else {}))
                for index, (t, flow, ordinal) in enumerate(transmissions(project), 1)]
     return dict(nodes=nodes, links=cables, networks=domains, packets=packets,
                 startMs=-project["settings"]["warmupMs"], minEndMs=observation_ms(project),

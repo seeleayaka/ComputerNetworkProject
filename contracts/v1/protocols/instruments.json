@@ -22,7 +22,7 @@
     "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "epoch"]},
     "RX": {"label": "对端收到帧", "view": "port-lights", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "epoch"]},
     "WIRE_DROP": {"label": "线上丢帧", "view": "loss-marker", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "reason", "epoch"]},
-    "SEND": {"label": "业务原报", "view": "packet-list", "fields": ["flowId", "ordinal", "packetId", "src", "dst", "ipBytes", "ttl", "df"]},
+    "SEND": {"label": "业务原报", "view": "packet-list", "fields": ["flowId", "ordinal", "packetId", "src", "dst", "ipBytes", "ttl", "df", "traffic"]},
     "SUBNET": {"label": "网络号与下一跳", "view": "subnet-bits", "fields": ["ip", "mask", "localNet", "targetNet", "nextHop"]},
     "ARP": {"label": "地址解析", "view": "exchange-timeline", "fields": ["op", "targetIp", "portId", "outcome"]},
     "SWITCH": {"label": "二层交换", "view": "port-lights", "fields": ["srcMac", "dstMac", "ingress", "outputs", "learn", "programId", "reason"]},
@@ -33,6 +33,7 @@
     "SPLIT": {"label": "出口 MTU 与分片", "view": "byte-ranges", "fields": ["ingress", "egress", "mtu", "route", "headerIn", "headersOut"]},
     "REASSEMBLED": {"label": "目的端重组", "view": "byte-ranges", "fields": ["ident", "ranges", "payloadBytes", "relatedSeq"]},
     "ICMP": {"label": "差错及回送", "view": "exchange-timeline", "fields": ["type", "code", "phase", "mtu"]},
+    "ECHO": {"label": "ICMP 回显与往返时间", "view": "exchange-timeline", "fields": ["phase", "identifier", "sequence", "payloadBytes"]},
     "DROP": {"label": "协议丢弃", "view": "loss-marker", "fields": ["reason"]},
     "DELIVER": {"label": "业务交付", "view": "delivery-counter", "fields": ["dst", "ipBytes"]},
     "LOST": {"label": "原报丢失", "view": "loss-counter", "fields": ["reason"]}

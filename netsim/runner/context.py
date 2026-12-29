@@ -41,6 +41,11 @@ class Context:
     def ports(self) -> Mapping[str, Port]:
         return self._view
 
+    @property
+    def traffic(self):
+        """Only this trace's service configuration, never the plan or the next packet."""
+        return self._engine.traffic.get(self._active.key)
+
     def _port(self, name) -> Port:
         if type(name) is not str or name not in self._ports:
             raise ValueError("未知的本机端口")

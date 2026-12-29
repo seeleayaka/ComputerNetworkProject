@@ -3,6 +3,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
+from types import MappingProxyType
 
 from netsim.api import Registry
 from netsim.core import Clock, Link
@@ -44,6 +45,10 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
         ports, warnings = assemble(project)
         build = "v1-device-registry"
     require_support(project, registry)
+    for i, flow in enumerate(project["flows"]):
+        traffic = flow.get("traffic")
+        if traffic and not registry.supports_traffic(traffic["kind"]):
+            raise WireError(f"/flows/{i}/traffic", "当前协议栈尚未接入所选业务，请更新本机协议包")
     engine = _Engine(project, ports)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
@@ -62,6 +67,7 @@ class _Engine:
         self.replay = Replay(self.clock, project, ports)
         self.ports = ports
         self.stacks = {}
+        self.traffic = {}
         self.contexts = {n["id"]: Context(self, n, ports[n["id"]], project)
                          for n in sorted(project["nodes"], key=lambda n: n["id"])}
         self.links, self.ends, self.cables = {}, {}, {}
@@ -142,7 +148,11 @@ class _Engine:
         number = len(self.replay.packets) + 1
         data = dict(flowId=flow["id"], ordinal=ordinal, packetId=number,
                     src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
+        if traffic := flow.get("traffic"):
+            data["traffic"] = dict(traffic)
         trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}"))
+        if traffic:
+            self.traffic[trace.key] = MappingProxyType(dict(traffic))
         self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
                                  number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
 

@@ -228,6 +228,7 @@
                 "ARP": "#/$defs/Record_Literal__ARP___Arp_",
                 "DELIVER": "#/$defs/Record_Literal__DELIVER___Deliver_",
                 "DROP": "#/$defs/Record_Literal__DROP____LOST___Reason_",
+                "ECHO": "#/$defs/Record_Literal__ECHO___Echo_",
                 "FORWARD": "#/$defs/Record_Literal__FORWARD____SPLIT___Forward_",
                 "ICMP": "#/$defs/Record_Literal__ICMP___Icmp_",
                 "LINK": "#/$defs/Record_Literal__LINK___LinkChange_",
@@ -292,6 +293,9 @@
               },
               {
                 "$ref": "#/$defs/Record_Literal__ICMP___Icmp_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__ECHO___Echo_"
               },
               {
                 "$ref": "#/$defs/Record_Literal__DROP____LOST___Reason_"
@@ -459,6 +463,94 @@
         "fragmentIndex"
       ],
       "title": "DropOnce",
+      "type": "object"
+    },
+    "Echo": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FdbPatch"
+              },
+              {
+                "$ref": "#/$defs/ArpPatch"
+              },
+              {
+                "$ref": "#/$defs/RoutePatch"
+              },
+              {
+                "$ref": "#/$defs/ReassemblyPatch"
+              },
+              {
+                "$ref": "#/$defs/UpPatch"
+              },
+              {
+                "$ref": "#/$defs/EpochPatch"
+              }
+            ]
+          },
+          "title": "Patch",
+          "type": "array"
+        },
+        "phase": {
+          "enum": [
+            "request",
+            "received",
+            "reply",
+            "ignored",
+            "returned"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "identifier": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Identifier",
+          "type": "integer"
+        },
+        "sequence": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "payloadBytes": {
+          "maximum": 1472,
+          "minimum": 4,
+          "title": "Payloadbytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "identifier",
+        "sequence",
+        "payloadBytes"
+      ],
+      "title": "Echo",
+      "type": "object"
+    },
+    "EchoTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "echo",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reply": {
+          "title": "Reply",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "reply"
+      ],
+      "title": "EchoTraffic",
       "type": "object"
     },
     "Endpoint": {
@@ -954,6 +1046,32 @@
         "df": {
           "title": "Df",
           "type": "boolean"
+        },
+        "traffic": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "echo": "#/$defs/EchoTraffic",
+                  "udp": "#/$defs/UdpTraffic"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/UdpTraffic"
+                },
+                {
+                  "$ref": "#/$defs/EchoTraffic"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic"
         }
       },
       "required": [
@@ -2642,6 +2760,76 @@
       "title": "Record[Literal['DROP', 'LOST'], Reason]",
       "type": "object"
     },
+    "Record_Literal__ECHO___Echo_": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "exclusiveMinimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "tMs": {
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "ECHO",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "$ref": "#/$defs/Text"
+        },
+        "parentSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentseq"
+        },
+        "data": {
+          "$ref": "#/$defs/Echo"
+        }
+      },
+      "required": [
+        "seq",
+        "tMs",
+        "kind",
+        "nodeId",
+        "portId",
+        "traceId",
+        "parentSeq",
+        "data"
+      ],
+      "title": "Record[Literal['ECHO'], Echo]",
+      "type": "object"
+    },
     "Record_Literal__FORWARD____SPLIT___Forward_": {
       "additionalProperties": false,
       "properties": {
@@ -4103,6 +4291,32 @@
         "df": {
           "title": "Df",
           "type": "boolean"
+        },
+        "traffic": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "echo": "#/$defs/EchoTraffic",
+                  "udp": "#/$defs/UdpTraffic"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/UdpTraffic"
+                },
+                {
+                  "$ref": "#/$defs/EchoTraffic"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic"
         }
       },
       "required": [
@@ -4403,6 +4617,41 @@
         "frameHex"
       ],
       "title": "Transmission",
+      "type": "object"
+    },
+    "UdpTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "udp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "srcPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Srcport",
+          "type": "integer"
+        },
+        "dstPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Dstport",
+          "type": "integer"
+        },
+        "payload": {
+          "maxLength": 2944,
+          "pattern": "^(?:[0-9A-Fa-f]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "srcPort",
+        "dstPort"
+      ],
+      "title": "UdpTraffic",
       "type": "object"
     },
     "UpPatch": {

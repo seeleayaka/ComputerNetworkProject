@@ -17,7 +17,7 @@ from .protocols import CORE_ROLES, callbacks
 DeviceType = Literal["host", "switch", "router"]
 EventKind = Literal[
     "SUBNET", "ARP", "SWITCH", "RIP_TX", "RIP_RX", "ROUTE", "FORWARD", "SPLIT",
-    "REASSEMBLED", "ICMP", "DROP", "DELIVER",
+    "REASSEMBLED", "ICMP", "ECHO", "DROP", "DELIVER",
 ]
 type Bindings = Mapping[str, BridgeProgram | RipProgram]
 
@@ -67,6 +67,8 @@ class DeviceContext(Protocol):
     def now_ms(self) -> int: ...
     @property
     def ports(self) -> Mapping[str, Port]: ...
+    @property
+    def traffic(self) -> Mapping[str, str | int | bool] | None: ...
 
     def send(self, port_id: str, raw: bytes) -> None: ...
     def after(self, key: str, delay_ms: int) -> None: ...
@@ -162,6 +164,16 @@ class Registry:
     def __init__(self) -> None:
         self._factories: dict[DeviceType, DeviceFactory] = {}
         self._supported = set(CORE_ROLES)
+        self._traffic: set[str] = set()
+
+    def support_traffic(self, kind: str) -> None:
+        """Opt in explicitly so an older stack cannot silently send legacy UDP."""
+        if kind not in ("udp", "echo") or kind in self._traffic:
+            raise ValueError("业务类型未知或重复注册")
+        self._traffic.add(kind)
+
+    def supports_traffic(self, kind: str) -> bool:
+        return kind in self._traffic
 
     def support(self, protocol: str, role: str) -> None:
         """Advertise an installed stack's integration, independently of device types."""

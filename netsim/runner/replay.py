@@ -93,7 +93,8 @@ class Replay:
             )
         if kind == "SPLIT":
             trace = replace(trace, split=seq)
-        if kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
+        if (kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent")
+                or (kind == "ECHO" and data["phase"] == "reply")):
             trace = replace(trace, control=True, split=None)
         if kind == "RX" and not trace.control:
             trace = replace(trace, path=trace.path + (node,))

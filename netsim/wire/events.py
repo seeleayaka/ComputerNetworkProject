@@ -8,7 +8,7 @@ from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
 from .library import ProtocolName
-from .project import Endpoint, IpBytes, Medium, Mtu, PortConfig, Ttl
+from .project import Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
 Word = Annotated[int, Field(ge=0, le=65535)]
@@ -132,6 +132,7 @@ class Send(Data):
     ipBytes: IpBytes
     ttl: Ttl
     df: bool
+    traffic: Traffic | None = None
 
 
 class Subnet(Data):
@@ -268,6 +269,13 @@ class Icmp(Data):
     mtu: Mtu | None
 
 
+class Echo(Data):
+    phase: Literal["request", "received", "reply", "ignored", "returned"]
+    identifier: Word
+    sequence: Word
+    payloadBytes: Annotated[int, Field(ge=4, le=1472)]
+
+
 class Reason(Data):
     reason: Text
 
@@ -304,6 +312,7 @@ Event = Annotated[
     | Record[Literal["FORWARD", "SPLIT"], Forward]
     | Record[Literal["REASSEMBLED"], Reassembled]
     | Record[Literal["ICMP"], Icmp]
+    | Record[Literal["ECHO"], Echo]
     | Record[Literal["DROP", "LOST"], Reason]
     | Record[Literal["DELIVER"], Deliver],
     Field(discriminator="kind"),

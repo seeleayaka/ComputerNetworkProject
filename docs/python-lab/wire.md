@@ -28,10 +28,17 @@ A 维护本契约和后续 `contracts/v1/` 样例，开发组共同验证。首�
 | ports[] | `id, medium, mtu, mac, ip, bits, gateway`。medium 为 ethernet 或 ppp，mtu 是这个出口的 IPv4 上限 68–1500 B。MAC 用六组冒号分隔的十六进制，IP 为点分十进制，bits 为前缀长度。无关字段填 null。仅主机有默认网关 |
 | links[] | `id, a, b, rateKbps, delayMs, up`。两端均为 `{nodeId, portId}`，方向取发送端。速率 1–100000 kbit/s，传播时延 0–1000 ms。up 为初始通断。设备数量、连接和端口配置完全由使用者选择 |
 | programs[]（兼容旧工程，可省略） | `id, slot, name, revision, source`。每个 id 标识一个不可变版本，revision 从 1 递增。source 是保存的 Python 文本，统一 LF。slot 为 bridge 或 rip。复制或修改时分配新 id，旧版仍可引用。不能用本地文件路径替代源码 |
-| flows[] | `id, source, target, startMs, intervalMs, count, ipBytes, ttl, df`。两端是不同主机 ID。起点非负，间隔至少 1 ms，count 至少 1，IP 总长 32–1500 B，TTL 1–255。首周流量统一为单向 UDP，可定义多条流 |
+| flows[] | `id, source, target, startMs, intervalMs, count, ipBytes, ttl, df` 和可选 `traffic`。两端是不同主机 ID。起点非负，间隔至少 1 ms，count 至少 1，IP 总长 32–1500 B，TTL 1–255。可定义多条流 |
 | actions[] | `tMs, linkId, up`。同一毫秒按数组顺序生效。非负为正式实验，负时间只用于预热窗内接通链路。重复相同通断状态不刷新链路代际 |
 | settings | `periodMs` 为 1000–4000，`coldArp` 为布尔值，`warmupMs` 为 0–10000。需要预热 ARP 时预热窗至少 1650 ms。无预热时采用冷 ARP |
 | settings.dropOnce | 可选，缺省不丢片。指定 `{flowId, ordinal, nodeId, portId, fragmentIndex}`，流内原报序号和出口片序均从 1 开始。只影响指定出口的一次真实分片，例见 P0-02 |
+
+**每条流独立选择业务。** 旧工程省略 `traffic`，沿用原 UDP。新版 [混合业务工程](../../contracts/v1/experiments/services.project.json) 在同一条链路上交替运行下列业务。显式选择要求协议栈用 `registry.support_traffic(kind)` 声明支持，否则返回 `/flows/i/traffic` 错误。设备继续使用原有 `on_send`，在当前报文的回调中用只读 `ctx.traffic` 取参数，控制任务或缺省业务得到 `None`。计划 `packets[]` 和回放 `SEND.data` 在指定业务时带相同的 `traffic`。
+
+| traffic 对象 | 含义 |
+| --- | --- |
+| `{"kind":"udp","srcPort":12001,"dstPort":5300,"payload":"4c616221"}` | 两个端口均为 1–65535 的整数。可省去 payload 使用原数据生成器。显式载荷每字节两位十六进制，无分隔符，长度恰为 ipBytes − 28 字节 |
+| `{"kind":"echo","reply":true}` | ICMPv4 Echo。reply 必填，false 时接收方记录收到请求并保持静默。请求和应答的 IP 总长相同 |
 
 标识符以英文字母开头，其余限字母、数字、下划线和连字符，总长 1–32。设备、链路、程序和流分别唯一，端口在其设备内唯一。不使用对象原型保留名。源码每版本上限 64 KiB，工程提交消息上限 1 MiB。
 
@@ -122,6 +129,9 @@ B 用纯文本显示 file。用户选择后直接 GET 返回的 url，得到完�
 | FORWARD / SPLIT | ingress、egress、mtu、route、headerIn、headersOut。每个首部给出 hex、src、dst、ttl、protocol、ident、len、df、mf、offset、checksum。offset 单位 8 B |
 | REASSEMBLED / ICMP | 重组给出 ident、ranges、payloadBytes。差错给出 type、code、phase、mtu，phase 区分生成、接收、无法回送 |
 | DROP / DELIVER / LOST | DROP 说明局部丢弃 reason。DELIVER 记录目标与已验证长度。LOST 记录整份原报的最终 reason。局部丢弃不直接增加原报丢失数 |
+| ECHO | `phase, identifier, sequence, payloadBytes`。identifier 和 sequence 均为 SEND.packetId，payloadBytes 为 ipBytes − 28。保留原 traceId。按顺序记录源端 request、目标 received、去程 DELIVER、目标 reply 或 ignored。有效回复到达源端时记录 returned |
+
+**往返统计独立于去程。** 回应沿同一 traceId 返回，不增加 SEND 或 DELIVER。去程丢包以 LOST 结束，回程失败仍可有一次 DELIVER。`report --seq` 从已出现的 SEND 生成可选 `echoes[]`，包含 traceId、flowId、ordinal、sentMs、phase、events（可见 ECHO 的 seq 列表）和 rttMs。首次状态为 pending，去程失败为 lost，否则取当前可见阶段。只有 returned 后才有 `rttMs = returned.tMs − SEND.tMs`。只见 reply 意味着尚无回执，不能计作 0 ms，也不能在时间轴中途判失。
 
 时间轴示例为一份报文从 SEND、SUBNET 到多对 TX/RX，再到 SPLIT、REASSEMBLED、DELIVER。同一 traceId 可以分叉。重组时 parentSeq 指向最后补齐的分片，data 可附 `relatedSeq` 列出其他输入。每条线上副本单独分配 frameId，不能把整份数据报误画成多个原报。
 

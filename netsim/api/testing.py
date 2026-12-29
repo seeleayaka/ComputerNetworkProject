@@ -14,11 +14,12 @@ from .protocols import check_protocol
 class RecordingContext:
     """Feed callbacks explicitly, then inspect the stack's requests in this context."""
 
-    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0, *, policies=None):
+    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0, *, policies=None, traffic=None):
         _fields.identifier(node_id)
         self._node_id = node_id
         self._now_ms = _fields.integer(now_ms, "now_ms", -10_000, 120_000)
         self._policies = dict(policies or {})
+        self._traffic = None if traffic is None else MappingProxyType(dict(traffic))
         self._ports: dict[str, Port] = {}
         for port in ports:
             if not isinstance(port, Port):
@@ -37,6 +38,10 @@ class RecordingContext:
     @property
     def node_id(self) -> str:
         return self._node_id
+
+    @property
+    def traffic(self):
+        return self._traffic
 
     @property
     def now_ms(self) -> int:

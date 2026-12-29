@@ -232,9 +232,37 @@ def _check_loss_endpoint(packet, done, events, control, index):
         cause = events[cause.parentSeq - 1]
 
 
+def _check_echo(event, sent, terminal, history, path):
+    """Echo reply is a control branch. Delivery counts the outward datagram only."""
+    data = event.data
+    if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "echo":
+        raise WireError(path, "回显事件没有对应的回显业务")
+    if (data.identifier != sent.data.packetId or data.sequence != sent.data.packetId
+            or data.payloadBytes != sent.data.ipBytes - 28 or data.patch):
+        raise WireError(path, "回显事件与请求的标识或载荷长度不符")
+    prior, peer = history.get(event.traceId, (None, None))
+    expected = {None: "request", "request": "received", "received":
+                "reply" if sent.data.traffic["reply"] else "ignored", "reply": "returned"}
+    if expected.get(prior) != data.phase or event.nodeId is None:
+        raise WireError(path, "回显阶段重复、错序或与应答配置不符")
+    if data.phase == "received":
+        peer = event.nodeId
+        if peer == sent.nodeId:
+            raise WireError(path, "回显接收与发起主机相同")
+    if data.phase in ("request", "received"):
+        if terminal is not None:
+            raise WireError(path, "去程已结束，不能重新发送或接收请求")
+    elif not terminal or terminal.kind != "DELIVER" or terminal.nodeId != peer:
+        raise WireError(path, "回显应答缺少去程交付")
+    owner = sent.nodeId if data.phase in ("request", "returned") else peer
+    if event.nodeId != owner:
+        raise WireError(path, "回显事件所在主机不符")
+    history[event.traceId] = data.phase, peer
+
+
 def check_completed(result: Completed):
     sends, terminals = {}, {}
-    arrivals = {}
+    arrivals, echoes = {}, {}
     control = set()
     transport = _Transport(result.initial)
     originals = set()
@@ -270,11 +298,16 @@ def check_completed(result: Completed):
             transport.change(event, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
+            if (data.traffic and data.traffic["kind"] == "udp" and "payload" in data.traffic
+                    and len(data.traffic["payload"]) != 2 * (data.ipBytes - 28)):
+                raise WireError(path + "/data/traffic/payload", "UDP 载荷长度与原报不符")
             if trace in sends or key in originals or data.packetId != len(sends) + 1:
                 raise WireError(path, "原报标识重复或编号不连续")
             originals.add(key)
             sends[trace] = event
             arrivals[trace] = []
+        elif event.kind == "ECHO":
+            _check_echo(event, sends.get(trace), terminals.get(trace), echoes, path)
         elif event.kind == "SPLIT":
             if trace not in sends or len(data.headersOut) < 2:
                 raise WireError(path, "分片缺少原报或输出片")
@@ -304,6 +337,12 @@ def check_completed(result: Completed):
         raise WireError("/payload/metrics", "原报终态或计数与事件不符")
     for i, (send, packet) in enumerate(zip(sends.values(), metrics.packets, strict=True)):
         done = terminals[send.traceId]
+        if send.data.traffic and send.data.traffic["kind"] == "echo":
+            phase, peer = echoes.get(send.traceId, (None, None))
+            if (done.kind == "DELIVER" and (phase not in ("reply", "returned", "ignored")
+                                           or peer != done.nodeId)
+                    or done.kind == "LOST" and peer is not None):
+                raise WireError(f"/payload/metrics/packets/{i}", "回显状态与去程交付不一致")
         if not (
             packet.traceId == send.traceId
             and packet.flowId == send.data.flowId

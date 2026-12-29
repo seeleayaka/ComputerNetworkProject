@@ -59,7 +59,8 @@ def _fragment_rx(event, events, initial, sent):
     flags = int.from_bytes(header[6:8])
     offset, more = flags & 0x1fff, bool(flags & 0x2000)
     start, stop = offset * 8, offset * 8 + size - 20
-    if (header[9] != 17 or ident != sent["packetId"] or not (offset or more)
+    protocol = 1 if (sent.get("traffic") or {}).get("kind") == "echo" else 17
+    if (header[9] != protocol or ident != sent["packetId"] or not (offset or more)
             or header[12:16] != IPv4Address(sent["src"]).packed
             or header[16:] != IPv4Address(sent["dst"]).packed
             or size <= 20 or 14 + size > len(frame) // 2 or stop > sent["ipBytes"] - 20):
@@ -111,7 +112,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     epochs = {key: state["epoch"] for key, state in initial["links"].items()}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
     splits, joins, losses = [], [], []
-    sends, arrivals = {}, {}
+    sends, arrivals, echoes = {}, {}, {}
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
@@ -134,12 +135,21 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                     arrivals[key]["receipts"].append(receipt)
         elif kind == "SEND":
             sends[key] = data
+            if (data.get("traffic") or {}).get("kind") == "echo":
+                echoes[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
+                                   sentMs=now, phase="pending", rttMs=None, events=[])
             packets[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
                                 sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[])
             if windows:
                 sent_in[key] = windows[-1]
                 windows[-1]["sent"] += 1
                 windows[-1]["pending"] += 1
+        elif kind == "ECHO":
+            probe = echoes[key]
+            probe["phase"] = data["phase"]
+            probe["events"].append(number)
+            if data["phase"] == "returned":
+                probe["rttMs"] = now - probe["sentMs"]
         elif kind == "SPLIT":
             packets[key]["fragments"] += len(data["headersOut"])
             arrivals.setdefault(key, dict(traceId=key, ident=sends[key]["packetId"],
@@ -155,6 +165,8 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
         elif kind in ("DELIVER", "LOST"):
             if kind == "LOST":
                 losses.append(_loss(event, events))
+                if key in echoes:
+                    echoes[key]["phase"] = "lost"
             status = "delivered" if kind == "DELIVER" else "lost"
             packets[key].update(doneMs=now, status=status, reason=data.get("reason"), path=list(paths[key]))
             if windows:
@@ -174,6 +186,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     # WIRE_DROP remains in the log even if the cable is already back up.
     visible = [number for number, cable, epoch in flying.values() if epochs[cable] == epoch]
     return dict(build=result["build"], runId=message["runId"], seq=seq,
+                **({"echoes": list(echoes.values())} if echoes else {}),
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
                 inFlightTxSeq=visible, splits=splits, reassembled=joins, losses=losses,
                 fragmentRx=list(arrivals.values()), linkId=link_id, windows=windows, routes=routes)

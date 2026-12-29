@@ -95,6 +95,26 @@
       "title": "DropOnce",
       "type": "object"
     },
+    "EchoTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "echo",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reply": {
+          "title": "Reply",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "reply"
+      ],
+      "title": "EchoTraffic",
+      "type": "object"
+    },
     "Endpoint": {
       "additionalProperties": false,
       "properties": {
@@ -154,6 +174,32 @@
         "df": {
           "title": "Df",
           "type": "boolean"
+        },
+        "traffic": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "echo": "#/$defs/EchoTraffic",
+                  "udp": "#/$defs/UdpTraffic"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/UdpTraffic"
+                },
+                {
+                  "$ref": "#/$defs/EchoTraffic"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic"
         }
       },
       "required": [
@@ -573,6 +619,41 @@
     "Text": {
       "minLength": 1,
       "type": "string"
+    },
+    "UdpTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "udp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "srcPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Srcport",
+          "type": "integer"
+        },
+        "dstPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Dstport",
+          "type": "integer"
+        },
+        "payload": {
+          "maxLength": 2944,
+          "pattern": "^(?:[0-9A-Fa-f]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "srcPort",
+        "dstPort"
+      ],
+      "title": "UdpTraffic",
+      "type": "object"
     },
     "Version": {
       "maximum": 1,
