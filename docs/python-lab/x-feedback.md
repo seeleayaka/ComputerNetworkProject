@@ -1,5 +1,15 @@
 # 角色 X 整版检查与 A 处理记录
 
+## 2026-12-29 · 第二轮输入校验
+
+X 对 A `9395809`、B `335328c`、C `26c53be` 的独立复核，初报存于 `build/role-x/9395809-335328c-26c53be/报告.md`。下列缺陷来自损坏导入。A 在隔离副本验证 15 份正常记录、11 份损坏记录和 226 项核心与协议测试。页面端需独立复核，A 的修复不代表 B 的离线导入已同步。
+
+| 编号 | 最小输入 | A 的处理和可重跑证据 |
+| --- | --- | --- |
+| X-08 | 断线丢弃回程帧，追加引用丢帧的 returned，或单独延后回执时刻 | 核对本机同一时刻的接收、方向、标识、帧与应答字节。完整回执缺少处理结果也拒绝，显式丢弃仍可接受。见 `test_flow_traffic.py` |
+| X-09 | 将回程重组的一条 relatedSeq 改为同机去程 SEND 或 TX | 重组只引用同机同报的收帧。另核对回显重组范围、收片时序与首部字节。见 `test_engine_registry.py` 和 `recheck_layers.py` |
+| X-10 | 只把 on_resolve 采集的查询目标改为本机，实际请求不变 | 对照 ARP 请求、端口地址和可见的发帧，提取前拒绝矛盾输入。见 `test_capture_inputs.py` |
+
 ## 2026-12-29 · X-07 关闭
 
 A `8914c81`、B [`335328c`](https://github.com/seeleayaka/ComputerNetworkProject/blob/335328c/studio/verification.md)、C `2435814`。B 在 [`d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a844) 补齐未分片判失报文的路径终点核验。已报告的 X-01 至 X-07 均已复验。以下为本轮增量检查。

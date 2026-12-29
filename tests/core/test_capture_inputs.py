@@ -103,6 +103,21 @@ def test_exact_sources_and_capture_setting_must_match():
         extract(replay)
 
 
+@pytest.mark.parametrize("method,key,value", [
+    ("on_resolve", "target_ip", "192.168.99.21"),
+    ("on_resolve", "local_ip", "192.168.99.21"),
+    ("on_request", "sender_ip", "192.168.99.21"),
+    ("on_reply", "sender_mac", "02:00:00:11:22:33"),
+])
+def test_valid_looking_arp_inputs_must_agree_with_visible_requests_and_frames(method, key, value):
+    replay = bundle()
+    decision = next(e for e in replay["message"]["payload"]["events"]
+                    if e["data"].get("callback") == method)
+    decision["data"]["inputs"][key] = value
+    with pytest.raises(WireError, match="ARP"):
+        extract(replay, seq=decision["seq"])
+
+
 @pytest.mark.parametrize("kwargs", [dict(seq=0), dict(seq=20000), dict(seq=True),
                                     dict(entry=1), dict(seq=3, entry=0), dict(part="library")])
 def test_select_only_existing_calls(kwargs):

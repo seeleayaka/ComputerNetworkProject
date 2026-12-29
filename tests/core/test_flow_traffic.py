@@ -1,5 +1,7 @@
 """Flow trace ownership, independent of the real C datagram codecs."""
 import json
+from ipaddress import IPv4Address
+from struct import pack
 
 import pytest
 
@@ -7,6 +9,7 @@ from netsim.api import Registry
 from netsim.core.plan import plan
 from netsim.hardware import CONTRACTS
 from netsim.report import report
+from netsim.runner import probe_frames as wire
 from netsim.runner.engine import simulate
 from netsim.runner.programs import load_programs
 from netsim.wire import WireError, validate_message, validate_project
@@ -19,7 +22,7 @@ def project():
 
 
 class Marker:
-    """Send identifying markers over the simulated wire, not IP datagrams."""
+    """Small Ethernet Echo fixtures independent of the protocol package."""
 
     def __init__(self, ctx, bindings):
         self.ctx = ctx
@@ -36,9 +39,22 @@ class Marker:
     def echo(self, packet, phase):
         self.ctx.emit("ECHO", dict(identifier=packet, sequence=packet, phase=phase, payloadBytes=4))
 
+    def frame(self, packet, reply):
+        port = self.ctx.ports["eth0"]
+        dst = "192.168.1.10" if reply else "192.168.1.20"
+        peer = "02:00:00:00:00:01" if reply else "02:00:00:00:00:02"
+        body = pack("!BBHHHI", 0 if reply else 8, 0, 0, packet, packet, packet)
+        body = body[:2] + pack("!H", wire._checksum(body)) + body[4:]
+        h = pack("!BBHHHBBH4s4s", 0x45, 0, 32, packet, 0, 64, 1, 0,
+                 IPv4Address(port.ip).packed, IPv4Address(dst).packed)
+        h = h[:10] + pack("!H", wire._checksum(h)) + h[12:]
+        return wire.ethernet(peer, port.mac, wire.IPV4, h + body)
+
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
         if (self.ctx.traffic or {}).get("kind") == "echo":
             self.echo(packet_id, "request")
+            self.ctx.send("eth0", self.frame(packet_id, False))
+            return
         self.ctx.send("eth0", bytes([packet_id]))
 
     def on_frame(self, port_id, raw):
@@ -46,7 +62,7 @@ class Marker:
         if traffic:
             with pytest.raises(TypeError):
                 traffic["kind"] = "other"
-        packet = raw[0]
+        packet = raw[19] if len(raw) > 1 else raw[0]
         if self.ctx.node_id == "H1":
             assert traffic["reply"]
             self.echo(packet, "returned")
@@ -60,7 +76,7 @@ class Marker:
         if probe:
             self.echo(packet, "reply" if traffic["reply"] else "ignored")
             if traffic["reply"]:
-                self.ctx.send(port_id, raw)
+                self.ctx.send(port_id, self.frame(packet, True))
 
 
 def run(data, *, supported=True):
@@ -145,3 +161,37 @@ def test_loss_before_receive_and_loss_on_return_have_distinct_meanings():
         assert summary["metrics"][status] == 1
         assert summary["echoes"][0]["phase"] == phase
         assert summary["echoes"][0]["rttMs"] is None
+
+
+@pytest.mark.parametrize("damage", ["wrong-time", "dropped", "missing", "bytes", "port"])
+def test_echo_receipt_must_be_supported_by_the_actual_local_frame(damage):
+    data = project()
+    data["flows"] = [data["flows"][1]]
+    data["flows"][0]["startMs"] = 0
+    msg = run(data)
+    events = msg["payload"]["events"]
+    answer = events[-1]
+    assert answer["data"]["phase"] == "returned"
+    if damage == "dropped":
+        data["actions"] = [dict(tMs=75, linkId="wire", up=False)]
+        msg = run(data)
+        events = msg["payload"]["events"]
+        assert events[-1]["kind"] == "WIRE_DROP"
+        events.append(dict(answer, seq=len(events) + 1, parentSeq=len(events)))
+    elif damage == "wrong-time":
+        answer["tMs"] += 1
+        msg["payload"]["endMs"] = max(msg["payload"]["endMs"], answer["tMs"])
+    elif damage == "missing":
+        events.pop()
+        # A real local rejection on this frame remains a valid explanation.
+        events.append(dict(answer, kind="DROP", data=dict(reason="policy")))
+        validate_message(msg)
+        events.pop()
+    elif damage == "bytes":
+        tx = next(e for e in reversed(events) if e["kind"] == "TX")
+        raw = tx["data"]["frameHex"]
+        tx["data"]["frameHex"] = raw[:-2] + f"{int(raw[-2:], 16) ^ 1:02x}"
+    else:
+        answer["portId"] = None
+    with pytest.raises(WireError):
+        validate_message(msg)

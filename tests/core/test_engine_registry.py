@@ -507,6 +507,11 @@ def test_fragment_observations_use_destination_frames_and_only_visible_receipts(
     data["settings"]["dropOnce"]["fragmentIndex"] = 3
     with pytest.raises(WireError, match="dropOnce"):
         report(msg, project=data)
+    entry = result["events"][joined["seq"] - 1]
+    # Same node and trace alone cannot turn a previous event into a receipt.
+    entry["data"]["relatedSeq"][0] = complete["receipts"][0]["txSeq"]
+    with pytest.raises(WireError, match="重组引用"):
+        validate_message(msg)
 
 
 def test_drop_once_charges_queue_and_propagation_before_injection():

@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
+from .evidence import EchoState, check_arp_input, check_echo, check_headers
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import Roles
@@ -234,34 +235,6 @@ def _check_loss_endpoint(packet, done, events, control, index):
         cause = events[cause.parentSeq - 1]
 
 
-def _check_echo(event, sent, terminal, history, path):
-    """Echo reply is a control branch. Delivery counts the outward datagram only."""
-    data = event.data
-    if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "echo":
-        raise WireError(path, "回显事件没有对应的回显业务")
-    if (data.identifier != sent.data.packetId or data.sequence != sent.data.packetId
-            or data.payloadBytes != sent.data.ipBytes - 28 or data.patch):
-        raise WireError(path, "回显事件与请求的标识或载荷长度不符")
-    prior, peer = history.get(event.traceId, (None, None))
-    expected = {None: "request", "request": "received", "received":
-                "reply" if sent.data.traffic["reply"] else "ignored", "reply": "returned"}
-    if expected.get(prior) != data.phase or event.nodeId is None:
-        raise WireError(path, "回显阶段重复、错序或与应答配置不符")
-    if data.phase == "received":
-        peer = event.nodeId
-        if peer == sent.nodeId:
-            raise WireError(path, "回显接收与发起主机相同")
-    if data.phase in ("request", "received"):
-        if terminal is not None:
-            raise WireError(path, "去程已结束，不能重新发送或接收请求")
-    elif not terminal or terminal.kind != "DELIVER" or terminal.nodeId != peer:
-        raise WireError(path, "回显应答缺少去程交付")
-    owner = sent.nodeId if data.phase in ("request", "returned") else peer
-    if event.nodeId != owner:
-        raise WireError(path, "回显事件所在主机不符")
-    history[event.traceId] = data.phase, peer
-
-
 def check_completed(result: Completed):
     sends, terminals = {}, {}
     arrivals, echoes = {}, {}
@@ -288,6 +261,7 @@ def check_completed(result: Completed):
                     or (event.kind != "ARP" and event.parentSeq in control)):
                 control.add(event.seq)
         if isinstance(data, ProtocolDecision):
+            check_arp_input(event, result, path)
             versions = result.protocolRoles.get(data.protocol, {})
             if (event.nodeId is None or data.role not in versions
                     or data.programId != versions[data.role]):
@@ -309,15 +283,18 @@ def check_completed(result: Completed):
             originals.add(key)
             sends[trace] = event
             arrivals[trace] = []
+            if data.traffic and data.traffic["kind"] == "echo":
+                echoes[trace] = EchoState()
         elif event.kind == "ECHO":
-            _check_echo(event, sends.get(trace), terminals.get(trace), echoes, path)
+            check_echo(event, sends.get(trace), terminals.get(trace), echoes.get(trace), result.events, path)
         elif event.kind == "SPLIT":
             if trace not in sends or len(data.headersOut) < 2:
                 raise WireError(path, "分片缺少原报或输出片")
             fragments[trace] += len(data.headersOut)
         elif isinstance(data, Reassembled):
             if (trace not in sends or len(set(data.relatedSeq)) != len(data.relatedSeq)
-                    or any(result.events[n - 1].traceId != trace or result.events[n - 1].nodeId != event.nodeId
+                    or any(result.events[n - 1].kind != "RX" or result.events[n - 1].traceId != trace
+                           or result.events[n - 1].nodeId != event.nodeId
                            for n in data.relatedSeq)):
                 raise WireError(path, "重组引用必须属于本机同一原报，且不可重复")
         elif event.kind in ("DELIVER", "LOST"):
@@ -326,7 +303,16 @@ def check_completed(result: Completed):
             sent = sends[trace].data
             if event.kind == "DELIVER" and (data.dst, data.ipBytes) != (sent.dst, sent.ipBytes):
                 raise WireError(path, "交付目标或长度与原报不符")
+            if trace in echoes and event.kind == "DELIVER":
+                start = echoes[trace].previous
+                if (echoes[trace].phase != "received" or event.parentSeq != start
+                        or result.events[start - 1].tMs != event.tMs):
+                    raise WireError(path, "回显交付缺少对应的收到请求事件")
             terminals[trace] = event
+        if trace in echoes and event.kind in ("FORWARD", "SPLIT"):
+            check_headers(event, path)
+        if trace in echoes:
+            echoes[trace].track_reply(event, sends[trace], result.events)
 
     transport.finish(result.endMs)
     metrics = result.metrics
@@ -341,7 +327,10 @@ def check_completed(result: Completed):
     for i, (send, packet) in enumerate(zip(sends.values(), metrics.packets, strict=True)):
         done = terminals[send.traceId]
         if send.data.traffic and send.data.traffic["kind"] == "echo":
-            phase, peer = echoes.get(send.traceId, (None, None))
+            probe = echoes[send.traceId]
+            phase, peer = probe.phase, probe.peer
+            if probe.pending:
+                raise WireError(f"/payload/events/{probe.pending - 1}", "回显应答到达后缺少接收或丢弃结果")
             if (done.kind == "DELIVER" and (phase not in ("reply", "returned", "ignored")
                                            or peer != done.nodeId)
                     or done.kind == "LOST" and peer is not None):

@@ -1,9 +1,11 @@
 """Byte codecs for the D2 LAN integration probe. No links, state or routing."""
 
 from ipaddress import IPv4Address
-from struct import Struct, iter_unpack, pack
+from struct import Struct, pack
 from typing import NamedTuple
 from zlib import crc32
+
+from netsim.wire.packets import checksum as _checksum
 
 ARP = 0x0806
 IPV4 = 0x0800
@@ -58,15 +60,6 @@ def read_arp(frame: Ethernet) -> tuple[str, str, str]:
             or src.hex(":") != frame.src or (op == 2 and dst.hex(":") != frame.dst)):
         raise FrameError("arp_header")
     return ("request" if op == 1 else "reply", str(IPv4Address(ip)), str(IPv4Address(target)))
-
-
-def _checksum(raw: bytes) -> int:
-    if len(raw) % 2:
-        raw += b"\0"
-    total = sum(word for (word,) in iter_unpack("!H", raw))
-    while total >> 16:
-        total = (total & 0xffff) + (total >> 16)
-    return total ^ 0xffff
 
 
 def _application(packet_id: int, size: int) -> bytes:

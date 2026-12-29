@@ -1,0 +1,177 @@
+"""Corroborate captured decisions and Echo phases against prior wire observations."""
+from dataclasses import dataclass
+from ipaddress import IPv4Address
+
+from .common import WireError
+from .packets import checksum, ethernet, header
+
+
+def _local_rx(event, events):
+    """Only synchronous, successful local decode steps may separate RX and delivery."""
+    parent = event.parentSeq
+    joined = None
+    while parent:
+        item = events[parent - 1]
+        if ((item.traceId, item.nodeId, item.portId, item.tMs)
+                != (event.traceId, event.nodeId, event.portId, event.tMs)):
+            break
+        if item.kind == "RX":
+            return item, joined
+        if item.kind == "REASSEMBLED" and joined is None:
+            joined = item
+        elif item.kind != "PROTOCOL" or item.data.action in ("drop", "ignore", "wait"):
+            break
+        parent = item.parentSeq
+    return None, None
+
+
+def check_arp_input(event, result, path):
+    """An observed query must match its pending operation, even before replay pairing."""
+    data = event.data
+    if data.protocol != "arp" or not data.inputs:
+        return
+    values, events = data.inputs, result.events
+    port = result.initial.nodes[event.nodeId].ports.get(event.portId)
+    if not port or port.ip != values["local_ip"]:
+        raise WireError(path, "ARP 调用的本机地址与端口不符")
+    if data.callback == "on_resolve":
+        operation = events[event.seq] if event.seq < len(events) else None
+        if (not operation or operation.kind != "ARP" or operation.parentSeq != event.seq
+                or operation.nodeId != event.nodeId or operation.portId != event.portId
+                or operation.traceId != event.traceId or operation.tMs != event.tMs
+                or operation.data.op != "request" or operation.data.targetIp != values["target_ip"]
+                or operation.data.outcome != ("sent" if data.action == "request" else "skipped")):
+            raise WireError(path, "ARP 采集的目标或动作与实际请求不符")
+        return
+    rx, _ = _local_rx(event, events)
+    if rx is None:
+        # Preheated frames can cross zero with no TX/RX visible in v1.
+        if event.parentSeq is not None:
+            raise WireError(path, "ARP 采集缺少本机接收记录")
+        return
+    raw = ethernet(rx, events)
+    operation = 1 if data.callback == "on_request" else 2
+    if (raw[12:14] != b"\x08\x06" or int.from_bytes(raw[20:22]) != operation
+            or raw[6:12] != raw[22:28] or raw[22:28].hex(":") != values["sender_mac"].lower()
+            or str(IPv4Address(raw[28:32])) != values["sender_ip"]
+            or str(IPv4Address(raw[38:42])) != values["local_ip"]):
+        raise WireError(path, "ARP 输入与线上收帧不符")
+
+
+def check_headers(event, path):
+    for item in (event.data.headerIn, *event.data.headersOut):
+        fields = header(bytes.fromhex(item.hex), header_only=True)
+        if any(getattr(item, key) != value for key, value in fields.items()):
+            raise WireError(path, "回显路径的 IPv4 首部字段与字节不符")
+
+
+@dataclass
+class EchoState:
+    phase: str | None = None
+    peer: str | None = None
+    previous: int = 0
+    payload: bytes | None = None
+    pending: int | None = None
+
+    def track_reply(self, event, sent, events):
+        """A complete local reply requires either a return event or a witnessed rejection."""
+        if self.phase != "reply" or event.nodeId != sent.nodeId:
+            return
+        if event.kind == "RX" and event.data.medium == "ethernet":
+            data = bytes.fromhex(events[event.parentSeq - 1].data.frameHex)
+            if (len(data) < 46 or data[12:15] != b"\x08\x00\x45" or data[23] != 1
+                    or data[34:36] != b"\x00\x00" or int.from_bytes(data[20:22]) & 0x3fff
+                    or int.from_bytes(data[18:20]) != sent.data.packetId
+                    or data[26:30] != IPv4Address(sent.data.dst).packed
+                    or data[30:34] != IPv4Address(sent.data.src).packed):
+                return
+            self.pending = event.seq
+        elif event.kind == "REASSEMBLED" and event.data.ident == sent.data.packetId:
+            self.pending = event.seq
+        elif self.pending and event.parentSeq == self.pending and event.tMs == events[self.pending - 1].tMs:
+            if event.kind == "PROTOCOL":
+                self.pending = None if event.data.action in ("drop", "ignore") else event.seq
+            elif event.kind == "DROP":
+                self.pending = None
+
+
+def _message(event, events, sent, state, path):
+    rx, joined = _local_rx(event, events)
+    if not rx:
+        raise WireError(path, "回显缺少同时刻的本机收帧")
+    reply = event.data.phase == "returned"
+    src, dst = (sent.dst, sent.src) if reply else (sent.src, sent.dst)
+    receipts = {rx.seq}
+    if joined:
+        receipts.update(joined.data.relatedSeq)
+    parts = {}
+    for seq in sorted(receipts):
+        item = events[seq - 1]
+        if (item.kind != "RX" or item.nodeId != event.nodeId or item.portId != event.portId
+                or item.traceId != event.traceId or item.parentSeq <= state.previous):
+            raise WireError(path, "回显收帧与本次方向不符")
+        frame = ethernet(item, events)
+        packet = frame[14:]
+        h = header(packet)
+        if (frame[12:14] != b"\x08\x00" or h["protocol"] != 1 or h["ident"] != sent.packetId
+                or (h["src"], h["dst"]) != (src, dst)):
+            raise WireError(path, "回显报文与原报的地址、方向或编号不符")
+        chunk = packet[20:h["len"]]
+        offset = h["offset"] * 8
+        piece = (chunk, h["mf"])
+        if offset in parts and parts[offset] != piece:
+            raise WireError(path, "回显分片在同一偏移上内容冲突")
+        parts[offset] = piece
+
+    ranges, body = [], bytearray()
+    for start, (chunk, more) in sorted(parts.items()):
+        if start != len(body) or more != (start + len(chunk) < sent.ipBytes - 20):
+            raise WireError(path, "回显分片不连续或末片标志不符")
+        body.extend(chunk)
+        ranges.append([start, len(body)])
+    if ((len(parts) > 1) != (joined is not None) or joined and (
+            joined.data.ident != sent.packetId or joined.data.ranges != ranges
+            or joined.data.payloadBytes != len(body))):
+        raise WireError(path, "回显重组范围与实际收片不符")
+    if (len(body) != sent.ipBytes - 20 or body[0] != (0 if reply else 8) or body[1] or checksum(bytes(body))
+            or int.from_bytes(body[4:6]) != event.data.identifier
+            or int.from_bytes(body[6:8]) != event.data.sequence):
+        raise WireError(path, "回显报文类型、长度、校验或标识不符")
+    if reply and state.payload != body[8:]:
+        raise WireError(path, "回显应答载荷与去程不一致")
+    state.payload = bytes(body[8:])
+
+
+def check_echo(event, sent, terminal, state, events, path):
+    """Require local, same-time causes as well as a legal phase sequence."""
+    data = event.data
+    if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "echo":
+        raise WireError(path, "回显事件没有对应的回显业务")
+    if (data.identifier != sent.data.packetId or data.sequence != sent.data.packetId
+            or data.payloadBytes != sent.data.ipBytes - 28 or data.patch):
+        raise WireError(path, "回显事件与请求的标识或载荷长度不符")
+    expected = {None: "request", "request": "received", "received":
+                "reply" if sent.data.traffic["reply"] else "ignored", "reply": "returned"}
+    if expected.get(state.phase) != data.phase or event.nodeId is None:
+        raise WireError(path, "回显阶段重复、错序或与应答配置不符")
+    if data.phase == "received":
+        state.peer = event.nodeId
+        if state.peer == sent.nodeId:
+            raise WireError(path, "回显接收与发起主机相同")
+    if data.phase in ("request", "received"):
+        if terminal is not None:
+            raise WireError(path, "去程已结束，不能重新发送或接收请求")
+    elif not terminal or terminal.kind != "DELIVER" or terminal.nodeId != state.peer:
+        raise WireError(path, "回显应答缺少去程交付")
+    owner = sent.nodeId if data.phase in ("request", "returned") else state.peer
+    if event.nodeId != owner:
+        raise WireError(path, "回显事件所在主机不符")
+    if data.phase in ("received", "returned"):
+        _message(event, events, sent.data, state, path)
+        if data.phase == "returned":
+            state.pending = None
+    else:
+        parent = sent if data.phase == "request" else terminal
+        if (event.parentSeq, event.tMs, event.portId) != (parent.seq, parent.tMs, parent.portId):
+            raise WireError(path, "回显缺少对应的发起或交付记录")
+    state.phase, state.previous = data.phase, event.seq
