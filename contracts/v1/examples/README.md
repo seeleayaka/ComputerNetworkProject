@@ -2,6 +2,8 @@
 
 本目录提供 D1 手工编排的模拟数据，供 B 做回放、C 核对回调、E 独立复算。未运行协议栈，不能用作验收成绩或实验实测。输入依据 [wire.md 的 lan3](../../../docs/python-lab/wire.md) 和 [运行时约定](../../../docs/python-lab/runtime.md)。回放的 `build` 为 `d1-synthetic`，`warnings` 保留来源提示。
 
+[D2 对照实验](../../../docs/python-lab/d2.md)另提供 [bridge-flood.py](bridge-flood.py)。检查源码后，可将它放入三主机工程副本的 bridge 槽，观察 C 的 IPv4 收帧数变化。该文件是程序输入，D1 的静态回放仍原样保留。
+
 | 用途 | 读取顺序 | 期望 |
 | --- | --- | --- |
 | 新建 | [blank.project.json](blank.project.json) | 可以保存，运行时提示先添加设备 |

@@ -6,7 +6,7 @@
 
 在同一页面给设备装入 Python 程序，按下运行后，所有设备沿同一个仿真时钟收发帧。选中一份数据报，就能逐步核对设备读到了什么、执行了哪个决策、改变了哪张表、最终从哪个端口发出。更换一个程序并重跑相同实验，可以直接验证自己的算法。
 
-本方案以 `0d4f708` 的 [JavaScript 工作台](../../workbench/README.md) 为参照。设计基线为 `db0efed`。**D1 已发布[公共接口和合成样例](../../contracts/v1/README.md)**。Python 实际仿真、网页编辑器和完整验收仍待实施。旧版仍可打开 [workbench/index.html](../../workbench/index.html)。仓库根目录的 index.html 更早，Packet Tracer 工程另作对照。
+本方案以 `0d4f708` 的 [JavaScript 工作台](../../workbench/README.md) 为参照。设计基线为 `db0efed`。D1 已发布[公共接口和合成样例](../../contracts/v1/README.md)。A 在 `lab/core` 交付了 [D2 同网段 Python 联调版](d2.md)，可从命令行或本机 WebSocket 运行。网页编辑器、正式协议栈和完整验收由各组继续推进。旧版仍可打开 [workbench/index.html](../../workbench/index.html)。仓库根目录的 index.html 更早，Packet Tracer 工程另作对照。
 
 ## 先做一个能说明问题的实验
 

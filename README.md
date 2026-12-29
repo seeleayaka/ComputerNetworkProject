@@ -1,10 +1,16 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
-## Python 可编程网络实验平台 · D1 联调
+## Python 可编程网络实验平台 · D2 交换实验
 
 **[接口总览与启动命令](contracts/v1/README.md)** · [B 读取回放样例](contracts/v1/examples/README.md) · [C 接入 Python 回调](netsim/api/README.md)
 
-A 已提供 v1 设备描述、工程及消息校验、三主机合成事件和本机 WebSocket 样例服务。D1 仅供联调，不执行工程脚本。当前可直接做真实仿真实验的版本仍为下方 JavaScript 工作台。
+**[在本机运行三主机对照实验](docs/python-lab/d2.md)**。在 `lab/core` 上，用同一份拓扑和流量，改写交换机的 Python 决策就能改变第三台 PC 收到的帧。内核根据实际字节、速率、传播时延和队列计算结果。命令行和 WebSocket 已可用。A 的同网段联调栈暂不执行路由器，C 的正式协议栈和 B 的新页面单独开发。
+
+安装[开发依赖](contracts/v1/README.md#复现环境)并检查工程内的程序后，在仓库根目录运行以下命令。工作进程拥有当前用户权限，只运行可信代码。
+
+```powershell
+.\.venv\Scripts\python.exe -m netsim run contracts/v1/examples/lan3.project.json --trusted-local
+```
 
 **[从这里阅读完整方案](docs/python-lab/README.md)** · [五人分工与七天排期](docs/python-lab/team.md) · [三个 Codex 的协作约定](AGENTS.md) · [验收与答辩](docs/python-lab/acceptance.md)
 

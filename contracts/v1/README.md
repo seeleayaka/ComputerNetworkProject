@@ -2,7 +2,9 @@
 
 A、B、C 从设计基线 `db0efed` 分出 `lab/core`、`lab/studio`、`lab/protocols`。本页及同目录是三路共用接口，后续集成目标仍为 `feature/rogersherlock`。先查看 [协作约定](../../AGENTS.md)，仅修改自己分工范围内的文件。
 
-**现在可以用**：设备描述、Python 类型与回调校验、工程及消息校验、可回放的教学样例、本机样例服务。**尚未接入**：真实 Python 时钟和链路、加载并执行学生程序、完整的新工作台。所有 D1 演示结果标有 `d1-synthetic`。不要用这些数据证明协议已实现或已通过验收。
+D1 提供设备描述、Python 类型与回调校验、工程及消息校验、可回放的教学样例和本机样例服务。所有 D1 演示结果标有 `d1-synthetic`。不要用这些数据证明协议已实现或已通过验收。
+
+**[D2 本地运行说明](../../docs/python-lab/d2.md)**。在 A 的 `lab/core` 上，显式启用 `serve --trusted-local` 或 `run PROJECT --trusted-local` 后，`d2-lan-probe` 按虚拟时钟执行受信任的同网段工程。默认 `serve` 仍只回放示例。两个模式共用 v1 消息结构。
 
 | 角色 | 先拿什么 | 今天可独立完成的事 |
 | --- | --- | --- |
@@ -57,6 +59,8 @@ py -3.12 -m venv .venv
 
 ## B 的通信步骤
 
+以下步骤 3 和 4 说明默认样例服务。可信模式下每次计算耗时取决于工程，编辑后会重新执行程序。前端通过 `session.ready.payload.build` 区分两种模式，展示 `run.accepted` 中的警告，在用户检查并主动同意本次运行后才置 `trusted` 为真。
+
 1. 读取 `GET /api/v1/health` 和 `GET /api/v1/catalog` 获取状态、三种设备和链路描述。静态开发也可直接读本目录的四份描述文件。
 2. 请求 `GET /api/v1/session`，取一次性 token，有效 60 秒。连接 `ws://127.0.0.1:8792/api/v1/ws` 后 5 秒内发送 `{"v":1,"type":"session.open","runId":null,"payload":{"token":"替换为本次值"}}`。收到 session.ready 后读 limits。不得把会话标识存到工程或提交进仓库。
 3. 用 [run.start.json](examples/run.start.json) 验证成功路径。换用本轮唯一 runId（1–128 字符）。先收到 run.accepted，约 200 ms 后收到 run.completed。该墙钟间隔只用于测试取消。按 seq 消费全部事件。联调时只允许明确选择样例后运行，不自动信任导入项目。
@@ -67,4 +71,4 @@ py -3.12 -m venv .venv
 
 - `netsim.wire.validate_project(data, for_run=False)` 校验草稿，默认执行前进一步检查引用、设备和端口。`validate_message(data)` 校验消息及完成结果中的因果和统计。先用 `loads_json` 拒绝重复键。WireError 的 path 相对工程根，源码行列从 1 开始。
 - Schema 由 `python -m netsim.wire` 生成。不得手改生成物。JSON Schema 负责外形，设备引用、行为限制、时间先后及计数由 Python 复核。改动要同步样例、文档和反例，B、C、E 共同核对。
-- D2 把样例响应替换为每轮新建的工作进程。主进程仅校验、发起、取消与回收，子进程沿同一虚拟时钟调用 C 的栈，输出有界事件集。保持 WebSocket、编辑器与动画字段不变。样例永远单独标记，禁止作为正式执行失败的回退。
+- D2 的可信模式每轮新建一个工作进程。主进程仅校验、发起、取消与回收，子进程沿同一虚拟时钟调用设备栈，输出有界事件集。WebSocket、编辑器与动画字段保持不变。执行失败不会回退到样例。
