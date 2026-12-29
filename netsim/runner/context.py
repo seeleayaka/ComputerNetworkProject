@@ -60,8 +60,13 @@ class Context:
         if self._arp_frame is not None and isinstance(self._arp_frame[1], PendingRequest):
             raise ValueError("ARP 请求必须紧接同一出口的帧")
 
-    def decide(self, protocol, role, callback, **inputs):
-        return self._decide(self._ingress, protocol, role, callback, **inputs)
+    def use_explicit_arp(self):
+        """A stack with programmable Ethernet dispatches ARP after decoding."""
+        self._arp = False
+
+    def decide(self, protocol, role, callback, *, port_id=None, validate=None, **inputs):
+        port = self._ingress if port_id is None else self._port(port_id).id
+        return self._decide(port, protocol, role, callback, validate=validate, **inputs)
 
     def _decide(self, port, protocol, role, callback, **inputs):
         if self._programs is None:
@@ -69,7 +74,15 @@ class Context:
         result = self._programs.invoke(protocol, role, callback, now_ms=self.now_ms, **inputs)
         if result is not None:
             data = decision_data(self._programs, protocol, role, callback, result)
-            self._active = self._engine.replay.record("PROTOCOL", self._id, port, data, self._active)
+            if (protocol == "ethernet" and role == "send" and self._arp_frame is not None
+                    and self._arp_frame[0] == port and isinstance(self._arp_frame[1], Trace)):
+                # Keep the ARP control trace through encoding. A queued data
+                # fragment must retain its own split and packet identity.
+                encoded = self._engine.replay.record("PROTOCOL", self._id, port, data, self._arp_frame[1])
+                self._arp_frame = port, encoded
+                self._active = replace(self._active, parent=encoded.parent)
+            else:
+                self._active = self._engine.replay.record("PROTOCOL", self._id, port, data, self._active)
         return result
 
     def receive(self, port_id, raw):

@@ -147,7 +147,7 @@ class LocalPrograms:
         self._node = node_id
         self._instances = {}
 
-    def invoke(self, protocol, role, callback, **inputs):
+    def invoke(self, protocol, role, callback, *, validate=None, **inputs):
         selected = self.roles.get(protocol, {})
         if role not in selected:
             return None
@@ -165,7 +165,12 @@ class LocalPrograms:
         if (protocol, role, callback) == ("arp", "initiator", "on_reply") and not hasattr(program, callback):
             return None
         try:
-            return check_protocol(program, protocol, role, callback, **inputs)
+            result = check_protocol(program, protocol, role, callback, **inputs)
+            # A device can check invariants which require its own clock, header
+            # or receive buffer. Never expose that verifier to the user's code.
+            if validate is not None:
+                validate(result)
+            return result
         except BadDecision:
             method = getattr(program, callback, None)
             line = getattr(getattr(method, "__code__", None), "co_firstlineno", None)

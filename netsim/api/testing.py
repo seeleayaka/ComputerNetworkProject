@@ -84,12 +84,23 @@ class RecordingContext:
         """Record a JSON copy of a local request, before the runner adds event metadata."""
         self.events.append((kind, copy_event(self.node_id, self._port, kind, data)))
 
-    def decide(self, protocol: str, role: str, callback: str, **inputs) -> dict | None:
+    def use_explicit_arp(self) -> None:
+        """The manual context never intercepts ARP frames."""
+
+    def decide(self, protocol: str, role: str, callback: str, *,
+               port_id=None, validate=None, **inputs) -> dict | None:
         """Exercise an extra stack role using a pre-instantiated local program."""
+        if port_id is not None:
+            self._port(port_id)
         program = self._policies.get((protocol, role))
         if program is None:
             return None
-        return check_protocol(program, protocol, role, callback, now_ms=self.now_ms, **inputs)
+        if (protocol, role, callback) == ("arp", "initiator", "on_reply") and not hasattr(program, callback):
+            return None
+        result = check_protocol(program, protocol, role, callback, now_ms=self.now_ms, **inputs)
+        if validate is not None:
+            validate(result)
+        return result
 
     def start_trace(self) -> None:
         self._active = TraceHandle()

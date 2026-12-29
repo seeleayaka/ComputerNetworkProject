@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from netsim.api import Registry
+from netsim.api import BadDecision, Port, Registry
 from netsim.api.testing import RecordingContext
 from netsim.core.plan import plan
 from netsim.hardware import CONTRACTS
@@ -221,3 +221,39 @@ def test_recording_context_uses_virtual_time_and_validates_results():
     assert ctx.decide("ppp", "send", "on_encode", payload=b"message")["reason"] == "101"
     ctx.advance_to(400)
     assert ctx.decide("ppp", "send", "on_encode", payload=b"message")["reason"] == "400"
+
+
+def test_stack_validation_stays_outside_the_callback_and_locates_invalid_wire_bytes():
+    class Codec:
+        def on_encode(self, payload, now_ms):
+            return dict(action="send", raw=payload, reason="malformed")
+
+    def reject(result):
+        assert result["raw"] == b"data"
+        raise BadDecision("invalid frame")
+
+    ctx = RecordingContext("N", [Port("p", "ppp", True)], policies={("ppp", "send"): Codec()})
+    with pytest.raises(BadDecision):
+        ctx.decide("ppp", "send", "on_encode", port_id="p", validate=reject, payload=b"data")
+    with pytest.raises(ValueError, match="端口"):
+        ctx.decide("ppp", "send", "on_encode", port_id="missing", payload=b"data")
+
+    class CheckedStack(MarkerStack):
+        def on_start(self):
+            self.ctx.decide("ppp", "send", "on_encode", port_id="eth0", validate=reject, payload=b"data")
+
+    p = project()
+    p["flows"] = []
+    p["protocols"]["roles"] = {"ppp": {"send": "bad"}}
+    p["protocols"]["programs"] = [dict(
+        id="bad", name="bad", protocol="ppp", revision=1,
+        source="class Program:\n    def on_encode(self, payload, now_ms):\n"
+               "        return dict(action='send', raw=payload, reason='malformed')\n")]
+    registry = Registry()
+    registry.register("host", CheckedStack)
+    registry.support("ppp", "send")
+    with pytest.raises(WorkerError) as raised:
+        run(p, registry)
+    problem = raised.value.payload
+    assert (problem["code"], problem["programId"], problem["line"]) == ("BAD_DECISION", "bad", 2)
+    assert problem["path"] == "/protocols/programs/0/source"

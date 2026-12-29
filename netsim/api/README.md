@@ -67,7 +67,11 @@ assert ctx.events[0][0] == "SWITCH"
 | `ctx.send(port_id, raw)` | 在线请求进 `sent`，断口请求进 `wire_drops`，未知口报错。只接收 `bytes` |
 | `ctx.after(key, delay_ms)`、`ctx.cancel(key)` | 正整数延时，同名覆盖。查 `timers[key]` 的绝对毫秒值 |
 | `ctx.emit(kind, data)` | `events` 记录本机请求的 JSON 副本，尚未分配回放序号 |
+| `ctx.decide(protocol, role, callback, port_id=..., validate=..., **inputs)` | 用构造时 `policies={(协议, 角色): 实例}` 选择回调。未选返回 None。选中时先校验返回类型，再调用可选的本机 `validate(result)`。不符合 MTU、校验和、分片覆盖等条件时抛 `BadDecision` |
+| `ctx.use_explicit_arp()` | 正式端点在构造时声明自己在 Ethernet 解码成功后分派 ARP。手动环境不截获帧。兼容模式下原有栈仍由内核适配 |
 | `handle = ctx.capture()`、`with ctx.resume(handle): ...` | 暂存及恢复异步等待的因果归属。离开作用域自动复原，跨设备句柄报错 |
+
+`port_id` 和 `validate` 仅供本机栈标记观测端口、核对待提交的结果。两者均可省略，均不会传给学生程序。零设备试运行校验固定输入输出，运行到真实设备时另验现场约束。
 
 测试驱动可以用 `ctx.advance_to(ms)` 推进时间，`ctx.start_trace()` 切换因果归属，`ctx.set_link(port_id, up)` 更新端口并返回状态是否改变。测试显式调用栈方法喂帧、通知通断或触发定时器。替身不自动调度，也不计算路径或指标。
 
