@@ -1,4 +1,5 @@
 import { displayHex } from './report.js';
+import { direction } from './traffic.js';
 
 export const byte = (h, at, n = 1) => parseInt(h.slice(2 * at, 2 * (at + n)), 16);
 const ip = (h, at) => [0, 1, 2, 3].map(i => byte(h, at + i)).join('.');
@@ -46,19 +47,24 @@ export function frameFields(d) {
 }
 
 // Destination RX demonstrates reception, not acceptance into a reassembly buffer.
-export function receipts(run, traceId) {
+export function receipts(run, traceId, side = 'request') {
   const history = run.history(traceId);
   const send = history.find(e => e.kind === 'SEND')?.data;
-  if (!send || !history.some(e => e.kind === 'SPLIT')) return null;
+  if (!send) return null;
+  const echo = send.traffic?.kind === 'echo';
+  const dst = side === 'request' ? send.dst : send.src;
+  const split = history.find(e => e.kind === 'SPLIT' &&
+    (echo ? direction(e.data.headerIn, send) === side : side === 'request'));
+  if (!split) return null;
   const length = send.ipBytes - 20;
   const pieces = [];
   for (const e of history) {
     if (e.kind !== 'RX' || e.data.medium !== 'ethernet' ||
-        run.state.nodes[e.nodeId].ports[e.portId].ip !== send.dst) continue;
+        run.state.nodes[e.nodeId].ports[e.portId].ip !== dst) continue;
     const tx = run.events[e.parentSeq - 1];
     const h = frameFields(tx.data).header;
-    if (!h || h.protocol !== 17 || h.ident !== send.packetId || (!h.offset && !h.mf) ||
-        h.src !== send.src || h.dst !== send.dst || h.len <= 20 || h.len + 14 > tx.data.frameBytes) continue;
+    if (direction(h, send) !== side || (!h.offset && !h.mf) ||
+        h.len <= 20 || h.len + 14 > tx.data.frameBytes) continue;
     const first = h.offset * 8, last = first + h.len - 20;
     if (last <= length) pieces.push({ seq: e.seq, txSeq: tx.seq, tMs: e.tMs, nodeId: e.nodeId,
       offset: h.offset, mf: h.mf, range: [first, last] });
@@ -70,5 +76,8 @@ export function receipts(run, traceId) {
     cursor = Math.max(cursor, right);
   }
   if (cursor < length) gaps.push([cursor, length]);
-  return { pieces, gaps, length, joined: history.find(e => e.kind === 'REASSEMBLED') };
+  const local = e => !echo || Object.values(run.state.nodes[e.nodeId]?.ports ?? {}).some(p => p.ip === dst);
+  const joined = history.find(e => e.kind === 'REASSEMBLED' && local(e));
+  const timeout = history.find(e => e.kind === 'DROP' && e.data.reason === 'reassembly_timeout' && local(e));
+  return { pieces, gaps, length, joined, timeout, split, side, echo };
 }

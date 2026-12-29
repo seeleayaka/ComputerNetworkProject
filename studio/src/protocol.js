@@ -3,6 +3,7 @@ import { labels, summary, displayHex, checksum, statuses, dropCondition } from '
 import { endpoint } from './project.js';
 import { byte, frameFields, receipts } from './frames.js';
 import { decisionDetail } from './instruments.js';
+import { echoStatus, phaseNames, service } from './traffic.js';
 import { arpTimeline, icmpReport, routeChart, subnetBits, switchDiff, timeBar } from './measurements.js';
 
 const hex = n => n.toString(16).padStart(4, '0').toUpperCase();
@@ -100,12 +101,17 @@ function details(ui, e) {
       ${kv('理由', d.reason)}${switchDiff(ui.run, e)}`;
     case 'ARP': return arpTimeline(ui, e);
     case 'SEND': return html`${kv('流 / 序号', d.flowId + ' / ' + d.ordinal)}${kv('源 → 目的', d.src + ' → ' + d.dst)}
+      ${kv('业务', service(d.traffic))}
+      ${d.traffic?.kind === 'udp' ? kv('UDP 载荷', d.traffic.payload ?
+        html`<pre class="hex">${displayHex(d.traffic.payload)}</pre>` : '自动填充') : nothing}
       ${kv('IP 总长', d.ipBytes + ' B')}
       ${kv('TTL / DF', d.ttl + ' / ' + Number(d.df))}`;
     case 'REASSEMBLED': return html`<h3>目的端重组 · ID ${d.ident}</h3>
       ${kv('有效载荷', d.payloadBytes + ' B')}
       ${kv('区间', d.ranges.map(([a, b]) => `[${a}, ${b})`).join('、'))}
       <div class="row wrap">关联入帧 ${[...(d.relatedSeq ?? []), e.parentSeq].map(seq => seqButton(ui, seq))}</div>`;
+    case 'ECHO': return html`${kv('回显阶段', phaseNames[d.phase] + ' · ' + d.phase)}
+      ${kv('标识 / 序号', d.identifier + ' / ' + d.sequence)}${kv('有效载荷', d.payloadBytes + ' B')}`;
     case 'ICMP': return icmpReport(ui, e);
     case 'LINK': return html`${kv('链路', d.linkId)}${kv('代际', d.epoch)}
       ${kv('状态', d.up ? '接通' : '断开')}${kv('切换时间', e.tMs + ' ms')}
@@ -116,14 +122,27 @@ function details(ui, e) {
   }
 }
 
-function fragmentReport(ui, e) {
-  const data = receipts(ui.run, e.traceId);
+function echoReport(ui, e) {
+  const r = ui.run, echo = echoStatus(r.history(e.traceId), r.atEnd);
+  if (!echo) return nothing;
+  const p = r.state.packets.get(e.traceId);
+  return html`<section data-echo=${echo.phase}>
+    <h3>${p.flowId} · #${p.ordinal} · ICMP Echo</h3>
+    ${kv('去程', statuses[p.status])}${kv('回显', echo.label)}
+    ${kv('RTT', echo.rttMs === null ? '—' : echo.rttMs + ' ms')}
+    <div class="tags">${echo.events.map(item => seqButton(ui, item.seq,
+      phaseNames[item.data.phase] + ' · ' + item.tMs + ' ms'))}</div></section>`;
+}
+
+function fragmentReport(ui, e, side) {
+  const data = receipts(ui.run, e.traceId, side);
   if (!data) return nothing;
-  const { pieces, gaps, length, joined } = data;
+  const { pieces, gaps, length, joined, timeout, split } = data;
   const interval = ([left, right]) => `[${left}, ${right})`;
-  const timeout = ui.run.history(e.traceId).find(item => item.kind === 'DROP' && item.data.reason === 'reassembly_timeout');
-  return html`<section class="receipts">
-    <div class="section-title"><h3>目的网卡收片</h3><span class="tag">${pieces.length} 帧 · 载荷 ${length} B</span></div>
+  return html`<section class="receipts" data-direction=${side}>
+    <div class="section-title"><h3>${data.echo ? side === 'reply' ? '应答 · 回程收片' : '请求 · 去程收片' : '目的网卡收片'}</h3>
+      <span class="tag">${pieces.length} 帧 · 载荷 ${length} B</span></div>
+    ${seqButton(ui, split.seq, split.nodeId + ' · ' + split.data.egress + ' 分片')}
     <div class="ranges" aria-label="接收载荷区间">
       ${pieces.map(({ range: [left, right] }) => html`<div title=${interval([left, right])}
         style="left:${100 * left / length}%;width:${100 * (right - left) / length}%"></div>`)}
@@ -172,7 +191,8 @@ export function protocol(ui) {
       <p class="muted">${e.nodeId || e.data.linkId || '未记录'} ${e.portId} · ${e.traceId}</p>
       ${details(ui, e)}
     </section>
-    ${fragmentReport(ui, e)}
+    ${echoReport(ui, e)}
+    ${fragmentReport(ui, e, 'request')}${fragmentReport(ui, e, 'reply')}
     ${traceChain(ui, e)}
     <section><details><summary>原始事件与状态补丁</summary><pre>${JSON.stringify(e, null, 2)}</pre></details></section>
   </div>`;

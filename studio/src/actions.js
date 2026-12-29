@@ -12,15 +12,17 @@ import { lessonMoment } from './trace.js';
 import { lessonLayout, lessons, unpack } from './lessons.js';
 import recordings from '../examples/recordings.json' with { type: 'json' };
 import synthetic from '../../contracts/v1/examples/run.completed.json' with { type: 'json' };
+import materials from '../build/materials.json' with { type: 'json' };
 
 const names = {
+  services: 'UDP 与回显', traffic: '混合业务校园网',
   twoHosts: '两主机直连', programmable: '全协议校园网',
   lan3: '三主机交换', direct: '双网段直连', campus: '校园网故障切换',
   'campus-reject': '拒绝备用路由', 'lan3-flood': '三主机 · 始终泛洪',
 };
 
 const topologies = { twoHosts, ...presets };
-const localScenarios = { ...presets, twoHosts, programmable };
+const localScenarios = { ...presets, twoHosts, programmable, services: materials.services };
 
 export async function switchTopology(ui) {
   ui.pause();
@@ -240,7 +242,7 @@ export function locate(ui, error, test) {
   ui.showDraft();
   const [, group, index, child, portIndex] = (error.path || '').split('/');
   const p = ui.draft.data;
-  const node = byId(p.nodes, error.nodeId) || (group === 'nodes' ? p.nodes[+index] : null);
+  const node = group !== 'flows' && (byId(p.nodes, error.nodeId) || (group === 'nodes' ? p.nodes[+index] : null));
   if (node) {
     ui.select(node.id);
     ui.panel = 'right';
@@ -252,6 +254,12 @@ export function locate(ui, error, test) {
     ui.setPanel('left');
   }
   ui.draw();
+  if (group === 'flows' && p.flows[+index]) {
+    const row = document.querySelector(`[data-flow="${+index}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    const label = { payload: '十六进制载荷', srcPort: '源端口', dstPort: '目的端口' }[portIndex] ?? '业务类型';
+    row?.querySelector(`[aria-label="${label}"]`)?.focus();
+  }
 }
 
 export async function check(ui) {
@@ -295,7 +303,7 @@ export function help(ui) {
     <p>切换程序或角色后需重新审阅。运行成功后点“实验对比”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
     <h3>搭建网络</h3>
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
-    <p>在“发包”设置 UDP 流，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
+    <p>在“发包”选择 UDP 或 ICMP Echo，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
     <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
     <h3>试验协议</h3>
     <p>在“协议库”载入 ARP 示例库。选发起端，修改 target_ip，审阅后点“试运行”。独立回调不发帧，也不会替换整网回放。</p>

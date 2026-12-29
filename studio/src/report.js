@@ -1,5 +1,6 @@
 import { Issue } from './contract.js';
 import { keyOf } from './project.js';
+import { phaseNames, service } from './traffic.js';
 
 export const statuses = { delivered: '已交付', pending: '待决', lost: '已判失' };
 export const labels = {
@@ -8,13 +9,14 @@ export const labels = {
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
   SPLIT: '分片', REASSEMBLED: '重组完成', ICMP: '差错通知', DROP: '局部丢弃',
-  DELIVER: '交付', LOST: '原报判失',
+  DELIVER: '交付', LOST: '原报判失', ECHO: 'ICMP 回显',
 };
 
 export function summary({ kind, data: d }) {
   switch (kind) {
     case 'PROTOCOL': return `${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
-    case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes} B · TTL ${d.ttl}`;
+    case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes} B · TTL ${d.ttl} · ${service(d.traffic)}`;
+    case 'ECHO': return `${phaseNames[d.phase]} · ID ${d.identifier} · 序号 ${d.sequence} · ${d.payloadBytes} B`;
     case 'SUBNET': return `${d.localNet} / ${d.targetNet} · 下一跳 ${d.nextHop ?? '未记录'}`;
     case 'ARP': return `${d.op} · ${d.targetIp} · ${d.outcome}`;
     case 'SWITCH': return `${d.ingress} → ${d.outputs.join('、') || '不转发'} · ${d.reason}`;

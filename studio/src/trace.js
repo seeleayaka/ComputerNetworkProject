@@ -1,4 +1,5 @@
 import { frameFields } from './frames.js';
+import { direction } from './traffic.js';
 import { portAt, presets } from './project.js';
 
 const headers = new WeakMap();
@@ -10,7 +11,7 @@ export function sentHeader(event) {
 
 function isPayload(tx, send) {
   const h = sentHeader(tx);
-  return !!h && h.protocol === 17 && h.src === send.src && h.dst === send.dst && h.ident === send.packetId;
+  return !!direction(h, send);
 }
 
 // Whole-run comparison can inspect a completed trace at either cursor position.
@@ -46,7 +47,7 @@ export function packetView(run) {
       lastHeader = e.data.headersOut[0];
       if (e.kind === 'SPLIT') split = e;
     }
-    if (['SEND', 'FORWARD', 'SPLIT', 'DROP', 'WIRE_DROP', 'ICMP', 'REASSEMBLED', 'DELIVER', 'LOST'].includes(e.kind)) {
+    if (['SEND', 'ECHO', 'FORWARD', 'SPLIT', 'DROP', 'WIRE_DROP', 'ICMP', 'REASSEMBLED', 'DELIVER', 'LOST'].includes(e.kind)) {
       hops.push(e);
     }
   }

@@ -88,7 +88,8 @@ export function setFlow(p, index, key, value) {
   if ((key === 'source' || key === 'target') && value !== flow[key] && p.settings.dropOnce?.flowId === flow.id) {
     throw new Issue('此流已有丢片条件，请先在“时序”清除，再更换主机', '/settings/dropOnce');
   }
-  flow[key] = value;
+  if (key === 'traffic' && value === undefined) delete flow.traffic;
+  else flow[key] = value;
 }
 
 function install(p, template) {

@@ -133,6 +133,10 @@ function actionsFor(p) {
     if (options.length) groups.push({ key, icon, title, options });
   };
   if (!traffic.length) return { groups, missing, connected: false };
+  const reply = enabled => enabled ? '应答' : '静默';
+  add('echo-reply', 'ArrowLeftRight', '切换 Echo 应答', traffic.filter(t => t.flow.traffic?.kind === 'echo')
+    .map(({ flow }) => change(flowName(flow), reply(flow.traffic.reply), reply(!flow.traffic.reply),
+      (q, undo) => { byId(q.flows, flow.id).traffic.reply = undo ? flow.traffic.reply : !flow.traffic.reply; })));
   const lib = p.protocols;
   const routed = traffic.filter(t => t.routed);
   const opened = new Set();

@@ -74,6 +74,26 @@ function devices(ui) {
     </section>`;
 }
 
+function trafficFields(flow, set) {
+  const t = flow.traffic;
+  const setValue = key => value => {
+    const next = { ...t, [key]: value };
+    if (value === null) delete next[key];
+    set(next);
+  };
+  const change = kind => set(kind === 'udp' ? { kind, srcPort: 40000, dstPort: 9000 } :
+    kind === 'echo' ? { kind, reply: true } : undefined);
+  const port = (key, name) => field(name, t[key], setValue(key), { min: 1, max: 65535, required: true });
+  return html`<div class="stack traffic">
+    <label class="field">业务类型${select('业务类型', t?.kind ?? 'default',
+      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo']], change)}</label>
+    ${t?.kind === 'echo' ? toggle('对端应答', t.reply, setValue('reply')) : t?.kind === 'udp' ? html`
+      <div class="fields">${port('srcPort', '源端口')}${port('dstPort', '目的端口')}</div>
+      ${field('十六进制载荷', t.payload, setValue('payload'), { placeholder: '留空自动填充', name: 'payload' })}
+      <small>IP 总长 − 28 = ${flow.ipBytes - 28} B<br>每字节两位，不加空格。清空可改总长。</small>` : nothing}
+  </div>`;
+}
+
 function flows(ui) {
   const p = ui.data;
   const hosts = p.nodes.filter(n => n.type === 'host').map(n => [n.id, n.id]);
@@ -84,7 +104,7 @@ function flows(ui) {
       startMs: 250, intervalMs: 500, count: 1, ipBytes: 128, ttl: 64, df: false }));
   };
   return html`<section>
-    <div class="section-title"><h3>UDP 业务流</h3>${button('Plus', '添加业务流', add, 'soft')}</div>
+    <div class="section-title"><h3>业务流</h3>${button('Plus', '添加业务流', add, 'soft')}</div>
     <p class="muted">原报 ${total} / ${ui.session.budget.maxPackets} 份</p>
     ${p.flows.map((flow, index) => {
       const set = k => value => ui.edit(data => setFlow(data, index, k, value));
@@ -94,7 +114,7 @@ function flows(ui) {
         const options = invalid ? [[flow[k], '失效 · ' + flow[k]], ...hosts] : hosts;
         return html`<label class="field ${invalid ? 'bad' : ''}">${text}${select(text, flow[k], options, set(k))}</label>`;
       };
-      return html`<div class="config">
+      return html`<div class="config" data-flow=${index}>
         <div class="section-title"><strong>${flow.id}</strong>
           ${button('Trash2', '删除业务流 ' + flow.id, () => ui.edit(q => q.flows.splice(index, 1)))}</div>
         <div class="fields">
@@ -107,6 +127,7 @@ function flows(ui) {
           ${num('ttl', 'TTL', 1, 255)}
           ${toggle('DF', flow.df, set('df'))}
         </div>
+        ${trafficFields(flow, set('traffic'))}
       </div>`;
     })}
     ${!p.flows.length ? html`<p class="explain">选择两台主机建立单向通信。无业务流时可单独观察控制报文。</p>` : nothing}

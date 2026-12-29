@@ -3,6 +3,7 @@ import { html, icon, nothing, table, kv, button } from './ui.js';
 import { byId, types, endpoint, ends } from './project.js';
 import { labels, statuses, summary } from './report.js';
 import { packetView } from './trace.js';
+import { echoStatus, phaseNames, service, direction } from './traffic.js';
 
 export const seconds = ms => (ms / 1000).toFixed(3) + ' s';
 
@@ -12,9 +13,9 @@ function eventLink(ui, e, name) {
     <span>${e.nodeId || e.data.linkId} · ${name || labels[e.kind]}</span><time>${seconds(e.tMs)}</time></button>`;
 }
 
-function splitTable(ui, split) {
+function splitTable(ui, split, prefix = '') {
   const { headersOut, mtu } = split.data;
-  return html`<div class="readout-title"><strong>${split.nodeId} 分片</strong>
+  return html`<div class="readout-title"><strong>${prefix}${split.nodeId} 分片</strong>
     <button class="text" title="查看分片事件 #${split.seq}" @click=${() => {
       ui.seek(split.seq); ui.setView('protocol');
     }}>MTU ${mtu} B</button></div>
@@ -30,8 +31,8 @@ function splitTable(ui, split) {
 function startInfo(ui) {
   const { flows, actions } = ui.live.project;
   const changes = actions.filter(a => a.tMs >= 0).sort((a, b) => a.tMs - b.tMs);
-  return html`<section><h3>UDP 发包计划</h3>
-    ${flows.length ? flows.map(f => kv(f.source + ' → ' + f.target, f.count + ' 份 · ' + f.ipBytes + ' B')) : '本轮没有业务流'}
+  return html`<section><h3>发包计划</h3>
+    ${flows.length ? flows.map(f => kv(f.source + ' → ' + f.target, service(f.traffic) + ' · ' + f.count + ' 份 · ' + f.ipBytes + ' B')) : '本轮没有业务流'}
     <small>游标前尚未发出原报。</small></section>
     <section><h3>定时动作</h3>${changes.length ? changes.map(a =>
       kv(a.linkId + (a.up ? ' 接通' : ' 断开'), seconds(a.tMs))) : html`<small>本轮没有定时动作</small>`}</section>
@@ -46,23 +47,29 @@ export function packetReadout(ui) {
   const { packet, send, hops, split, lastHeader, history } = view;
   const d = send.data, drop = history.findLast(e => e.kind === 'DROP' || e.kind === 'WIRE_DROP');
   const status = packet.status === 'pending' && split ? '分片传输' : statuses[packet.status];
+  const echo = echoStatus(history, ui.live.atEnd);
   return html`<section>
     <div class="readout-title"><strong>IPv4 数据报</strong>
       <button class="text" title="筛选本次通信" @click=${() => ui.focusTrace(packet.traceId)}>
         #${packet.ordinal} · ${status}</button></div>
+    ${kv(d.flowId, service(d.traffic))}
+    ${echo ? html`<div data-echo=${echo.phase}>${kv('去程', status)}${kv('回显', echo.label)}
+      ${kv('RTT', echo.rttMs === null ? '—' : echo.rttMs + ' ms')}</div>` : nothing}
     ${kv('源地址', d.src)}${kv('目的地址', d.dst)}
     ${kv('总长度', d.ipBytes + ' B')}
     ${kv('TTL', lastHeader && lastHeader.ttl !== d.ttl ? d.ttl + ' → ' + lastHeader.ttl : d.ttl)}
     ${d.df ? kv('DF', '禁止分片') : nothing}
     ${packet.reason || drop ? kv(packet.reason ? '判失原因' : '局部丢弃', packet.reason || drop.data.reason, 'bad') : nothing}
   </section>
-  <section>${split ? splitTable(ui, split) : html`<h3>链路传输</h3>
+  <section>${split ? history.filter(e => e.kind === 'SPLIT').map(e => splitTable(ui, e,
+    echo ? direction(e.data.headerIn, d) === 'reply' ? '应答 · ' : '请求 · ' : '')) : html`<h3>链路传输</h3>
     ${view.legs.size ? table(['发送端', '接收端', '帧长'], [...view.legs.values()].map(tx =>
       [tx.from.nodeId, tx.to.nodeId, tx.frameBytes + ' B'])) :
-      html`<small>尚未发送 UDP 数据帧</small>`}
+      html`<small>尚未发送业务数据帧</small>`}
     ${lastHeader ? kv('标识', lastHeader.ident) : nothing}`}
   </section>
-  <section><h3>逐跳记录</h3>${hops.map(e => eventLink(ui, e, hopNames[e.kind]))}</section>`;
+  <section><h3>逐跳记录</h3>${hops.map(e => eventLink(ui, e,
+    e.kind === 'ECHO' ? phaseNames[e.data.phase] : hopNames[e.kind]))}</section>`;
 }
 
 function stateTable(ui, state, node) {

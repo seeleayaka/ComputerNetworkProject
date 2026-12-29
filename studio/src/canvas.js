@@ -1,6 +1,7 @@
 import { html, svg, icon, deviceShape, nothing, button, showDialog, toast } from './ui.js';
 import { primaryLink } from './lessons.js';
 import { packetView, sentHeader } from './trace.js';
+import { direction } from './traffic.js';
 import { types, byId, portAt, linkAt, connect, ends, endpoint } from './project.js';
 
 const position = (ui, node) => ui.drag?.positions?.get(node.id) ?? node;
@@ -223,9 +224,11 @@ function frames(ui, trace) {
     const distance = Math.hypot(dx, dy);
     const fraction = Math.min(1, Math.max(0, (state.tMs - tMs) / (d.arrivalMs - tMs || 1)));
     const h = sentHeader(event);
-    const business = state.packets.has(traceId) && h?.protocol === 17;
+    const packet = state.packets.get(traceId);
+    const business = packet && direction(h, ui.live.events[packet.seq - 1].data);
     const sequence = business && pieces && trace.packet.traceId === traceId ?
-      pieces.findIndex(piece => piece.offset === h.offset && piece.ident === h.ident) + 1 : 0;
+      pieces.findIndex(piece => piece.offset === h.offset && piece.ident === h.ident &&
+        piece.src === h.src && piece.dst === h.dst && (h.mf || h.offset)) + 1 : 0;
     const factor = Math.min(size(ui), Math.max(0.45, (distance - 64 * size(ui)) / 38));
     const margin = Math.min(0.5, (30 * size(ui) + 17 * factor) / (distance || 1));
     const t = margin + (1 - 2 * margin) * fraction;

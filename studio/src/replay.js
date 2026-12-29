@@ -1,6 +1,8 @@
 import { checkDraft, checkMessage, Issue } from './contract.js';
 import { ends, same, keyOf, problems } from './project.js';
 import { frameFields } from './frames.js';
+import { equalJSON } from './report.js';
+import { checkEcho } from './traffic.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 
 export function upperBound(items, tMs) {
@@ -213,9 +215,12 @@ function verify(project, result) {
       expect(!sends.has(trace) && d.packetId === sends.size + 1 && entry?.flow.id === d.flowId &&
         entry.ordinal === d.ordinal && entry.tMs === tMs && entry.flow.source === nodeId &&
         ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与发包计划不符');
+      expect(equalJSON(d.traffic, entry.flow.traffic), '业务类型或参数与发包计划不符');
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
       const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
+    } else if (kind === 'ECHO') {
+      expect(sends.get(trace)?.event.data.traffic?.kind === 'echo', '缺少对应的回显业务');
     } else if (kind === 'PROTOCOL') {
       expect(node && validDecision(result.protocolRoles, d), '协议决策与本轮角色、版本或回调不符');
     } else if (kind === 'SWITCH') {
@@ -256,8 +261,9 @@ function verify(project, result) {
     metrics.packets.length === sends.size && metrics.delivered === delivered &&
     metrics.lost === sends.size - delivered && metrics.fragments === fragments, '整轮统计与事件不一致');
   let i = 0;
-  for (const [trace, { event, fragments: count }] of sends) {
+  for (const [trace, { event, fragments: count, target }] of sends) {
     const p = metrics.packets[i++], terminal = done.get(trace);
+    if (event.data.traffic?.kind === 'echo') checkEcho(traces.get(trace), event, target, terminal);
     requireAt(p.traceId === trace && p.flowId === event.data.flowId && p.ordinal === event.data.ordinal &&
       p.sentMs === event.tMs && p.doneMs === terminal.tMs && p.fragments === count &&
       p.status === (terminal.kind === 'LOST' ? 'lost' : 'delivered') &&

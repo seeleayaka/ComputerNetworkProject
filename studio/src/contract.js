@@ -96,6 +96,12 @@ export function checkDraft(p) {
   p.nodes.forEach((node, i) => unique(node.ports, `/nodes/${i}/ports`));
   p.programs?.forEach(({ source }, i) => checkSource(source, `/programs/${i}/source`));
   if (p.protocols) checkLibrary(p.protocols, p.programs, '/protocols');
+  p.flows.forEach(({ id, traffic, ipBytes }, i) => {
+    if (traffic?.payload !== undefined && traffic.payload.length !== (ipBytes - 28) * 2) {
+      throw new Issue(`${id} · UDP 载荷应为 ${ipBytes - 28} B（IP 总长 − 28），请调整载荷或清空后再改总长`,
+        `/flows/${i}/traffic/payload`);
+    }
+  });
   if (p.flows.reduce((n, flow) => n + flow.count, 0) > limits.maxPackets) throw new Issue('业务原报总数上限 60', '/flows');
   if (bytes(JSON.stringify(p)) > limits.maxInputBytes) throw new Issue('工程超过 1 MiB');
   return p;

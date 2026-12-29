@@ -5,6 +5,7 @@ import { Replay } from './replay.js';
 import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
 import { sentHeader, switchInput } from './trace.js';
+import { echoStatus, direction } from './traffic.js';
 
 function show(value) {
   if (value === undefined) return '—';
@@ -73,7 +74,8 @@ function comparePacket(run, packet, other, arp) {
   const drops = history.filter(e => e.kind === 'DROP' || e.kind === 'WIRE_DROP');
   const answers = history.filter(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
   const request = arp && history.find(e => e.kind === 'ARP' && e.data.op === 'request' && e.data.outcome === 'sent');
-  const split = history.find(e => e.kind === 'SPLIT');
+  const send = history.find(e => e.kind === 'SEND').data;
+  const echo = echoStatus(history, true);
   return html`<div class="packet-detail">
     <div class="section-title">
       <strong class=${packet.status === 'lost' ? 'bad' : ''}>${statuses[packet.status]}</strong>
@@ -82,7 +84,10 @@ function comparePacket(run, packet, other, arp) {
     ${route(packet.path, other)}
     <p>发送 ${packet.sentMs} ms · ${packet.status === 'lost' ? '判失' : '交付'} ${packet.doneMs} ms</p>
     ${request ? html`<p>#${request.seq} · ${request.nodeId} · ARP 查询 ${request.data.targetIp}</p>` : nothing}
-    ${split ? html`<p>#${split.seq} · ${split.nodeId} · ${summary(split)}</p>` : nothing}
+    ${echo ? html`<p>整轮回显 · ${echo.text}</p>` : nothing}
+    ${history.filter(e => e.kind === 'SPLIT').map(split => html`<p>
+      ${echo ? direction(split.data.headerIn, send) === 'reply' ? '应答' : '请求' : ''}
+      #${split.seq} · ${split.nodeId} · ${summary(split)}</p>`)}
     ${answers.map(e => html`<p>#${e.seq} · ${e.nodeId} · ${e.data.programId ?? '关闭应答'} · ${e.data.action} · ${e.data.reason}</p>`)}
     ${[...groups].map(([key, entries]) => entries.length > 1 ?
       html`<details><summary>UDP · ${key}（${entries.length} 帧）</summary>
@@ -103,7 +108,7 @@ function compact(run, packet, draw) {
   return html`<div>
     ${compareTimeline(run, draw)}
     ${packet ? html`<div class="row wrap">
-      ${run.traces.get(packet.traceId).filter(e => ['SEND', 'SPLIT', 'REASSEMBLED', 'DELIVER', 'LOST', 'WIRE_DROP'].includes(e.kind))
+      ${run.traces.get(packet.traceId).filter(e => ['SEND', 'ECHO', 'SPLIT', 'REASSEMBLED', 'DELIVER', 'LOST', 'WIRE_DROP'].includes(e.kind))
         .map(e => html`<button class="seq-link" @click=${() => { run.seek(e.seq); draw(); }}>#${e.seq} ${e.kind}</button>`)}
     </div>` : nothing}
     <details><summary>游标前的选路变化 · ${events.length}</summary>
@@ -156,7 +161,8 @@ export function compare(ui) {
     const packets = pairPackets(a, b);
     const paths = data.delta.map(row => row[0]);
     const outputs = (run, packet) => JSON.stringify(udpSwitches(run, packet).map(e => [e.nodeId, e.data.outputs]));
-    const changed = packets.find(({ pair: [l, r] }) => !l || !r || l.status !== r.status || l.fragments !== r.fragments ||
+    const echo = (r, p) => echoStatus(r.traces.get(p.traceId), true)?.text;
+    const changed = packets.find(({ pair: [l, r] }) => !l || !r || echo(a, l) !== echo(b, r) || l.status !== r.status || l.fragments !== r.fragments ||
       l.reason !== r.reason || l.path.join('/') !== r.path.join('/')) ||
       packets.find(({ pair: [l, r] }) => outputs(a, l) !== outputs(b, r));
     const rip = !data.cross && paths.some(path => /\/(bindings\/rip$|roles\/rip\/)/.test(path)) && ripDifference(a, b);
