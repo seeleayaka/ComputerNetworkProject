@@ -210,6 +210,8 @@ export function timeline(ui) {
       ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
     ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right', !!ui.run.unverified) : nothing}
   </footer>`;
+  if (ui.view === 'layers') return html`<section class="timeline">
+    ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}</section>`;
   return html`<section class="timeline ${ui.logs ? 'expanded' : ''}">
     ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
     ${dockTabs(ui, run)}

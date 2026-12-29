@@ -72,7 +72,7 @@ function forward(ui, event) {
       ${header(out, split ? `第 ${idx + 1} 片首部` : '出站首部')}</div>`;
 }
 
-function details(ui, e) {
+export function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
     case 'PROTOCOL_OFF': case 'PROTOCOL': return decisionDetail(ui, e);

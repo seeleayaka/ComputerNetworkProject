@@ -5,11 +5,16 @@ import { experimentList, extractExperiment, readExperiment } from './transport.j
 import { equalJSON } from './report.js';
 import { checkExperiment, views, listOutput, byteOutput, isReference } from './experiment.js';
 import { chainDraft, freezeChain, inputDraft, newStep, renameStep } from './chain-draft.js';
-import { fieldComparison, namedField } from './decision-fields.js';
+import { fieldComparison, namedField, inputRows, outputRows } from './decision-fields.js';
+import { layerTitle } from './layers.js';
+import { waveform } from './waveform.js';
 import { review, versionName } from './editor.js';
 import materials from '../build/materials.json' with { type: 'json' };
 
-const presets = { arp: 'ARP 查询本机和对端', ethernet: 'UDP 经 IPv4 和以太网往返编解码',
+export const presets = {
+  'line-peer': '数字线路编码与还原', 'ethernet-peer': '以太网封装与校验', 'ppp-peer': 'PPP 帧与转义',
+  'ipv4-peer': 'IPv4 封装、转发与接收', 'ipv4-pieces': 'IPv4 乱序重组', 'udp-peer': 'UDP 端口与校验',
+  'dns-peer': 'DNS 查询与应答', arp: 'ARP 查询本机和对端', ethernet: 'UDP 经 IPv4 和以太网往返编解码',
   ppp: 'UDP 经 IPv4 和 PPP 往返编解码', fragments: 'IPv4 分片按 3、1、2 到达' };
 const statuses = { completed: '已返回', skipped: '未实现', blocked: '受阻' };
 const local = Object.entries(materials.experiments).map(([id, e]) => ({ id, name: presets[id], steps: e.steps.length }));
@@ -90,6 +95,14 @@ async function templates(ui) {
   try {
     const input = remote ? await readExperiment(id) : materials.experiments[id];
     await installChain(ui, input, id, () => current() && ui.chainOpen);
+  } catch (e) { if (current()) ui.error(e); }
+}
+
+export async function openPeer(ui, id) {
+  const current = stillCurrent(ui);
+  try {
+    const input = materials.experiments[id] ?? await readExperiment(id);
+    await installChain(ui, structuredClone(input), presets[id], current);
   } catch (e) { if (current()) ui.error(e); }
 }
 
@@ -299,15 +312,18 @@ function outcome(d, step) {
   const version = program(d.protocols, id);
   const expected = d.result?.input.steps[d.selected].expect;
   return html`<section class="step-result scroll">
-    <div class="section-title"><h3>步骤结果</h3>
+    <div class="section-title"><h3>${layerTitle(step.protocol)} · 步骤结果</h3>
       <span class="tag">${row ? statuses[row.status] : '未运行'}</span></div>
     ${version ? html`<details><summary>查看源码 · ${version.id}</summary><pre>${version.source}</pre></details>` : nothing}
     ${row ? html`
       <small>${d.result.runId} · ${row.programId}</small>
       ${row.status === 'blocked' ? html`<p class="bad">受阻 · ${row.blockedBy}.${row.blockedField} 未提供所需数据。本步没有执行。</p>` :
-        html`<h4>实际输入</h4><pre data-actual-input>${pretty(row.inputs)}</pre>
+        html`${waveform(step, row.inputs, row.result)}
+          <h4>实际输入</h4>${inputRows(row.inputs)}
+          <details><summary>原始输入</summary><pre data-actual-input>${pretty(row.inputs)}</pre></details>
           ${row.status === 'skipped' ? html`<p>未实现可选回调，跳过本步。</p>` :
-            html`<h4>实际输出</h4><pre data-actual-result>${pretty(row.result)}</pre>
+            html`<h4>实际输出</h4>${outputRows(specFor(step).outputs, row.result)}
+            <details><summary>原始输出</summary><pre data-actual-result>${pretty(row.result)}</pre></details>
             ${row.differences !== null ? html`<h4>${row.differences.length ?
               '差异 · ' + row.differences.join('、') : '预期字段全部一致'}</h4>
               ${fieldComparison(expected, row.result, '预期')}` : nothing}`}`}

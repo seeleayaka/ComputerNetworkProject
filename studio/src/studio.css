@@ -5,6 +5,7 @@
 @import "./library.css";
 @import "./chain.css";
 @import "./devices.css";
+@import "./layers.css";
 
 @layer base {
 :root {

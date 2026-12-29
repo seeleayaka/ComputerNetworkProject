@@ -94,6 +94,10 @@ async function suite(ctx) {
     const { chainSuite } = await import('./chain-live.mjs');
     return chainSuite(ctx, { run, seek, until });
   }
+  if (process.argv.includes('--devices')) {
+    const { devicesSuite } = await import('./devices-live.mjs');
+    return devicesSuite(ctx, { run, seek, until, atEnd, starts });
+  }
   if (process.argv.includes('--capture')) {
     const { captureSuite } = await import('./capture-live.mjs');
     return captureSuite(ctx, { run, seek, until });

@@ -1,7 +1,9 @@
 import { html, icon, button, select, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
 import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
-import { signature, outputRows, namedField, fieldComparison } from './decision-fields.js';
+import { signature, outputRows, inputRows, namedField, fieldComparison } from './decision-fields.js';
+import { waveform } from './waveform.js';
+import { layerTitle } from './layers.js';
 import { captureAt, trialLibrary, singleRole } from './capture.js';
 import { openChain, chainView, fromCapture } from './chain-view.js';
 import {
@@ -315,6 +317,8 @@ function trialPane(ui) {
     ${result ? html`<div class="trial-result" role="status">
       <div class="section-title"><h3>回调结果</h3><small title=${lab.runId}>${lab.runId.slice(0, 8)}</small></div>
       <p class="muted">${result.callback} · ${result.programId ?? '关闭应答'}</p>
+      ${waveform(lab, lab.testedInputs, result.result)}
+      <details><summary>${layerTitle(lab.protocol)} · 本次实际输入</summary>${inputRows(lab.testedInputs)}</details>
       ${outputRows(spec.outputs, result.result)}
     </div>` : nothing}
   </section>`;

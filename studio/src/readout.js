@@ -114,6 +114,7 @@ export function deviceReadout(ui) {
     <div class="readout-title"><strong>${node.id}</strong>
       ${button('Settings2', '编辑设备属性', () => ui.setPanel('right'))}</div>
     <p class="muted">${types[node.type]} · ${node.ports.length} 个接口</p>
+      <button class="soft" @click=${() => ui.openMeter(node.id)}>查看本机分层仪表</button>
     <h3>设备事件</h3>${list.length ? list.map(e => eventLink(ui, e)) : html`<small>当前无记录</small>`}
   </section>
   <section><h3>接口</h3>

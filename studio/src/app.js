@@ -14,6 +14,7 @@ import { review } from './editor.js';
 import { labState, libraryPanel, libraryWorkspace, openLibrary, openDeviceTrial } from './library-view.js';
 import { trialLibrary } from './capture.js';
 import { chainError, exportChain } from './chain-view.js';
+import { layerView } from './layer-view.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -67,13 +68,15 @@ function header(ui) {
       @click=${() => ui.toggleSidebar()}>${icon('PanelLeft', 18)}</button>
     ${!graph ? html`<button class="back" @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}网络拓扑</button>
       <i class="divider"></i>` : nothing}
-    <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : '实验对比'}
+    <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '实验对比'}
       ${graph && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
     ${ui.baseline ? html`<div class="baseline row">
       <button class="text" aria-label="已固定基线" title="基线 · ${ui.baselineName} · ${ui.baseline.runId}" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>基线 · ${ui.baselineName}</span></button>
       ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
     </div>` : nothing}
     <div class="workspace-heading">
+      ${ui.view !== 'layers' ? html`<button class="lab-tool" title="分层仪表" aria-label="分层仪表"
+        @click=${() => ui.openMeter()}>${icon('Activity', 17)}<span>分层仪表</span></button>` : nothing}
       <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
         ${icon('BookOpen', 17)}<span>协议库</span></button>
       ${graph && (draft.undoStack.length || draft.redoStack.length) ? html`<div class="row undo-tools">
@@ -82,7 +85,7 @@ function header(ui) {
         <i class="divider"></i>
       </div>` : nothing}
       ${graph ? zoomTools(ui) : nothing}
-      ${ui.view !== 'compare' ? html`
+      ${ui.view !== 'compare' && ui.view !== 'layers' ? html`
         ${button('PanelRight', '查看属性', () => ui.setPanel(ui.panel === 'right' ? '' : 'right'), ui.panel === 'right' ? 'active' : '')}
         ${ui.live ? button('PanelBottom', ui.logs ? '收起详情' : '展开详情', () => ui.toggleDock()) : nothing}
       ` : nothing}
@@ -97,7 +100,8 @@ function workspace(ui) {
     ${!ui.old && error && ui.data.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
       ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
     <div class="stage">
-      ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) : compare(ui)}
+      ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) :
+        ui.view === 'layers' ? layerView(ui) : compare(ui)}
       ${ui.panel === 'right' && ui.view !== 'compare' ? inspector(ui) : nothing}
     </div>
     ${ui.view === 'compare' ? nothing : timeline(ui)}
@@ -238,6 +242,7 @@ class Studio {
       if (JSON.stringify(trialLibrary(this)) === JSON.stringify(active.protocols) &&
           ['protocol', 'role', 'callback'].every(k => this.lab[k] === active.case[k])) {
         this.lab.result = result;
+        this.lab.testedInputs = active.case.inputs;
         this.lab.runId = active.runId;
         this.draw();
         document.querySelector('.trial-result')?.scrollIntoView({ block: 'nearest' });
@@ -396,6 +401,11 @@ class Studio {
     else if (this.link) this.remove({ linkId: this.link });
   }
 
+  openMeter(nodeId = '') {
+    this.meter = { nodeId, layer: this.meter?.layer ?? 'line', trace: '', kind: '', selected: null };
+    this.setView('layers');
+  }
+
   setView(key) {
     this.pause();
     const wasComparing = this.view === 'compare';
@@ -526,6 +536,10 @@ class Studio {
       document.querySelector('#inspector')?.scrollTo(0, 0);
     }
     this.draw();
+    if (this.view === 'layers' && !this.meter.selected) {
+      const list = document.querySelector('.meter-list');
+      if (list) list.scrollTop = list.scrollHeight;
+    }
     follow(this);
   }
 

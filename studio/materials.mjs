@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 
 // An assembled checkout uses its own contracts. An isolated B checkout may still
 // contain the old D1 schemas. Read the reviewed commits without switching branches.
-const core = '224639011dfde9f648ef70b1edbd7548f96235d3';
-const stack = '26c53be0ea0d08eb059d6b0988403cf3bf83de1e';
+const core = 'ae27548ad666f46c147d6eaef4091a09d3d031e0';
+const stack = 'b1a7267a0c88bafaedd0fafce3d32e6029cc44a8';
 const root = resolve(process.env.STUDIO_LAB_ROOT || '..');
 const current = existsSync(join(root, 'contracts/v1/protocol-catalog.json'));
 const preset = existsSync(join(root, 'scenarios/standard.library.json'));
@@ -42,7 +42,9 @@ export async function materials() {
   };
   const services = await shared('experiments/services.project');
   const experiments = {};
-  for (const id of ['arp', 'ethernet', 'ppp', 'fragments']) {
+  const peers = catalog.protocols.line && catalog.protocols.dns ?
+    ['line-peer', 'ethernet-peer', 'ppp-peer', 'ipv4-peer', 'ipv4-pieces', 'udp-peer', 'dns-peer'] : [];
+  for (const id of ['arp', 'ethernet', 'ppp', 'fragments', ...peers]) {
     const experiment = await shared('experiments/' + id + '.experiment');
     if (!experiment.protocols.programs.length) experiment.protocols = standard;
     experiments[id] = experiment;

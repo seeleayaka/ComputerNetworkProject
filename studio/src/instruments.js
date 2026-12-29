@@ -33,7 +33,7 @@ function returned(e) {
   return outputRows(specFor(d).outputs, { ...d.outputs, action: d.action, reason: d.reason });
 }
 
-export function captureTools(ui, e) {
+export function captureTools(ui, e, entry) {
   const run = ui.live;
   if (!run || !e || e.seq > run.state.seq) return nothing;
   if (e.kind === 'PROTOCOL_OFF') return nothing;
@@ -43,7 +43,7 @@ export function captureTools(ui, e) {
   const rip = e.kind === 'RIP_RX';
   const rows = rip ? e.data.entries : [e.data];
   return html`<div class="capture-tools">${rows.map((row, i) =>
-    row.programId && row.inputs ? html`<button ?disabled=${!!ui.session.active}
+    entry !== undefined && entry !== i ? nothing : row.programId && row.inputs ? html`<button ?disabled=${!!ui.session.active}
       @click=${() => openCaptured(ui, e, rip ? i : undefined)}>
       ${rip ? '#' + i + ' · ' + row.prefix + ' ' : ''}带入独立测试</button>` :
       html`<small>此项没有实际程序调用</small>`)}</div>`;
