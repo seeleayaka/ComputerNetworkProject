@@ -1,5 +1,40 @@
 # 工作台操作图与复测记录
 
+## 2026-12-29 第三轮 · 每台设备的角色与 408 五层
+
+B 从 `71481eb` 起，在独立目录用 A、C 的固定提交和 B 的 `studio`、`tests/studio` 组装。Windows x64，Node 24.22.3、CPython 3.12.16、Edge 150.0.4078.83。使用无界面 Edge，联调仅用 `127.0.0.1` 的空闲高位端口，旧服务保持运行。
+
+| B 提交 | 交付与证据 |
+| --- | --- |
+| `f1221eb` | 本机协议选择、整组开关、设备版本直达单测、工程和回放保护。离线 Edge 在三主机草稿指定接收版本、审阅、撤销、重做、保存、重开，错误引用不替换草稿。全程无执行消息。 |
+| `1ce5489` | 分层仪表、设备和业务筛选、真实帧和共享字段。A `ae27548` 与 C `b1a7267` 的 Edge 实连两种 UDP 版本，导出并重开回放，带入设备实际版本试运行。原来 4 份全交付，关闭 B 接收后 B 的 2 份判失，C 的 2 份仍交付。零业务 RIP 有 76 条记录，能展开每个通告条目。 |
+| `7bb7ebd` | A `9531649`、C `c14e0b4` 的物理、数据链路、网络、传输、应用共 7 套同层实验。每套先核对原样导出，再审阅、运行、改输入、复跑，共 14 次组合请求。未生成整网运行请求，空白工程不变。`a5` 对应打包电平 `9966` 并还原，IPv4 TTL 改 1 阻塞后继，UDP 对端读到新端口 8888，DNS 只改发起端名称后客户端忽略不匹配应答。 |
+| `0476eb2` | A `c7387c4`、C `8b4d95d`。本机版本对照、物理层和 DNS 双向字节校验。Edge 在两台 PC 本机选择 DNS 模板，保持全局空映射。正常和名称不存在均交付，关闭服务端接收不交付，关闭查询方 UDP 接收时只有去程交付、无 RTT。物理编解码匹配交付 1 份，单端不匹配及关闭均为 0 份，篡改收发样值均拒绝。 |
+
+### 复测
+
+组合源码根目录执行。`STUDIO_PYTHON` 指向已安装 A 依赖的 Python，使用已审阅的本地教学程序。示例端口若占用，请在 59460–59479 中另选空闲端口。`--native-port` 测试自启并回收临时服务。每次构建完成再运行测试，避免并发重写本机生成的校验器。
+
+```powershell
+npm.cmd --prefix studio ci
+npm.cmd --prefix studio test
+npm.cmd --prefix studio run test:browser
+$env:STUDIO_TEST_PORT = '59471'
+node tests/studio/live.mjs --native-port --devices
+node tests/studio/live.mjs --native-port --peers
+node tests/studio/live.mjs --native-port --services
+node tests/studio/live.mjs --native-port --chain
+node tests/studio/device-matrix.mjs
+```
+
+- Node 在完整组装目录执行 79 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
+- 离线 Edge 依次通过原五场景、源码页与纯文本降级、标准库、对照、错误导入保护和本机角色。实连按顺序选择物理、数据链路、网络、传输和应用，回退到 TX 时看不到实际 RX，未触发和关闭不生成假输入。内置结果没有程序提取按钮。
+- 原版 25 组完整结果共 14,942 条事件，逐组 CSV 一致，109 项截短损坏被拒绝。另用第二轮 `evidence.mjs` 复验正常回放 7 份、损坏 27 份，全部符合预期。
+- 浏览器截图由脚本生成在 `studio/build/screenshots`，包括 `device-roles`、`layers-device`、`layers-rip`、`layers-wire`、`line-peer`、`ipv4-peer`、`dns-peer`、`layers-line`、`layers-dns`。工程与回放导出在 `studio/build/{roles-lan,dns,line}.replay.json`。这些本地结果不随源码提交。
+- 最终组装复跑 `--devices`。原生采集 32 条，两种接收版本 162 条，关闭 B 的 UDP 接收后 164 条，零业务 RIP 88 条。相较首版增加了真实的物理编码和解码记录。
+- 同一组装用 59471 顺序复跑 `--services`、`--devices` 和 `--chain`。原四组组合模板、改输入、阻塞、取消后重跑、提取及原游标均通过。旧回放复测和损坏反例使用下方第二轮保留的本地语料。
+- `device-matrix.mjs` 用 A 的 CLI 和 C 的四个固定场景生成 9 组输入与原始结果到 `studio/build/matrix`，再由 B 的 Replay 和分层筛选读取。核对交换转发、RIP 收发、IPv4 转发、PPP 收发逐项关闭，在途断线只在真实 WIRE_DROP 后可见。DNS 回程经 R2 分片，正常 299 条事件，注入第二片丢失时 284 条。两次查询都交付，缺片时客户端没有收到成功应答，另一条名称不存在的应答正常。
+
 ## 2026-12-29 第二轮业务、复测与组合实验
 
 从 B `335328c` 开始，沿用 `studio` 的构建入口。Windows x64、CPython 3.12.16、Node.js 24.22.3、npm 11.19.1、Edge 150.0.4078.83。仅在 B 忽略的构建目录组装源码，C 固定为 `26c53be`。首轮对接 A `b1e8965`、`2246390`，真实端口和最后三组页面实连使用 `ca5c36c`。另用 A `af50aa8` 重新生成分层回放并复核。以下是 B 的源码自测。解压版由 A 另测，B 没有启动或替换 8792 的服务。

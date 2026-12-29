@@ -114,7 +114,7 @@ export function experiments(ui) {
           @click=${() => preview(ui, group)}>
           ${icon(group.icon)}<span>${group.title}</span>${icon('ChevronRight', 14)}
         </button>`)}
-    ${missing.length && !applied ? html`<p class="rail-note">${preparation(missing)}</p>` : nothing}
+    ${missing.length && !applied && !groups.some(g => ['device-role', 'dns-answer'].includes(g.key)) ? html`<p class="rail-note">${preparation(missing)}</p>` : nothing}
     ${connected && !groups.length && !missing.length && !edit ? html`<p class="rail-note">可在协议库准备备选版本，再运行基线。</p>` : nothing}
   </section>
   ${gallery(ui, false)}`;
