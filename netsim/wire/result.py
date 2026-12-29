@@ -66,34 +66,98 @@ def _references(event, initial, path):
             exists = target is not None and (rest[0] != "ports" or rest[1] in target.ports)
         if not exists:
             raise WireError(f"{path}/data/patch/{i}/path", "补丁目标不存在")
+        if event.kind != "LINK" and (group != "nodes" or key != event.nodeId or rest[0] == "ports"):
+            raise WireError(f"{path}/data/patch/{i}/path", "协议事件只能替换本机协议表")
 
 
-def _frame(event, frames, path):
-    data = event.data
-    if event.kind == "TX":
-        if data.frameId in frames or len(data.frameHex) != 2 * data.frameBytes:
-            raise WireError(path, "帧编号重复或字节数不符")
-        if data.arrivalMs < event.tMs + data.txMs + data.delayMs:
-            raise WireError(path, "帧到达时刻过早")
-        frames[data.frameId] = event
-        return
-    tx = frames.get(data.frameId)
-    # A send on an already disconnected port produces only WIRE_DROP.
-    if tx is None:
-        if event.kind == "RX" or data.frameId in frames:
-            raise WireError(path, "帧未发送或已处理")
-    elif tx.traceId != event.traceId or any(
-        getattr(tx.data, field) != getattr(data, field)
-        for field in ("from_", "to", "medium", "frameBytes", "linkId", "epoch")
-    ):
-        raise WireError(path, "帧与发送记录不符")
-    elif event.kind == "RX" and event.tMs != tx.data.arrivalMs:
-        raise WireError(path, "帧到达时刻不符")
-    frames[data.frameId] = None
+class _Transport:
+    """Check the visible wire history, without reconstructing protocol decisions."""
+
+    def __init__(self, initial):
+        self.initial = initial
+        self.states = {key: (link.up, link.epoch) for key, link in initial.links.items()}
+        self.cables = {}
+        self.occupied = {}
+        self.frames = {}
+        self.busy_until = {}
+
+    def _cable(self, key, ends, path):
+        if len(ends) != 2 or len({node for node, _ in ends}) != 2:
+            raise WireError(path, "链路须恰好连接两个不同设备")
+        if self.cables.setdefault(key, ends) != ends:
+            raise WireError(path, "同一链路的两个端点不得改变")
+        for end in ends:
+            if self.occupied.setdefault(end, key) != key:
+                raise WireError(path, "端口被多条链路占用")
+            node, port = end
+            if self.initial.nodes[node].ports[port].up != self.initial.links[key].up:
+                raise WireError(path, "链路初态与端口不一致")
+
+    def change(self, data, path):
+        key = data.linkId
+        up, epoch = self.states[key]
+        if data.epoch != epoch + 1 or data.up == up:
+            raise WireError(path, "通断变化或链路代际无效")
+        patch = {item.path: item.value for item in data.patch}
+        if (len(data.patch) != 4 or len(patch) != 4
+                or patch.pop(f"/links/{key}/up", None) is not data.up
+                or patch.pop(f"/links/{key}/epoch", None) != data.epoch):
+            raise WireError(path, "LINK 应同时记录通断、代际和两端端口")
+        ends = set()
+        for pointer, value in patch.items():
+            parts = pointer.split("/")
+            if len(parts) != 6 or parts[3] != "ports" or value is not data.up:
+                raise WireError(path, "LINK 端口补丁与通断不一致")
+            ends.add((parts[2], parts[4]))
+        self._cable(key, ends, path)
+        self.states[key] = data.up, data.epoch
+
+    def frame(self, event, path):
+        data = event.data
+        source = (data.from_.nodeId, data.from_.portId)
+        target = (data.to.nodeId, data.to.portId)
+        self._cable(data.linkId, {source, target}, path)
+        if any(self.initial.nodes[n].ports[p].medium != data.medium for n, p in (source, target)):
+            raise WireError(path, "线上介质与端口不一致")
+        actor = (event.nodeId, event.portId)
+        up, epoch = self.states[data.linkId]
+        if data.epoch > epoch or (event.kind in ("TX", "RX") and (not up or data.epoch != epoch)):
+            raise WireError(path, "断线或旧代际的帧不能发送或到达")
+        if event.kind == "TX":
+            if actor != source or data.frameId in self.frames or len(data.frameHex) != 2 * data.frameBytes:
+                raise WireError(path, "发送端、帧编号或字节数不符")
+            if data.arrivalMs != event.tMs + data.txMs + data.delayMs:
+                raise WireError(path, "帧到达时刻与串行化及传播时延不符")
+            direction = (data.linkId, epoch, source)
+            if self.busy_until.get(direction, 0) > event.tMs:
+                raise WireError(path, "同一发送口的串行化时间重叠")
+            self.busy_until[direction] = event.tMs + data.txMs
+            self.frames[data.frameId] = event
+            return
+        tx = self.frames.get(data.frameId)
+        if tx is None:
+            # Closed ports, queued frames invalidated before TX, or in-flight
+            # frames from negative-time preheat can lack a visible TX.
+            if (event.kind == "RX" or data.frameId in self.frames or data.reason == "injected"
+                    or actor not in (source, target)):
+                raise WireError(path, "帧未发送或已处理")
+        elif (actor != target or event.parentSeq != tx.seq or event.tMs != tx.data.arrivalMs
+              or tx.traceId != event.traceId or any(
+                  getattr(tx.data, field) != getattr(data, field)
+                  for field in ("from_", "to", "medium", "frameBytes", "linkId", "epoch")
+              )):
+            raise WireError(path, "帧归属、到达时刻或端点与发送记录不符")
+        self.frames[data.frameId] = None
+
+    def finish(self, end_ms):
+        for tx in self.frames.values():
+            if tx is not None and tx.data.arrivalMs <= end_ms:
+                raise WireError(f"/payload/events/{tx.seq - 1}", "已到期的帧缺少接收或丢弃事件")
 
 
 def check_completed(result: Completed):
-    sends, terminals, frames = {}, {}, {}
+    sends, terminals = {}, {}
+    transport = _Transport(result.initial)
     originals = set()
     fragments = Counter()
     previous = 0
@@ -107,7 +171,9 @@ def check_completed(result: Completed):
         _references(event, result.initial, path)
         trace, data = event.traceId, event.data
         if isinstance(data, Frame):
-            _frame(event, frames, path)
+            transport.frame(event, path)
+        elif isinstance(data, LinkChange):
+            transport.change(data, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
             if trace in sends or key in originals or data.packetId != len(sends) + 1:
@@ -118,6 +184,11 @@ def check_completed(result: Completed):
             if trace not in sends or len(data.headersOut) < 2:
                 raise WireError(path, "分片缺少原报或输出片")
             fragments[trace] += len(data.headersOut)
+        elif isinstance(data, Reassembled):
+            if (trace not in sends or len(set(data.relatedSeq)) != len(data.relatedSeq)
+                    or any(result.events[n - 1].traceId != trace or result.events[n - 1].nodeId != event.nodeId
+                           for n in data.relatedSeq)):
+                raise WireError(path, "重组引用必须属于本机同一原报，且不可重复")
         elif event.kind in ("DELIVER", "LOST"):
             if trace not in sends or trace in terminals:
                 raise WireError(path, "原报未发送或已进入终态")
@@ -126,6 +197,7 @@ def check_completed(result: Completed):
                 raise WireError(path, "交付目标或长度与原报不符")
             terminals[trace] = event
 
+    transport.finish(result.endMs)
     metrics = result.metrics
     delivered = sum(e.kind == "DELIVER" for e in terminals.values())
     if not (
@@ -147,5 +219,7 @@ def check_completed(result: Completed):
             and packet.reason == (None if done.kind == "DELIVER" else done.data.reason)
             and packet.fragments == fragments[send.traceId]
             and all(node in result.initial.nodes for node in packet.path)
+            and packet.path and packet.path[0] == send.nodeId
+            and (done.kind != "DELIVER" or packet.path[-1] == done.nodeId)
         ):
             raise WireError(f"/payload/metrics/packets/{i}", "逐包记录与事件不符")

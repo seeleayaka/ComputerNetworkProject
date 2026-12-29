@@ -252,6 +252,8 @@ class Fragments(Stack):
             self.ctx.after(f"wait-{packet_id}", 1000)
         if pieces == [1, 2, 3]:
             self.ctx.cancel(f"wait-{packet_id}")
+            self.ctx.emit("REASSEMBLED", dict(ident=packet_id, payloadBytes=1480,
+                                              ranges=[[0, 600], [600, 1200], [1200, 1480]]))
             self.ctx.emit("DELIVER", dict(dst=self.ctx.ports[port_id].ip, ipBytes=1500))
 
     def on_timer(self, key):
@@ -290,6 +292,10 @@ def test_drop_once_charges_queue_and_propagation_before_injection():
     assert first["status"] == "lost" and first["reason"] == "reassembly_timeout"
     assert first["doneMs"] >= at_b[0]["tMs"] + 1000
     assert second["status"] == "delivered" and second["path"] == ["A", "R", "B"]
+    joined, = [e for e in result["events"] if e["kind"] == "REASSEMBLED"]
+    receipts = [e["seq"] for e in at_b if e["traceId"] == second["traceId"]]
+    assert joined["data"]["relatedSeq"] == receipts[:2]
+    assert joined["parentSeq"] == receipts[2]
     assert result["metrics"]["fragments"] == 6
     assert result["warnings"] == []
 

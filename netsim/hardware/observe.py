@@ -3,7 +3,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 
-from netsim.core.plan import initial_links
+from netsim.core.plan import initial_links, observation_ms, transitions, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
 
@@ -37,9 +37,14 @@ def _check_ports(project, initial):
 
 def _check_events(project, result, links):
     versions = {node["id"]: node["bindings"] for node in project["nodes"]}
-    flows = {flow["id"]: flow for flow in project["flows"]}
-    if sum(flow["count"] for flow in flows.values()) != result["metrics"]["sent"]:
+    expected = list(transmissions(project))
+    changes = [c for c in transitions(project) if c["tMs"] >= 0]
+    if len(expected) != result["metrics"]["sent"]:
         raise WireError(None, "回放的原报数量与工程不一致")
+    if result["endMs"] < observation_ms(project):
+        raise WireError(None, "回放在最短观察窗之前结束")
+    target = {}
+    position = 0
     for event in result["events"]:
         kind, node, data = event["kind"], event["nodeId"], event["data"]
         bound = versions.get(node, {})
@@ -47,6 +52,14 @@ def _check_events(project, result, links):
             raise WireError(None, "交换程序版本与回放不符", nodeId=node)
         if kind == "RIP_RX" and any(e["programId"] != bound.get("rip") for e in data["entries"]):
             raise WireError(None, "路由程序版本与回放不符", nodeId=node)
+        if kind == "LINK":
+            change = dict(tMs=event["tMs"], linkId=data["linkId"], up=data["up"], epoch=data["epoch"])
+            link = links[data["linkId"]]
+            ports = {f"/nodes/{end['nodeId']}/ports/{end['portId']}/up" for end in (link["a"], link["b"])}
+            if (position >= len(changes) or change != changes[position]
+                    or not ports.issubset(item["path"] for item in data["patch"])):
+                raise WireError(None, "回放的通断动作与工程不符")
+            position += 1
         if kind in ("TX", "RX", "WIRE_DROP"):
             link = links[data["linkId"]]
             if (data["from"], data["to"]) not in ((link["a"], link["b"]), (link["b"], link["a"])):
@@ -56,16 +69,26 @@ def _check_events(project, result, links):
                 if data["txMs"] != duration or data["delayMs"] != link["delayMs"]:
                     raise WireError(None, "帧时序与工程链路参数不符")
         if kind == "SEND":
-            flow, n = flows.get(data["flowId"]), data["ordinal"]
-            if (flow is None or flow["source"] != node or n > flow["count"]
-                    or event["tMs"] != flow["startMs"] + (n - 1) * flow["intervalMs"]
+            when, flow, ordinal = expected[data["packetId"] - 1]
+            if (flow["id"] != data["flowId"] or flow["source"] != node
+                    or data["ordinal"] != ordinal or event["tMs"] != when
                     or any(data[k] != flow[k] for k in ("ipBytes", "ttl", "df"))):
                 raise WireError(None, "发包记录与工程流量不符")
+            target[event["traceId"]] = flow["target"]
             nodes = result["initial"]["nodes"]
             for field, ref in (("src", "source"), ("dst", "target")):
                 port, = nodes[flow[ref]]["ports"].values()
                 if data[field] != port["ip"]:
                     raise WireError(None, "发包地址与工程流量不符")
+        if kind == "DELIVER" and node != target[event["traceId"]]:
+            raise WireError(None, "交付主机与工程流量不符")
+    if position != len(changes):
+        raise WireError(None, "回放缺少工程中的通断动作")
+
+
+def verify_project(project, result):
+    """Pair a validated run.completed payload with its submitted project."""
+    _check_events(project, result, _check_ports(project, result["initial"]))
 
 
 def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None = None) -> dict:
@@ -79,8 +102,7 @@ def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None 
         seq = len(events)
     if type(seq) is not int or not 0 <= seq <= len(events):
         raise WireError(None, f"游标须为 0 到 {len(events)} 之间的整数")
-    links = _check_ports(project, result["initial"])
-    _check_events(project, result, links)
+    verify_project(project, result)
     state = deepcopy(result["initial"])
     counts = Counter()
     for event in events[:seq]:

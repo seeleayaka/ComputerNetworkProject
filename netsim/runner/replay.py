@@ -43,6 +43,7 @@ class Replay:
         self.packets = {}
         self._targets = {flow["id"]: flow["target"] for flow in project["flows"]}
         self._first_arrived = set()
+        self._pieces = {}
         self._causes = {}
         self._cause_priority = {}
         self._size = 0
@@ -73,6 +74,11 @@ class Replay:
         if len(self.events) >= LIMITS["maxEvents"]:
             raise WireError(None, "回放事件数量超过上限", "LIMIT")
         seq = len(self.events) + 1
+        if kind == "REASSEMBLED":
+            # Stacks only see an opaque trace. Resolve sibling receipts here
+            # without giving the stack access to replay sequence numbers.
+            receipts = self._pieces.get((trace.key, node), ())
+            data["relatedSeq"] = [number for number in receipts if number != trace.parent]
         event = {"seq": seq, "tMs": now, "kind": kind, "nodeId": node, "portId": port,
                  "traceId": trace.key, "parentSeq": trace.parent, "data": data}
         self._size += len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode())
@@ -102,6 +108,9 @@ class Replay:
         packet = self.packets[trace.key]
         if kind == "SPLIT":
             packet["fragments"] += len(data["headersOut"])
+        if (kind == "RX" and packet["fragments"] and not trace.control
+                and node == self._targets[packet["flowId"]]):
+            self._pieces.setdefault((trace.key, node), []).append(event["seq"])
         if kind == "DELIVER":
             if node != self._targets[packet["flowId"]] or packet["status"] != "pending":
                 raise ValueError("交付主机不符或重复交付")
