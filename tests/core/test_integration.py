@@ -13,6 +13,30 @@ from netsim import integration
 from netsim.service.app import sample
 
 
+def test_packaged_browser_checks_only_target_an_explicit_private_test_port(tmp_path, monkeypatch):
+    from tests.core.recheck_service import browser_checks
+
+    called = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: called.append((cmd, kw)))
+    monkeypatch.setenv("STUDIO_TEST_PORT", "8792")
+    for port in (None, True, 8792, 8793, 49151, 65536):
+        with pytest.raises(ValueError, match="独立端口"):
+            browser_checks(tmp_path, port)
+    js = tmp_path / "src/tests/studio/live.mjs"
+    js.parent.mkdir(parents=True)
+    js.write_text("// earlier default-port script", encoding="utf-8")
+    with pytest.raises(ValueError, match="显式端口"):
+        browser_checks(tmp_path, 59351)
+    assert not called
+    js.write_text("// --native-port", encoding="utf-8")
+    browser_checks(tmp_path, 59351)
+    assert [cmd[-1] for cmd, _ in called] == ["--traffic", "--capture", "--chain"]
+    for cmd, options in called:
+        assert cmd[:4] == ["node", js, "--running", "--native-port"]
+        assert options["env"]["STUDIO_TEST_PORT"] == "59351"
+        assert options["cwd"] == tmp_path / "src" and options["check"]
+
+
 def test_snapshot_is_pinned_and_only_exports_owned_committed_files(tmp_path, monkeypatch):
     if shutil.which("git") is None:
         pytest.skip("requires Git for the isolated fixture")

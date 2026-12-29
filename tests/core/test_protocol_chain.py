@@ -193,3 +193,18 @@ class Program:
     with pytest.raises(WireError) as exc:
         steps(data)
     assert exc.value.code == "LIMIT" and exc.value.path == "/steps/1/case/inputs/raw"
+
+
+def test_chain_limits_total_results_even_when_each_callback_fits():
+    data = marker()
+    data["protocols"]["programs"][-1]["source"] = """
+class Program:
+    def on_encode(self, payload, now_ms):
+        return dict(action="send", raw=bytes(270000), reason="large")
+"""
+    # 31 replies occupy 16,740,000 hex characters plus metadata. One more
+    # crosses the 16 MiB envelope even though no individual step exceeds 1 MiB.
+    data["steps"] = [dict(data["steps"][0], id=f"write{i}") for i in range(32)]
+    with pytest.raises(WireError) as exc:
+        steps(data)
+    assert exc.value.code == "LIMIT" and exc.value.path == "/steps/31"

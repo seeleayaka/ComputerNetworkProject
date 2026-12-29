@@ -33,6 +33,8 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
         assert "NetworkLab-Core/源程序/环境及配置说明.md" in paths
         assert "NetworkLab-Core/可直接运行程序/环境及配置说明.md" in paths
         assert "NetworkLab-Core/可直接运行程序/examples/campus.json" in paths
+        for name in ("services.project", "capture.project", "arp.experiment", "fragments.experiment"):
+            assert f"NetworkLab-Core/可直接运行程序/examples/experiments/{name}.json" in paths
         assert "NetworkLab-Core/可直接运行程序/examples/protocols/arp.library.json" in paths
         assert "NetworkLab-Core/可直接运行程序/examples/protocols/request.case.json" in paths
         assert "NetworkLab-Core/可直接运行程序/examples/protocols/instruments.json" in paths

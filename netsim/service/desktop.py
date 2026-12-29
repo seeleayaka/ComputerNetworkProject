@@ -41,6 +41,9 @@ def launch() -> int:
         print(exc.message)
     except (OSError, SystemExit):
         print(f"启动失败，请检查端口 {PORT} 是否已被占用，以及解压目录是否完整。")
+        print("如需保留已打开的工作台，可在本目录的 PowerShell 中选用另一个空闲端口。\n"
+              "例如运行 .\\NetworkLab.exe serve --trusted-local --stack protocols --port 8793\n"
+              "启动成功后手动打开 http://127.0.0.1:8793/")
     if sys.stdin.isatty():
         try:
             input("按回车退出  ")

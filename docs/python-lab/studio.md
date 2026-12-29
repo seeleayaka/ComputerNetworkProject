@@ -1,10 +1,10 @@
 # B 端工作台交互与集成规格
 
-本页是首期实施方案。学生在一台实体电脑的一个浏览器页面内自由搭网、独立编写 Python 协议、选择实验角色、运行与回放，只需启动本机服务。消息、字段、实体引用和校验规则以 [wire.md](wire.md) 为准。
+学生在一台实体电脑的一个浏览器页面内自由搭网、独立编写 Python 协议、选择实验角色、运行与回放，只需启动本机服务。使用入口见[工作台上手实验](handoff.md)。消息、字段、实体引用和校验规则以 [wire.md](wire.md) 为准。
 
 ## 第二轮开发 · B 的首批接口
 
-基于 B `335328c` 对接 [v1 业务与事件](wire.md) 和 [三条流的同网工程](../../contracts/v1/experiments/services.project.json)。先在现有「流量」与回放面板接通下表。入口沿用空白画布，所有参数随当前流保存。C 交付支持该业务的协议栈后再跑实连。
+在 B `335328c` 的基础上对接 [v1 业务与事件](wire.md) 和 [三条流的同网工程](../../contracts/v1/experiments/services.project.json)。入口沿用空白画布，所有参数在“发包”面板随当前流保存。集成源码中用 `STUDIO_TEST_PORT` 指定独立端口，运行 `node tests/studio/live.mjs --native-port --traffic`。将末项分别改为 `--capture`、`--chain` 复验采集与组合。先按[源码说明](source.md)配置本机开发环境。
 
 | 操作 | 页面与测试预期 |
 | --- | --- |

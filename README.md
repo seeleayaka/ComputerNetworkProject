@@ -1,16 +1,18 @@
-# 校园网链路故障恢复与 IPv4 分片仿真
+# Python 可编程网络实验平台
 
-## Python 可编程网络实验平台
+从空画布添加 PC、交换机和路由器，也可以先打开协议库，不接设备就试运行 Python 回调。组合实验将上一步的真实输出传给下一步。整网实验使用同一套程序，能从回放提取实际输入并逐字段比较结果。校园网链路故障恢复与 IPv4 分片是用这套平台复现的综合课题。
+
+**[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
 
 **[第二版开发规划](docs/python-lab/iteration-2.md)** · 协议独立复测、跨层组合和整网实验的范围、分工、七日安排与验收依据。
 
 **开发组从这里同步**　[当前设计](docs/python-lab/README.md) · [协议编程与服务接口](docs/python-lab/protocols.md) · [多模块联调](docs/python-lab/module-tests.md) · [机器可读回调目录](contracts/v1/protocol-catalog.json)
 
-独立协议库按角色选择版本，实验运行时按实际报文触发。A+C 的完整栈支持 8 种协议、16 个角色、17 个回调。空画布独立编程的后端接口和标准库已可用。网页接入请从[工作台兼容复测](docs/python-lab/studio.md)与[五个原报的完整实验](docs/python-lab/module-tests.md)开始，旧工程继续兼容。
+独立协议库按角色选择版本，实验运行时按实际报文触发。完整栈支持 8 种协议、16 个角色、17 个回调。UDP 可按流设置端口和载荷，内置 ICMP Echo 支持回执、静默和双向分片。旧工程继续兼容。
 
 **[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
 
-**[设备与协议模块](docs/python-lab/runtime.md)** · **[按提交复测 A+C](docs/python-lab/ac.md)**。运行 `python -m netsim.integration` 查看本地三个分支的提交和缺件。A+C 已能运行两侧 LAN、四台路由器、RIP 改道、IPv4 分片重组和单变量对照。新增角色的接入进度见联调手册。B 的工作台另行接入。
+**[设备与协议模块](docs/python-lab/runtime.md)** · **[按提交复测 A+C](docs/python-lab/ac.md)**。运行 `python -m netsim.integration` 查看本地三个分支的提交和缺件。审阅本地三个版本后，`python -m netsim.integration --with-studio --verify --trusted-local` 会在新目录组装并验证完整工作台。使用已交付的 Windows 集成包时无需组装分支。
 
 在 A 的 `lab/core` 分支，`python -m netsim check PROJECT` 无需执行脚本即可检查三类设备、地址分配、单向 MTU 和定时故障。`report` 和 `compare` 可从已有回放查看逐包 CSV、时段统计和首处差异。真实跨网段协议实验需接入 C 的设备栈，网页由 B 提供。
 

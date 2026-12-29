@@ -3,6 +3,7 @@ import argparse
 from contextlib import contextmanager
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -178,19 +179,38 @@ def recover(ws):
     slow("disconnect")
 
 
+def browser_checks(work, port):
+    """Run the same Studio workflows against our packaged listener, never the default port."""
+    if type(port) is not int or not 49152 <= port <= 65535:
+        raise ValueError("浏览器复测请指定 49152 至 65535 的独立端口")
+    script = work / "src/tests/studio/live.mjs"
+    if "--native-port" not in script.read_text("utf-8"):
+        raise ValueError("此版浏览器脚本不支持显式端口")
+    env = dict(os.environ, STUDIO_TEST_PORT=str(port), STUDIO_LAB_ROOT=str(work / "src"))
+    for suite in ("traffic", "capture", "chain"):
+        subprocess.run(["node", script, "--running", "--native-port", "--" + suite],
+                       cwd=work / "src", env=env, check=True, timeout=300)
+    print(f"已在本机 {port} 端口通过解压版业务、采集与组合实验的浏览器检查", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description="在本机复测已审阅的 Windows 集成包，默认测试双击入口")
     parser.add_argument("--trusted-local", action="store_true", required=True)
     parser.add_argument("--run", type=Path, required=True, help="含 manifest.json 的联调目录")
     parser.add_argument("--exe", type=Path, help="另行解压的同版 NetworkLab.exe")
     parser.add_argument("--port", type=int, help="另起指定端口的命令行服务，不打开浏览器")
+    parser.add_argument("--browser", action="store_true", help="用独立端口的解压版执行三组无头浏览器操作")
     args = parser.parse_args()
+    if args.browser and not (args.port and 49152 <= args.port <= 65535):
+        parser.error("--browser 需要 --port 49152 至 65535")
     work = args.run.resolve()
     manifest = read_json(work / "manifest.json")
     require(manifest.get("recordingsStatus") == "verified" and "B" in manifest["included"],
             "需要已完成回放核对的三方联调结果")
     exe = args.exe.resolve() if args.exe else work / "unpacked/NetworkLab-Integration/可直接运行程序/NetworkLab.exe"
     with desktop(exe, work, args.port):
+        if args.browser:
+            browser_checks(work, args.port)
         with session() as ws:
             callbacks(ws, work / "src")
             layers(ws, work)

@@ -41,4 +41,20 @@ $project = "contracts\v1\examples\lan3.project.json"
 
 产物为 `NetworkLab-Protocols.zip`。打包会核对注册入口文件和场景格式，不自动运行扫描到的协议或场景源码。交付前还应按可运行目录中的说明复测协议。
 
-只有正式协议、场景和前端全部就位后才使用 `--integrated`。先按 B 的说明在 `studio` 内构建前端并检查 `studio/dist/index.html`。确认 C 提供 `protocols/__init__.py` 的 `register_devices` 和 `scenarios` 下的 JSON 工程。`& $py -m netsim.package --integrated` 会额外携带这些实现。可运行目录只收录能通过装配预检的场景。若没有有效工程，打包会停止，可用 `& $py -m netsim check 场景文件名` 排查原因。集成打包检查资源和 A 的联调用例，正式页面、路由、分片和断网验收仍需逐项复跑。
+## 完整工作台
+
+已解压的集成源码含 `studio/`、`protocols/` 和 `scenarios/`。在源码根目录使用 Node.js 22 或更新版本，首次安装需要网络或完整的 npm 缓存。前端单元测试会先生成 `studio/dist/index.html`。桌面集成包自带构建产物，直接使用 EXE 时无需 Node.js。
+
+```powershell
+npm --prefix studio ci --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw "前端依赖未就绪" }
+npm --prefix studio test
+if ($LASTEXITCODE -ne 0) { throw "工作台构建或单测失败" }
+$env:STUDIO_PYTHON = (Resolve-Path $py).Path
+$env:STUDIO_TEST_PORT = "59351"
+node tests/studio/live.mjs --native-port --chain
+if ($LASTEXITCODE -ne 0) { throw "组合实验未通过" }
+& $py -m netsim.package --integrated
+```
+
+浏览器用例需要本机 Edge 和空闲的测试端口，使用已审核的标准程序运行。也可用 `--traffic`、`--capture` 依次替换 `--chain`。打包会携带工作台、标准协议、可通过预检的场景和模板。缺少可用场景时，用 `& $py -m netsim check 场景文件名` 排查原因。生成的 `NetworkLab-Integration.zip` 须另行解压复验。独立运行源码页面使用上文的 `serve` 命令。

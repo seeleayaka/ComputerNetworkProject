@@ -83,7 +83,9 @@ def test_open_only_after_own_listener_is_ready(tmp_path, monkeypatch, capsys, ou
     output = capsys.readouterr().out
     if outcome == "busy":
         assert status == 1 and not opened and str(port) in output
+        assert "--port 8793" in output and "http://127.0.0.1:8793/" in output
     else:
         assert status == 0 and opened == [desktop.ORIGIN + "/"]
         assert desktop.ORIGIN in output
+        assert "--port 8793" not in output
         assert ("复制" in output) == (outcome == "no-browser")
