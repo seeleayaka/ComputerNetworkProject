@@ -14,6 +14,7 @@
 | [02　丢了同样的两包，怎样找出故障位置](./labs/02-diagnosis.md) | [03:47](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/02-diagnosis.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/02-diagnosis.zip) | 断开网线或改写 B 的 UDP 接收程序。逐包查出故障位置。 |
 | [03　两台主机争用同一出口，第二帧要等多久](./labs/03-queue.md) | [03:15](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/03-queue.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/03-queue.zip) | 两帧同时到达。手算并核对排队、发送和传播各占多久。 |
 | [04　从一个字节的波形查到两台主机的编码不匹配](./labs/04-line.md) | [03:30](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/04-line.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/04-line.zip) | 看一个字节如何变成电平，再给接收端配上匹配的解码器。 |
+| [05　只运行 IPv4，找出转发边界与重组条件](./labs/05-ipv4.md) | [03:20](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/05-ipv4.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/05-ipv4.zip) | 不接设备，单独验证一次路由转发和乱序分片的重组。 |
 
 ## 功能总览的章节
 
