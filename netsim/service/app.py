@@ -26,8 +26,16 @@ BUILD = "d1-synthetic"
 EXAMPLES = CONTRACTS / "examples"
 
 
-def server_options():
-    return dict(host=HOST, port=PORT, workers=1, proxy_headers=False,
+def _port(value):
+    if value is None:
+        return PORT
+    if type(value) is not int or not 1024 <= value <= 65535:
+        raise WireError(None, "本机端口须为 1024 至 65535 的整数")
+    return value
+
+
+def server_options(*, port=None):
+    return dict(host=HOST, port=_port(port), workers=1, proxy_headers=False,
                 ws_max_size=LIMITS["maxInputBytes"], access_log=False)
 
 
@@ -197,17 +205,20 @@ async def playback(ws, state, wait, trusted_local, provider):
             state.active = None
 
 
-def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None = None):
+def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None = None, port=None):
     if provider is not None and (not trusted_local or not isinstance(provider, StackProvider)):
         raise ValueError("仅可信本地模式可以指定已注册的协议包")
     build = provider.build if provider is not None else (LIVE_BUILD if trusted_local else BUILD)
     state = LocalSession()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    # Every listener has one fixed authority. Never derive it from a request.
+    authority = AUTHORITY if port is None else f"{HOST}:{_port(port)}"
+    local_origin = "http://" + authority
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
         origin = request.headers.get("origin")
-        if (request.headers.get("host") != AUTHORITY or origin not in (None, ORIGIN)
+        if (request.headers.get("host") != authority or origin not in (None, local_origin)
                 or request.headers.get("sec-fetch-site") == "cross-site"):
             return JSONResponse({"detail": "local requests only"}, 403)
         response = await call_next(request)
@@ -293,7 +304,7 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
 
     @app.websocket("/api/v1/ws")
     async def socket(ws: WebSocket):
-        if ws.headers.get("host") != AUTHORITY or ws.headers.get("origin") != ORIGIN:
+        if ws.headers.get("host") != authority or ws.headers.get("origin") != local_origin:
             return await ws.close(code=1008)
         await ws.accept()
         try:

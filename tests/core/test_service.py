@@ -18,14 +18,16 @@ from netsim.wire import LIMITS, validate_message
 
 
 @contextmanager
-def loopback(trusted_local=False, provider=None):
+def loopback(trusted_local=False, provider=None, *, explicit=False):
     with socket.socket() as listener, pytest.MonkeyPatch.context() as patch:
         listener.bind((app.HOST, 0))
         authority = f"{app.HOST}:{listener.getsockname()[1]}"
-        patch.setattr(app, "AUTHORITY", authority)
+        if not explicit:
+            patch.setattr(app, "AUTHORITY", authority)
         patch.setattr(app, "ORIGIN", "http://" + authority)
         server = uvicorn.Server(uvicorn.Config(
-            app.create_app(delay=0.3, trusted_local=trusted_local, provider=provider), log_level="warning",
+            app.create_app(delay=0.3, trusted_local=trusted_local, provider=provider,
+                           port=listener.getsockname()[1] if explicit else None), log_level="warning",
         ))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
@@ -88,6 +90,24 @@ def protocol_test(key, library="arp", trusted=True):
         "protocols": json.loads((folder / f"{library}.library.json").read_bytes()),
         "case": json.loads((folder / "request.case.json").read_bytes()), "trusted": trusted,
     }}
+
+
+def test_alternate_port_accepts_only_its_own_origin_and_host():
+    original = app.ORIGIN
+    with loopback(explicit=True):
+        assert get("/api/v1/health", Origin=app.ORIGIN)["status"] == "ready"
+        with pytest.raises(HTTPError) as wrong_port:
+            get("/api/v1/session", Origin=original)
+        assert wrong_port.value.code == 403
+        with pytest.raises(HTTPError) as wrong_host:
+            get("/api/v1/health", Host=app.AUTHORITY)
+        assert wrong_host.value.code == 403
+        target = app.ORIGIN.replace("http:", "ws:") + "/api/v1/ws"
+        with pytest.raises(InvalidStatus):
+            connect(target, origin=original, proxy=None, open_timeout=5)
+        with connect(target, origin=app.ORIGIN, proxy=None, open_timeout=5) as ws:
+            ws.send(json.dumps(app.message("session.open", token=get("/api/v1/session")["token"])))
+            assert read(ws)["type"] == "session.ready"
 
 
 def test_sample_server_rejects_even_a_trusted_role_test(local):

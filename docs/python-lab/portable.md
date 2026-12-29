@@ -91,7 +91,8 @@ foreach ($name in "campus","campus-reject","campus-again") {
 
 ## 本机服务
 
-- `.\NetworkLab.exe serve` 只提供 D1 固定样例。`.\NetworkLab.exe serve --trusted-local` 启用同网段工作进程。仅监听 `http://127.0.0.1:8792/`，按 Ctrl+C 结束。核心联调包根地址只显示健康状态。
+- `.\NetworkLab.exe serve` 只提供 D1 固定样例。`.\NetworkLab.exe serve --trusted-local` 启用同网段工作进程。仅监听本机，默认地址为 `http://127.0.0.1:8792/`，按 Ctrl+C 结束。核心联调包根地址只显示健康状态。
 - 在协议联调包或集成联调包中，审核协议包后可运行 `.\NetworkLab.exe serve --trusted-local --stack protocols`。同一标志也可用于 `run scenarios\direct.project.json`。缺包会明确报错。只有含工作台的版本才在根地址显示网页。
+- 若 8792 已有工作台，保留原窗口。在新版集成包目录运行 `.\NetworkLab.exe serve --trusted-local --stack protocols --port 8793`，手动打开 [第二个工作台](http://127.0.0.1:8793/)。可选端口范围为 1024 至 65535。两个端口的会话和浏览器本地保存内容彼此独立，迁移工程或回放时先导出再导入。不要把启动命令中的地址改为公网地址。
 - 服务从 `NetworkLab.exe` 旁的 `scenarios` 目录读取供工作台选择的场景。用浏览器打开 `http://127.0.0.1:8792/api/v1/scenarios` 可查看列表。未安装时列表为空。只将供页面读取的工程放入该目录，个人草稿和结果另存。
 - 如果端口已被占用，请先核对已有服务。任何模式下都不要把执行服务转发到校园网或公网。

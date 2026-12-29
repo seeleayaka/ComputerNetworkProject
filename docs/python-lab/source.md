@@ -16,6 +16,8 @@ $py = ".\.venv\Scripts\python.exe"
 
 `check PROJECT` 仅读取工程并解析接线、地址和计划，既不执行脚本，也不预测选路。空画布可作为草稿保存，运行前应先添加设备。只对检查过的本机工程使用 `--trusted-local`。Python 脚本拥有当前账户权限。
 
+在含标准协议包和工作台构建产物的集成源码中，可用 `& $py -m netsim serve --stack protocols --trusted-local --port 8793` 并打开 [本机预览](http://127.0.0.1:8793/)。省略 `--port` 使用 8792。测试解压包时，`& $py -m tests.core.recheck_service --run 联调目录 --trusted-local --port 59351` 会启动并回收独立进程。测试端口必须空闲，省略该选项则检查默认双击启动流程。
+
 ```powershell
 $project = "contracts\v1\examples\lan3.project.json"
 & $py -m netsim run $project --trusted-local --output first.json

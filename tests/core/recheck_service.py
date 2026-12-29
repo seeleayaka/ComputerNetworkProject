@@ -7,6 +7,8 @@ from pathlib import Path
 import socket
 import subprocess
 from time import monotonic, sleep
+from unittest.mock import patch
+from urllib.request import ProxyHandler, Request, build_opener
 
 from netsim.integration import _results
 from netsim.service import app
@@ -18,14 +20,23 @@ from tests.core.test_service import get, protocol_test, read, session
 
 
 @contextmanager
-def desktop(exe, work):
+def desktop(exe, work, port=None):
+    listener = app.server_options(port=port)
+    authority = f"{listener['host']}:{listener['port']}"
+    # Only the test client follows this temporary listener. Never attach to the
+    # user's default workbench if another instance already owns its port.
     with socket.socket() as probe:
-        probe.bind((app.HOST, app.PORT))  # Never reuse an existing service.
-    with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, cwd=work,
-                          env=portable_env(), creationflags=subprocess.CREATE_NO_WINDOW) as server:
+        probe.bind((listener["host"], listener["port"]))
+    command = [exe]
+    if port is not None:
+        command.extend(["serve", "--stack", "protocols", "--trusted-local", "--port", str(port)])
+    with (patch.multiple(app, AUTHORITY=authority, ORIGIN="http://" + authority),
+          subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, cwd=work,
+                           env=portable_env(), creationflags=subprocess.CREATE_NO_WINDOW) as server):
         try:
-            server.stdin.write(b"Y\n")
-            server.stdin.flush()
+            if port is None:
+                server.stdin.write(b"Y\n")
+                server.stdin.flush()
             deadline = monotonic() + 15
             while True:
                 require(server.poll() is None and monotonic() < deadline, "集成包未能启动")
@@ -51,12 +62,65 @@ def expect(ws, key, tag):
 
 
 def request(ws, key, **payload):
-    trial = "case" in payload
-    tag = "protocol.test" if trial else "run.start"
+    if "experiment" in payload:
+        tag, reply = "protocol.chain", "protocol.chain.completed"
+    elif "case" in payload:
+        tag, reply = "protocol.test", "protocol.completed"
+    else:
+        tag, reply = "run.start", "run.completed"
     ws.send(json.dumps(dict(v=1, type=tag, runId=key, payload=dict(trusted=True, **payload)),
                        ensure_ascii=False, separators=(",", ":")))
     expect(ws, key, "run.accepted")
-    return expect(ws, key, "protocol.completed" if trial else "run.completed")
+    return expect(ws, key, reply)
+
+
+def layers(ws, work):
+    """Replay the exact source comparisons through the packaged HTTP/WS server."""
+    folder = work / "source-layers"
+    if not folder.is_dir():  # Earlier integration builds have no composition API.
+        require(not (work / "src/tests/core/recheck_layers.py").exists(), "缺少源码分层对照")
+        return
+    index = get("/api/v1/experiments")["experiments"]
+    names = {"arp", "ethernet", "ppp", "fragments"}
+    require({t["id"] for t in index} >= names, "解压版缺少组合实验模板")
+    library = read_json(work / "src/scenarios/standard.library.json")
+    for name in sorted(names | {"missing", "modified"}):
+        experiment = read_json(folder / f"{name}.experiment.json")
+        if not experiment.get("protocols", {}).get("programs"):
+            experiment["protocols"] = library
+        if name in names:
+            actual = get("/api/v1/experiments/" + name)
+            require(actual == experiment, f"模板 {name} 与源码不符")
+        expected = read_json(folder / f"{name}.steps.json", result=True)["payload"]
+        require(request(ws, "chain-" + name, experiment=experiment) == expected,
+                f"组合实验 {name} 的输入、输出、差异或阻塞与源码不符")
+
+    project = read_json(folder / "traffic.project.json")
+    payload = request(ws, "mixed", project=project)
+    require(payload == read_json(folder / "traffic.json", result=True)["payload"],
+            "开启采集的混合整网回放与源码不符")
+    case = read_json(folder / "case.json")
+    seq = next(e["seq"] for e in payload["events"] if e["kind"] == "PROTOCOL"
+               and e["data"].get("callback") == case["callback"]
+               and e["data"].get("inputs") == case["inputs"])
+    body = dict(project=project, message=app.message("run.completed", "mixed", **payload),
+                seq=seq, part="experiment")
+    select = Request(app.ORIGIN + "/api/v1/extract",
+                     data=json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(),
+                     headers={"Content-Type": "application/json", "Origin": app.ORIGIN})
+    with build_opener(ProxyHandler({})).open(select, timeout=30) as response:
+        selected = json.load(response)
+    step, = selected["steps"]
+    require("trusted" not in selected and selected["protocols"] == read_json(folder / "library.json")
+            and step["case"] == case and step["expect"] == read_json(folder / "result.json"),
+            "按事件提取的程序、输入或原结果与命令行不符")
+    result, = request(ws, "same", experiment=selected)["steps"]
+    require(result["result"] == step["expect"] and result["differences"] == [], "原程序复测不一致")
+    step["case"] = read_json(folder / "changed.json")
+    changed, = request(ws, "changed", experiment=selected)["steps"]
+    require(changed["result"] == read_json(folder / "changed.trial.json", result=True)["payload"]["result"]
+            and changed["differences"] == ["action", "reason"], "修改输入后的复测对照不符")
+    print("解压版服务与源码相符，四个模板、两组变体、混合整网采集、原样及修改后复测通过", flush=True)
 
 
 def callbacks(ws, source):
@@ -115,19 +179,21 @@ def recover(ws):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="使用本机 8792 端口复测已审阅的 Windows 集成包")
+    parser = argparse.ArgumentParser(description="在本机复测已审阅的 Windows 集成包，默认测试双击入口")
     parser.add_argument("--trusted-local", action="store_true", required=True)
     parser.add_argument("--run", type=Path, required=True, help="含 manifest.json 的联调目录")
     parser.add_argument("--exe", type=Path, help="另行解压的同版 NetworkLab.exe")
+    parser.add_argument("--port", type=int, help="另起指定端口的命令行服务，不打开浏览器")
     args = parser.parse_args()
     work = args.run.resolve()
     manifest = read_json(work / "manifest.json")
     require(manifest.get("recordingsStatus") == "verified" and "B" in manifest["included"],
             "需要已完成回放核对的三方联调结果")
     exe = args.exe.resolve() if args.exe else work / "unpacked/NetworkLab-Integration/可直接运行程序/NetworkLab.exe"
-    with desktop(exe, work):
+    with desktop(exe, work, args.port):
         with session() as ws:
             callbacks(ws, work / "src")
+            layers(ws, work)
             recover(ws)
         deadline = monotonic() + 5
         while get("/api/v1/health")["status"] != "ready":

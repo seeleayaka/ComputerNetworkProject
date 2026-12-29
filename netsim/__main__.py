@@ -164,6 +164,7 @@ def main():
     compare.add_argument("result", type=Path, metavar="FIRST")
     compare.add_argument("other", type=Path, metavar="SECOND")
     serve = commands.add_parser("serve", help="启动本机服务，默认仅回放样例", allow_abbrev=False)
+    serve.add_argument("--port", type=int, help="本机端口 1024–65535，默认 8792")
     run = commands.add_parser("run", help="在独立进程中运行已审核的本机工程", allow_abbrev=False)
     run.add_argument("project", type=Path, metavar="PROJECT")
     run.add_argument("--output", type=Path, metavar="FILE", help="新建结果文件，默认输出到标准输出")
@@ -232,10 +233,11 @@ def main():
         if args.stack and not args.trusted_local:
             parser.error("指定协议栈须显式传入 --trusted-local")
         try:
-            server = create_app(trusted_local=args.trusted_local, **_provider_options(args))
+            options = server_options(port=args.port)
+            server = create_app(trusted_local=args.trusted_local, port=args.port, **_provider_options(args))
         except WireError as exc:
             parser.error(exc.message)
-        uvicorn.run(server, **server_options())
+        uvicorn.run(server, **options)
     else:
         return _run(args)
     return 0

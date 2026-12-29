@@ -96,7 +96,7 @@ def test_sidecar_survives_check_run_inspect_report_and_rejects_wrong_pair(invoke
 @pytest.mark.parametrize("trusted", [False, True])
 def test_serve_defaults_to_fixtures_and_stays_on_loopback(monkeypatch, invoke, trusted):
     launched = []
-    monkeypatch.setattr(app, "create_app", lambda *, trusted_local=False: trusted_local)
+    monkeypatch.setattr(app, "create_app", lambda *, trusted_local=False, port=None: trusted_local)
     monkeypatch.setattr(uvicorn, "run", lambda server, **opts: launched.append((server, opts)))
     args = ["--trusted-local"] if trusted else []
     assert invoke("serve", *args) == (0, b"", b"")
@@ -104,6 +104,18 @@ def test_serve_defaults_to_fixtures_and_stays_on_loopback(monkeypatch, invoke, t
     assert server is trusted and opts["host"] == "127.0.0.1" and opts["port"] == app.PORT
     assert opts["workers"] == 1 and not opts["proxy_headers"]
     assert opts["ws_max_size"] == LIMITS["maxInputBytes"] and not opts["access_log"]
+
+
+def test_preview_port_is_explicit_and_does_not_change_the_default(monkeypatch, invoke):
+    server_ports, listeners = [], []
+    monkeypatch.setattr(app, "create_app", lambda **kwargs: server_ports.append(kwargs["port"]))
+    monkeypatch.setattr(uvicorn, "run", lambda server, **opts: listeners.append((opts["host"], opts["port"])))
+    for bad in (-1, 0, 80, 1023, 65536):
+        assert invoke("serve", "--port", bad)[0] == 2
+    assert invoke("serve", "--port", 8793) == (0, b"", b"")
+    assert invoke("serve") == (0, b"", b"")
+    assert server_ports == [8793, None]
+    assert listeners == [("127.0.0.1", 8793), ("127.0.0.1", 8792)]
 
 
 @pytest.mark.parametrize("flags", [[], ["--trusted"], ["--tr"]])

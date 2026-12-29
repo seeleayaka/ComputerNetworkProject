@@ -61,7 +61,7 @@ A 维护本契约和后续 `contracts/v1/` 样例，开发组共同验证。首�
 
 D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，默认只回放合成样例。`GET /api/v1/catalog` 返回三种设备及独立链路的描述。`GET /api/v1/protocols` 返回独立协议目录。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。受信任的本机模式在每轮新建的子进程中运行设备程序。
 
-单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板只供同源读取。服务不提供远程文件执行地址。
+单台电脑默认打开 `http://127.0.0.1:8792/`。`serve --port N` 可指定 1024 至 65535 之间的端口。监听地址始终是 `127.0.0.1`，每个进程独立校验启动时指定的 Host 和网页来源，跨端口请求不能复用会话。页面的 HTTP 和 WebSocket 均使用当前服务的端口。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板只供同源读取。服务不提供远程文件执行地址。
 
 **标准库**通过 `GET /api/v1/protocols/standard` 返回已校验的 `scenarios/standard.library.json`，缺失或无效返回 404。只读操作不执行程序。无拓扑的 `protocol.test` 和 `protocol.completed` 见[独立试运行](protocols.md)。
 
