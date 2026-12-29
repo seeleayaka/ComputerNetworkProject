@@ -1,7 +1,7 @@
 """Per-interface ARP and LAN transmission shared by hosts and routers."""
 from ipaddress import IPv4Network
 
-from . import internet, services, wire
+from . import echo, internet, services, wire
 from .ip import Packet
 from .reassembly import Receiver
 
@@ -140,6 +140,7 @@ class Host(Endpoint):
         super().__init__(ctx, settings)
         self.pid, = ctx.ports
         self.delivered = set()
+        self.echo_requests = {}
 
     def on_start(self):
         if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
@@ -155,8 +156,7 @@ class Host(Endpoint):
         else:
             super().on_timer(key)
 
-    def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
-        port = self.ctx.ports[self.pid]
+    def next_hop(self, port, dst_ip):
         local = IPv4Network((port.ip, port.bits), strict=False)
         remote = IPv4Network((dst_ip, port.bits), strict=False)
         target = dst_ip if local == remote else port.gateway
@@ -169,26 +169,50 @@ class Host(Endpoint):
         if not port.up:
             self.drop("link_down")
             return
-        udp = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, 40000, 9000,
-                                  wire.application(packet_id, ip_bytes - 28))
-        if udp is None:
+        return target
+
+    def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
+        port = self.ctx.ports[self.pid]
+        traffic = getattr(self.ctx, "traffic", None)
+        if traffic is not None and traffic["kind"] == "echo":
+            message = echo.Echo.request(packet_id, ip_bytes)
+            # Only this host knows which peer and payload can complete the exchange.
+            self.echo_requests[packet_id] = dst_ip, message
+            self.ctx.emit("ECHO", message.fields("request"))
+            self.send_echo(port, dst_ip, message, echo.REQUEST, ttl, df)
             return
-        packet = Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df)
+        target = self.next_hop(port, dst_ip)
+        if not target:
+            return
+        args = wire.udp_application(packet_id, ip_bytes - 28, traffic)
+        udp = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, *args)
+        if udp is not None:
+            self.send_ip(port, target, Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df))
+
+    def send_echo(self, port, dst_ip, message, kind, ttl, df):
+        target = self.next_hop(port, dst_ip)
+        if target:
+            packet = Packet(port.ip, dst_ip, message.identifier, ttl, 1, message.encode(kind), df)
+            self.send_ip(port, target, packet)
+
+    def send_ip(self, port, target, packet):
         action, parts = internet.outgoing(self.ctx, packet, port)
         if action == "drop":
             self.drop("ipv4_send_drop")
             return
         if action == "need_fragment":
-            self.drop("df_mtu" if df else "need_fragment")
+            self.drop("df_mtu" if packet.df else "need_fragment")
             return
         if len(parts) == 1:
             self.transmit(port, target, parts[0].encode())
             return
 
-        # on_send injects at the host's single NIC. No router hop at the source.
-        route = dict(prefix=str(local) if local == remote else "0.0.0.0/0",
-                     metric=1, via=None if local == remote else target,
-                     portId=port.id, direct=local == remote, updatedMs=self.ctx.now_ms)
+        # Source fragmentation (including replies) does not consume an IP hop.
+        local = IPv4Network((port.ip, port.bits), strict=False)
+        direct = local == IPv4Network((packet.dst, port.bits), strict=False)
+        route = dict(prefix=str(local) if direct else "0.0.0.0/0",
+                     metric=1, via=None if direct else target,
+                     portId=port.id, direct=direct, updatedMs=self.ctx.now_ms)
         self.ctx.emit("SPLIT", dict(ingress=port.id, egress=port.id, mtu=port.mtu,
                                     route=route, headerIn=packet.fields(),
                                     headersOut=[part.fields() for part in parts]))
@@ -203,14 +227,39 @@ class Host(Endpoint):
         ip = self.receiver.receive(ip, port.id)
         if ip is None:
             return
+        traffic = getattr(self.ctx, "traffic", None)
+        request = None
         if ip.protocol == 1:
-            internet.receive_error(self.ctx, port, ip)
-            return
-        if ip.protocol != 17:
+            if not echo.is_echo(ip.data):
+                internet.receive_error(self.ctx, port, ip)
+                return
+            kind, message = echo.Echo.decode(ip.data)
+            if (message.identifier != ip.ident or message.sequence != ip.ident
+                    or not 4 <= len(message.payload) <= 1472):
+                raise wire.FrameError("echo_header")
+            if kind == echo.REPLY:
+                if self.echo_requests.get(ip.ident) != (ip.src, message):
+                    raise wire.FrameError("echo_unmatched")
+                del self.echo_requests[ip.ident]
+                self.ctx.emit("ECHO", message.fields("returned"))
+                return
+            if traffic is None or traffic["kind"] != "echo":
+                raise wire.FrameError("traffic_kind")
+            request = message
+        elif ip.protocol == 17:
+            wire.check_application(ip.ident, *services.decode_udp(self.ctx, port.id, ip), traffic=traffic)
+        else:
             raise wire.FrameError("unsupported_ipv4")
-        wire.check_application(ip.ident, *services.decode_udp(self.ctx, port.id, ip))
         if (ip.src, ip.ident) in self.delivered:
             self.drop("duplicate")
             return
         self.delivered.add((ip.src, ip.ident))
+        if request is not None:
+            self.ctx.emit("ECHO", request.fields("received"))
         self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=len(ip.data) + 20))
+        if request is not None:
+            if not traffic["reply"]:
+                self.ctx.emit("ECHO", request.fields("ignored"))
+                return
+            self.ctx.emit("ECHO", request.fields("reply"))
+            self.send_echo(port, ip.src, request, echo.REPLY, ttl=64, df=False)

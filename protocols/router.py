@@ -1,6 +1,6 @@
 from ipaddress import IPv4Address, IPv4Network
 
-from . import internet
+from . import echo, internet
 from .distance import DistanceVector, GROUP
 from .ip import Packet
 from .lan import Endpoint
@@ -58,7 +58,7 @@ class Router(DistanceVector, Endpoint):
 
     def error(self, packet, reason, kind, code, mtu=None):
         self.drop(reason)
-        if packet.offset or packet.protocol == 1:
+        if packet.offset or (packet.protocol == 1 and not echo.is_echo(packet.data)):
             return
         route = self.lookup(packet.src)
         if not route:
@@ -86,7 +86,7 @@ class Router(DistanceVector, Endpoint):
                 return
             if packet.dst == GROUP:
                 self.learn(port, packet)
-            elif packet.protocol == 1:
+            elif packet.protocol == 1 and not echo.is_echo(packet.data):
                 internet.receive_error(self.ctx, port, packet)
             else:
                 self.drop("local_protocol")

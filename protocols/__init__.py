@@ -6,6 +6,9 @@ from .switch import Switch
 
 
 def register_devices(registry, settings):
+    if hasattr(registry, "support_traffic"):
+        registry.support_traffic("udp")
+        registry.support_traffic("echo")
     if EXPLICIT:
         for protocol, role in ROLES:
             registry.support(protocol, role)
