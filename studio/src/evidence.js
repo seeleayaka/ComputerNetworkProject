@@ -307,13 +307,14 @@ function arpDecision(e, project, result, fromSend) {
     requireEvent(!fromSend && !project.settings.coldArp && project.settings.warmupMs > 0, e, 'ARP 调用缺少本机收帧');
     requireEvent(!events.slice(0, e.seq - 1).some(item => item.kind === 'RX' && sameCall(item, e)),
       e, 'ARP 调用与可见收帧脱离');
-    if (e.parentSeq === null && !result.captureBuiltins && !result.protocolRoles?.ethernet?.receive &&
-        result.deviceRoles?.[e.nodeId]?.ethernet?.receive === undefined &&
-        !result.protocolRoles?.line?.receive && result.deviceRoles?.[e.nodeId]?.line?.receive === undefined) return;
     let parent = e.parentSeq, frame;
     for (const protocol of ['ethernet', 'line']) {
+      const local = result.deviceRoles?.[e.nodeId]?.[protocol]?.receive;
+      const selected = local === undefined ? result.protocolRoles?.[protocol]?.receive : local;
+      if (selected === undefined && !result.captureBuiltins) continue;
       const decoded = events[parent - 1];
-      if (decoded?.kind !== 'PROTOCOL' || decoded.data.protocol !== protocol) continue;
+      requireEvent(selected !== null && decoded?.kind === 'PROTOCOL' && decoded.data.protocol === protocol,
+        e, '跨零点的 ARP 调用缺少本机解码证据');
       const data = decoded.data;
       requireEvent(sameCall(decoded, e) && data.callback === 'on_decode' && data.action === 'accept' && data.inputs,
         e, '跨零点的 ARP 调用缺少解码证据');
@@ -322,7 +323,8 @@ function arpDecision(e, project, result, fromSend) {
       frame = bytes;
       parent = decoded.parentSeq;
     }
-    requireEvent(frame && !parent, e, '跨零点的 ARP 调用缺少解码证据');
+    requireEvent(parent === null, e, '跨零点的 ARP 解码记录与来源不符');
+    if (!frame) return; // Both decoders were unrecorded built-ins before the ARP call.
     raw = ethernet(frame, e);
   }
   requireEvent(raw.slice(24, 28) === '0806' && byte(raw, 20, 2) === (d.callback === 'on_request' ? 1 : 2) &&
@@ -400,20 +402,33 @@ export function lineEvidence(e, result, fromSend) {
   };
   if (e.kind === 'TX') {
     const encode = parent(e);
+    const queuedAt = e.tMs - d.queuedMs;
+    const configured = result.deviceRoles?.[e.nodeId]?.line?.send;
+    const selected = configured === undefined ? result.protocolRoles?.line?.send : configured;
+    requireEvent(selected !== null, e, '本机已关闭物理层发送');
+    const crossing = e.parentSeq === null && queuedAt < 0 && required('send');
+    requireEvent(crossing === Object.hasOwn(d, 'preheatLevels'), e, '跨零点发送电平缺失或出现在非预热帧');
+    if (crossing) {
+      const raw = d.preheatLevels, frame = d.frameHex.toLowerCase();
+      requireEvent(typeof raw === 'string' && /^[0-9a-f]+$/.test(raw) &&
+        [frame.length, frame.length * 2].includes(raw.length) && (selected !== undefined || raw === frame),
+      e, '跨零点的物理层样值与发送帧或码型不符');
+      return;
+    }
     if (!isLine(encode, 'send')) {
       requireEvent(!required('send'), e, '缺少物理层编码记录');
       return;
     }
     const { action, inputs, outputs } = encode.data;
     const frame = d.frameHex.toLowerCase(), raw = outputs?.raw;
-    requireEvent(encode.kind === 'PROTOCOL' && action === 'send' && encode.nodeId === e.nodeId &&
+    requireEvent(encode.kind === 'PROTOCOL' && action === 'send' && encode.tMs === queuedAt && encode.nodeId === e.nodeId &&
       encode.portId === e.portId && encode.traceId === e.traceId && (!inputs || inputs.payload === frame) &&
       typeof raw === 'string' && [frame.length, frame.length * 2].includes(raw.length) &&
       /^[0-9a-f]+$/.test(raw), e, '物理层编码与发送帧或端口不符');
   } else if (e.kind === 'RX') {
     const tx = parent(e), encode = parent(tx), next = events[e.seq];
     const frame = tx.data.frameHex.toLowerCase();
-    const raw = isLine(encode, 'send') ? encode.data.outputs.raw : frame;
+    const raw = isLine(encode, 'send') ? encode.data.outputs.raw : tx.data.preheatLevels ?? frame;
     if (required('receive')) {
       requireEvent(isLine(next, 'receive') && sameCall(next, e) && next.parentSeq === e.seq,
         e, '到达帧缺少对应的物理层接收');

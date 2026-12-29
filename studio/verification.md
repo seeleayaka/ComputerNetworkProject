@@ -10,6 +10,8 @@ B 从 `71481eb` 起，在独立目录用 A、C 的固定提交和 B 的 `studio`
 | `1ce5489` | 分层仪表、设备和业务筛选、真实帧和共享字段。A `ae27548` 与 C `b1a7267` 的 Edge 实连两种 UDP 版本，导出并重开回放，带入设备实际版本试运行。原来 4 份全交付，关闭 B 接收后 B 的 2 份判失，C 的 2 份仍交付。零业务 RIP 有 76 条记录，能展开每个通告条目。 |
 | `7bb7ebd` | A `9531649`、C `c14e0b4` 的物理、数据链路、网络、传输、应用共 7 套同层实验。每套先核对原样导出，再审阅、运行、改输入、复跑，共 14 次组合请求。未生成整网运行请求，空白工程不变。`a5` 对应打包电平 `9966` 并还原，IPv4 TTL 改 1 阻塞后继，UDP 对端读到新端口 8888，DNS 只改发起端名称后客户端忽略不匹配应答。 |
 | `0476eb2` | A `c7387c4`、C `8b4d95d`。本机版本对照、物理层和 DNS 双向字节校验。Edge 在两台 PC 本机选择 DNS 模板，保持全局空映射。正常和名称不存在均交付，关闭服务端接收不交付，关闭查询方 UDP 接收时只有去程交付、无 RTT。物理编解码匹配交付 1 份，单端不匹配及关闭均为 0 份，篡改收发样值均拒绝。 |
+| `4eb45d2` | `device-matrix.mjs` 实测 9 组整网配置，涵盖交换、RIP、IPv4、PPP、线路、跨路由 DNS 和回程缺片。 |
+| `357540f` | IPv4 首部按上下文标为源 IP 和目的 IP，以太网地址保留源 MAC 和目的 MAC。Edge 在独立测试、IPv4 同层实验、整网仪表均有断言。 |
 
 ### 复测
 
@@ -25,9 +27,11 @@ node tests/studio/live.mjs --native-port --peers
 node tests/studio/live.mjs --native-port --services
 node tests/studio/live.mjs --native-port --chain
 node tests/studio/device-matrix.mjs
+node tests/studio/preheat.mjs --browser
 ```
 
-- Node 在完整组装目录执行 79 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
+- A `6926252`、C `8b4d95d` 的 `preheat.mjs` 从已审阅的 RIP 场景生成四种配置。帧在 −100 ms 编码，140 ms 发出。采集内置 NRZ、采集曼彻斯特、两者都不启用、只选程序的回放分别有 168、168、64、89 条事件。只有未采集且无自定义程序的老式帧不带 `preheatLevels`。其他三种都要求该字段，旧版缺失样值时必须用新版内核重新运行。跨零点 ARP 只选物理接收、只选以太网接收、两者均选时分别有 43、39、48 条事件，跳过解码父记录、调换物理帧均拒绝。
+- Node 在完整组装目录执行 80 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
 - 离线 Edge 依次通过原五场景、源码页与纯文本降级、标准库、对照、错误导入保护和本机角色。实连按顺序选择物理、数据链路、网络、传输和应用，回退到 TX 时看不到实际 RX，未触发和关闭不生成假输入。内置结果没有程序提取按钮。
 - 原版 25 组完整结果共 14,942 条事件，逐组 CSV 一致，109 项截短损坏被拒绝。另用第二轮 `evidence.mjs` 复验正常回放 7 份、损坏 27 份，全部符合预期。
 - 浏览器截图由脚本生成在 `studio/build/screenshots`，包括 `device-roles`、`layers-device`、`layers-rip`、`layers-wire`、`line-peer`、`ipv4-peer`、`dns-peer`、`layers-line`、`layers-dns`。工程与回放导出在 `studio/build/{roles-lan,dns,line}.replay.json`。这些本地结果不随源码提交。

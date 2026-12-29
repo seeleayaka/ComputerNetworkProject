@@ -75,6 +75,9 @@ function inspection(ui, event, change) {
       ${icon('ArrowRight')}
       <span>${endpoint(d.to)}<small data-arrival>${end ? labels[end.kind] + ' #' + end.seq + ' · ' + end.tMs + ' ms' : '尚无到达记录'}</small></span>
     </div>` : nothing}
+    ${wire && tx?.data.preheatLevels ? html`<h4>预热时编码 · ${tx.tMs - tx.data.queuedMs} ms 入队</h4>
+      ${waveform({ protocol: 'line', role: 'send' }, { payload: tx.data.frameHex }, { raw: tx.data.preheatLevels })}
+      <details><summary>预热编码的完整样值</summary><pre>${tx.data.preheatLevels}</pre></details>` : nothing}
     ${call ? decision(ui, e, change) : details(ui, e)}
     <details><summary>原始事件 · ${e.kind}</summary><pre>${JSON.stringify(e, null, 2)}</pre></details>
   </div>`;

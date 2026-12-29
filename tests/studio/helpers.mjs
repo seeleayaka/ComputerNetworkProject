@@ -61,7 +61,7 @@ export async function withBrowser(url, test, isolatedPort = null) {
   };
   const context = { page, btn, click, label, text, shot, fill, save, upload, wait, events, nodes, links, resize, messages };
   try {
-    const response = await page.goto(url);
+    const response = await page.goto(url, { timeout: 30000 });
     if (isolatedPort) assert.equal((await response.serverAddr())?.port, isolatedPort, '未连接到隔离测试服务');
     await wait('#surface');
     await test(context);
