@@ -1,5 +1,7 @@
 # 可编程虚拟网络实验平台
 
+当前开发和联调以[第三轮 · 逐设备选协议与分层仪表](device-roles.md)为准。已交付的第二轮版本留作回归基线。
+
 **[使用与反馈](handoff.md)** · [第二版规划](iteration-2.md) · [三方联调与交付](integration.md) · [独立复核](x-feedback.md)
 
 [协议编程接口](protocols.md) · [多模块联调](module-tests.md) · [工作台](studio.md) · [工程与消息](wire.md) · [运行时](runtime.md)

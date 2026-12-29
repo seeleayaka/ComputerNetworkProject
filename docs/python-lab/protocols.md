@@ -1,5 +1,7 @@
 # 协议编程接口 v1
 
+[第三轮设备覆盖与内置采集](device-roles.md)扩展了工程选择、事件和提取规则。独立程序的方法签名不变。旧工程无覆盖时继续按本页原有优先级运行。
+
 [设计入口](README.md) · [联调步骤](module-tests.md) · [机器可读目录](../../contracts/v1/protocol-catalog.json) · [协议库 Schema](../../contracts/v1/protocols.schema.json) · [示例](../../contracts/v1/protocols/)
 
 **协议可以在零设备时编辑和测试。** `protocol` 标明协议，`role` 标明一次交互里承担的职责，`callback` 标明当前要执行的步骤。每个程序只接收本次协议输入。不要向程序传递设备对象、全网拓扑、未来故障或动画对象。
