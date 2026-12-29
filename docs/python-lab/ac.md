@@ -2,7 +2,7 @@
 
 2026-12-29 · Windows x64 · CPython 3.12.16 · 工程及消息 v1
 
-A 的内核和 C 的设备程序已经在独立目录运行。对应 A 的 `0e18c89` 修正丢包路径，`e39ee96` 增加分片接收统计。C 用 `d49ed34`，其中的协议及工程与 `9b6f1df` 一致。两条分支保持独立。这里记录了 A 的联调结果，页面、答辩录屏和 E 的独立验收另行复核。
+A 的内核和 C 的设备程序已经在独立目录运行。A 的 `0e18c89` 修正丢包路径，`e39ee96` 增加分片接收统计，`011942e` 修正断链显示、丢片配对和冷 ARP 追踪。C 的首次联调使用 `d49ed34`，协议联调包选用 `549d12b`，增加主机出口分片及双版本复测。两条分支保持独立。这里记录了 A 的联调结果，页面、答辩录屏和 E 的独立验收另行复核。
 
 ## 复跑
 
@@ -21,6 +21,14 @@ $r.fragmentRx | Select-Object -First 1 | ConvertTo-Json -Depth 6
 ```
 
 示例结果文件名只可新建，再测时换名。主线 ID 取自本次输入。C 的标准工程用 `R1-R4`，A 的接口样例用 `L14`。不要混用两份工程和回放。切回标准组后使用 `& $py -m netsim compare first-campus.json second-campus.json`，两次应得到相同的 payload，外层 runId 可以不同。
+
+在解压后的“源程序”目录，确认已审核的协议与 5 份工程均为本次版本后，可用 C 的脚本分别驱动源码和同级的独立程序。每次指定新的输出目录，每组保留工程副本、完整回放和汇总 CSV。任一命令失败时先检查错误，避免使用部分输出作结论。
+
+```powershell
+& $py -m tests.protocols.recheck --trusted-local --out ..\source-results
+& $py -m tests.protocols.recheck --trusted-local --exe ..\可直接运行程序\NetworkLab.exe --out ..\exe-results
+& $py -m netsim compare ..\source-results\campus.json ..\exe-results\campus.json
+```
 
 ## 校园网对照
 
