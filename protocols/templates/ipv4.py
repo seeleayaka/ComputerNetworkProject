@@ -14,7 +14,18 @@ def encode(header, payload, ttl, offset, more):
     return raw[:10] + pack("!H", total ^ 65535) + raw[12:] + payload
 
 
+def valid_header(header, payload):
+    # Standalone trials do not pass through the stack's IPv4 parser.
+    fragmented = header["mf"] or header["offset"] != 0
+    return (header["ttl"] > 0 and header["len"] == len(payload) + 20
+            and header["offset"] * 8 + header["len"] <= 65535
+            and not (fragmented and (header["df"] or not payload))
+            and not (header["mf"] and len(payload) % 8))
+
+
 def output(header, payload, mtu, ttl):
+    if not valid_header(header, payload):
+        return dict(action="drop", packets=[], reason="IPv4 首部与载荷不符")
     if ttl <= 0:
         return dict(action="ttl_exceeded", packets=[], reason="TTL 耗尽")
     if len(payload) + 20 <= mtu:
@@ -42,19 +53,36 @@ class Program:
         return result
 
     def on_receive(self, header, payload, pieces, now_ms):
+        if not valid_header(header, payload):
+            return dict(action="drop", payload=None, reason="IPv4 首部与载荷不符")
         if not header["mf"] and not header["offset"]:
+            if pieces:
+                return dict(action="drop", payload=None, reason="完整数据报与分片缓冲冲突")
             return dict(action="deliver", payload=payload, reason="完整数据报")
-        parts = {part["offset"]: part for part in pieces}
-        parts[header["offset"]] = dict(payload=payload, mf=header["mf"])
+        # A standalone trial can supply a snapshot that the live parser would reject.
+        parts = {}
+        current = dict(offset=header["offset"], payload=payload, mf=header["mf"])
+        for part in (*pieces, current):
+            start = part["offset"] * 8
+            chunk, more = part["payload"], part["mf"]
+            if (not chunk or (more and len(chunk) % 8) or start + len(chunk) > 65535 - 20
+                    or (start in parts and parts[start] != (chunk, more))):
+                return dict(action="drop", payload=None, reason="无效分片或内容冲突")
+            parts[start] = chunk, more
         data = bytearray()
+        end = 0
+        gap = False
         finished = False
-        for offset, part in sorted(parts.items()):
-            if finished or offset * 8 < len(data):
+        for start, (chunk, more) in sorted(parts.items()):
+            if finished or start < end:
                 return dict(action="drop", payload=None, reason="分片区间冲突")
-            if offset * 8 != len(data):
-                return dict(action="wait", payload=None, reason="还有未覆盖的区间")
-            data.extend(part["payload"])
-            finished = not part["mf"]
+            # Check the rest even after a hole. There cannot be two final pieces.
+            gap |= start != end
+            end = start + len(chunk)
+            data.extend(chunk)
+            finished = not more
+        if gap:
+            return dict(action="wait", payload=None, reason="还有未覆盖的区间")
         if not finished:
             return dict(action="wait", payload=None, reason="等待末片")
         return dict(action="deliver", payload=bytes(data), reason="已按偏移收齐全部分片")
