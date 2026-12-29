@@ -70,6 +70,28 @@ def assert_delivery(result, path):
     assert packet["path"] == path
 
 
+def test_32_devices_and_60_full_size_packets_share_one_output():
+    data = sample("blank.project.json")
+    learning, = sample("lan3.project.json")["programs"]
+    data["programs"] = [learning]
+    data["nodes"] = [switch("Hub", 300, learning["id"], *(f"p{i}" for i in range(31)))]
+    for i in range(31):
+        name = f"H{i:02}"
+        data["nodes"].append(dict(host(name, i + 1), ports=[port("eth")]))
+        data["links"].append(cable(f"L{i}", name, "eth", "Hub", f"p{i}", delay=5))
+        if i < 30:
+            data["flows"].append(dict(flow(name, "H30"), id=f"f{i:02}", ipBytes=1500,
+                                      startMs=0, count=2, intervalMs=1))
+    result = run(data)
+    metrics = result["metrics"]
+    assert metrics["delivered"] == metrics["sent"] == 60
+    assert metrics["lost"] == metrics["pending"] == 0
+    assert all(p["path"] == ["H" + p["flowId"][1:], "Hub", "H30"] for p in metrics["packets"])
+    arrivals = [e["tMs"] for e in result["events"] if e["kind"] == "DELIVER"]
+    # 1518 bytes at 1000 kbit/s occupies the common transmitter for 13 ms.
+    assert len(arrivals) == 60 and all(b - a == 13 for a, b in zip(arrivals, arrivals[1:]))
+
+
 def test_rewire_save_reload_and_replace_one_of_two_shared_bridge_bindings(tmp_path):
     data = sample("blank.project.json")
     learning, = sample("lan3.project.json")["programs"]
