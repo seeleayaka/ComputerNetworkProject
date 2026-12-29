@@ -2,17 +2,13 @@ import { html, nothing, icon, button, select, table, showDialog, download, live 
 import { Issue, parseJSON, limits } from './contract.js';
 import { studyRequest, studyExamples } from './transport.js';
 import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows } from './study.js';
+import { unit, metricTitle, observed, target, series, studyMarkdown, studySvg } from './study-report.js';
 
-const unit = value => value ? ' ' + value : '';
 const describe = error => [error.message, error.path].filter(Boolean).join(' · ');
 const initialRule = catalog => ({
   metric: catalog.metrics.find(m => m.id === 'delivered')?.id ?? catalog.metrics[0].id,
   op: '>=', expected: '1',
 });
-const scope = rule => [rule.nodeId, rule.flowId, rule.ordinal ? '第 ' + rule.ordinal + ' 包' : ''].filter(Boolean).join(' · ');
-const metricTitle = (rule, result) => [result.label + unit(result.unit), scope(rule)].filter(Boolean).join(' · ');
-const observed = r => r.actual === null ? '无样本' : String(r.actual);
-const target = r => r.op === 'observe' ? '仅观察' : operators[r.op] + ' ' + r.expected;
 const input = (label, value, change, placeholder = '') => html`<input type="text" aria-label=${label}
   .value=${live(String(value))} placeholder=${placeholder} @input=${e => change(e.target.value)}>`;
 
@@ -158,10 +154,15 @@ class StudyDialog {
     const batch = ui.studyBatch = new StudyBatch(ui.session, (row, phase) => {
       this.message = '第 ' + (row.index + 1) + ' / ' + count + ' 组 · ' + phase;
       this.showResults = true;
+      report.lastIndex = row.index;
       this.report = report;
       this.refresh();
     });
-    const report = { study, rows: batch.rows, metric: 0, variable: catalog.variables.find(v => v.id === form.variable) };
+    const report = {
+      study, rows: batch.rows, metric: 0, variable: catalog.variables.find(v => v.id === form.variable),
+      source: existing ? '已有整网回放' : '本机整网运行',
+      topology: project.nodes.length + ' 台设备、' + project.links.length + ' 条链路、' + project.flows.length + ' 条通信流',
+    };
     this.busy = true;
     this.message = '正在检查全部参数…';
     this.error = '';
@@ -200,6 +201,13 @@ class StudyDialog {
     return html`<span class="study-status" role=${this.error ? 'alert' : 'status'}>${status}</span>
       ${ui.studyBatch ? html`<button class="danger" ?disabled=${ui.studyBatch.controller.signal.aborted}
         @click=${() => this.stop()}>${icon('Square', 14)}停止实验</button>` : html`
+        ${this.showResults ? html`
+          <button @click=${() => download(this.report.study.name + '.md', studyMarkdown(this.report), 'text/markdown')}>
+            ${icon('FileText')}导出 Markdown</button>
+          ${this.report.variable && this.report.rows.length ? html`
+            <button @click=${() => download(this.report.study.name + '.svg', studySvg(this.report), 'image/svg+xml')}>
+              ${icon('Download')}导出黑白图</button>` : nothing}
+        ` : nothing}
         ${this.report ? html`<button ?disabled=${busy} @click=${toggle}>
           ${this.showResults ? '编辑方案' : '查看上次结果'}</button>` : nothing}
         ${!form || this.showResults ? html`<button class="primary" @click=${() => this.done()}>关闭</button>` : html`
@@ -273,24 +281,20 @@ function edit(ctx) {
 }
 
 function chart(ctx) {
-  const { study, rows, metric, variable } = ctx.report;
-  const selected = rows.map(row => row.results[metric]);
-  const values = selected.map(r => r.actual).filter(Number.isFinite);
-  const min = Math.min(0, ...values), max = Math.max(0, ...values);
-  const scale = n => 100 * n / (max - min || 1);
+  const { study, rows, metric } = ctx.report;
+  const { x, bars, zero } = series(ctx.report);
   return html`<figure class="study-plot">
     <figcaption class="row wrap">
-      <b>${variable.label}${unit(variable.unit)}</b>${icon('ArrowRight')}
+      <b>${x}</b>${icon('ArrowRight')}
       ${select('绘图指标', metric, rows[0].results.map((r, i) => [i, (i + 1) + ' · ' + metricTitle(study.rules[i], r)]),
         i => { ctx.report.metric = +i; ctx.refresh(); })}
       <small class="right">按运行顺序 · 条长表示实测值</small>
     </figcaption>
-    ${selected.map((r, i) => html`<div class="study-bar">
-      <span>${rows[i].value}</span>
-      <div><i style=${'left:' + scale(-min) + '%'}></i>
-        ${r.actual === null ? nothing : html`<b style=${'left:' + scale(Math.min(r.actual, 0) - min) +
-          '%;width:' + scale(Math.abs(r.actual)) + '%'}></b>`}</div>
-      <strong>${observed(r)}</strong>
+    ${bars.map(bar => html`<div class="study-bar">
+      <span>${bar.value}</span>
+      <div><i style=${'left:' + zero + '%'}></i>
+        ${bar.width === null ? nothing : html`<b style=${'left:' + bar.start + '%;width:' + bar.width + '%'}></b>`}</div>
+      <strong>${bar.actual}</strong>
     </div>`)}
   </figure>`;
 }

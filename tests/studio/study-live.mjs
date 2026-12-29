@@ -69,6 +69,16 @@ export async function studySuite(ctx, { run, starts, until }) {
   await resize(390, 844);
   await resize(1280, 800);
   await shot('study-results');
+  const report = await save('导出 Markdown');
+  for (const { runId, payload } of completed) {
+    assert.ok(report.includes(runId));
+    assert.ok(payload.inputDigest && report.includes(payload.inputDigest));
+    assert.ok(!report.includes(original.programs[0].source));
+  }
+  const svg = await save('导出黑白图');
+  assert.match(svg, /无样本/);
+  assert.match(svg, /已完成 3 \/ 3 组/);
+  assert.doesNotMatch(svg, /NaN|undefined|<script/);
   const event = rows.nth(1).locator('.study-reading button').first();
   const seq = +(await event.innerText()).match(/#(\d+)/)[1];
   assert.equal(completed[1].payload.events[seq - 1].kind, 'DELIVER');
@@ -78,5 +88,22 @@ export async function studySuite(ctx, { run, starts, until }) {
   await click('返回草稿');
   assert.equal(await events(), '0');
   assert.deepEqual(JSON.parse(await save()), original);
+  await click('实验方案');
+  await click('编辑方案');
+  await label('内置方案').selectOption('direct');
+  await page.locator('.study-status').filter({ hasText: '已套用' }).waitFor();
+  assert.equal(await label('规则 3 设备').inputValue(), 'PC-A');
+  assert.equal(starts(), first + 3);
+  let pending;
+  await page.route('**/api/v1/study/evaluate', route => { pending = route; });
+  await click('开始对照');
+  await until(async () => pending || await page.locator('.study-status[role=alert]').isVisible());
+  assert.ok(pending, await status.innerText());
+  await click('停止实验');
+  await pending.abort().catch(() => {});
+  await btn('编辑方案').waitFor();
+  assert.match(await status.innerText(), /已停止/);
+  assert.equal(starts(), first + 4);
+  assert.match(await save('导出 Markdown'), /未完成[\s\S]*未运行/);
   console.log('实验方案 · 单轮只读判定、方案导入零执行、TTL 三组实测与无样本、定位同轮事件、恢复草稿通过');
 }

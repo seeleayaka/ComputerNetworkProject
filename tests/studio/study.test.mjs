@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { presets, keyOf } from '../../studio/src/project.js';
 import { StudyBatch, editStudy, makeStudy, checkRows } from '../../studio/src/study.js';
+import { series, studyMarkdown, studySvg } from '../../studio/src/study-report.js';
 
 const project = structuredClone(presets.direct);
 const catalog = { maxRows: 12, variables: [{ id: 'flow.data.ttl', min: 1, max: 255 }] };
@@ -101,4 +102,30 @@ test('实验方案 · 断线、取消和错误运行编号均停止后续提交�
     assert.equal(calls.length, count);
     assert.equal(batch.rows.length, saved);
   }
+});
+
+test('导出 · 只保留已完成组的真实读数，标记中止组并转义外部文本', async () => {
+  const { batch } = harness('cancel');
+  await assert.rejects(batch.execute(project, study, true));
+  const row = batch.rows[0];
+  row.replay.result.endMs = 12;
+  row.replay.project = { programs: [{ source: 'NO_CODE_IN_REPORT' }] };
+  row.results[0].label = '交付个数';
+  row.results[1].label = '平均时延';
+  const report = {
+    study: { ...study, name: '<img src=x> | [链接](local)' }, rows: batch.rows, lastIndex: 1,
+    source: '整网', topology: '手搭工程', variable: { id: 'flow.data.ttl', label: 'TTL <A>', current: 64 }, metric: 0,
+  };
+  assert.equal(series(report).bars[0].width, 0);
+  const md = studyMarkdown(report);
+  assert.match(md, /未完成/);
+  assert.match(md, /#1 · 8 ms/);
+  assert.match(md, /无样本/);
+  assert.doesNotMatch(md, /NO_CODE_IN_REPORT|<img|NaN|undefined/);
+  report.metric = 1;
+  assert.equal(series(report).bars[0].width, null);
+  const svg = studySvg(report);
+  assert.match(svg, /TTL &lt;A&gt;/);
+  assert.match(svg, /已完成 1 \/ 2 组/);
+  assert.doesNotMatch(svg, /NO_CODE_IN_REPORT|NaN|undefined/);
 });
