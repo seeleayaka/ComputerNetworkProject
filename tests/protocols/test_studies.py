@@ -29,7 +29,8 @@ def rows(inputs, values, status="pass"):
         result = run(row["project"])
         message = dict(v=1, type="run.completed", runId=f"study-{index}", payload=result)
         review = study.evaluate(dict(inputs, index=index, message=message))
-        assert (review["value"], review["status"]) == (row["value"], status), review
+        expected = status[index] if isinstance(status, list) else status
+        assert (review["value"], review["status"]) == (row["value"], expected), review
         fields = {r["metric"]: r for r in review["results"]}
         assert list(fields) == [rule["metric"] for rule in inputs["study"]["rules"]]
         for field in fields.values():
