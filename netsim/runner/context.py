@@ -22,6 +22,7 @@ class Context:
         self._handles = {}
         self._active = engine.replay.control()
         self._ingress = None
+        self._arp_frame = None
 
     @property
     def node_id(self) -> str:
@@ -41,13 +42,13 @@ class Context:
         return self._ports[name]
 
     def _call(self, trace: Trace, port_id, callback, *args):
-        previous = self._active, self._ingress
-        self._active, self._ingress = trace, port_id
+        previous = self._active, self._ingress, self._arp_frame
+        self._active, self._ingress, self._arp_frame = trace, port_id, None
         try:
             if callback(*args) is not None:
                 raise TypeError("设备栈回调应返回 None")
         finally:
-            self._active, self._ingress = previous
+            self._active, self._ingress, self._arp_frame = previous
 
     def send(self, port_id: str, raw: bytes) -> None:
         self._port(port_id)
@@ -55,7 +56,11 @@ class Context:
             raise TypeError("线上帧必须是 bytes")
         if not raw:
             raise ValueError("线上帧不能为空")
-        self._engine.send((self._id, port_id), raw, self._active)
+        trace = self._active
+        if self._arp_frame is not None and self._arp_frame[0] == port_id:
+            trace = self._arp_frame[1]
+            self._arp_frame = None
+        self._engine.send((self._id, port_id), raw, trace)
 
     def after(self, key: str, delay_ms: int) -> None:
         timer_key(key)
@@ -93,8 +98,9 @@ class Context:
     def resume(self, handle: TraceHandle) -> Iterator[None]:
         if handle not in self._handles:
             raise ValueError("不能恢复其他设备或其他轮次的追踪")
-        previous = self._active, self._ingress
+        previous = self._active, self._ingress, self._arp_frame
         self._active, self._ingress = self._handles[handle]
+        self._arp_frame = None
         # When an ARP reply unblocks its own datagram, keep the original
         # data path but reference the reply as the immediate cause.
         current = previous[0]
@@ -104,7 +110,7 @@ class Context:
         try:
             yield
         finally:
-            self._active, self._ingress = previous
+            self._active, self._ingress, self._arp_frame = previous
 
     def emit(self, kind: EventKind, data: Mapping[str, object]) -> None:
         fields = copy_event(self._id, self._port, kind, data)
@@ -116,4 +122,12 @@ class Context:
         elif kind == "ROUTE":
             fields["causeSeq"] = self._active.parent
         port = fields.get("portId", fields.get("ingress", self._ingress))
-        self._active = self._engine.replay.record(kind, self._id, port, fields, self._active)
+        recorded = self._engine.replay.record(kind, self._id, port, fields, self._active)
+        self._arp_frame = None
+        if kind == "ARP" and fields["outcome"] == "sent":
+            # Only the ARP frame is control traffic. A single routing callback
+            # can still capture later fragments for the same pending lookup.
+            self._arp_frame = port, recorded
+            self._active = replace(self._active, parent=recorded.parent)
+        else:
+            self._active = recorded

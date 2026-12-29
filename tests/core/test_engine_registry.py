@@ -10,7 +10,7 @@ from netsim.api import Registry
 from netsim.report import report
 from netsim.runner.engine import simulate
 from netsim.runner.programs import load_programs
-from netsim.wire import validate_message
+from netsim.wire import WireError, validate_message
 
 
 def port(name="p", ip=None, medium="ethernet", mtu=1500):
@@ -318,19 +318,47 @@ def test_fragment_observations_use_destination_frames_and_only_visible_receipts(
     src, dst = "192.168.1.10", "192.168.2.10"
 
     class EthernetPieces(Fragments):
-        def send_parts(self, packet_id, parts):
+        def split(self, packet_id):
             raw = datagram(src, dst, packet_id, 1500, 63, False)
-            for part in parts:
-                start = 20 + 8 * part["offset"]
+            original = dict(hex=raw[:20].hex(), src=src, dst=dst, ttl=63, protocol=17,
+                            ident=packet_id, len=1500, df=False, mf=False, offset=0,
+                            checksum=int.from_bytes(raw[10:12]))
+            parts, frames = [], []
+            for size, offset in ((620, 0), (620, 75), (300, 150)):
+                start = 20 + 8 * offset
                 header = bytearray(raw[:20])
-                header[2:4] = part["len"].to_bytes(2)
-                header[6:8] = (part["offset"] | (0x2000 if part["mf"] else 0)).to_bytes(2)
+                header[2:4] = size.to_bytes(2)
+                header[6:8] = (offset | (0x2000 if offset < 150 else 0)).to_bytes(2)
                 header[10:12] = b"\x00\x00"
                 header[10:12] = _checksum(header).to_bytes(2)
-                payload = bytes(header) + raw[start:start + part["len"] - 20]
-                self.ctx.send("out", ethernet("02:00:00:00:00:02", self.ctx.ports["out"].mac, IPV4, payload))
+                parts.append(dict(original, len=size, offset=offset, mf=offset < 150,
+                                  hex=header.hex(), checksum=int.from_bytes(header[10:12])))
+                payload = bytes(header) + raw[start:start + size - 20]
+                frames.append(ethernet("02:00:00:00:00:02", self.ctx.ports["out"].mac, IPV4, payload))
+            route = dict(prefix="192.168.2.0/24", metric=1, via=None, portId="out", direct=True, updatedMs=0)
+            self.ctx.emit("SPLIT", dict(ingress="lan", egress="out", mtu=620, route=route,
+                                        headerIn=original, headersOut=parts))
+            # Capture the second and third entries AFTER the first one has
+            # triggered a control frame in the same synchronous callback.
+            self.pending = []
+            for frame in frames:
+                self.pending.append((self.ctx.capture(), frame))
+                if len(self.pending) == 1:
+                    self.ctx.emit("ARP", dict(op="request", targetIp=dst, portId="out", outcome="sent"))
+                    self.ctx.send("out", b"query")
+                else:
+                    self.ctx.emit("ARP", dict(op="lookup", targetIp=dst, portId="out", outcome="waiting"))
 
         def on_frame(self, port_id, raw):
+            if raw == b"query":
+                self.ctx.send("p", b"answer")
+                return
+            if raw == b"answer":
+                self.ctx.emit("ARP", dict(op="reply", targetIp=dst, portId="out", outcome="learned"))
+                for handle, frame in self.pending:
+                    with self.ctx.resume(handle):
+                        self.ctx.send("out", frame)
+                return
             if self.ctx.node_id == "B":
                 ident = int.from_bytes(raw[18:20])
                 offset = int.from_bytes(raw[20:22]) & 0x1fff
@@ -342,7 +370,7 @@ def test_fragment_observations_use_destination_frames_and_only_visible_receipts(
     data["nodes"][2]["ports"][0].update(ip=dst, mac="02:00:00:00:00:02")
     result = run(data, EthernetPieces)
     msg = dict(v=1, type="run.completed", runId="fragments", payload=result)
-    missing, complete = report(msg)["fragmentRx"]
+    missing, complete = report(msg, project=data)["fragmentRx"]
     assert missing["unseenRanges"] == [[600, 1200]]
     assert [r["range"] for r in missing["receipts"]] == [[0, 600], [1200, 1480]]
     assert complete["unseenRanges"] == []
@@ -353,7 +381,11 @@ def test_fragment_observations_use_destination_frames_and_only_visible_receipts(
     at_last_rx = report(msg, seq=complete["receipts"][-1]["seq"])
     assert at_last_rx["fragmentRx"][-1]["unseenRanges"] == []
     assert at_last_rx["reassembled"] == []
-    assert len(report(msg)["reassembled"]) == 1
+    joined, = report(msg)["reassembled"]
+    assert joined["relatedSeq"] + [joined["parentSeq"]] == [r["seq"] for r in complete["receipts"]]
+    data["settings"]["dropOnce"]["fragmentIndex"] = 3
+    with pytest.raises(WireError, match="dropOnce"):
+        report(msg, project=data)
 
 
 def test_drop_once_charges_queue_and_propagation_before_injection():
@@ -386,6 +418,32 @@ def test_unmatched_fragment_leaves_traffic_intact_and_warns():
     assert result["metrics"]["delivered"] == 2
     assert not any(e["kind"] == "WIRE_DROP" for e in result["events"])
     assert any("dropOnce" in warning for warning in result["warnings"])
+    msg = dict(v=1, type="run.completed", runId="unmatched", payload=result)
+    assert report(msg, project=split_project(4))["metrics"] == result["metrics"]
+    result["warnings"] = []
+    with pytest.raises(WireError, match="dropOnce"):
+        report(msg, project=split_project(4))
+
+
+def test_injected_replay_checks_project_flow_ordinal_egress_and_one_based_fragment_index():
+    from copy import deepcopy
+    from netsim.hardware.observe import inspect_node
+
+    project = split_project(2)
+    project["flows"].append(dict(project["flows"][0], id="second", startMs=100))
+    msg = dict(v=1, type="run.completed", runId="injected", payload=run(project, Fragments))
+    assert report(msg, project=project)["metrics"]["lost"] == 1
+    for change in (None, {"ordinal": 2}, {"flowId": "second"}, {"portId": "lan"},
+                   {"nodeId": "B", "portId": "p"}, {"fragmentIndex": 1}, {"fragmentIndex": 3}):
+        other = deepcopy(project)
+        if change:
+            other["settings"]["dropOnce"].update(change)
+        else:
+            del other["settings"]["dropOnce"]
+        with pytest.raises(WireError, match="dropOnce"):
+            report(msg, project=other, seq=0)
+        with pytest.raises(WireError, match="dropOnce"):
+            inspect_node(other, "R", msg)
 
 
 def test_arp_lookup_keeps_split_identity_but_arp_request_is_never_a_fragment():
@@ -408,3 +466,7 @@ def test_arp_lookup_keeps_split_identity_but_arp_request_is_never_a_fragment():
     assert sent["data"]["frameHex"].startswith("0102")
     assert result["events"][sent["parentSeq"] - 1]["kind"] == "ARP"
     assert result["metrics"]["delivered"] == 1
+    msg = dict(v=1, type="run.completed", runId="arp", payload=result)
+    assert report(msg, project=split_project(2))["metrics"] == result["metrics"]
+    with pytest.raises(WireError, match="dropOnce"):
+        report(msg, project=split_project(3))

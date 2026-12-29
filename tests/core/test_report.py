@@ -53,6 +53,27 @@ def test_same_time_prefix_and_rewind_restore_wire_copies_without_rerunning():
     assert report(result, seq=7) == at_seven
 
 
+@pytest.mark.parametrize("group_by", [None, "LA", "LB"])
+def test_link_removes_its_own_visible_frames_before_their_scheduled_drop(group_by):
+    project = sample("lan3.project.json")
+    project["actions"] = [dict(linkId="LA", tMs=265, up=False), dict(linkId="LA", tMs=266, up=True)]
+    msg = actual(project)
+    events = msg["payload"]["events"]
+    down, up = [e for e in events if e["kind"] == "LINK"]
+    tx = {e["data"]["linkId"]: e["seq"] for e in events if e["kind"] == "TX" and e["tMs"] == 261}
+    assert set(tx) == {"LA", "LC"}
+
+    def visible(seq):
+        return report(msg, seq=seq, project=project, link_id=group_by)["inFlightTxSeq"]
+
+    assert visible(down["seq"] - 1) == sorted(tx.values())
+    assert visible(down["seq"]) == visible(up["seq"]) == [tx["LC"]]
+    later, = [e for e in events if e["kind"] == "WIRE_DROP" and e["parentSeq"] == tx["LA"]]
+    assert later["tMs"] == 272 and later["data"]["reason"] == "link_changed_in_flight"
+    assert tx["LA"] not in visible(later["seq"])
+    assert visible(down["seq"] - 1) == sorted(tx.values())
+
+
 def test_fault_windows_count_by_send_time_even_if_delivery_occurs_after_the_change():
     project = sample("lan3.project.json")
     project["actions"] = [dict(linkId="LC", tMs=t, up=up) for t, up in [(300, False), (1200, True)]]

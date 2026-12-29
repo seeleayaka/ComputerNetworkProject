@@ -53,4 +53,6 @@ $r.fragmentRx | Select-Object -First 1 | ConvertTo-Json -Depth 6
 
 ## 交给 B 和 E
 
+C 的 `cd24114` 加入两项跨模块复核，设备实现和标准场景与 `d49ed34` 相同。在包含该提交的联合源码目录运行 `& $py -m tests.protocols.review_core --trusted-local`。flight 核对断链立即清空旧代在途帧，pairing 核对缺片回放不能与标准工程混配，两项均应为 True。另一组补测在 direct 中只把 R1 的 lan2 出口改为 620 B。冷 ARP 应保留分片的原报归属，单独指定丢弃第 1、2、3 片均应命中，ARP 请求不计入片序。
+
 本机使用 `serve --trusted-local --stack protocols`。通过 `GET /api/v1/scenarios` 列出五份标准工程，用户选择后读取 url，审阅源码并主动运行。按[消息约定](wire.md)重放，用 [report](integration.md) 对照任意游标。新工作台仍需验证空画布、手工改线、版本绑定、编辑重跑、回退和重开。正式交付还需在独立 Windows 环境断网验证。

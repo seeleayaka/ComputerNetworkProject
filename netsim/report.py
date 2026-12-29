@@ -108,21 +108,24 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 routes.append(dict(seq=0, tMs=0, after=deepcopy(row), reason="initial"))
 
     packets, sent_in, flying = {}, {}, {}
+    epochs = {key: state["epoch"] for key, state in initial["links"].items()}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
     splits, joins, losses = [], [], []
     sends, arrivals = {}, {}
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
-        if kind == "LINK" and data["linkId"] == link_id:
-            windows.append(_window(now, number, data))
+        if kind == "LINK":
+            epochs[data["linkId"]] = data["epoch"]
+            if data["linkId"] == link_id:
+                windows.append(_window(now, number, data))
         elif kind == "ROUTE" and route and event["nodeId"] == node and data["prefix"] == prefix:
             routes.append(dict(seq=number, tMs=now, after=deepcopy(data["after"]), reason=data["reason"]))
             if (len(windows) > 1 and windows[-1]["firstRouteSeq"] is None
                     and _active(data["after"]) is not None and _active(data["before"]) != _active(data["after"])):
                 windows[-1].update(firstRouteSeq=number, routeDelayMs=now - windows[-1]["startMs"])
         elif kind == "TX":
-            flying[data["frameId"]] = number
+            flying[data["frameId"]] = (number, data["linkId"], data["epoch"])
         elif kind in ("RX", "WIRE_DROP"):
             flying.pop(data["frameId"], None)
             if kind == "RX" and key in arrivals:
@@ -167,9 +170,12 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     counts = {status: sum(row["status"] == status for row in rows)
               for status in ("delivered", "lost", "pending")}
     metrics = dict(sent=len(rows), **counts, fragments=sum(row["fragments"] for row in rows), packets=rows)
+    # LINK invalidates old visual copies immediately. Their scheduled
+    # WIRE_DROP remains in the log even if the cable is already back up.
+    visible = [number for number, cable, epoch in flying.values() if epochs[cable] == epoch]
     return dict(build=result["build"], runId=message["runId"], seq=seq,
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
-                inFlightTxSeq=list(flying.values()), splits=splits, reassembled=joins, losses=losses,
+                inFlightTxSeq=visible, splits=splits, reassembled=joins, losses=losses,
                 fragmentRx=list(arrivals.values()), linkId=link_id, windows=windows, routes=routes)
 
 

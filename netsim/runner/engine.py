@@ -6,7 +6,7 @@ from functools import partial
 from netsim.api import Registry
 from netsim.core import Clock, Link
 from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
-from netsim.core.plan import observation_ms, transmissions
+from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 
@@ -151,5 +151,5 @@ class _Engine:
                 raise WireError(None, "到达虚拟时间上限仍有待处理业务", "LIMIT")
             self.clock.run(when)
         if self._drop and not self._injected:
-            warnings.append("dropOnce 未命中指定出口的实际分片，本轮未注入丢片")
+            warnings.append(UNMATCHED_DROP)
         return self.replay.finish(build, warnings)

@@ -3,7 +3,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 
-from netsim.core.plan import initial_links, observation_ms, transitions, transmissions
+from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, transitions, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
 
@@ -86,9 +86,71 @@ def _check_events(project, result, links):
         raise WireError(None, "回放缺少工程中的通断动作")
 
 
+def _fragment_index(events, tx):
+    """Follow the local SPLIT across ARP lookup/resume, not across control frames."""
+    frame = tx["data"]["frameHex"]
+    if tx["data"]["medium"] == "ethernet" and frame[24:30] == "080045":
+        # An ARP reply can be the immediate parent of several waiting frames.
+        # The full 20-byte IP header identifies the exact output of the split.
+        for event in reversed(events[:tx["seq"] - 1]):
+            if (event["kind"] == "SPLIT" and event["traceId"] == tx["traceId"]
+                    and event["nodeId"] == tx["nodeId"] and event["data"]["egress"] == tx["portId"]):
+                for i, header in enumerate(event["data"]["headersOut"], 1):
+                    if header["hex"].lower() == frame[28:68].lower():
+                        return i
+        return None
+    origin, counts = {}, Counter()
+    for event in events:
+        if event["seq"] > tx["seq"]:
+            break
+        if event["traceId"] != tx["traceId"] or event["nodeId"] != tx["nodeId"]:
+            continue
+        kind, data = event["kind"], event["data"]
+        if kind == "SPLIT":
+            if data["egress"] == tx["portId"]:
+                origin[event["seq"]] = event
+            continue
+        split = origin.get(event["parentSeq"])
+        if split is None:
+            continue
+        if kind == "TX" or (kind == "WIRE_DROP" and data["reason"] in ("link_down", "link_changed_in_queue")):
+            parent = events[event["parentSeq"] - 1]
+            if parent["kind"] == "ARP" and parent["data"]["outcome"] == "sent":
+                continue
+            if event["portId"] == tx["portId"]:
+                counts[split["seq"]] += 1
+                if event["seq"] == tx["seq"]:
+                    index = counts[split["seq"]]
+                    return index if index <= len(split["data"]["headersOut"]) else None
+        elif kind not in ("RX", "WIRE_DROP", "RIP_RX", "RIP_TX", "ICMP"):
+            origin[event["seq"]] = split
+    return None
+
+
+def _check_injection(project, result):
+    spec = project["settings"].get("dropOnce")
+    events = result["events"]
+    injected = [e for e in events if e["kind"] == "WIRE_DROP" and e["data"]["reason"] == "injected"]
+    missed = UNMATCHED_DROP in result["warnings"]
+    if not injected and bool(spec) == missed:
+        return
+    if spec and not missed and len(injected) == 1:
+        # Wire validation has already matched the drop to its TX. The drop
+        # itself is recorded at the peer, not at the configured egress.
+        tx = events[injected[0]["parentSeq"] - 1]
+        send = next((e for e in events if e["kind"] == "SEND" and e["traceId"] == tx["traceId"]), None)
+        if (send is not None and send["seq"] < tx["seq"] and
+                spec == dict(flowId=send["data"]["flowId"], ordinal=send["data"]["ordinal"],
+                             nodeId=tx["nodeId"], portId=tx["portId"],
+                             fragmentIndex=_fragment_index(events, tx))):
+            return
+    raise WireError("/settings/dropOnce", "回放的注入丢片与工程的 dropOnce 不符")
+
+
 def verify_project(project, result):
     """Pair a validated run.completed payload with its submitted project."""
     _check_events(project, result, _check_ports(project, result["initial"]))
+    _check_injection(project, result)
 
 
 def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None = None) -> dict:

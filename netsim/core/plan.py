@@ -3,6 +3,8 @@ from dataclasses import asdict
 
 from .topology import resolve
 
+UNMATCHED_DROP = "dropOnce 未命中指定出口的实际分片，本轮未注入丢片"
+
 
 def transmissions(project):
     """Yield the same ordering used by the virtual application scheduler."""

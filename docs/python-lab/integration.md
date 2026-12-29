@@ -67,8 +67,8 @@ $replay = "contracts\v1\examples\run.completed.json"
 & $py -m netsim compare $replay $replay
 ```
 
-- `--seq N` 包含第 N 条事件，0 为初态。第 26 条时，已发送 2、已交付 1、待决 1。第二份的完成时刻和最终路径仍为空。`inFlightTxSeq` 标出已发出、尚未接收或丢弃的帧。未看到 TX 的排队帧不计作在途帧。
-- `--project` 额外核对设备和端口、可观测的接线、动作、发送顺序、目标和程序绑定。v1 没有源码摘要，务必同时保留输入工程原件。
+- `--seq N` 包含第 N 条事件，0 为初态。第 26 条时，已发送 2、已交付 1、待决 1。第二份的完成时刻和最终路径仍为空。`inFlightTxSeq` 只列已发出的当前代际帧。LINK 立即隐藏该线旧代帧，重连后也不再显示。按原到达时刻记录的 WIRE_DROP 仍可追溯。未看到 TX 的排队帧不计作在途帧。
+- `--project` 额外核对设备和端口、可观测的接线、动作、发送顺序、目标和程序绑定。注入丢弃时按 SEND、SPLIT、出口 TX 和 WIRE_DROP 核对 dropOnce 的流、序号、发送设备、出口和片序。未命中会保留警告。v1 没有源码摘要，也无法从未命中警告推回全部配置，务必同时保留输入工程原件。
 - `--csv` 仅新建文件。每个原报一行，列为 traceId、flowId、ordinal、sentMs、doneMs、status、reason、fragments、path。时间单位 ms，路径按经过顺序排列。为避免被表格软件当成公式，危险前缀的文本会加单引号，原始 JSON 不变。
 - `losses` 在游标到达 LOST 后列出已判失的原报。`doneMs` 是本轮结算时刻。向前查找实际丢弃时，读取 `cause.tMs` 和 `cause.nodeId`，例如 R1 在找不到路由时收到并丢弃原报，数据路径终止于 R1。回程 ICMP 不延长数据路径。若旧回放未记录可核对的 DROP 或 WIRE_DROP 父事件，cause 为 null。
 - `compare FIRST SECOND` 忽略外层 runId，依次检查初态、事件、指标和其他结果字段。相同退出 0，有差异退出 1，输入无效退出 2。`firstSeq` 从 1 计，`path` 相对 payload 的 JSON 路径，数组下标从 0 计。`changedPackets` 用 flowId 和 ordinal 对齐。学习和泛洪的首处差异是第 6 条事件中的 learn，交付指标可以完全相同。
