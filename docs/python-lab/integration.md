@@ -18,9 +18,12 @@ $refs = @("--core", (git rev-parse HEAD), "--studio", (git rev-parse origin/lab/
 if ($LASTEXITCODE -ne 0) { throw "装配或复测失败" }
 $run = Read-Host "本轮装配目录"
 & $py -m tests.core.recheck_service --run $run --trusted-local --port 59351 --browser
+& $py -m tests.core.recheck_studies --run $run --trusted-local --port 59352 --out (Join-Path $run "实验方案复测")
 ```
 
 `manifest.json` 中 `cases`、`roleCases` 保留原 25 组，`deviceCases` 增加 16 组。[联调手册](module-tests.md)列出需核实的协议输入、反例及对应指标。浏览器与服务复测独立于装配，须分别记录结果。
+
+实验方案版另从解压后的本机服务读取四套内置方案和三套故障，实际执行 20 组，核对回放归属、来源和判定，输出配套工程、方案、逐组回放及中文 CSV。三组额外检查覆盖 UDP 内置采集开关和 DNS 非请求方。命令要求新输出目录，避免覆盖上一轮证据。
 
 ### 重建网页手册的实验附件
 
