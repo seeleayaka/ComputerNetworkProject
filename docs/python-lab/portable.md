@@ -2,7 +2,7 @@
 
 解压整个 ZIP，进入“可直接运行程序”目录。在资源管理器地址栏输入 `powershell` 并回车。保留 `NetworkLab.exe`、`_internal` 和 `examples` 的相对位置。无需另装 Python。要写结果，请使用自己有写权限的目录。
 
-**当前范围**。NetworkLab-Core 提供同网段实验、跨网段装配预检、回放和统计工具。NetworkLab-Integration 仅在集成了前端、协议包和场景后生成。不能把核心联调包当成课程最终交付包。
+**当前范围**。NetworkLab-Core 提供同网段实验、跨网段装配预检、回放和统计工具。NetworkLab-Protocols 另含 C 的本机协议和场景，可用命令行或 WebSocket 运行校园网。NetworkLab-Integration 还包含工作台网页。联调包仅供开发复测。
 
 ## 第一次运行
 
@@ -34,9 +34,29 @@
 
 对照输入只改了交换程序源码。比较命令报告第 6 个事件的 learn 字段出现差异，此处预期退出码为 1。结果相同返回 0，输入错误返回 2。查看 C 的 `cursor.counts`，学习组共收到 1 帧，泛洪组收到 4 帧。多出的 1 帧 ARP 应答和 2 帧 IPv4 数据被目的 MAC 过滤。两组的上层交付相同。
 
+## 运行真实校园网和拒收对照
+
+适用于含有 `scenarios` 和 `_internal/protocols` 的版本。先审核该目录中的设备程序及工程中的 Python 源码。每次运行都新建输出文件。把下面的命令作为一组执行，会为本次实验创建独立目录。
+
+```powershell
+$dir = New-Item -ItemType Directory -Name ("replay-" + (Get-Date -Format yyyyMMdd-HHmmss-fff))
+foreach ($name in "campus","campus-reject","campus-again") {
+    $project = "scenarios/" + $name.Replace("-again","") + ".project.json"
+    .\NetworkLab.exe run $project --trusted-local --stack protocols --output "$dir/$name.json"
+    if ($LASTEXITCODE -ne 0) { throw "本轮仿真失败" }
+    $r = .\NetworkLab.exe report "$dir/$name.json" --project $project --link R1-R4 --route R1 192.168.20.0/24 --csv "$dir/$name.csv" | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw "读取回放失败" }
+    $r.metrics | Select-Object sent,delivered,lost,fragments
+    $r.windows | Format-Table startMs,up,sent,delivered,lost,routeDelayMs
+}
+.\NetworkLab.exe compare "$dir/campus.json" "$dir/campus-again.json"
+```
+
+在随附的标准场景中，首尾两轮均交付 28/30，比较结果 equal 为 true。中间一轮只换 R1 的 RIP 程序绑定，交付 18/30。可打开输出目录查看每个原报的 CSV 行，或在命令行查看 `$r.losses` 和 `$r.fragmentRx`。具体时刻、改参方法和复算说明见源程序的 `docs/python-lab/ac.md`。
+
 ## 本机服务
 
 - `.\NetworkLab.exe serve` 只提供 D1 固定样例。`.\NetworkLab.exe serve --trusted-local` 启用同网段工作进程。仅监听 `http://127.0.0.1:8792/`，按 Ctrl+C 结束。核心联调包根地址只显示健康状态。
-- 仅在集成联调包中，审核协议包后可运行 `.\NetworkLab.exe serve --trusted-local --stack protocols`。同一标志也可用于 `run examples\direct.json`。缺包会明确报错，不能以同网段测试代替跨网段验收。
+- 在协议联调包或集成联调包中，审核协议包后可运行 `.\NetworkLab.exe serve --trusted-local --stack protocols`。同一标志也可用于 `run scenarios\direct.project.json`。缺包会明确报错。只有含工作台的版本才在根地址显示网页。
 - 服务从 `NetworkLab.exe` 旁的 `scenarios` 目录读取供工作台选择的场景。用浏览器打开 `http://127.0.0.1:8792/api/v1/scenarios` 可查看列表。未安装时列表为空。只将供页面读取的工程放入该目录，个人草稿和结果另存。
 - 如果端口已被占用，请先核对已有服务。任何模式下都不要把执行服务转发到校园网或公网。

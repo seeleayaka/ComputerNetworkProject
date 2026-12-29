@@ -2,7 +2,7 @@
 
 2026-12-29 · `lab/core` · 基线 `557ccb2` · 工程和事件 v1
 
-**当前能验证的范围**。A 的内核已经能解析三种设备，按预热、定时通断和发送计划调度真实字节，运行独立的 Python 决策，检查回放，导出逐包 CSV。同网段联调栈可以直接运行。双网段和校园网提供的是可编辑的输入。正式跨网 IP 转发、RIP 改道、ICMP、PPP 编解码和分片重组的协议正确性，要等 C 的实现接入后再与 E 一起验收。B 的画布和回退操作另测。
+**当前能验证的范围**。A 的内核已经能解析三种设备，按预热、定时通断和发送计划调度真实字节，运行独立的 Python 决策，检查回放，导出逐包 CSV。单独检出 A 时可以运行同网段联调栈，预检双网段和校园网输入。独立目录中已接入 C 的实现，见 [A+C 实测与复现](ac.md)。B 的画布和回退操作、E 的独立验收另测。
 
 ## 1. 无需执行代码，先看两份工程
 
@@ -73,7 +73,7 @@ $replay = "contracts\v1\examples\run.completed.json"
 - `losses` 在游标到达 LOST 后列出已判失的原报。`doneMs` 是本轮结算时刻。向前查找实际丢弃时，读取 `cause.tMs` 和 `cause.nodeId`，例如 R1 在找不到路由时收到并丢弃原报，数据路径终止于 R1。回程 ICMP 不延长数据路径。若旧回放未记录可核对的 DROP 或 WIRE_DROP 父事件，cause 为 null。
 - `compare FIRST SECOND` 忽略外层 runId，依次检查初态、事件、指标和其他结果字段。相同退出 0，有差异退出 1，输入无效退出 2。`firstSeq` 从 1 计，`path` 相对 payload 的 JSON 路径，数组下标从 0 计。`changedPackets` 用 flowId 和 ordinal 对齐。学习和泛洪的首处差异是第 6 条事件中的 learn，交付指标可以完全相同。
 
-拿到 C 的校园网结果后再执行以下命令。
+本节按 A 的 `contracts/v1/examples/campus.project.json` 举例，主链路 ID 为 `L14`。使用 C 的 `scenarios/campus.project.json` 时须同时换用对应的工程、回放和主链路 ID `R1-R4`。
 
 ```powershell
 $r = & $py -m netsim report campus-run.json --project $campus --link L14 --route R1 192.168.20.0/24 --csv campus.csv | ConvertFrom-Json
@@ -98,6 +98,6 @@ $r.losses
 | `a5153f5` | [回放校验](../../tests/core/test_replay_transport.py)和[重组归属](../../tests/core/test_engine_registry.py) | 检查线路代际、同方向串行化、补丁归属、帧与收发匹配及缺片追踪 |
 | `82d9189` | [统计与对比](../../tests/core/test_report.py) | 任意游标守恒、跨时段交付、路由时序标记、首个差异、CSV 防覆盖 |
 
-标记帧只用于检验物理和调度接口。P0-01 至 06、08 的正式协议实验要在 C 的真实字节上复跑，P0-09 的页面回退由 B 复查，P0-10 至 12 的全栈验收由 E 独立复算。A 的测试结果不能替代 E 的原始证据。
+标记帧只用于检验物理和调度接口。P0-01 至 08 的协议实测见 [A+C 交接](ac.md)。P0-09 的页面回退由 B 复查，P0-10 至 12 的全栈验收由 E 独立复算。A 的测试结果不能替代 E 的原始证据。
 
 使用 `python -m netsim.package` 构建 Windows 核心联调包，输出中将源程序和可直接运行程序分开，各有一份环境及配置说明。只有前端构建、场景和 C 的注册文件都在本地时才使用 `--integrated`。当前压缩包用于协作，正式提交时按课程要求使用学号与姓名命名，报告及验收记录完成后再归档。

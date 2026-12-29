@@ -1,5 +1,6 @@
 """Assemble separate Windows runtime and source directories. No Git operations."""
 import argparse
+from enum import Enum
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,12 @@ _WEB = {".html", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
         ".json", ".svg", ".png", ".ico", ".webp", ".woff", ".woff2", ".md"}
 
 
+class Bundle(Enum):
+    CORE = "NetworkLab-Core"
+    PROTOCOLS = "NetworkLab-Protocols"
+    INTEGRATED = "NetworkLab-Integration"
+
+
 def _copy_tree(source, target, suffixes):
     """Stage only distributable files. Skip caches, local settings and links."""
     if not source.is_dir() or source.is_symlink() or source.is_junction():
@@ -36,29 +43,35 @@ def _copy_tree(source, target, suffixes):
             shutil.copyfile(path, destination)
 
 
-def _check_integration(root):
-    required = ("protocols/__init__.py", "studio/dist/index.html")
-    missing = [name for name in required if not (root / name).is_file()]
+def _check_integration(root, bundle=Bundle.INTEGRATED, *, runtime=False):
+    base = root / "_internal" if runtime else root
+    required = ["protocols/__init__.py"]
+    if bundle is Bundle.INTEGRATED:
+        required.append("studio/dist/index.html")
+    missing = [name for name in required if not (base / name).is_file()]
     if next(projects(root / "scenarios"), None) is None:
         missing.append("scenarios/ 中通过 check 预检的 v1 JSON 工程")
     if missing:
         raise ValueError("集成联调包还缺少 " + "、".join(missing))
 
 
-def _source(root, target, integrated):
+def _source(root, target, bundle=Bundle.CORE):
     for directory in ("netsim", "contracts/v1", "tests/core", "docs/python-lab"):
         _copy_tree(root / directory, target / directory, _BACKEND)
     shutil.copyfile(root / "requirements-dev.lock", target / "requirements-dev.lock")
     shutil.copyfile(root / "docs/python-lab/source.md", target / "环境及配置说明.md")
-    if integrated:
-        for directory in ("protocols", "scenarios", "studio"):
-            _copy_tree(root / directory, target / directory, _WEB if directory == "studio" else _BACKEND)
-        for directory in ("tests/protocols", "tests/studio"):
-            if (root / directory).is_dir():
-                _copy_tree(root / directory, target / directory, _WEB | _BACKEND)
+    if bundle is not Bundle.CORE:
+        for directory in ("protocols", "scenarios"):
+            _copy_tree(root / directory, target / directory, _BACKEND)
+        if (root / "tests/protocols").is_dir():
+            _copy_tree(root / "tests/protocols", target / "tests/protocols", _BACKEND)
+    if bundle is Bundle.INTEGRATED:
+        _copy_tree(root / "studio", target / "studio", _WEB)
+        if (root / "tests/studio").is_dir():
+            _copy_tree(root / "tests/studio", target / "tests/studio", _WEB | _BACKEND)
 
 
-def _runtime_assets(source, folder, integrated):
+def _runtime_assets(source, folder, bundle=Bundle.CORE):
     examples = source / "contracts/v1/examples"
     target = folder / "examples"
     target.mkdir()
@@ -70,7 +83,7 @@ def _runtime_assets(source, folder, integrated):
         json.dumps(project, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
     shutil.copyfile(source / "docs/python-lab/portable.md", folder / "环境及配置说明.md")
-    if integrated:
+    if bundle is not Bundle.CORE:
         # PyInstaller sets __file__ relative to _internal. The same package
         # lookup is used by the local worker and the source checkout.
         _copy_tree(source / "protocols", folder / "_internal/protocols", {".py", ".json"})
@@ -79,15 +92,9 @@ def _runtime_assets(source, folder, integrated):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(project, ensure_ascii=False, separators=(",", ":")),
                                    encoding="utf-8")
-        _copy_tree(ROOT / "studio/dist", folder / "_internal/studio/dist", _WEB)
-        _check_integration_assets(folder)
-
-
-def _check_integration_assets(folder):
-    if not ((folder / "_internal/protocols/__init__.py").is_file()
-            and (folder / "_internal/studio/dist/index.html").is_file()
-            and next(projects(folder / "scenarios"), None) is not None):
-        raise ValueError("集成静态资源不完整")
+        if bundle is Bundle.INTEGRATED:
+            _copy_tree(ROOT / "studio/dist", folder / "_internal/studio/dist", _WEB)
+        _check_integration(folder, bundle, runtime=True)
 
 
 def _smoke(app, scratch):
@@ -132,8 +139,8 @@ def _smoke(app, scratch):
         raise RuntimeError("逐包报告不一致")
 
 
-def _archive(folder, source, integrated):
-    label = "NetworkLab-Integration" if integrated else "NetworkLab-Core"
+def _archive(folder, source, bundle=Bundle.CORE):
+    label = bundle.value
     archive = folder.parent / f"{label}.zip"
     with ZipFile(archive, "x", ZIP_DEFLATED) as bundle:
         for directory, name in ((source, "源程序"), (folder, "可直接运行程序")):
@@ -151,13 +158,18 @@ def _archive(folder, source, integrated):
 
 def main():
     parser = argparse.ArgumentParser(description="打包 Windows x64 课设联调版", allow_abbrev=False)
-    parser.add_argument("--integrated", action="store_true", help="同时携带已审核的前端构建、协议包和场景")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--with-protocols", dest="bundle", action="store_const", const=Bundle.PROTOCOLS,
+                          help="携带已审核的协议包和场景，无需前端构建")
+    versions.add_argument("--integrated", dest="bundle", action="store_const", const=Bundle.INTEGRATED,
+                          help="同时携带已审核的前端构建、协议包和场景")
+    parser.set_defaults(bundle=Bundle.CORE)
     args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12):
         raise SystemExit("请在 Windows 的 Python 3.12 开发环境中打包")
-    if args.integrated:
+    if args.bundle is not Bundle.CORE:
         try:
-            _check_integration(ROOT)
+            _check_integration(ROOT, args.bundle)
         except ValueError as exc:
             parser.error(str(exc))
     dist = ROOT / "dist"
@@ -166,7 +178,7 @@ def main():
     work = ROOT / "build" / "pyinstaller-core"
     work.mkdir(parents=True, exist_ok=True)
     source = destination / "源程序"
-    _source(ROOT, source, args.integrated)
+    _source(ROOT, source, args.bundle)
     env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(work / "config"), PYTHONUTF8="1",
                PYTHONDONTWRITEBYTECODE="1")
     subprocess.run([
@@ -177,9 +189,9 @@ def main():
         "--hidden-import", "websockets.frames", "netsim/__main__.py",
     ], cwd=source, env=env, check=True)
     folder = destination / NAME
-    _runtime_assets(source, folder, args.integrated)
+    _runtime_assets(source, folder, args.bundle)
     _smoke(folder / f"{NAME}.exe", Path(mkdtemp(prefix="smoke-", dir=work)))
-    archive = _archive(folder, source, args.integrated)
+    archive = _archive(folder, source, args.bundle)
     print(f"已核对装配、三轮同网段计算、设备回放与逐包报告。压缩包位于 {archive}")
 
 

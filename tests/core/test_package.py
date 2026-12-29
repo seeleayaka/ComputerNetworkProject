@@ -13,8 +13,8 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
     source = tmp_path / "源程序"
     runtime = tmp_path / "app"
     runtime.mkdir()
-    package._source(package.ROOT, source, False)
-    package._runtime_assets(source, runtime, False)
+    package._source(package.ROOT, source)
+    package._runtime_assets(source, runtime)
     for entry in ("learn", "flood", "direct", "campus"):
         validate_project(loads_json((runtime / f"examples/{entry}.json").read_text("utf-8")))
     (tmp_path / "separate.json").write_text("private", "utf-8")
@@ -22,7 +22,7 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
     cache.mkdir(exist_ok=True)
     (cache / "__init__.cpython-312.pyc").write_bytes(b"machine-specific bytecode")
     (source / "pack.log").write_bytes(b"local build paths")
-    archive = package._archive(runtime, source, False)
+    archive = package._archive(runtime, source)
     with ZipFile(archive) as opened:
         paths = set(opened.namelist())
         assert opened.testzip() is None
@@ -34,7 +34,7 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
         assert not any(".venv" in n or "__pycache__" in n or "separate.json" in n
                        or n.endswith((".pyc", ".log")) for n in paths)
     with pytest.raises(FileExistsError):
-        package._archive(runtime, source, False)
+        package._archive(runtime, source)
 
 
 def test_integration_requires_three_deliverables_and_keeps_protocol_code_out_of_web_root(
@@ -59,11 +59,11 @@ def test_integration_requires_three_deliverables_and_keeps_protocol_code_out_of_
     source = tmp_path / "stage"
     runtime = tmp_path / "runtime"
     runtime.mkdir()
-    package._source(Path(package.__file__).resolve().parents[1], source, False)
+    package._source(Path(package.__file__).resolve().parents[1], source)
     for directory in ("protocols", "scenarios", "studio"):
         suffixes = package._WEB if directory == "studio" else package._BACKEND
         package._copy_tree(root / directory, source / directory, suffixes)
-    package._runtime_assets(source, runtime, True)
+    package._runtime_assets(source, runtime, package.Bundle.INTEGRATED)
     assert (source / "studio/src/client.ts").is_file()
     assert not (source / "studio/dist").exists()
     assert not (source / "studio/node_modules").exists()
@@ -87,3 +87,33 @@ def test_frozen_scenarios_are_beside_the_executable_not_in_the_working_directory
     monkeypatch.setattr(scenarios, "sys", SimpleNamespace(
         frozen=True, executable=str(folder / "NetworkLab.exe")))
     assert scenarios.directory() == folder / "scenarios"
+
+
+def test_protocol_package_runs_without_a_web_build_and_excludes_unrelated_files(tmp_path):
+    fixture = tmp_path / "checkout"
+    package._source(package.ROOT, fixture)
+    mode = package.Bundle.PROTOCOLS
+    with pytest.raises(ValueError, match="protocols.*scenarios"):
+        package._check_integration(fixture, mode)
+    for path in ("protocols/__init__.py", "tests/protocols/test_device.py", "studio/src/app.js"):
+        file = fixture / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("raise RuntimeError('packaging must not run this file')", encoding="utf-8")
+    (fixture / "scenarios").mkdir()
+    direct = fixture / "contracts/v1/examples/direct.project.json"
+    (fixture / "scenarios/direct.json").write_bytes(direct.read_bytes())
+    package._check_integration(fixture, mode)
+    with pytest.raises(ValueError, match="studio"):
+        package._check_integration(fixture, package.Bundle.INTEGRATED)
+    source, runtime = tmp_path / "src", tmp_path / "app"
+    runtime.mkdir()
+    package._source(fixture, source, mode)
+    package._runtime_assets(source, runtime, mode)
+    archive = package._archive(runtime, source, mode)
+    assert archive.name == "NetworkLab-Protocols.zip"
+    with ZipFile(archive) as opened:
+        paths = set(opened.namelist())
+        assert "NetworkLab-Protocols/源程序/tests/protocols/test_device.py" in paths
+        assert "NetworkLab-Protocols/可直接运行程序/_internal/protocols/__init__.py" in paths
+        assert "NetworkLab-Protocols/可直接运行程序/scenarios/direct.json" in paths
+        assert not any("/studio/" in name for name in paths)
