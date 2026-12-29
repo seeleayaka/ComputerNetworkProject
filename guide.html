@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NetLab · 计算机网络实验手册</title><style>
+*{box-sizing:border-box}html{background:#f5f5f3;color:#171716;-webkit-text-size-adjust:100%}body{margin:0;font:16px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-wrap:anywhere}a{color:inherit;text-underline-offset:4px}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #7a7a77;outline-offset:3px}h1,h2,h3,p{margin:0}small,.mono{font-family:Consolas,"SFMono-Regular","Microsoft YaHei",monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}.doc{line-height:1.8}.doc>section{margin:0 auto 30px;padding:34px clamp(18px,5vw,46px);background:white;border:1px solid #dededb;border-radius:12px;scroll-margin-top:15px}.doc p{margin:10px 0}.doc p.dot{padding-left:18px;position:relative}.doc p.dot:before{content:"";position:absolute;left:2px;top:.79em;width:5px;height:5px;background:#171716;border-radius:50%}.doc small{color:#64645f;font-weight:600;font-size:14px}.doc h2{font-size:clamp(22px,3vw,29px);line-height:1.45;margin:8px 0 18px}.doc h3{font-size:19px;line-height:1.5;margin:28px 0 10px;border-top:1px solid #e4e4df;padding-top:21px}.doc code{font: .92em/1.65 Consolas,monospace;padding:2px 4px;background:#f1f1ef;border-radius:4px;white-space:pre-wrap}.doc pre{overflow:auto;font:14px/1.6 Consolas,monospace;background:#1a1a19;color:#fff;padding:16px;border-radius:7px}.doc pre code{color:inherit;background:transparent;padding:0;white-space:pre}.tablewrap{overflow:auto;margin:16px 0 20px;border:1px solid #d9d9d5;border-radius:7px}.doc table{width:100%;min-width:530px;border-collapse:collapse;font-size:14px;line-height:1.55}.doc th,.doc td{text-align:left;padding:11px 13px;vertical-align:top;word-break:normal}.doc tr+tr,.doc tbody{border-top:1px solid #e5e5e1}.doc th{background:#f4f4f1;white-space:nowrap}.doc tr:nth-child(even){background:#fbfbfa}.totop{display:inline-block;font-size:14px;color:#60605c;margin:20px 0 0}@media print{html{background:white}.doc>section{border:none;break-before:page;padding:0}.doc .tablewrap,.doc pre{overflow:visible}.doc pre code{white-space:pre-wrap;word-break:break-all}.doc pre{background:#eee;color:black}.doc tr,.doc pre{break-inside:avoid}.doc h3{break-after:avoid}.totop{display:none}}
+
+main{width:min(100% - 32px,930px);margin:36px auto 54px}header{padding:20px 0 25px}h1{font-size:clamp(26px,5vw,42px);letter-spacing:-.035em;margin-bottom:8px}header p{color:#555550;max-width:48em;font-size:15px}header>a{display:inline-block;margin-top:12px;font-size:14px}nav{margin-bottom:40px;border-top:2px solid #161614}nav a{display:grid;grid-template-columns:48px 1fr 96px;align-items:center;min-height:58px;border-bottom:1px solid #d6d6d2;text-decoration:none;padding:10px 0;font-weight:600}nav small:last-child{text-align:right;font-size:13px;color:#656562}nav a:hover{background:#fff}@media(max-width:600px){nav a{grid-template-columns:34px 1fr;font-size:15px}nav small:last-child{display:none}main{width:calc(100% - 22px);margin-top:12px}.doc>section{margin-bottom:15px;padding:20px 15px}.doc p{font-size:15px}}
+</style></head><body><main><header id="contents"><strong>NetLab　/　408 五层网络实验</strong><h1>计算机网络实验手册</h1><p>从目录选一课。解压后，文件夹的序号和实验编号一一对应。想先看结果，用 NetLab 导入回放并选「仅导入草稿」。要改参数再算，请先核对 Python 源码。确认可信后再授权本机执行。</p><p>同层实验和协议组合在「协议库 → 组合实验 → 导入实验」打开。表格在窄屏上可以左右滑动。</p></header>
+<nav aria-label="目录"><a href="#lab-00"><small>00</small><span>功能总览</span><small>平台导览</small></a>
+<a href="#lab-01"><small>01</small><span>从空白搭建校园网</span><small>综合实验</small></a>
+<a href="#lab-02"><small>02</small><span>丢了同样的两包，怎样找出故障位置</span><small>协议编程</small></a>
+<a href="#lab-03"><small>03</small><span>两台主机争用同一出口，第二帧要等多久</span><small>数据链路层</small></a>
+<a href="#lab-04"><small>04</small><span>从一个字节的波形查到两台主机的编码不匹配</span><small>物理层</small></a>
+<a href="#lab-05"><small>05</small><span>只运行 IPv4，找出转发边界与重组条件</span><small>网络层</small></a>
+<a href="#lab-06"><small>06</small><span>请求已经交付，为什么客户端还没拿到地址</span><small>五层联动</small></a>
+<a href="#lab-07"><small>07</small><span>没有业务包时，路由器怎样学习和恢复路由</span><small>网络层</small></a>
+<a href="#lab-08"><small>08</small><span>从同一份校园网工程区分缺片超时与禁止分片</span><small>综合实验</small></a>
+<a href="#lab-09"><small>09</small><span>组合三层协议，改坏一帧再接回上游输出</span><small>协议组合</small></a>
+<a href="#lab-10"><small>10</small><span>把一次 UDP 拒收提取成可复用的边界测试</span><small>协议测试</small></a></nav><div class="doc"><section id="lab-00"><small>00　/　平台导览</small><h2>功能总览</h2><p>使用已经启动的 NetLab 工作台。此附件含配置、回放与数据，不含运行程序。</p>
+<p>想看结果，请点左上角“导入工程或回放”，选择 .replay.json，点“仅导入草稿”，再播放或跳到终点。导入已有回放不需要执行其中的 Python。</p>
+<p>要重新实验，请打开 .project.json，检查并审阅代码。只有确认程序可信时才允许其使用本机权限运行。修改后另存，保留原始基线。</p>
+<p>同层实验在“协议库 → 组合实验 → 导入实验”打开 .experiment.json。无需搭网。原始事件编号仅用于定位同一份回放。</p>
+<h3>01   课题二  校园网改道和 IP 分片</h3>
+<p>先打开 17，主链路在 5 秒断开、11 秒恢复。第 13 报改走备用路线，R2 的 ppp23 出口 MTU 为 620 B。定位 #405 检查总长 620、620、300，偏移 0、75、150。#442 重组，#443 交付。</p>
+<p>在终点固定基线，分别打开 18、19、20，在“实验对比”里选择第 13 报。各组均从 17 出发。</p>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>条件</th><th>发送</th><th>交付</th><th>判失</th><th>生成片数</th></tr></thead><tbody><tr><td>17</td><td>原有断线与恢复</td><td>30</td><td>28</td><td>2</td><td>30</td></tr><tr><td>18</td><td>出口改为 1500 B</td><td>30</td><td>28</td><td>2</td><td>0</td></tr><tr><td>19</td><td>仅开启 DF</td><td>30</td><td>18</td><td>12</td><td>0</td></tr><tr><td>20</td><td>仅第 13 报丢第 2 片</td><td>30</td><td>27</td><td>3</td><td>30</td></tr></tbody></table></div>
+<p>把出口改成 700 B，先预测片长和偏移，再运行核对。不要修改 DF。</p>
+<h3>02   三主机  断线和接收端拒收</h3>
+<p>A 向 B、C 各发六次。用 01 作为基线，逐包记录里共交付 12 包。02 在 2000 ms 断开 LB，4000 ms 接通。03 保持网线接通，只为 B 的 UDP 接收角色启用定时拒收。两轮均丢往 B 的第 3、4 包，C 均收到 6 包。</p>
+<h3>02 里 #163 为断线，#177 交换机泛洪，C 收到副本后因 MAC 不匹配丢弃，B 没收到这个帧。03 里 #178 表示帧到达 B，#182 是该设备 UDP 接收程序的决定。比较路径与实际动作，不要仅根据总丢失数判因。</h3>
+<p>自己试。把 02 的恢复时刻提前到 3000 ms，看少丢哪一包。</p>
+<h3>03   不搭网的 IPv4 实验</h3>
+<p>分别导入 TTL-3 与 TTL-1，核对第 2 步路由器转发。初始为 3 时，接收端读到 2。初始为 1 时，返回 ttl_exceeded，下一步受阻。第二份实验保留正常预期，页面显示差异正是观察目标。</p>
+<h3>04   沿着一笔 DNS 查询观察五层</h3>
+<p>这一轮有两次查询，第二次查询不存在的名字。导入 01 回放，点分层仪表，按 packet-1 筛选。物理层 #99 看电平，链路层 #101 看以太网帧，网络层 #145 看子网判断，传输层 #140 看端口，应用层 #192 看应答 192.0.2.7 和往返 514 ms。顺序按观察层排列，事件序号可在同一轮来回跳转。</p>
+<p>事件时间是仿真时间。已有回放不会因修改草稿自动重算。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-01"><small>01　/　综合实验</small><h2>从空白搭建校园网</h2><p>在主路中断时，让第 13 份原报沿备用路径送达。先预测备路需要几片，再用两轮实际记录核对。这里特意使用 700 B 出口和自选地址，功能总览里的 620 B 校园网可作为另一份练习。</p>
+<h3>从空白开始</h3>
+<p>1. 打开协议库，载入标准库，阅读并确认可信后回到拓扑。批量添加 2 台主机、2 台交换机、4 台路由器。按图拖动位置。</p>
+<p>2. H1 和 H2 的前缀长度均为 24，默认网关分别是 172.20.11.1 和 172.20.22.1。R1 和 R4 各保留 lan1，R2、R3 删除不用的以太网口。四台路由器都保留两个 PPP 口。</p>
+<p>3. 按下表依次连接。编号由接线顺序生成。若顺序不同，请按两端设备识别链路。所有传播时延填 50 ms。PPP 速率 256 kbit/s，以太网 1000 kbit/s。</p>
+<div class="tablewrap"><table><thead><tr><th>链路</th><th>端点一</th><th>端点二</th></tr></thead><tbody><tr><td>L1</td><td>R1 ppp1　10.70.12.1/30</td><td>R2 ppp1　10.70.12.2/30</td></tr><tr><td>L2</td><td>R2 ppp2　10.70.23.1/30</td><td>R3 ppp1　10.70.23.2/30</td></tr><tr><td>L3</td><td>R3 ppp2　10.70.34.1/30</td><td>R4 ppp1　10.70.34.2/30</td></tr><tr><td>L4</td><td>R1 ppp2　10.70.14.1/30</td><td>R4 ppp2　10.70.14.2/30</td></tr><tr><td>L5</td><td>H1 eth0　172.20.11.10/24</td><td>S1 p1</td></tr><tr><td>L6</td><td>S1 p2</td><td>R1 lan1　172.20.11.1/24</td></tr><tr><td>L7</td><td>H2 eth0　172.20.22.10/24</td><td>S2 p1</td></tr><tr><td>L8</td><td>S2 p2</td><td>R4 lan1　172.20.22.1/24</td></tr></tbody></table></div>
+<p>4. 把 L2 的 R2 出口 MTU 设成 700 B，其他出口 1500 B。取消 L4 的「初始接通」。添加 H1 到 H2 的默认 UDP 业务，首报 250 ms、间隔 500 ms、共 30 份、IP 总长 1500 B、TTL 64、DF 关闭。</p>
+<p>5. RIP 周期 2000 ms，预热 5200 ms，取消冷启动 ARP。在 L4 添加三个动作，分别为 −2700 ms 接通、5000 ms 断开、11000 ms 接通。负数在预热期间执行。</p>
+<p>6. 运行后跳到终点，固定基线，打开逐包记录。第二轮只把 L2 的 R2 出口 MTU 从 700 B 改成 1500 B，重新运行，在「实验对比」中选第 13 报。</p>
+<h3>核对 A 轮</h3>
+<p class="dot"><strong>路由</strong>　#625 直达路由失效，#770 收到通告，#771 给目标网段换上经 10.70.12.2 的路线。度量从 16 变为 4。改道耗时为 6053 − 5000 = 1053 ms，#1904 在 11053 ms 切回主路。第 11、12 报因暂时无路由判失。</p>
+<p class="dot"><strong>掩码</strong>　#821 将地址与 255.255.255.0 按位相与，源网络为 172.20.11.0，目标网络为 172.20.22.0，下一跳为网关 172.20.11.1。</p>
+<p class="dot"><strong>分片</strong>　#841 原数据有 1480 B。每个满片可带 680 B，因此载荷为 680、680、120 B，片总长为 700、700、140 B。偏移以 8 B 为单位，分别为 0、85、170，MF 依次为 1、1、0。第二片校验和是 E092。#918 重组，#920 交付。</p>
+<p class="dot"><strong>对照</strong>　两轮都改道，交付数相同。第二轮无需分片。可以把出口改为 620 B，再与总览中的分片长度对照。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-MTU700</td><td>30</td><td>28</td><td>2</td><td>30</td><td>2566</td></tr><tr><td>B-MTU1500</td><td>30</td><td>28</td><td>2</td><td>0</td><td>2096</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-02"><small>02　/　协议编程</small><h2>丢了同样的两包，怎样找出故障位置</h2><p>先把两份故障回放的文件名遮住，请同学找出「帧未送到 B」和「B 收到后拒绝上交」分别对应哪一份。两轮都发出 12 报，丢掉 F1 的第 3、4 报。仅凭交付率无法判定原因。</p>
+<h3>从空白复建</h3>
+<p>1. 在协议库载入标准库，选 UDP 的接收角色，复制编辑为「定时拒收」。取消保存时全局启用的选项。在 <code>on_decode</code> 入口、原有长度检查前插入以下三行，缩进与原有判断对齐。保存新版本，审阅源码后再信任。</p>
+<pre><code>        if 2000 &lt;= now_ms &lt; 4000:
+            return dict(action="drop", src_port=None, dst_port=None,
+                        payload=None, reason="定时拒收，链路仍接通")</code></pre>
+<p>2. 在网络拓扑中放 3 台主机和 1 台交换机。主机 A、B、C 依次为 <code>192.168.1.10/24</code>、<code>192.168.1.20/24</code>、<code>192.168.1.30/24</code>。按此顺序把各自的 eth0 接到 S1 的 p1、p2、p3。按本顺序接线，B 接的是 L2。</p>
+<p>3. 在「发包」添加两条流。A → B 从 250 ms 开始，A → C 从 350 ms 开始。均取 128 B IP 总长、间隔 1000 ms、原报数 6。在「时序」勾选完整记录。先跑 <code>A-normal</code>，跳到终点并固定为基线。</p>
+<p>4. 在「时序」添加 L2 在 2000 ms 断开、4000 ms 恢复两个动作。运行并保存 <code>B-link</code>。确认 F2 的 6 报都能到达 C。</p>
+<p>5. 删除刚才两项动作。选「主机 B → 本机协议 → UDP → 接收 → 定时拒收」，应用到本机。保持 A、C 和全局默认不变，运行 <code>C-program</code>。</p>
+<h3>同一份原报的两条证据链</h3>
+<p>用 <code>packet-5</code> 跟踪 F1 第 3 报。原报从 A 发出的时刻为 2250 ms。</p>
+<div class="tablewrap"><table><thead><tr><th>检查位置</th><th>B-link</th><th>C-program</th></tr></thead><tbody><tr><td>逐包路径</td><td>A → S1</td><td>A → S1 → B</td></tr><tr><td>出口</td><td>#163 已断开 L2，#177 S1 只选 p3，#246 恢复 L2</td><td>#178 B 已收到帧</td></tr><tr><td>关键事件</td><td>C 的网卡过滤了送到 p3 的副本，B 没有这次接收记录</td><td>#182 在 2274 ms 执行本机 udp-v2，输出 drop</td></tr><tr><td>逐包表中的原因</td><td><code>mac_filter</code></td><td><code>udp_receive_drop</code></td></tr></tbody></table></div>
+<p>在「分层仪表 → 传输层」按设备 B 和 UDP 筛选，核对 2274 ms 和 3274 ms 两次拒收。CSV 的 <code>doneMs</code> 是仿真结算时刻，定位协议判断请用事件的 <code>tMs</code>。本例中，链路故障后的泛洪副本恰好由 C 过滤，单独看到 <code>mac_filter</code> 不足以断定断的是哪根线。</p>
+<h3>继续试一轮</h3>
+<p>只把本机接收程序的截止时间从 4000 改成 3000 ms，保存并让 B 选中新版本。预测 F1 的哪一报能恢复。再检查 C 的交付数，确认没有把改动误设成全局默认。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-normal</td><td>12</td><td>12</td><td>0</td><td>0</td><td>330</td></tr><tr><td>B-link</td><td>12</td><td>10</td><td>2</td><td>0</td><td>346</td></tr><tr><td>C-program</td><td>12</td><td>10</td><td>2</td><td>0</td><td>332</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-03"><small>03　/　数据链路层</small><h2>两台主机争用同一出口，第二帧要等多久</h2><p>两台发送方在同一时刻给 C 各发一份 1500 B 的 IP 数据报。交换机只有一个通向 C 的出口。试在运行前推算两帧相差多久到达，再到 TX 事件里验证。</p>
+<h3>从空白复建</h3>
+<p>1. 载入、审阅并信任标准协议库。放入主机 A、B、C 和交换机 S1。三机地址为 <code>172.31.9.10/24</code>、<code>172.31.9.20/24</code>、<code>172.31.9.30/24</code>。依次把 eth0 接到 S1 的 p1、p2、p3，确认 L3 通往 C。</p>
+<p>2. 在「发包」按下表顺序建立四条流。每条流只发 1 报。前两条用于地址解析和交换机学习，分析排队时只看后两条。</p>
+<div class="tablewrap"><table><thead><tr><th>业务流</th><th>源 → 目标</th><th>起点</th><th>IP 总长</th></tr></thead><tbody><tr><td>F1</td><td>A → C</td><td>100 ms</td><td>80 B</td></tr><tr><td>F2</td><td>B → C</td><td>1200 ms</td><td>80 B</td></tr><tr><td>F3</td><td>A → C</td><td>3000 ms</td><td>1500 B</td></tr><tr><td>F4</td><td>B → C</td><td>3000 ms</td><td>1500 B</td></tr></tbody></table></div>
+<p>3. 所有链路先用默认的 1000 kbit/s、10 ms 传播时延。运行 <code>A-1000</code>，跳到终点，固定为基线。用逐包记录找出 F3、F4 的交付时刻。</p>
+<p>4. 打开 L3 的链路属性，只把「速率 (kbit/s)」改成 100，重算 <code>B-100</code>。两次回放都可以用事件序号 115、116 定位到 S1 的 p3，点「协议详情」看排队、发送和传播三段时间。</p>
+<h3>用手算核对</h3>
+<p>本实验的 Ethernet II 帧在 1500 B 的 IP 数据报外还有 14 B 首部与 4 B FCS，共 1518 B。模拟器以整数毫秒调度，发送用时为 <code>ceil(1518 × 8 ÷ 速率数值)</code> ms，速率输入单位为 kbit/s。这里按模拟器记录的帧长计算。</p>
+<div class="tablewrap"><table><thead><tr><th>出口</th><th>第 1 帧排队 / 发送</th><th>第 2 帧排队 / 发送</th><th>F3 / F4 到达 C</th><th>两帧到达间隔</th></tr></thead><tbody><tr><td>1000 kbit/s</td><td>0 / 13 ms</td><td>13 / 13 ms</td><td>3046 / 3059 ms</td><td>13 ms</td></tr><tr><td>100 kbit/s</td><td>0 / 122 ms</td><td>122 / 122 ms</td><td>3155 / 3277 ms</td><td>122 ms</td></tr></tbody></table></div>
+<p>两帧均在 3023 ms 准备好从 S1 发出。在慢速轮里，第一帧占用出口到 3145 ms，第二帧才能开始发送。第二帧再发 122 ms，传播 10 ms，正好在 3277 ms 到达 C。分清第二帧等待的 122 ms 与自身发送的 122 ms，也要把从主机到交换机的 23 ms 算进端到端耗时。</p>
+<h3>继续试一轮</h3>
+<p>保留慢速出口，只把 F4 起点延后 60 ms。先算还需排队多久，再运行。若检查的是 F4 的端到端时延，请从它新的发送时刻开始计时。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-1000</td><td>4</td><td>4</td><td>0</td><td>0</td><td>126</td></tr><tr><td>B-100</td><td>4</td><td>4</td><td>0</td><td>0</td><td>126</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-04"><small>04　/　物理层</small><h2>从一个字节的波形查到两台主机的编码不匹配</h2><p>先在空画布上验证一组数字电平，再把相同的编解码约定用在两台主机上。注意程序究竟改变了哪个方向，区分最早的局部丢弃与后来的原报判失。</p>
+<h3>先单测一层</h3>
+<p>打开「分层仪表 → 物理层 → 数字线路编码与还原」，审阅并运行组合。实验的第 2 步直接引用第 1 步的 <code>raw</code> 输出，不必手抄波形。</p>
+<div class="tablewrap"><table><thead><tr><th>文件</th><th>发送端载荷</th><th>输入比特</th><th>编码后样值打包为</th><th>接收端载荷</th></tr></thead><tbody><tr><td>A-a5</td><td>a5</td><td>10100101</td><td>99 66</td><td>a5</td></tr><tr><td>B-5a</td><td>5a</td><td>01011010</td><td>66 99</td><td>5a</td></tr></tbody></table></div>
+<p>该版本用「高、低」表示 1，用「低、高」表示 0。每个输入比特对应两个电平样值。把第 1 步的 <code>payload</code> 从 <code>a5</code> 改成 <code>5a</code> 并重跑。留意第 2 步实际返回的 <code>accept</code> 和 <code>5a</code>。本轮故意保留第一次的预期值，所以会出现字段差异。界面绘制的是计算得到的离散样值。</p>
+<h3>再接两台主机</h3>
+<p>1. 在网络拓扑中载入并审阅标准库。添加两台主机，配置 A 为 <code>192.0.2.10/24</code>，B 为 <code>192.0.2.11/24</code>，两台 eth0 直连。新增一条 A → B 的默认 UDP 流，发 1 报，在「时序」里打开完整记录。</p>
+<p>2. 进入「A → 本机协议 → 数字线路 → 发送」，复制曼彻斯特模板到本机，应用并审阅。其余角色保持继承。运行 <code>C-mismatch</code>，跳到终点，固定为基线。</p>
+<p>3. 只改 B 的数字线路接收角色，选 <code>line-manchester-v1</code>。再次运行，保存为 <code>D-match</code>。B → A 仍使用原来的收发设置。</p>
+<h3>找最早的一条证据</h3>
+<p class="dot">单端修改时，#12 在 261 ms 记录 B 的 <code>line_decode_mismatch</code>。原报最终记录的是 <code>arp_timeout</code>。先检查这次地址解析的帧为什么没能还原。</p>
+<p class="dot">两端配对后，物理层 #8 的发送输入是 64 B，打包后为 128 B 的电平样值。#11 在 B 还原了相同的 64 B。仪表只展示前 32 个样值，随包回放保留了完整记录。</p>
+<p class="dot">原报在 250 ms 发起、284 ms 交付。这里观察的 64 B 帧属于地址解析过程，不能直接拿它当业务的 IP 包长度。</p>
+<h3>继续试一轮</h3>
+<p>在 <code>D-match</code> 基础上只给 B 的发送方向启用曼彻斯特编码，保留 A 的接收设置。分别找出请求和应答最后到达的位置，再给 A 补齐接收配置。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>C-mismatch</td><td>1</td><td>0</td><td>1</td><td>0</td><td>15</td></tr><tr><td>D-match</td><td>1</td><td>1</td><td>0</td><td>0</td><td>32</td></tr></tbody></table></div>
+<h3>同层步骤实测</h3>
+<p class="dot"><code>A-a5</code>　send → accept</p>
+<p class="dot"><code>B-5a</code>　send → accept</p>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>在「协议库 → 组合实验 → 导入实验」选择 <code>.experiment.json</code>。配套的 <code>.steps.json</code> 是本次计算的原始步骤结果，供查阅。若保留原来的预期，改变条件后出现差异可用来定位行为变化。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-05"><small>05　/　网络层</small><h2>只运行 IPv4，找出转发边界与重组条件</h2><p>两项实验都能在空画布完成。组合实验自带独立协议库，实例间传递的是 IPv4 首部和载荷。第一项只改变 TTL，第二项把分片故意打乱到达次序。</p>
+<h3>一台转发设备究竟需要多大的初始 TTL</h3>
+<p>1. 选择「分层仪表 → 网络层 → IPv4 封装、转发与接收」。审阅实验源码并运行组合。</p>
+<p>2. 先点 <code>sendIP</code>，读右侧首部。源是 <code>192.0.2.1</code>，目标是 <code>198.51.100.2</code>，协议号 253，IP 总长 29 B。接着点 <code>forwardIP</code>，本例给定了一条出口为 right 的直连路由。</p>
+<p>3. 点 <code>acceptIP</code>，确认该步引用上一跳的首部和载荷。读取输出 <code>deliver</code> 和 9 B 数据。</p>
+<p>4. 回到第 1 步，只改 <code>header</code> 中的 <code>"ttl"</code>，依次试 1 和 2，每次点「运行组合」。不必改目标、出口或预期。</p>
+<div class="tablewrap"><table><thead><tr><th>组合文件</th><th>初始 TTL</th><th>转发动作</th><th>接收步骤</th></tr></thead><tbody><tr><td>A-ttl3</td><td>3</td><td>send，减到 2</td><td>TTL 为 2，交付 9 B</td></tr><tr><td>B-ttl1</td><td>1</td><td>ttl_exceeded，没有可发报文</td><td>上游没有输出，受阻，接收函数未执行</td></tr><tr><td>C-ttl2</td><td>2</td><td>send，减到 1</td><td>TTL 为 1，交付 9 B</td></tr></tbody></table></div>
+<p>结论只针对本例的一次路由转发。目标本地接收时，TTL 为 1 仍可交付。B 轮保留了正常转发的预期，正好能看到差异。这个独立组合没有把 ICMP 差错回程接进来。</p>
+<h3>末片先到，接收方还要等什么</h3>
+<p>在网络层选「IPv4 乱序重组」，也可直接导入 <code>D-pieces.experiment.json</code>。第 1 步的 IP 总长为 120 B，含 20 B 首部，出口 MTU 为 68 B。每个非末片容纳 48 B 载荷，偏移量按 8 B 计。</p>
+<div class="tablewrap"><table><thead><tr><th>接收顺序</th><th>分片</th><th>总长</th><th>偏移</th><th>MF</th><th>覆盖原始载荷的字节范围</th><th>结果</th></tr></thead><tbody><tr><td>先到</td><td>第 3 片</td><td>24 B</td><td>12</td><td>0</td><td>96–99</td><td>wait</td></tr><tr><td>其次</td><td>第 1 片</td><td>68 B</td><td>0</td><td>1</td><td>0–47</td><td>wait</td></tr><tr><td>最后</td><td>第 2 片</td><td>68 B</td><td>6</td><td>1</td><td>48–95</td><td>deliver，100 B</td></tr></tbody></table></div>
+<p>按左侧顺序切换 <code>receive3</code>、<code>receive1</code>、<code>receive2</code>。末片给出载荷末端的位置。只有缺口被填上，接收程序才交付完整载荷。最后核对实际输出与预期的 100 B 是否逐字节相同。</p>
+<h3>继续试一轮</h3>
+<p>把转发组合的 TTL 改为 4，预测接收端的 TTL。再回到乱序重组，遮住结果，只看第 2 片的 MF 和偏移，解释为什么触发交付的片仍然可以带着 MF=1。</p>
+<h3>同层步骤实测</h3>
+<p class="dot"><code>A-ttl3</code>　send → send → deliver</p>
+<p class="dot"><code>B-ttl1</code>　send → ttl_exceeded → 受阻</p>
+<p class="dot"><code>C-ttl2</code>　send → send → deliver</p>
+<p class="dot"><code>D-pieces</code>　send → wait → wait → deliver</p>
+<h3>在自己的电脑上复测</h3>
+<p>在「协议库 → 组合实验 → 导入实验」选择 <code>.experiment.json</code>。配套的 <code>.steps.json</code> 是本次计算的原始步骤结果，供查阅。若保留原来的预期，改变条件后出现差异可用来定位行为变化。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-06"><small>06　/　五层联动</small><h2>请求已经交付，为什么客户端还没拿到地址</h2><p>三轮的逐包记录都显示 1 报交付，客户端分别得到地址、名称不存在、未收到应答。请先看查询交付，再看返回方向实际走到了哪一层。所有操作都在本机模拟，不访问外部域名服务器。</p>
+<h3>搭建与复测</h3>
+<p>1. 载入并审阅标准库，添加两台主机 A、B，设置 <code>192.0.2.10/24</code> 和 <code>192.0.2.11/24</code>，用各自的 eth0 直连。</p>
+<p>2. 在「发包」新增 A → B 的业务流，业务类型选 DNS 查询。原报数 1，起点 250 ms，域名 <code>peer.lab.test</code>，应答 IPv4 为 <code>192.0.2.11</code>。IP 总长会自动设为 59 B。到「时序」开启完整记录。</p>
+<p>3. 在 A 的「本机协议 → DNS → 发起端」复制模板到本机，在 B 的「DNS → 应答端」选择同一版本 <code>dns-a-v1</code>。应用并审阅源码。运行 <code>A-answer</code>，固定基线。</p>
+<p>4. 清空业务流的「应答 IPv4」，离开输入框，保持域名不变。运行 <code>B-missing</code> 并在应用层核对返回结果。</p>
+<p>5. 先恢复应答 IPv4，再把 A 的「本机协议 → UDP → 接收」设为「关闭 · 不执行」。运行 <code>C-no-receive</code>。A 仍能发送，B 的所有设置均与第一轮相同。</p>
+<h3>在成功回放中沿应答方向查五层</h3>
+<p>先在分层仪表选相应层，再输入事件序号。相邻步骤可以比对上一层的输出与下一层的输入。</p>
+<div class="tablewrap"><table><thead><tr><th>事件</th><th>观察位置</th><th>核对项</th></tr></thead><tbody><tr><td>#3、#34、#36</td><td>应用层</td><td>250 ms 发起查询，283 ms 到达 B 并完成查询交付</td></tr><tr><td>#37</td><td>B 应用层</td><td>发出 47 B 的应答消息，事务 ID 为 1</td></tr><tr><td>#39</td><td>B 传输层</td><td>UDP 源端口 53，目的端口 49153，47 B 变为 55 B</td></tr><tr><td>#40</td><td>B 网络层</td><td>IPv4 协议号 17，55 B 变为 75 B</td></tr><tr><td>#42</td><td>B 数据链路层</td><td>Ethernet II 编码结果 93 B</td></tr><tr><td>#43–#46</td><td>物理层</td><td>本例内置线路逐位发送，93 B 对应 744 个样值。294 ms 在 A 收到</td></tr><tr><td>#47–#51</td><td>A 的接收路径</td><td>校验、解封装、核对事务和问题，最终收到地址</td></tr></tbody></table></div>
+<h3>三轮都交付，结果却不同</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>B 的应答</th><th>A 的应用层结果</th><th>有效定位</th></tr></thead><tbody><tr><td>A-answer</td><td>返回地址</td><td>192.0.2.11，RTT 44 ms</td><td>#51 正常收到</td></tr><tr><td>B-missing</td><td>返回名称不存在</td><td>名称不存在，RTT 44 ms</td><td>#51 收到 31 B 的否定应答</td></tr><tr><td>C-no-receive</td><td>已发送地址</td><td>未收到应答，RTT 无值</td><td>#48 IPv4 已接收，#49 本机 UDP 接收关闭，#50 丢弃</td></tr></tbody></table></div>
+<p>三份逐包 CSV 记录的查询耗时都是 283 − 250 = 33 ms。第一、二轮的 RTT 从查询发起算到应答返回，294 − 250 = 44 ms。第三轮的回程中断，不能用查询耗时冒充 RTT。这里的 DNS 支持单次 A 记录查询。</p>
+<h3>继续试一轮</h3>
+<p>恢复 A 的 UDP 接收角色为「继承」，只关闭 B 的 DNS 应答端。比较查询交付数、是否出现「发出应答」、A 的客户端结果，用三处证据区分故障发生在请求处理还是返回途中。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-answer</td><td>1</td><td>1</td><td>0</td><td>0</td><td>51</td></tr><tr><td>B-missing</td><td>1</td><td>1</td><td>0</td><td>0</td><td>51</td></tr><tr><td>C-no-receive</td><td>1</td><td>1</td><td>0</td><td>0</td><td>50</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-07"><small>07　/　网络层</small><h2>没有业务包时，路由器怎样学习和恢复路由</h2><p>只建立拓扑和两个定时动作，全程不添加业务流。跟踪 R1 如何学到 R2 背后的 <code>192.168.20.0/24</code>，以及两台路由器之间的链路断开、恢复时，这条路由何时重新可用。</p>
+<h3>设备和时序</h3>
+<p>载入并审阅标准库，添加 2 台主机、2 台路由器。按 H1 — R1 — R2 — H2 排列。每台路由器只保留 lan1 和 ppp1。</p>
+<div class="tablewrap"><table><thead><tr><th>设备</th><th>局域网接口地址</th><th>点对点地址或网关</th></tr></thead><tbody><tr><td>H1</td><td>192.168.10.10/24</td><td>网关 192.168.10.1</td></tr><tr><td>R1</td><td>192.168.10.1/24</td><td>ppp1 为 10.0.12.1/30</td></tr><tr><td>R2</td><td>192.168.20.1/24</td><td>ppp1 为 10.0.12.2/30</td></tr><tr><td>H2</td><td>192.168.20.10/24</td><td>网关 192.168.20.1</td></tr></tbody></table></div>
+<p>1. 先连接两个 ppp1，得到 L1。分别把 H1、H2 的 eth0 连到本侧路由器的 lan1，保留默认速率和时延。</p>
+<p>2. 保持「发包」面板为空。在「时序」里设 RIP 周期 2000 ms，预热 0 ms，打开完整记录。为 L1 添加 2300 ms 断开、2650 ms 接通两个动作。</p>
+<p>3. 运行 <code>A-2000</code>，到终点固定基线。在「分层仪表 → 网络层」输入序号 37，展开通告条目。看通告值、当前路由和本机候选值。</p>
+<p>4. 只把 RIP 周期改为 1000 ms，再运行 <code>B-1000</code>。核对发生变化的参数与两份回放中的事件。</p>
+<h3>比对两轮</h3>
+<div class="tablewrap"><table><thead><tr><th>R1 观察的网段为 192.168.20.0/24</th><th>A-2000</th><th>B-1000</th></tr></thead><tbody><tr><td>首次安装可达路由</td><td>#38，12 ms，度量 2</td><td>#38，12 ms，度量 2</td></tr><tr><td>线路断开后改为不可达</td><td>#91，2300 ms，度量 16</td><td>#119，2300 ms，度量 16</td></tr><tr><td>R2 接通时发出通告</td><td>#104，2650 ms</td><td>#132，2650 ms</td></tr><tr><td>R1 重新安装可达路由</td><td>#130，2663 ms，度量 2</td><td>#158，2663 ms，度量 2</td></tr><tr><td>同一观察窗口内 R2 发出的 RIP 通告数</td><td>6</td><td>9</td></tr></tbody></table></div>
+<p>两轮的观察窗口均为 0 到 5150 ms。缩短周期增加了通告数。这里的链路重新接通会触发通告，因而两轮从接通到重新可达都是 13 ms。这个数只对应当前链路参数、程序和事件顺序。</p>
+<p>由于没有业务流，两份逐包 CSV 只有表头。包内另附 <code>rip-events.csv</code>，从回放提取了 51 条相关事件，包含链路通断、R2 的通告、R1 的接收和对应路由更新。筛选「事件类型 = RIP_TX」即可核对次数。回放仍包含其他全部事件。</p>
+<h3>继续试一轮</h3>
+<p>保留 A 的设置，只改点对点链路的传播时延，再测从重新接通到 R1 安装路由的间隔。把变化归到通告的发出时刻或在线路上的传输时间。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-2000</td><td>0</td><td>0</td><td>0</td><td>0</td><td>180</td></tr><tr><td>B-1000</td><td>0</td><td>0</td><td>0</td><td>0</td><td>264</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-08"><small>08　/　综合实验</small><h2>从同一份校园网工程区分缺片超时与禁止分片</h2><p>复用实验 01 自建的校园网。不必重画拓扑。本包的 <code>A-allow.project.json</code> 与实验 01 的 <code>A-MTU700.project.json</code> 内容一致。主路断开后，F1 第 13 报转向备用路径。它的 IP 总长为 1500 B，而 R2 的 ppp2 出口 MTU 只有 700 B。</p>
+<h3>把第 13 报当作共同样本</h3>
+<p>1. 导入 <code>A-allow.project.json</code>，审阅源码并运行。跳到终点，固定当前轮为基线。在事件序号输入 841，点「协议详情」。该报在 6250 ms 发出，6474 ms 到达 R2。</p>
+<p>2. 点「第 2 片 · 700 B」，核对偏移 85，接着点「下一轮丢弃第 2 片」。在「时序 → 单次丢片」核对 F1、原报 13、R2、ppp2、分片 2。重新运行即为 <code>B-drop2</code>。</p>
+<p>3. 先看 #854 链路丢帧，再看 #1070 的「目的网卡收片」。根据两片的实际到达记录计算缺口，再看重组超时。</p>
+<p>4. 回到「时序」，清除单次丢片条件。确认与基线一致，转到「发包」，只勾选 F1 的 DF，再运行 <code>C-df</code>。DF 是整条流的设置，影响所有经过窄出口且报文过大的原报。</p>
+<p>5. 打开「实验对比」，选 F1 第 13 报，对比经过的设备和失败位置。最后在 C 轮查看 #843、#863 两条 ICMP 差错记录。</p>
+<h3>核对片长和覆盖区间</h3>
+<p>本例每个分片都有 20 B 首部。第一、二片的载荷分别为 680 B，第三片为 120 B。原始 IP 载荷共 1480 B。按 8 B 为单位解读偏移。</p>
+<div class="tablewrap"><table><thead><tr><th>片号</th><th>IP 总长</th><th>偏移</th><th>MF</th><th>载荷范围，右端不含</th></tr></thead><tbody><tr><td>1</td><td>700 B</td><td>0</td><td>1</td><td>[0, 680)</td></tr><tr><td>2</td><td>700 B</td><td>85</td><td>1</td><td>[680, 1360)</td></tr><tr><td>3</td><td>140 B</td><td>170</td><td>0</td><td>[1360, 1480)</td></tr></tbody></table></div>
+<h3>三轮的关键证据</h3>
+<p class="dot"><strong>允许分片</strong>　#841 产生三片，H2 在 6757 ms 完成重组与交付。#918 是重组完成，#920 是交付。</p>
+<p class="dot"><strong>只丢一次</strong>　R2 已分片，#854 在 6570 ms 记录 R2 → R3 的指定帧丢失。H2 在 6732 和 6734 ms 收到第 1、3 片，缺少 [680, 1360)。#1070 在 7732 ms 记录 <code>reassembly_timeout</code>。</p>
+<p class="dot"><strong>DF 开启</strong>　#841 在 R2 直接记录 <code>df_mtu</code>，第 13 报没有生成分片。R2 在 6474 ms 产生 ICMP 类型 3、代码 4 的差错，携带 MTU 700。H1 于 6628 ms 收到它。</p>
+<p>三轮都受原有断线和选路过程影响，第 11、12 报均因 <code>no_route</code> 丢失。第二轮只新增第 13 报判失，第三轮的第 13 到第 22 报均在窄出口被拒绝。逐包表里判失的结算时间为 17250 ms，不要把它当作局部丢弃发生的时间。</p>
+<h3>继续试一轮</h3>
+<p>保留第三轮的 DF，单独把发送端 IP 总长改为 700 B。预测第 13 报的去向，再解释第 11、12 报是否也会随之恢复。</p>
+<h3>本次实测</h3>
+<div class="tablewrap"><table><thead><tr><th>工程</th><th>发送原报</th><th>交付</th><th>判失</th><th>生成片数</th><th>事件数</th></tr></thead><tbody><tr><td>A-allow</td><td>30</td><td>28</td><td>2</td><td>30</td><td>2566</td></tr><tr><td>B-drop2</td><td>30</td><td>27</td><td>3</td><td>30</td><td>2545</td></tr><tr><td>C-df</td><td>30</td><td>18</td><td>12</td><td>0</td><td>2076</td></tr></tbody></table></div>
+<h3>在自己的电脑上复测</h3>
+<p>在 NetLab 左上角点「导入工程或回放」。打开 <code>.replay.json</code> 并选「仅导入草稿」即可查看录制时的结果。打开 <code>.project.json</code> 可以改动参数并重新运行。每个同名的 CSV 都来自这一轮实际导出。事件序号仅供定位随包回放。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-09"><small>09　/　协议组合</small><h2>组合三层协议，改坏一帧再接回上游输出</h2><p>这是一条只使用协议回调的六步实验。在不创建主机和链路的情况下，把 UDP、IPv4 和 PPP 串起来，再人为改变解码器读到的一位，观察后续程序还能不能运行。</p>
+<h3>先跑通六步</h3>
+<p>在「协议库 → 组合实验 → 选择模板」选「UDP 经 IPv4 和 PPP 往返编解码」。审阅并运行。也可以导入包中的 <code>A-normal.experiment.json</code>。</p>
+<div class="tablewrap"><table><thead><tr><th>步骤</th><th>使用什么输入</th><th>预期输出</th></tr></thead><tbody><tr><td>1　sendUDP</td><td>10 B 载荷，端口 12001 → 5300</td><td>18 B UDP 数据报</td></tr><tr><td>2　sendIP</td><td>从第 1 步取 raw，由同一份内容算 IP 总长</td><td>38 B IPv4 数据报</td></tr><tr><td>3　frame1</td><td>取第 2 步 packets 的第 0 项</td><td>48 B PPP 帧</td></tr><tr><td>4　decode1</td><td>引用 frame1.raw</td><td>accept，解出 38 B</td></tr><tr><td>5　receive1</td><td>拆出 IPv4 首部和载荷</td><td>deliver，交回 18 B</td></tr><tr><td>6　receiveUDP</td><td>从 receive1 取 payload</td><td>accept，交回最初的 10 B</td></tr></tbody></table></div>
+<p>展开第 3 步的「编码结果」。本例使用首尾的 <code>7e</code> 作为帧边界。原载荷中的 <code>7d 7e</code> 在这里变为 <code>7d 5d 7d 5e</code>。接收端解码后能还原原始字节。</p>
+<h3>在模拟输入上制造一次校验失败</h3>
+<p>点第 4 步，在带有 JSON 标记的 raw 输入中，用下面这一整行替换引用对象，保留两端英文双引号。这里使用录制时生成的模拟帧，原始载荷里的 <code>4e 65 74</code> 改为 <code>4f 65 74</code>，帧尾校验值维持原样。</p>
+<pre><code>"7eff03002145000026000100004011f757c0a8010ac0a801142ee114b4001295354f65744c6162007d5d7d5effc6e57e"</code></pre>
+<p>运行 <code>B-error</code>。第 4 步返回 <code>drop</code>，原因为「PPP 首部或 FCS 错误」。由于没有修改帧首部，校验失败与刚才改动的载荷一致。第 5 步缺少 <code>decode1.payload</code>，第 6 步缺少 <code>receive1.payload</code>，这两步都显示受阻。它们没有各自执行一次丢弃。</p>
+<h3>把输入重新接回上游</h3>
+<p>1. 回到第 4 步，点击 raw 右侧的「引用」。上游步骤选第 3 步 <code>frame1</code>，输出字段选 <code>raw</code>，点「写入引用」。</p>
+<p>2. 确认输入中出现 <code>{"$from":"frame1","field":"raw"}</code>。此时实验配置已恢复到 A 轮。</p>
+<p>3. 在第 1 步将 <code>dst_port</code> 设为 8888，再运行 <code>C-port8888</code>。第 6 步应当实际收到端口 8888 和相同的 10 B 载荷。原来的预期端口仍是 5300，界面会列出这个字段差异。</p>
+<h3>继续试一轮</h3>
+<p>恢复第 1 步的端口，把原始载荷中靠近末尾的 <code>7d 7e</code> 换成两个普通字节。展开第 3 步完整输出，重新统计发生转义的位置。校验字段也可能变化，应以实际帧为准。</p>
+<h3>同层步骤实测</h3>
+<p class="dot"><code>A-normal</code>　send → send → send → accept → deliver → accept</p>
+<p class="dot"><code>B-error</code>　send → send → send → drop → 受阻 → 受阻</p>
+<p class="dot"><code>C-port8888</code>　send → send → send → accept → deliver → accept</p>
+<h3>在自己的电脑上复测</h3>
+<p>在「协议库 → 组合实验 → 导入实验」选择 <code>.experiment.json</code>。配套的 <code>.steps.json</code> 是本次计算的原始步骤结果，供查阅。若保留原来的预期，改变条件后出现差异可用来定位行为变化。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section>
+<section id="lab-10"><small>10　/　协议测试</small><h2>把一次 UDP 拒收提取成可复用的边界测试</h2><p>从实验 02 中 B 的 UDP 接收调用出发，把一次实际拒收变成可重复运行的单步协议实验。整个过程中只改回调的时间参数，无需重画拓扑、重发业务流或手抄报文字节。</p>
+<h3>从回放提取</h3>
+<p>1. 用「导入工程或回放」打开包中的 <code>C-program.replay.json</code>，选「仅导入草稿」。打开「分层仪表 → 传输层」，定位事件 182。检查设备 B、接收回调 <code>on_decode</code>、版本 <code>udp-v2</code>、时刻 2274 ms。</p>
+<p>2. 查看输入和输出。输入是从 <code>192.168.1.10</code> 到 <code>192.168.1.20</code> 的 108 B UDP 数据报，输出动作是 <code>drop</code>，原因为「定时拒收，链路仍接通」。</p>
+<p>3. 点「带入独立测试」，在右侧确认原调用编号，再点「提取为组合实验」。审阅这份实验使用的程序副本后再运行。保持 <code>now_ms</code> 为 2274 时，结果应与原调用完全一致。</p>
+<p>4. 依次修改 <code>now_ms</code> 为 1999、2000、3999、4000。每次运行组合并导出实验。不要改 IP、raw、角色版本或预期。也可以直接导入包中五份独立实验。</p>
+<h3>用四个边界点验证判断</h3>
+<p>实验 02 的接收程序使用 <code>2000 &lt;= now_ms &lt; 4000</code> 判断是否拒收。拒收条件包含左端，不含右端。</p>
+<div class="tablewrap"><table><thead><tr><th>文件</th><th>调用时刻</th><th>应返回动作</th><th>对照最初采集的结果</th></tr></thead><tbody><tr><td>A-captured</td><td>2274 ms</td><td>drop</td><td>一致</td></tr><tr><td>B-t1999</td><td>1999 ms</td><td>accept</td><td>有差异</td></tr><tr><td>C-t2000</td><td>2000 ms</td><td>drop</td><td>一致</td></tr><tr><td>D-t3999</td><td>3999 ms</td><td>drop</td><td>一致</td></tr><tr><td>E-t4000</td><td>4000 ms</td><td>accept</td><td>有差异</td></tr></tbody></table></div>
+<p>当程序返回 <code>accept</code> 时，还应核对源端口 40000、目的端口 9000、上交载荷 100 B。两轮的预期仍是原始拒收记录，动作、两端端口、载荷、原因共五个字段会标出差异。</p>
+<h3>完成检查</h3>
+<p>点击「网络拓扑」。原回放仍停在第 182 号事件，原始拒收结论不变。单步实验新建实例，复用的是这一次调用的输入和程序，不包含整网设备状态。</p>
+<h3>继续试一轮</h3>
+<p>复制其中一份边界实验，另存为自己的回归用例。把 4000 ms 对应的预期改成 <code>{"action":"accept","dst_port":9000}</code>，运行后查看预期字段能否全部匹配。随后把时间退回 3999 ms，验证测试能发现接收行为的变化。</p>
+<h3>同层步骤实测</h3>
+<p class="dot"><code>A-captured</code>　drop</p>
+<p class="dot"><code>B-t1999</code>　accept</p>
+<p class="dot"><code>C-t2000</code>　drop</p>
+<p class="dot"><code>D-t3999</code>　drop</p>
+<p class="dot"><code>E-t4000</code>　accept</p>
+<h3>在自己的电脑上复测</h3>
+<p>在「协议库 → 组合实验 → 导入实验」选择 <code>.experiment.json</code>。配套的 <code>.steps.json</code> 是本次计算的原始步骤结果，供查阅。若保留原来的预期，改变条件后出现差异可用来定位行为变化。</p>
+<p>Python 以本机账号的权限执行。重新计算前先阅读源码，确认可信后再运行。所有时间都是仿真时间，录制中放大了操作区域，省略了重复操作和部分等待。</p><a class="totop" href="#contents">回到目录 ↑</a></section></div></main></body></html>
