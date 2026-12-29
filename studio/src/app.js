@@ -15,6 +15,7 @@ import { labState, libraryPanel, libraryWorkspace, openLibrary, openDeviceTrial 
 import { trialLibrary } from './capture.js';
 import { chainError, exportChain } from './chain-view.js';
 import { layerView } from './layer-view.js';
+import { openStudy } from './study-view.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -75,6 +76,8 @@ function header(ui) {
       ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
     </div>` : nothing}
     <div class="workspace-heading">
+      <button class="lab-tool" title="实验方案" aria-label="实验方案" ?disabled=${!!ui.session.active}
+        @click=${() => openStudy(ui)}>${icon('FlaskConical', 17)}<span>实验方案</span></button>
       ${ui.view !== 'layers' ? html`<button class="lab-tool" title="分层仪表" aria-label="分层仪表"
         @click=${() => ui.openMeter()}>${icon('Activity', 17)}<span>分层仪表</span></button>` : nothing}
       <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
@@ -122,7 +125,7 @@ function notice(ui) {
       ${failure.path ? html`<button class="text" @click=${() => actions.locate(ui, failure)}>定位</button>` : nothing}
       ${button('X', '关闭提示', () => { ui.failure = null; ui.draw(); })}` : nothing}
     ${ui.stale ? html`<b>${run.unverified ? '自动地址尚未核验 · 仅可回看，连接本机服务后请重新导入' :
-      ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
+      ui.beforePreview ? '正在查看实验方案的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
       <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
     ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
@@ -181,7 +184,7 @@ class Studio {
   }
 
   get online() { return this.session.status === 'ready'; }
-  get stale() { return this.run && (this.run.unverified || this.run.key !== this.draft.key); }
+  get stale() { return this.run && (!!this.beforePreview || this.run.unverified || this.run.key !== this.draft.key); }
   get live() { return this.stale && !this.old ? null : this.run; }
   get data() { return this.old ? this.run.project : this.draft.data; }
 
@@ -224,6 +227,7 @@ class Studio {
   }
 
   receive(type, data = {}) {
+    if (this.studyBatch?.receive(type, data)) return;
     if (type === 'offline') {
       if (data.active) this.error(new Issue(data.message));
       else toast(data.message + '，仍可编辑、保存或回放');
@@ -287,6 +291,24 @@ class Studio {
     this.fit();
     follow(this);
     toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件，已停在初态`);
+  }
+
+  viewEvidence(replay, seq) {
+    this.pause();
+    const { run, runName, lesson, dock, filter, logs, palette, selected, link, port } = this;
+    this.beforePreview ??= { run, runName, lesson, dock, filter, logs, palette, selected, link, port };
+    this.run = this.beforePreview.run === replay ? new Replay(replay.project, replay.message) : replay;
+    this.runName = this.name;
+    this.lesson = this.comparison = null;
+    this.filter = { node: '', trace: '', kind: '' };
+    this.logScroll = 0;
+    this.view = 'topology';
+    this.panel = '';
+    this.dock = 'events';
+    this.old = this.logs = true;
+    this.picked = this.palette = false;
+    this.seek(seq);
+    this.fit();
   }
 
   async start() {

@@ -90,6 +90,10 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--study')) {
+    const { studySuite } = await import('./study-live.mjs');
+    return studySuite(ctx, { run, starts, until });
+  }
   if (process.argv.includes('--chain')) {
     const { chainSuite } = await import('./chain-live.mjs');
     return chainSuite(ctx, { run, seek, until });

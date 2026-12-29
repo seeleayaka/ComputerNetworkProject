@@ -32,6 +32,19 @@ export async function previewPlan(project) {
   return response.json();
 }
 
+export async function studyRequest(action, body, signal) {
+  const response = await request('/api/v1/study/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]), body: JSON.stringify(body),
+  });
+  return response.json();
+}
+
+export async function studyExamples(id) {
+  const response = await request('/api/v1/studies' + (id ? '/' + encodeURIComponent(id) : ''));
+  return parseJSON(await response.text());
+}
+
 export async function scenarioList() {
   const data = await (await request('/api/v1/scenarios')).json();
   if (data.v !== 1 || !Array.isArray(data.scenarios)) throw new Issue('场景列表版本不兼容');

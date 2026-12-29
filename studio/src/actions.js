@@ -135,6 +135,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.pause();
   ui.draft.reset(lesson ? lessonLayout(p) : p);
   ui.documentId++;
+  ui.study = null;
   ui.contrastEdit = ui.comparison = null;
   ui.gallery = null;
   ui.draft.trusted = choice === 'trust';

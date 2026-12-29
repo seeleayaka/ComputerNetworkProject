@@ -1,0 +1,170 @@
+import { bytes, Issue } from './contract.js';
+import { byId, keyOf } from './project.js';
+import { studyRequest } from './transport.js';
+
+export const operators = { '>=': '≥', '==': '=', '<=': '≤', '>': '>', '<': '<', '!=': '≠', observe: '仅观察' };
+export const outcomes = { pass: '通过', fail: '未通过', missing: '无样本', observed: '已观察' };
+
+function values(text, label) {
+  const items = text.trim().split(/[,，、\s]+/);
+  if (items.some(item => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(item) || !Number.isFinite(+item))) {
+    throw new Issue(label + '需填写数值，多个值用逗号或空格分隔');
+  }
+  return items.map(Number);
+}
+
+export function editStudy(study) {
+  return {
+    name: study.name, variable: study.sweep?.variable ?? '', values: study.sweep?.values.join(', ') ?? '',
+    rules: study.rules.map(rule => ({ ...rule, expected: [rule.expected].flat().join(', ') })),
+  };
+}
+
+export function makeStudy(form, catalog) {
+  let sweep = null;
+  if (!form.name.trim()) throw new Issue('请填写方案名称');
+  if (form.variable) {
+    const variable = catalog.variables.find(v => v.id === form.variable);
+    if (!variable) throw new Issue('当前工程无此变量，请重新选择');
+    const list = values(form.values, '变量取值');
+    if (list.length < 2 || list.length > catalog.maxRows || new Set(list).size !== list.length) {
+      throw new Issue('请填写 2 至 ' + catalog.maxRows + ' 个互不重复的取值');
+    }
+    if (list.some(n => !Number.isInteger(n) || n < variable.min || n > variable.max)) {
+      throw new Issue('变量取值必须是 ' + variable.min + ' 至 ' + variable.max + ' 之间的整数');
+    }
+    sweep = { variable: variable.id, values: list };
+  }
+  const rules = form.rules.map(({ metric, op, expected, nodeId, flowId, ordinal }, i) => {
+    const rule = { metric, op };
+    if (nodeId) rule.nodeId = nodeId;
+    if (flowId) rule.flowId = flowId;
+    if (flowId && ordinal) rule.ordinal = +ordinal;
+    if (op !== 'observe') {
+      const label = '第 ' + (i + 1) + ' 条规则的期望值';
+      const list = values(expected, label);
+      if (list.length !== 1 && list.length !== sweep?.values.length) {
+        throw new Issue(label + '需填一个数，或按变量顺序为每组各填一个数');
+      }
+      rule.expected = list.length === 1 ? list[0] : list;
+    }
+    return rule;
+  });
+  return { format: 'python-lab-study', version: 1, name: form.name.trim(), sweep, rules };
+}
+
+// Only resolve known controls. Imported IDs cannot supply arbitrary property paths.
+function control(project, variable) {
+  const [kind, id, field, leaf] = variable.split('.');
+  if (kind === 'settings' && ['periodMs', 'warmupMs', 'coldArp'].includes(id)) return [project.settings, id];
+  if (kind === 'port' && leaf === 'mtu') return [byId(byId(project.nodes, id)?.ports, field), leaf];
+  if (kind === 'link' && ['delayMs', 'rateKbps', 'up'].includes(field)) return [byId(project.links, id), field];
+  if (kind === 'flow') {
+    const flow = byId(project.flows, id);
+    if (field === 'reply') return [flow?.traffic, field];
+    if (['ipBytes', 'ttl', 'df', 'count', 'startMs', 'intervalMs'].includes(field)) return [flow, field];
+  }
+  throw new Issue('当前工作台不支持此变量');
+}
+
+// Verify the entire returned project, including unmodified sources and bindings,
+// against a local copy with just the declared field changed.
+export function checkRows(project, study, rows) {
+  const targets = study.sweep?.values ?? [null];
+  const expected = structuredClone(project);
+  const [owner, key] = study.sweep ? control(expected, study.sweep.variable) : [];
+  if (study.sweep && (!owner || !Object.hasOwn(owner, key))) throw new Issue('找不到指定的变量');
+  if (!Array.isArray(rows) || rows.length !== targets.length) throw new Issue('方案行数与预期不符');
+  return rows.map((row, index) => {
+    const value = targets[index];
+    if (owner) owner[key] = typeof owner[key] === 'boolean' ? Boolean(value) : value;
+    if (row.index !== index || row.value !== value || JSON.stringify(row.project) !== JSON.stringify(expected)) {
+      throw new Issue('第 ' + (index + 1) + ' 组与预期工程不符，请检查本机服务版本');
+    }
+    return row;
+  });
+}
+
+function checkResult(result, row, rules, replay) {
+  const error = new Issue('评估结果与本组运行不一致，已停止');
+  if (result.runId !== replay.runId || result.build !== replay.result.build ||
+      result.index !== row.index || result.value !== row.value || !Object.hasOwn(outcomes, result.status) ||
+      result.results?.length !== rules.length) throw error;
+  result.results.forEach((item, i) => {
+    const { metric, op, expected } = rules[i];
+    const target = Array.isArray(expected) ? expected[row.index] : expected ?? null;
+    if (item.metric !== metric || item.op !== op || item.expected !== target || !Object.hasOwn(outcomes, item.status) ||
+        (item.actual !== null && !Number.isFinite(item.actual))) throw error;
+    if (item.seq !== null) {
+      const event = replay.events[item.seq - 1];
+      if (!event || item.seq !== event.seq || item.tMs !== event.tMs) throw error;
+    }
+  });
+}
+
+export class StudyBatch {
+  controller = new AbortController();
+  rows = [];
+  constructor(session, update, post = studyRequest) {
+    this.session = session;
+    this.update = update;
+    this.post = post;
+  }
+
+  stop() {
+    this.controller.abort();
+    if (this.pending) this.session.cancel();
+  }
+
+  // Session performs the normal v1 validation and runId checks first.
+  receive(type, data) {
+    const pending = this.pending;
+    if (!pending || !['completed', 'offline', 'error', 'cancelled'].includes(type)) return false;
+    this.pending = null;
+    if (type === 'completed' && data.replay.runId === pending.id) pending.resolve(data.replay);
+    else pending.reject(data.error ?? new Issue(data.message ?? (type === 'cancelled' ? '本组已取消' : '运行编号不符')));
+    return true;
+  }
+
+  run(project, trusted) {
+    this.session.start(project, trusted);
+    if (!this.session.active) throw new Issue('运行未能发出');
+    return new Promise((resolve, reject) => { this.pending = { id: this.session.active.runId, resolve, reject }; });
+  }
+
+  async execute(project, study, trusted, existing = null) {
+    const { signal } = this.controller;
+    const generation = this.session.generation;
+    const check = () => {
+      signal.throwIfAborted();
+      if (generation !== this.session.generation) throw new Issue('连接已变化，后续组未运行');
+    };
+    if (existing && (study.sweep || existing.unverified || existing.key !== keyOf(project))) {
+      throw new Issue('仅可判定与草稿一致的单轮回放');
+    }
+    const plan = await this.post('plan', { project, study }, signal);
+    const rows = checkRows(project, study, plan.rows);
+    const runIds = new Set();
+    let size = 0;
+    for (const row of rows) {
+      check();
+      this.update(row, existing ? '判定中' : '运行中');
+      const replay = existing ?? await this.run(row.project, trusted);
+      check();
+      const { message, runId } = replay;
+      if (message.type !== 'run.completed' || runId !== message.runId || runIds.has(runId) ||
+          replay.key !== keyOf(row.project)) throw new Issue('回放与本组工程或运行编号不一致');
+      runIds.add(runId);
+      this.update(row, '判定中');
+      const result = await this.post('evaluate', { project, study, index: row.index, message }, signal);
+      check();
+      checkResult(result, row, study.rules, replay);
+      this.rows.push({ ...result, replay, warnings: [...new Set([...row.warnings, ...replay.result.warnings])] });
+      this.update(row, '已完成');
+      size += bytes(JSON.stringify(message));
+      if (size >= 48 * 1024 ** 2 && this.rows.length < rows.length) {
+        throw new Issue('已保留的回放达到 48 MiB，已停止。请减少每轮发包数或分批运行');
+      }
+    }
+  }
+}

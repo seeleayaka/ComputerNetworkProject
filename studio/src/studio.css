@@ -6,6 +6,7 @@
 @import "./chain.css";
 @import "./devices.css";
 @import "./layers.css";
+@import "./study.css";
 
 @layer base {
 :root {
