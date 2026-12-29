@@ -7,6 +7,7 @@ not real Ethernet, PPP, RIP or IP encodings.
 import pytest
 
 from netsim.api import Registry
+from netsim.report import report
 from netsim.runner.engine import simulate
 from netsim.runner.programs import load_programs
 from netsim.wire import validate_message
@@ -62,6 +63,42 @@ def run(data, factory):
     payload = simulate(data, load_programs(data), registry=registry)
     validate_message(dict(v=1, type="run.completed", runId="test-registry", payload=payload))
     return payload
+
+
+@pytest.mark.parametrize("reason,kind,code,mtu", [
+    ("no_route", 3, 0, None), ("ttl_expired", 11, 0, None), ("df_mtu", 3, 4, 620),
+])
+def test_loss_path_stops_at_the_router_that_dropped_the_data_before_returning_icmp(reason, kind, code, mtu):
+    class FailingRouter(Stack):
+        def on_send(self, *args):
+            self.ctx.send("p", b"original")
+
+        def on_frame(self, port_id, raw):
+            if raw == b"original":
+                self.ctx.emit("DROP", dict(reason=reason))
+                self.ctx.emit("ICMP", dict(type=kind, code=code, phase="generated", mtu=mtu))
+                self.ctx.send(port_id, b"error")
+            else:
+                self.ctx.emit("ICMP", dict(type=kind, code=code, phase="received", mtu=mtu))
+
+    data = project([node("A"), node("R", port("lan"), port("out")), node("B")],
+                   [("A", "p", "R", "lan"), ("R", "out", "B", "p")], count=1)
+    result = run(data, FailingRouter)
+    packet, = result["metrics"]["packets"]
+    assert packet["path"] == ["A", "R"]
+    assert packet["status"] == "lost" and packet["reason"] == reason
+    dropped, = [e for e in result["events"] if e["kind"] == "DROP"]
+    lost = result["events"][-1]
+    assert lost["parentSeq"] == dropped["seq"]
+    assert dropped["tMs"] == 3 < packet["doneMs"] == lost["tMs"]
+    message = dict(v=1, type="run.completed", runId="case", payload=result)
+    assert report(message, seq=lost["seq"] - 1)["losses"] == []
+    loss, = report(message)["losses"]
+    assert loss["traceId"] == packet["traceId"] and loss["doneMs"] == packet["doneMs"]
+    assert loss["cause"] == dict(seq=dropped["seq"], tMs=3, kind="DROP", nodeId="R", portId="lan")
+    # A third-party v1 import may omit its optional parent. Never infer one.
+    lost["parentSeq"] = None
+    assert report(message)["losses"][0]["cause"] is None
 
 
 def test_one_clock_per_node_timer_names_and_arrival_before_timer():

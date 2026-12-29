@@ -134,12 +134,18 @@ class Replay:
                 priority = 3
         if priority >= self._cause_priority.get(trace.key, 0):
             self._cause_priority[trace.key] = priority
-            self._causes[trace.key] = event
+            # A router may drop the incoming datagram before FORWARD, then
+            # return ICMP. Keep the causal data path until loss is confirmed.
+            # An injected wire loss has no receive hop to append.
+            dropped_path = trace.path if priority >= 2 and trace.first and not trace.control else ()
+            self._causes[trace.key] = event, dropped_path
 
     def finish(self, build, warnings):
         for key, packet in self.packets.items():
             if packet["status"] == "pending":
-                cause = self._causes[key]
+                cause, dropped_path = self._causes[key]
+                if dropped_path and key not in self._first_arrived:
+                    packet["path"] = list(dropped_path)
                 reason = cause["data"].get("reason") if cause["kind"] in ("WIRE_DROP", "DROP") else None
                 self.record("LOST", cause["nodeId"], cause["portId"],
                             {"reason": reason or "no_delivery"}, Trace(key, cause["seq"]))

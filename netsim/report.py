@@ -30,6 +30,18 @@ def _active(route):
     return route["via"], route["portId"]
 
 
+def _loss(event, events):
+    """Keep the observed failure time distinct from end-of-run accounting."""
+    cause = None
+    if event["parentSeq"] is not None:
+        parent = events[event["parentSeq"] - 1]
+        if (parent["kind"] in ("DROP", "WIRE_DROP") and parent["traceId"] == event["traceId"]
+                and parent["data"]["reason"] == event["data"]["reason"]):
+            cause = {key: parent[key] for key in ("seq", "tMs", "kind", "nodeId", "portId")}
+    return dict(traceId=event["traceId"], seq=event["seq"], doneMs=event["tMs"],
+                reason=event["data"]["reason"], cause=cause)
+
+
 def report(message, *, project=None, seq=None, link_id=None, route=None):
     """Aggregate only the visible prefix. Group outcomes by injection, not arrival."""
     result = _payload(message)
@@ -60,7 +72,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
 
     packets, sent_in, flying = {}, {}, {}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
-    splits, joins = [], []
+    splits, joins, losses = [], [], []
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
@@ -93,6 +105,8 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                               parentSeq=event["parentSeq"], relatedSeq=list(data.get("relatedSeq", [])),
                               payloadBytes=data["payloadBytes"]))
         elif kind in ("DELIVER", "LOST"):
+            if kind == "LOST":
+                losses.append(_loss(event, events))
             status = "delivered" if kind == "DELIVER" else "lost"
             packets[key].update(doneMs=now, status=status, reason=data.get("reason"), path=list(paths[key]))
             if windows:
@@ -108,7 +122,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     metrics = dict(sent=len(rows), **counts, fragments=sum(row["fragments"] for row in rows), packets=rows)
     return dict(build=result["build"], runId=message["runId"], seq=seq,
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
-                inFlightTxSeq=list(flying.values()), splits=splits, reassembled=joins,
+                inFlightTxSeq=list(flying.values()), splits=splits, reassembled=joins, losses=losses,
                 linkId=link_id, windows=windows, routes=routes)
 
 
