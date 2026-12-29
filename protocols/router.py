@@ -1,11 +1,9 @@
-from dataclasses import replace
 from ipaddress import IPv4Address, IPv4Network
 
+from . import internet
+from .distance import DistanceVector, GROUP
 from .ip import Packet
 from .lan import Endpoint
-
-
-from .distance import DistanceVector, GROUP
 
 
 class Router(DistanceVector, Endpoint):
@@ -63,36 +61,54 @@ class Router(DistanceVector, Endpoint):
         if packet.offset or packet.protocol == 1:
             return
         route = self.lookup(packet.src)
-        self.ctx.emit("ICMP", dict(type=kind, code=code, mtu=mtu,
-                                   phase="generated" if route else "undeliverable"))
-        if route:
-            port = self.ctx.ports[route["portId"]]
-            reply = packet.icmp(port.ip, kind, code, mtu)
-            self.transmit(port, route["via"] or packet.src, reply.encode())
+        if not route:
+            self.ctx.emit("ICMP", dict(type=kind, code=code, mtu=mtu, phase="undeliverable"))
+            return
+        port = self.ctx.ports[route["portId"]]
+        reply = internet.error_packet(self.ctx, port, packet, kind, code, mtu)
+        if reply is None:
+            return
+        self.ctx.emit("ICMP", dict(type=kind, code=code, mtu=mtu, phase="generated"))
+        self.send_control(port, route["via"] or packet.src, reply)
+
+    def send_control(self, port, target, packet):
+        action, parts = internet.outgoing(self.ctx, packet, port, control=True)
+        if action == "send":
+            self.transmit(port, target, parts[0].encode())
+        else:
+            self.drop("ipv4_send_drop")
 
     def receive_ip(self, port, raw):
         packet = Packet.parse(raw)
-        if packet.dst == GROUP:
-            self.learn(port, packet)
-            return
-        if any(p.ip == packet.dst for p in self.ctx.ports.values()):
-            if packet.protocol == 1:
-                self.ctx.emit("ICMP", packet.read_error())
+        if packet.dst == GROUP or any(p.ip == packet.dst for p in self.ctx.ports.values()):
+            packet = self.receiver.receive(packet, port.id)
+            if packet is None:
+                return
+            if packet.dst == GROUP:
+                self.learn(port, packet)
+            elif packet.protocol == 1:
+                internet.receive_error(self.ctx, port, packet)
             else:
                 self.drop("local_protocol")
             return
-        if packet.ttl <= 1:
-            self.error(packet, "ttl_expired", 11, 0)
-            return
         route = self.lookup(packet.dst)
         if not route:
-            self.error(packet, "no_route", 3, 0)
+            if packet.ttl <= 1:
+                self.error(packet, "ttl_expired", 11, 0)
+            else:
+                self.error(packet, "no_route", 3, 0)
             return
         out = self.ctx.ports[route["portId"]]
-        if packet.df and len(packet.data) + 20 > out.mtu:
-            self.error(packet, "df_mtu", 3, 4, out.mtu)
+        action, parts = internet.outgoing(self.ctx, packet, out, ingress=port.id, route=route)
+        if action == "drop":
+            self.drop("ipv4_forward_drop")
             return
-        parts = replace(packet, ttl=packet.ttl - 1).fragments(out.mtu)
+        if action == "ttl_exceeded":
+            self.error(packet, "ttl_expired", 11, 0)
+            return
+        if action == "need_fragment":
+            self.error(packet, "df_mtu" if packet.df else "need_fragment", 3, 4, out.mtu)
+            return
         self.ctx.emit("SPLIT" if len(parts) > 1 else "FORWARD",
                       dict(ingress=port.id, egress=out.id, mtu=out.mtu, route=route,
                            headerIn=packet.fields(), headersOut=[p.fields() for p in parts]))

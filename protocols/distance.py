@@ -3,6 +3,7 @@ from ipaddress import IPv4Address, IPv4Network
 from struct import Struct
 
 from . import services, wire
+from .internet import route_snapshot
 from .ip import Packet
 from .wire import FrameError
 
@@ -51,11 +52,6 @@ def parse_response(packet, ctx=None, port_id=None):
     return rows
 
 
-def route_snapshot(row):
-    return dict(prefix=row["prefix"], metric=row["metric"], via=row["via"],
-                port=row["portId"], direct=row["direct"])
-
-
 class DistanceVector:
     """Mixin for a single router. The runner replaces timers with identical keys."""
 
@@ -89,7 +85,7 @@ class DistanceVector:
                 if data is None:
                     continue
                 packet = Packet(port.ip, GROUP, 0, 1, 17, data)
-                self.transmit(port, GROUP, packet.encode())
+                self.send_control(port, GROUP, packet)
 
     def learn(self, port, packet):
         if port.medium != "ppp" or packet.src == port.ip:

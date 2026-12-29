@@ -10,6 +10,8 @@ ROLES = (
     ("ethernet", "send"), ("ethernet", "receive"),
     ("ppp", "send"), ("ppp", "receive"),
     ("udp", "send"), ("udp", "receive"), ("rip", "send"),
+    ("ipv4", "send"), ("ipv4", "forward"), ("ipv4", "receive"),
+    ("icmp", "send"), ("icmp", "receive"),
 )
 
 

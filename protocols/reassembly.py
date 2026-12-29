@@ -1,6 +1,7 @@
 """Destination-only IPv4 reassembly. Half-open byte intervals, one fixed deadline."""
 from dataclasses import replace
 
+from . import internet
 from .wire import FrameError
 
 
@@ -49,21 +50,32 @@ class Receiver:
             self.closed.add(key)
             self.ctx.emit("DROP", dict(reason="reassembly_timeout"))
 
-    def receive(self, packet):
+    def receive(self, packet, port_id=None):
+        if not packet.mf and not packet.offset:
+            return internet.receive(self.ctx, port_id, packet, (), packet)
         key = f"reasm:{packet.src}:{packet.dst}:{packet.protocol}:{packet.ident}"
         if key in self.closed:
             raise FrameError("duplicate")
-        if key not in self.active:
-            self.active[key] = Assembly()
-            self.ctx.after(key, 1000)
-        group = self.active[key]
+        # Preview insertion without committing it. A user drop cannot leave
+        # behind an accepted range or start/reset the assembly timer.
+        previous = self.active.get(key)
+        group = Assembly()
+        if previous is not None:
+            group.parts = previous.parts.copy()
+            group.end = previous.end
         try:
-            result = group.add(packet)
-            if result is None:
-                return None
+            complete = group.add(packet)
         except FrameError:
-            self.close(key)
+            if previous is not None:
+                self.close(key)
             raise
+        pieces = previous.parts.values() if previous else ()
+        result = internet.receive(self.ctx, port_id, packet, pieces, complete)
+        if result is None:
+            if previous is None:
+                self.ctx.after(key, 1000)
+            self.active[key] = group
+            return None
         self.close(key)
         self.ctx.emit("REASSEMBLED", dict(ident=result.ident, ranges=group.ranges(),
                                           payloadBytes=len(result.data)))

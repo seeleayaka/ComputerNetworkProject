@@ -1,7 +1,7 @@
 """Per-interface ARP and LAN transmission shared by hosts and routers."""
 from ipaddress import IPv4Network
 
-from . import services, wire
+from . import internet, services, wire
 from .ip import Packet
 from .reassembly import Receiver
 
@@ -12,6 +12,7 @@ class Endpoint:
         self.settings = settings
         self.cache = {}
         self.pending = {}
+        self.receiver = Receiver(ctx)
         if services.EXPLICIT:
             ctx.use_explicit_arp()
 
@@ -104,6 +105,9 @@ class Endpoint:
             self.drop(str(exc))
 
     def on_timer(self, key):
+        if key.startswith("reasm:"):
+            self.receiver.expire(key)
+            return
         op, pid, ip = key.split(":")
         token = f"{pid}:{ip}"
         port = self.ctx.ports[pid]
@@ -136,7 +140,6 @@ class Host(Endpoint):
         super().__init__(ctx, settings)
         self.pid, = ctx.ports
         self.delivered = set()
-        self.receiver = Receiver(ctx)
 
     def on_start(self):
         if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
@@ -146,9 +149,7 @@ class Host(Endpoint):
                 self.on_timer("warm")
 
     def on_timer(self, key):
-        if key.startswith("reasm:"):
-            self.receiver.expire(key)
-        elif key == "warm":
+        if key == "warm":
             port = self.ctx.ports[self.pid]
             self.transmit(port, port.gateway)
         else:
@@ -168,20 +169,23 @@ class Host(Endpoint):
         if not port.up:
             self.drop("link_down")
             return
-        if ip_bytes > port.mtu and df:
-            self.drop("df_mtu")
-            return
         udp = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, 40000, 9000,
                                   wire.application(packet_id, ip_bytes - 28))
         if udp is None:
             return
         packet = Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df)
-        if ip_bytes <= port.mtu:
-            self.transmit(port, target, packet.encode())
+        action, parts = internet.outgoing(self.ctx, packet, port)
+        if action == "drop":
+            self.drop("ipv4_send_drop")
+            return
+        if action == "need_fragment":
+            self.drop("df_mtu" if df else "need_fragment")
+            return
+        if len(parts) == 1:
+            self.transmit(port, target, parts[0].encode())
             return
 
         # on_send injects at the host's single NIC. No router hop at the source.
-        parts = packet.fragments(port.mtu)
         route = dict(prefix=str(local) if local == remote else "0.0.0.0/0",
                      metric=1, via=None if local == remote else target,
                      portId=port.id, direct=local == remote, updatedMs=self.ctx.now_ms)
@@ -196,12 +200,11 @@ class Host(Endpoint):
         if ip.dst != port.ip:
             self.drop("ipv4_destination")
             return
-        if ip.mf or ip.offset:
-            ip = self.receiver.receive(ip)
-            if ip is None:
-                return
+        ip = self.receiver.receive(ip, port.id)
+        if ip is None:
+            return
         if ip.protocol == 1:
-            self.ctx.emit("ICMP", ip.read_error())
+            internet.receive_error(self.ctx, port, ip)
             return
         if ip.protocol != 17:
             raise wire.FrameError("unsupported_ipv4")
