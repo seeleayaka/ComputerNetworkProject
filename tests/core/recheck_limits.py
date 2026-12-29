@@ -134,6 +134,14 @@ def execute(command, cwd, source, target, expected, env=None):
     return read_json(target, result=True)
 
 
+def portable_env():
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")
+           and k.upper() != "VIRTUAL_ENV"}
+    if os.name == "nt":
+        env["PATH"] = os.pathsep.join([str(Path(env["SYSTEMROOT"]) / "System32"), env["SYSTEMROOT"]])
+    return env
+
+
 def main():
     parser = argparse.ArgumentParser(description="校验满配拓扑、断线、超限及失败后重跑")
     parser.add_argument("--trusted-local", action="store_true", required=True)
@@ -147,10 +155,7 @@ def main():
     if args.exe:
         exe = args.exe.resolve()
         require(read_json(exe.parent / "scenarios/standard.library.json") == library, "解压版标准库不一致")
-        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")
-               and k.upper() != "VIRTUAL_ENV"}
-        if os.name == "nt":
-            env["PATH"] = os.pathsep.join([str(Path(env["SYSTEMROOT"]) / "System32"), env["SYSTEMROOT"]])
+        env = portable_env()
     rows = {}
     for name, project, expected in cases(capacity(library)):
         source = out / f"{name}.project.json"

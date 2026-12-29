@@ -1,0 +1,155 @@
+"""Opt-in Windows package check against reviewed, previously verified recordings."""
+import argparse
+from contextlib import contextmanager
+from copy import deepcopy
+import json
+from pathlib import Path
+import socket
+import subprocess
+from time import monotonic, sleep
+
+from netsim.integration import _results
+from netsim.service import app
+from netsim.wire import LIMITS
+from netsim.wire.files import read_json
+from tests.core.recheck_limits import portable_env
+from tests.core.recheck_roles import require
+from tests.core.test_service import get, protocol_test, read, session
+
+
+@contextmanager
+def desktop(exe, work):
+    with socket.socket() as probe:
+        probe.bind((app.HOST, app.PORT))  # Never reuse an existing service.
+    with subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, cwd=work,
+                          env=portable_env(), creationflags=subprocess.CREATE_NO_WINDOW) as server:
+        try:
+            server.stdin.write(b"Y\n")
+            server.stdin.flush()
+            deadline = monotonic() + 15
+            while True:
+                require(server.poll() is None and monotonic() < deadline, "集成包未能启动")
+                try:
+                    health = get("/api/v1/health")
+                    break
+                except OSError:
+                    sleep(0.1)
+            require(server.poll() is None and health == dict(v=1, status="ready", build="protocols-v1"),
+                    "未启动预期的本机协议服务")
+            yield
+        finally:
+            if server.poll() is None:
+                server.terminate()
+            server.wait(timeout=10)
+
+
+def expect(ws, key, tag):
+    response = read(ws, timeout=30)
+    require(response["runId"] == key and response["type"] == tag,
+            f"{key} 预期 {tag}，实际 {response['runId']} {response['type']}")
+    return response["payload"]
+
+
+def request(ws, key, **payload):
+    trial = "case" in payload
+    tag = "protocol.test" if trial else "run.start"
+    ws.send(json.dumps(dict(v=1, type=tag, runId=key, payload=dict(trusted=True, **payload)),
+                       ensure_ascii=False, separators=(",", ":")))
+    expect(ws, key, "run.accepted")
+    return expect(ws, key, "protocol.completed" if trial else "run.completed")
+
+
+def callbacks(ws, source):
+    library = read_json(source / "scenarios/standard.library.json")
+    require(get("/api/v1/protocols/standard") == library, "打包的协议库与源码不符")
+    vectors = read_json(source / "contracts/v1/protocols/callback-cases.json")["cases"]
+    require(len(vectors) == 17, "缺少标准回调算例")
+    corrupt = set()
+    for i, vector in enumerate(vectors):
+        case = vector["case"]
+        actual = request(ws, f"trial-{i}", protocols=library, case=case)["result"]
+        # Reason text is chosen by each implementation. Compare all other fields.
+        expected = dict(vector["result"], reason=actual["reason"])
+        require(actual == expected, f"{case['protocol']} {case['callback']} 输出不符")
+        if case["callback"] == "on_decode":
+            bad = deepcopy(case)
+            raw = bytearray.fromhex(bad["inputs"]["raw"])
+            raw[len(raw) // 2] ^= 1
+            bad["inputs"]["raw"] = raw.hex()
+            reply = request(ws, f"corrupt-{i}", protocols=library, case=bad)["result"]
+            require(reply["action"] == "drop" and reply["payload"] is None, "损坏帧被错误接收")
+            corrupt.add(case["protocol"])
+    require(corrupt == {"ethernet", "ppp", "udp"}, "损坏输入覆盖不足")
+    print("标准回调 17/17，损坏输入 3/3", flush=True)
+
+
+def recover(ws):
+    def slow(key):
+        msg = protocol_test(key)
+        lib = msg["payload"]["protocols"]
+        lib["roles"]["arp"]["responder"] = "quiet-v1"
+        program = next(p for p in lib["programs"] if p["id"] == "quiet-v1")
+        program["source"] = ("class Program:\n"
+                             "    def on_request(self, local_ip, sender_ip, sender_mac, now_ms):\n"
+                             "        import time\n        time.sleep(60)\n")
+        ws.send(json.dumps(msg))
+        expect(ws, key, "run.accepted")
+
+    start = monotonic()
+    slow("slow")
+    error = expect(ws, "slow", "run.error")
+    require(error["code"] == "TIMEOUT" and monotonic() - start >= LIMITS["timeoutMs"] / 1000 - 0.1,
+            "未按实际时限中止程序")
+    for i in range(3):
+        key = f"cancel-{i}"
+        slow(key)
+        ws.send(json.dumps(protocol_test(f"overlap-{i}")))
+        require(expect(ws, f"overlap-{i}", "run.error")["code"] == "BUSY", "并发限制失效")
+        ws.send(json.dumps(app.message("run.cancel", key)))
+        expect(ws, key, "run.cancelled")
+        require(get("/api/v1/health")["status"] == "ready", "取消后未释放服务")
+    ws.send(json.dumps(protocol_test("retry")))
+    expect(ws, "retry", "run.accepted")
+    require(expect(ws, "retry", "protocol.completed")["result"]["action"] == "reply", "同连接重跑失败")
+    slow("disconnect")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="使用本机 8792 端口复测已审阅的 Windows 集成包")
+    parser.add_argument("--trusted-local", action="store_true", required=True)
+    parser.add_argument("--run", type=Path, required=True, help="含 manifest.json 的联调目录")
+    parser.add_argument("--exe", type=Path, help="另行解压的同版 NetworkLab.exe")
+    args = parser.parse_args()
+    work = args.run.resolve()
+    manifest = read_json(work / "manifest.json")
+    require(manifest.get("recordingsStatus") == "verified" and "B" in manifest["included"],
+            "需要已完成回放核对的三方联调结果")
+    exe = args.exe.resolve() if args.exe else work / "unpacked/NetworkLab-Integration/可直接运行程序/NetworkLab.exe"
+    with desktop(exe, work):
+        with session() as ws:
+            callbacks(ws, work / "src")
+            recover(ws)
+        deadline = monotonic() + 5
+        while get("/api/v1/health")["status"] != "ready":
+            require(monotonic() < deadline, "断开连接未释放服务")
+            sleep(0.05)
+        print("超时、并发拒绝、三次取消、同连接重跑及断开释放通过", flush=True)
+        count = events = 0
+        with session() as ws:
+            for group, field in (("source-results", "cases"), ("source-roles", "roleCases")):
+                folder = work / group
+                cases = _results(folder)
+                require(cases.keys() == manifest[field].keys(), "回放清单与文件不一致")
+                for name in cases:
+                    project = read_json(folder / f"{name}.project.json")
+                    expected = read_json(folder / f"{name}.json", result=True)["payload"]
+                    actual = request(ws, f"run-{count}", project=project)
+                    require(actual == expected, f"{group}/{name} WebSocket 与源码回放不同")
+                    count += 1
+                    events += len(actual["events"])
+        require(count >= 25, "工程回放覆盖不足")
+        print(f"重连后 {count} 组回放、{events} 个事件与源码一致")
+
+
+if __name__ == "__main__":
+    main()

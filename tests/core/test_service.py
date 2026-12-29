@@ -14,7 +14,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
 from netsim.service import app
-from netsim.wire import validate_message
+from netsim.wire import LIMITS, validate_message
 
 
 @contextmanager
@@ -62,7 +62,7 @@ def read(ws, timeout=4):
 
 def connection(origin):
     return connect("ws://" + app.AUTHORITY + "/api/v1/ws", origin=origin,
-                   proxy=None, open_timeout=4, close_timeout=2)
+                   proxy=None, open_timeout=4, close_timeout=2, max_size=LIMITS["maxResultBytes"])
 
 
 @contextmanager
