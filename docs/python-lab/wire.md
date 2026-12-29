@@ -55,6 +55,8 @@ D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，
 
 单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板只供同源读取。服务不提供远程文件执行地址。
 
+**标准库**通过 `GET /api/v1/protocols/standard` 返回已校验的 `scenarios/standard.library.json`，缺失或无效返回 404。只读操作不执行程序。无拓扑的 `protocol.test` 和 `protocol.completed` 见[独立试运行](protocols.md)。
+
 **C 的可选场景**由 `GET /api/v1/scenarios` 列出。例如，安装了 `scenarios/direct.project.json` 时会返回以下内容。
 
 ```json

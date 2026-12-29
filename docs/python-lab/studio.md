@@ -60,6 +60,8 @@ B 将前端构建文件留在 `studio/` 内。建议用 `project.js` 管草稿�
 4. 标明哪些角色可以运行，哪些仍需协议栈接入。所有源码、用户理由和异常均按纯文本显示。程序变化后撤销信任。导入、重开、连接和选择程序都不得执行代码。
 5. 按[多模块联调 M01–M06](module-tests.md)实测。只换应答版本时，画布位置、连线、IP、流量、其他程序和角色选择必须保持原样。
 
+前端解析入口分别在 `contract.js` 的 `checkDraft`、`project.js` 的 `bound` 与 `sourceKey`、`replay.js` 的 `verify`。对交换机和 RIP，优先按全局 `roles.bridge.forward` 和 `roles.rip.receive` 选择程序，保留显式 null。只有未指定时才回退到旧设备槽。加载和切换模板只读取数据。
+
 ## 4. 一次运行的边界
 
 工作台分开保存可编辑工程、提交时冻结的工程和最近成功的结果。WebSocket 消息采用 `{v:1,type,runId,payload}`。断开后端时允许编辑、保存和回看已有结果，禁用运行并提供重连。连接恢复后不自动重发。

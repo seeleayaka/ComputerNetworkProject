@@ -8,7 +8,8 @@
 
 - B 先读 `protocol-catalog.json`，遍历 `protocols[协议][角色][]`，按 `inputs` 顺序生成方法签名，显示 `outputs`、`actions` 和可选方法标记 `optional`。同样的数据由本机 `GET /api/v1/protocols` 提供。离线样例不依赖服务器。
 - C 在 Python 中用 `netsim.api.check_protocol(实例, 协议, 角色, 回调名, **输入快照)` 做单测。参数名和返回字段与目录完全一致。内置实现与改写程序应使用同一组测试输入。
-- 目录中 `coreRoles` 为 A 接入的四个角色。其余角色有确定的接口和独立测试路径，整网运行要等 C 的对应服务声明支持。旧的标准协议仍能运行。B 应明确区分“可编辑、可单测”和“当前栈可运行”。没有声明支持时禁止静默切回标准实现。
+- 目录中 `coreRoles` 只标出内核原有的四个角色。A `4ddfa82` 配 C `b9ca881` 的 `protocols-v1` 栈已接入全部 16 个角色。只提供 D1 样例时不能执行程序，省略 `--stack protocols` 的同网段联调模式无法运行完整库。未接入的服务拒绝所选角色。
+- 空画布通过 `GET /api/v1/protocols/standard` 读取[标准库](https://github.com/seeleayaka/ComputerNetworkProject/blob/b9ca8812ddbb0150c1f141d10cb2f14d2bdf26cc/scenarios/standard.library.json)，本地也可直接打开 `scenarios/standard.library.json`。缺少有效库时接口返回 404。完整示例在 `scenarios/programmable.project.json`。两份文件由 C 的 `scenarios/build.py` 从相同模板生成。
 
 ### 可以直接拿来联调的数据
 
@@ -102,7 +103,9 @@ B 沿用已握手的同源 WebSocket。发送 `type=protocol.test`，payload 包
 
 ### C 接入与 B 回放
 
-C 在 `register_devices(registry, settings)` 里仅为已接通的额外角色调用 `registry.support("rip", "send")` 等。处理协议时调用 `ctx.decide("rip", "send", "on_advertise", egress=..., neighbor_ip=..., routes=...)`。时间由上下文提供。返回 None 才走默认程序。程序主动返回 skip 或 drop 时执行对应动作。异常直接终止本轮，禁止默认程序补救。内核已处理的角色避免再次调用。
+C 在 `register_devices(registry, settings)` 里用 `registry.support` 声明已接通的角色。程序入口通过 `ctx.decide` 调用。时间由上下文提供。返回 None 才走默认程序。程序主动返回 skip 或 drop 时执行对应动作。异常直接终止本轮。PC 和路由器用 `ctx.use_explicit_arp()` 接管 ARP 分派，先验以太网帧，再调用目标端 ARP，避免重复决策。
+
+整网运行还检查以下约束。以太网解码的 payload 包含线上填充。PPP、以太网和 UDP 不得伪造上层提交的载荷或地址，UDP 同时承载业务与 RIP。RIP 发送侧取得本机可通告的网段，不能重复或虚构前缀。IPv4 可以改变合法的片长和发送顺序，转发 TTL 须减一，分片必须连续覆盖原输入，不能提前交付。ICMP 的 original 为触发差错的 IP 首部和开头至多 8 B 载荷。违反约束报告 `BAD_DECISION` 并定位程序版本。
 
 新决策事件 `PROTOCOL.data` 含 protocol、role、callback、programId、action、reason、outputs。outputs 仅含附加输出，字节为小写十六进制字符串，packets 为字符串列表。关闭应答的 programId 为 null。原有 bridge.forward 与 rip.receive 从 SWITCH、RIP_RX.entries 读取版本和动作，不重复计数。决策说明“程序选择什么”，实际发送、到达和交付分别以 TX、RX、DELIVER 为准。用户文字按纯文本显示。记录用 runId 和 seq 定位，按 traceId 和 parentSeq 追溯。
 

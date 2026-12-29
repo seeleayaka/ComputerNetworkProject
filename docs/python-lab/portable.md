@@ -27,6 +27,16 @@
 
 ## 从独立协议实验到整网
 
+含完整协议库的版本先读 `scenarios/standard.library.json`，它与五报工程内嵌的程序相同。审阅后可先单独试运行，再运行五报实验，预期结果见 `源程序/docs/python-lab/module-tests.md`。以下命令在“可直接运行程序”中执行。
+
+```powershell
+.\NetworkLab.exe protocol --library scenarios/standard.library.json --test examples/protocols/request.case.json --trusted-local
+.\NetworkLab.exe run scenarios/programmable.project.json --stack protocols --trusted-local --output five.json
+.\NetworkLab.exe report five.json --project scenarios/programmable.project.json --csv five.csv
+```
+
+预期 3 报成功、2 报分别触发 TTL 耗尽和 DF 超限，共生成 3 片。源码版执行同样命令时将程序名换为 `python -m netsim`，将 `examples/protocols` 换为 `contracts/v1/protocols`。
+
 下面使用含 C 的协议联调包或集成联调包。先单独调用 Python 应答程序，再把同一份库装入两主机工程。两轮只改变应答方的程序选择。
 
 ```powershell

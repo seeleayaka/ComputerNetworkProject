@@ -4,7 +4,7 @@
 
 **开发组从这里同步**　[当前设计](docs/python-lab/README.md) · [协议编程与服务接口](docs/python-lab/protocols.md) · [多模块联调](docs/python-lab/module-tests.md) · [机器可读回调目录](contracts/v1/protocol-catalog.json)
 
-在空画布即可编写协议。独立协议库按角色选择版本，实验运行时按实际报文触发。B 根据输入输出生成编辑器和仪表，C 按服务接口接入标准协议。旧工程继续兼容。
+独立协议库按角色选择版本，实验运行时按实际报文触发。A+C 的完整栈支持 8 种协议、16 个角色、17 个回调。空画布独立编程的后端接口和标准库已可用。网页接入请从[工作台兼容复测](docs/python-lab/studio.md)与[五个原报的完整实验](docs/python-lab/module-tests.md)开始，旧工程继续兼容。
 
 **[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
 

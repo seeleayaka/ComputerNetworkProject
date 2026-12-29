@@ -2,7 +2,7 @@
 
 2026-12-29 · Windows x64 · CPython 3.12.16 · 工程及消息 v1
 
-A 的内核和 C 的设备程序已经在独立目录运行。A 的 `0e18c89` 修正丢包路径，`e39ee96` 增加分片接收统计，`011942e` 修正断链显示、丢片配对和冷 ARP 追踪。C 的首次联调使用 `d49ed34`，协议联调包选用 `549d12b`，增加主机出口分片及双版本复测。两条分支保持独立。这里记录了 A 的联调结果，页面、答辩录屏和 E 的独立验收另行复核。
+A 的内核和 C 的设备程序已经在独立目录运行。A 的 `0e18c89` 修正丢包路径，`e39ee96` 增加分片接收统计，`011942e` 修正断链显示、丢片配对和冷 ARP 追踪。C 从 `549d12b` 继续开发，在 `b9ca881` 提供可脱离拓扑使用的标准库。完整协议栈配 A `4ddfa82` 已通过[25 组实测](module-tests.md)。两条分支保持独立。这里记录了 A 的联调结果，页面、答辩录屏和 E 的独立验收另行复核。
 
 ## 从 Git 提交复测
 
@@ -11,19 +11,19 @@ A 的内核和 C 的设备程序已经在独立目录运行。A 的 `0e18c89` �
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
 & $py -m netsim.integration
-& $py -m netsim.integration --core HEAD --protocols 549d12b --prepare
+& $py -m netsim.integration --core 4ddfa82 --protocols b9ca881 --prepare
 ```
 
-审阅两个提交的程序、场景和测试脚本后，在本地使用相同的提交号执行。若 HEAD 已移动，请用已审阅的 A 提交号替换 HEAD。以下两条命令任选一条。第二条包含第一条的步骤，在 Windows x64 上另行构建压缩包、解压、用其中的程序重跑所有对照，逐组核对工程与完整回放内容，允许外层运行号不同。
+审阅两个提交的程序、场景和测试脚本后，在本地使用相同的提交号执行。复测更新版时，替换为本次已审阅的两个提交号。以下两条命令任选一条。第二条包含第一条的步骤，在 Windows x64 上另行构建压缩包、解压、用其中的程序重跑所有对照，逐组核对工程与完整回放内容，允许外层运行号不同。
 
 ```powershell
-& $py -m netsim.integration --core HEAD --protocols 549d12b --verify --trusted-local
-& $py -m netsim.integration --core HEAD --protocols 549d12b --package --trusted-local
+& $py -m netsim.integration --core 4ddfa82 --protocols b9ca881 --verify --trusted-local
+& $py -m netsim.integration --core 4ddfa82 --protocols b9ca881 --package --trusted-local
 ```
 
 每次导出在 `build/integration-*/` 新建目录。`manifest.json` 记录参与的分支版本、已通过的步骤、每组计数和压缩包相对路径。失败时保留失败阶段，不能以已有压缩包判断成功。`src/` 存选定源码，`source-results/` 和 `source-roles/` 存标准对照和新增角色对照的工程、回放和逐包 CSV，打包模式另有 `unpacked/`、`exe-results/` 和 `exe-roles/`。运行脚本具有当前用户权限。
 
-默认仅检查 A+C。加 `--with-studio --studio origin/lab/studio` 要求纳入 B，缺少入口就停止。审阅前端脚本和依赖后，复测模式会按 `studio/package-lock.json` 从本机 npm 缓存离线安装依赖（如有锁文件），在 `studio` 下执行 `npm test`、`npm run build` 并检查 `dist/index.html`。实际 B 提交到位后再确认构建命令。构建成功仍需在浏览器验证从空白搭网、改程序、回退和重开。
+默认仅检查 A+C。加 `--with-studio --studio origin/lab/studio` 要求纳入 B，缺少入口就停止。审阅前端脚本和依赖后，复测模式会按 `studio/package-lock.json` 从本机 npm 缓存离线安装依赖（如有锁文件），在 `studio` 下执行 `npm test`、`npm run build` 并检查 `dist/index.html`。B `aa99946` 的旧回放验证通过，完整库工程还需按[工作台复测步骤](studio.md)接入。构建成功仍需在浏览器验证从空白搭网、改程序、回退和重开。
 
 ## 双网段的物理参数对照
 

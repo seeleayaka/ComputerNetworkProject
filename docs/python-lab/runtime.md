@@ -12,7 +12,7 @@
 | 改某个出口的 MTU | 工程中指定设备的 `ports[].mtu` | 主机和路由器的 IPv4 发送逻辑按出口决定分片或报告错误。交换机只转发二层帧 |
 | 两台交换机用不同转发算法 | 为各自的 `bindings.bridge` 选择程序版本 | `on_frame` 接收入口、帧头、在线口、MAC 表和时刻，返回是否学习、出口列表和理由 |
 | 两台路由器采用不同路由更新策略 | 为各自的 `bindings.rip` 选择程序版本 | `on_entry` 接收入口、邻居、通告、当前路由和时刻，返回动作、度量和理由 |
-| 改 ARP、PPP、IPv4、ICMP、UDP 或 RIP 的报文和定时器实现 | 联合源码的 `protocols/`，由 `register_devices` 装配 | 新实验在独立协议库选角色。尚未声明支持的回调由 C 按协议接入 |
+| 改 ARP、PPP、IPv4、ICMP、UDP、以太网、交换或 RIP 程序 | 标准库 `scenarios/standard.library.json`，独立选择协议及角色 | 完整栈支持 17 个回调，由真实输入决定调用时刻。设备计时与队列由栈和内核维护 |
 | 看过去某一刻的端口、状态表或决策 | [设备检查器](../../netsim/hardware/observe.py)读取回放 | 观察器按事件序号恢复状态，回退不会再次执行协议 |
 
 [PC](../../contracts/v1/devices/host.json)、[交换机](../../contracts/v1/devices/switch.json)、[路由器](../../contracts/v1/devices/router.json)各有一份设备描述，分别列出物理属性、协议、程序槽、状态表和事件。[链路](../../contracts/v1/link.json)另列。用 `python -m netsim.hardware` 查看完整目录。每轮为每台设备创建独立实例。共用同一份策略源码的设备也有各自的计时器和状态表。
