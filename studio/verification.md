@@ -1,5 +1,51 @@
 # 工作台操作图与复测记录
 
+## 2026-12-29 第二轮业务、复测与组合实验
+
+从 B `335328c` 开始，沿用 `studio` 的构建入口。Windows x64、CPython 3.12.16、Node.js 24.22.3、npm 11.19.1、Edge 150.0.4078.83。仅在 B 忽略的构建目录组装源码，C 固定为 `26c53be`。首轮对接 A `b1e8965`、`2246390`，真实端口和最后三组页面实连使用 `ca5c36c`。另用 A `af50aa8` 重新生成分层回放并复核。以下是 B 的源码自测。解压版由 A 另测，B 没有启动或替换 8792 的服务。
+
+| B 本地提交 | 已复核的内容 |
+| --- | --- |
+| `e2958d7` | 按流选择默认 UDP、自定义端口与可选载荷、Echo 应答。导入保存、单流对照、分方向收片和回退。 |
+| `edbdca2` | 记录输入、程序摘要、定位真实调用，含交换决策与每个 RIP 条目。独立复测对照原值。 |
+| `0f6c435` | 零设备组合实验、四个模板、编辑步骤和嵌套引用、独立文件、实测提取、逐步结果及阻塞。 |
+| `2795717` | 本机 HTTP 与 WebSocket 取页面同一端口。保留文件离线、Node 默认值和原隔离映射。 |
+| `2da9698` | 离线读帧核对回显、重组、ARP 和安装的路由，覆盖 X-08 至 X-13 及 X-15。 |
+| `1ae3363` | 解码角色启用时必须保留跨零点父引用。沿连续 ROUTE 核对 RIP 决策、旧值、下一跳、端口及补丁。UDP 和 Echo 共用分片覆盖校验。两轮分别按游标显示 RTT。 |
+| `51f84bf` | 仅测试入口。当 `--running` 和 `--native-port` 同时指定时，必须提供有效测试端口。未设置、空字符串、49151、65536、非数字和小数均在浏览器启动前拒绝。 |
+
+### 操作和结果
+
+- **构建与回归**　`npm.cmd --prefix studio test` 通过 62/62。四组离线 Edge 测试覆盖空白画布、编辑器回退、协议库、独立时间轴、跨工程比较、导入保护。旧版默认实连和 `--library` 通过，覆盖手搭网络、泛洪、掩码、TTL、MTU、DF、丢片、RIP 拒收与恢复、角色优先级及全部 17 个回调。旧场景按已核对的 `b1e8965 / 335328c / 26c53be` 源码录制复读 17 + 8 组，共 14,942 条事件，CSV 25/25。X-07 截短路径拒绝 109/109。
+- **发包**　[实连用例](../tests/studio/traffic-live.mjs)在真实端口 59465 和 59468 跑过。直连三流共 36 条事件，三份均交付。第 27 条出现 RTT 102 ms，退到第 26 条隐藏。只开启 `quiet` 应答后有 41 条事件、两次回执。双向 MTU 620 的三轮分别交付 5、4、5 份，产生 6、3、6 片。完整往返 RTT 1000 ms，去程和回程各丢第 2 片时，仅相应方向缺少 `[600, 1200)`，回程丢失保留去程交付。
+- **采集**　[采集用例](../tests/studio/capture-live.mjs)核对 1,244 条事件里的 830 次调用、17 个回调。游标前一条不能提取。浏览器复测 ARP、交换、同一通告的两条 RIP 和 IPv4 重组输入，原输入、程序 ID、返回值一致。把 ARP 的目标改成本机后从 `request` 变为 `skip`，可恢复原输入。返回原网络后草稿和游标未改。
+- **组合**　[组合用例](../tests/studio/chain-live.mjs)从空画布访问目录及四个模板。ARP 单变量显示差异，以太网和 PPP 末步还原载荷，乱序 3、1、2 片实际得到 `wait / wait / deliver`。将末步改为引用 `receive1.payload` 会阻塞，引用未来步骤在发送前被拒绝。测试了保存重开、取消重跑和 700 像素宽度。通过 `POST /api/v1/extract` 提取第 3 条 ARP 决策，组合复测无差异。导入、提取、审阅均未自动执行程序。
+- **离线证据**　[分层回放用例](../tests/studio/evidence.mjs)通过 7 份真实输入，含预热延迟 823、824、825 ms，824 ms 组往返 1690 ms。Node 拒绝 24 项篡改。离线 Edge 在整轮文件、原始事件配对两个入口各拒绝 23 次，另拒绝同 ID 替换源码。草稿、基线、游标、整轮文件和 CSV 保留，未发送运行消息。用 A `af50aa8` 重跑分层脚本及 Node 复核得到同一结果。
+- **X 样本**　只读核查 X 三轮的 `damage`、`adjacent` 和 `neighbors`，分别拒绝 11、14、20 份损坏记录。另接受 X 的 24 份正常对照和上述 7 份分层回放。包括明确丢弃而没有回执、未启用以太网解码的真实跨零点。保留解码却清空 ARP 父引用的三份样本均在第 2 条被拒。重组后丢弃仍核对引用，不允许用 ARP 替代收到的 IP 分片。额外的[边界测试](../tests/studio/evidence.test.mjs)验证连续 RIP 更新、乱序 UDP 及重复偏移。X-14 属于服务端 HTTP 参数检查。
+
+### 复测步骤
+
+在已审阅的 A、B、C 组合源码根目录运行。下例用 A 支持 `--port` 的版本，Python 环境需已安装项目锁定的依赖。将环境变量设为实际解释器和未占用的独立端口。未加 `--native-port` 的旧用例仍把无界面浏览器映射到指定测试端口。最后两条命令使用三方联调已有的对应录制目录。
+
+```powershell
+npm.cmd --prefix studio ci
+npm.cmd --prefix studio test
+npm.cmd --prefix studio run test:browser
+$env:STUDIO_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
+$env:STUDIO_TEST_PORT = '59468'
+node tests/studio/live.mjs --traffic --native-port
+node tests/studio/live.mjs --capture --native-port
+node tests/studio/live.mjs --chain --native-port
+node tests/studio/live.mjs --library
+node tests/studio/live.mjs
+& $env:STUDIO_PYTHON -m tests.core.recheck_layers --trusted-local --out ../layers
+node tests/studio/evidence.mjs ../layers --browser
+node tests/studio/recheck.mjs ../source-results
+node tests/studio/recheck.mjs ../source-roles
+```
+
+若 A 的验收脚本已启动专用解压版服务，将 `STUDIO_TEST_PORT` 改为该进程实际监听的 49152 至 65535 内端口，用 `node tests/studio/live.mjs --running --native-port --chain`。该命令不启动也不关闭已有服务。不要在使用非默认端口时省略 `--native-port`。完整操作见 [工作台说明](README.md)。
+
 ## X-07 未分片判失路径核验
 
 2026-12-29，Windows x64，CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。按 [A 的复测要求](https://github.com/seeleayaka/ComputerNetworkProject/blob/8914c811de664189bee6f2f22d834cacaa595ec3/docs/python-lab/x-feedback.md?plain=1#L20-L33)组装 A `8914c81`、[B `d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a84409bf10da93ab2e7b9826fcf7125141261)、C `2435814`。以下为 B 自测。
