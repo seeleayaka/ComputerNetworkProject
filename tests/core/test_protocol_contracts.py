@@ -28,14 +28,15 @@ def read(name="arp"):
 def test_catalog_and_generated_samples_are_reproducible_and_do_not_require_hardware():
     catalog = protocol_catalog()
     assert catalog == json.loads((CONTRACTS / "protocol-catalog.json").read_bytes())
-    assert len(catalog["protocols"]) == 8
+    assert set(catalog["protocols"]) == {"line", "ethernet", "ppp", "bridge", "arp", "ipv4",
+                                         "rip", "icmp", "udp", "dns"}
     for path, content in examples():
         assert path.read_text("utf-8") == content
         data = json.loads(content)
         assert validate_library(data).model_dump(exclude_unset=True) == data
         assert not {"nodes", "links", "bindings", "flows"} & data.keys()
     catalog["protocols"].clear()
-    assert len(protocol_catalog()["protocols"]) == 8
+    assert len(protocol_catalog()["protocols"]) == 10
     quiet, standard = read("quiet"), read()
     quiet["roles"]["arp"]["responder"] = "arp-v1"
     assert quiet == standard
@@ -242,7 +243,8 @@ EXTERNAL = [(v["case"]["protocol"], v["case"]["role"], v["case"]) for v in VECTO
 
 @pytest.mark.parametrize("protocol,role,case", EXTERNAL)
 def test_additional_role_signatures_and_no_output_actions(protocol, role, case):
-    spec, = protocol_catalog()["protocols"][protocol][role]
+    spec = next(item for item in protocol_catalog()["protocols"][protocol][role]
+                if item["callback"] == case["callback"])
     name = spec["callback"]
     ref = dict(action=spec["actions"][-1], reason="对照")
     ref.update({key: [] if key in ("entries", "packets") else None for key in spec["outputs"][1:-1]})

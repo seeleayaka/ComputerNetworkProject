@@ -1,6 +1,103 @@
 {
   "v": 1,
   "protocols": {
+    "line": {
+      "send": [
+        {
+          "callback": "on_encode",
+          "inputs": [
+            "payload",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "receive": [
+        {
+          "callback": "on_decode",
+          "inputs": [
+            "raw",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "payload",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "drop"
+          ]
+        }
+      ]
+    },
+    "dns": {
+      "initiator": [
+        {
+          "callback": "on_query",
+          "inputs": [
+            "name",
+            "txid",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        },
+        {
+          "callback": "on_response",
+          "inputs": [
+            "raw",
+            "name",
+            "txid",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "address",
+            "reason"
+          ],
+          "actions": [
+            "accept",
+            "not_found",
+            "ignore"
+          ]
+        }
+      ],
+      "responder": [
+        {
+          "callback": "on_request",
+          "inputs": [
+            "raw",
+            "answer_ip",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "ignore"
+          ]
+        }
+      ]
+    },
     "ethernet": {
       "send": [
         {
@@ -366,6 +463,8 @@
     "arp.initiator",
     "arp.responder",
     "bridge.forward",
+    "line.receive",
+    "line.send",
     "rip.receive"
   ]
 }

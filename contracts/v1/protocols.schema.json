@@ -34,6 +34,19 @@
       "title": "BridgeRoles",
       "type": "object"
     },
+    "DnsRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "DnsRoles",
+      "type": "object"
+    },
     "Id": {
       "not": {
         "enum": [
@@ -94,7 +107,9 @@
             "ppp",
             "ipv4",
             "icmp",
-            "udp"
+            "udp",
+            "line",
+            "dns"
           ],
           "title": "Protocol",
           "type": "string"
@@ -127,6 +142,12 @@
     "Roles": {
       "additionalProperties": false,
       "properties": {
+        "line": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "dns": {
+          "$ref": "#/$defs/DnsRoles"
+        },
         "arp": {
           "$ref": "#/$defs/ArpRoles"
         },

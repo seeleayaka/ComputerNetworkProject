@@ -8,7 +8,7 @@ from .common import (
 )
 
 
-ProtocolName = Literal["arp", "bridge", "rip", "ethernet", "ppp", "ipv4", "icmp", "udp"]
+ProtocolName = Literal["arp", "bridge", "rip", "ethernet", "ppp", "ipv4", "icmp", "udp", "line", "dns"]
 
 
 class ProtocolProgram(Model):
@@ -25,6 +25,11 @@ class ArpRoles(TypedDict, total=False):
     responder: NotRequired[Id | None]
 
 
+class DnsRoles(TypedDict, total=False):
+    initiator: Id
+    responder: Id
+
+
 class BridgeRoles(TypedDict):
     forward: Id
 
@@ -39,6 +44,8 @@ class IpRoles(PairRoles, total=False):
 
 
 class Roles(TypedDict, total=False):
+    line: PairRoles
+    dns: DnsRoles
     arp: ArpRoles
     bridge: BridgeRoles
     rip: PairRoles
@@ -51,7 +58,7 @@ class Roles(TypedDict, total=False):
 
 # A device can *disable* any of its services. The reusable protocol library
 # has no such device configuration, and keeps its original ARP null meaning.
-class DeviceArp(TypedDict, total=False):
+class DeviceEndpoints(TypedDict, total=False):
     initiator: Id | None
     responder: Id | None
 
@@ -70,7 +77,9 @@ class DeviceIp(DevicePair, total=False):
 
 
 class DeviceRoles(TypedDict, total=False):
-    arp: DeviceArp
+    line: DevicePair
+    dns: DeviceEndpoints
+    arp: DeviceEndpoints
     bridge: DeviceBridge
     rip: DevicePair
     ethernet: DevicePair
@@ -81,10 +90,10 @@ class DeviceRoles(TypedDict, total=False):
 
 
 _PAIR = ("send", "receive")
-_LAN = {"ethernet": _PAIR, "arp": ("initiator", "responder"), "udp": _PAIR}
+_LAN = {"line": _PAIR, "ethernet": _PAIR, "arp": ("initiator", "responder"), "udp": _PAIR}
 DEVICE_ROLES = {
-    "host": {**_LAN, "ipv4": _PAIR, "icmp": ("receive",)},
-    "switch": {"ethernet": _PAIR, "bridge": ("forward",)},
+    "host": {**_LAN, "ipv4": _PAIR, "icmp": ("receive",), "dns": ("initiator", "responder")},
+    "switch": {"line": _PAIR, "ethernet": _PAIR, "bridge": ("forward",)},
     "router": {**_LAN, "ipv4": ("send", "forward", "receive"),
                "icmp": _PAIR, "ppp": _PAIR, "rip": _PAIR},
 }

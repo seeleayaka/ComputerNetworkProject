@@ -20,11 +20,13 @@
   },
   "software": {
     "protocols": [
+      "line",
       "ethernet",
       "arp",
       "ipv4",
       "icmp",
-      "udp"
+      "udp",
+      "dns"
     ],
     "slots": []
   },

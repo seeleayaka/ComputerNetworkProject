@@ -59,7 +59,24 @@
       "title": "BridgeRoles",
       "type": "object"
     },
-    "DeviceArp": {
+    "DeviceBridge": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceBridge",
+      "type": "object"
+    },
+    "DeviceEndpoints": {
       "additionalProperties": false,
       "properties": {
         "initiator": {
@@ -83,24 +100,7 @@
           ]
         }
       },
-      "title": "DeviceArp",
-      "type": "object"
-    },
-    "DeviceBridge": {
-      "additionalProperties": false,
-      "properties": {
-        "forward": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Id"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "title": "DeviceBridge",
+      "title": "DeviceEndpoints",
       "type": "object"
     },
     "DeviceIp": {
@@ -170,8 +170,14 @@
     "DeviceRoles": {
       "additionalProperties": false,
       "properties": {
+        "line": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "dns": {
+          "$ref": "#/$defs/DeviceEndpoints"
+        },
         "arp": {
-          "$ref": "#/$defs/DeviceArp"
+          "$ref": "#/$defs/DeviceEndpoints"
         },
         "bridge": {
           "$ref": "#/$defs/DeviceBridge"
@@ -196,6 +202,52 @@
         }
       },
       "title": "DeviceRoles",
+      "type": "object"
+    },
+    "DnsRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "DnsRoles",
+      "type": "object"
+    },
+    "DnsTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "dns",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 63,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "answerIp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "answerIp"
+      ],
+      "title": "DnsTraffic",
       "type": "object"
     },
     "DropOnce": {
@@ -316,6 +368,7 @@
             {
               "discriminator": {
                 "mapping": {
+                  "dns": "#/$defs/DnsTraffic",
                   "echo": "#/$defs/EchoTraffic",
                   "udp": "#/$defs/UdpTraffic"
                 },
@@ -327,6 +380,9 @@
                 },
                 {
                   "$ref": "#/$defs/EchoTraffic"
+                },
+                {
+                  "$ref": "#/$defs/DnsTraffic"
                 }
               ]
             },
@@ -663,7 +719,9 @@
             "ppp",
             "ipv4",
             "icmp",
-            "udp"
+            "udp",
+            "line",
+            "dns"
           ],
           "title": "Protocol",
           "type": "string"
@@ -696,6 +754,12 @@
     "Roles": {
       "additionalProperties": false,
       "properties": {
+        "line": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "dns": {
+          "$ref": "#/$defs/DnsRoles"
+        },
         "arp": {
           "$ref": "#/$defs/ArpRoles"
         },

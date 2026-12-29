@@ -20,6 +20,7 @@
   },
   "software": {
     "protocols": [
+      "line",
       "ethernet",
       "arp",
       "ppp",

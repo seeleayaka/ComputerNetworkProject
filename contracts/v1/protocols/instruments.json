@@ -5,6 +5,7 @@
     "reason": {"label": "决策原因", "view": "text"},
     "src": {"label": "源 MAC", "view": "address"},
     "dst": {"label": "目的 MAC", "view": "address"},
+    "address": {"label": "解析地址", "view": "address"},
     "src_port": {"label": "源端口", "view": "integer"},
     "dst_port": {"label": "目的端口", "view": "integer"},
     "ether_type": {"label": "以太类型", "view": "hex16"},
@@ -35,6 +36,7 @@
     "REASSEMBLED": {"label": "目的端重组", "view": "byte-ranges", "fields": ["ident", "ranges", "payloadBytes", "relatedSeq"]},
     "ICMP": {"label": "差错及回送", "view": "exchange-timeline", "fields": ["type", "code", "phase", "mtu"]},
     "ECHO": {"label": "ICMP 回显与往返时间", "view": "exchange-timeline", "fields": ["phase", "identifier", "sequence", "payloadBytes"]},
+    "DNS": {"label": "DNS 查询与应答", "view": "exchange-timeline", "fields": ["phase", "name", "txid", "address", "raw"]},
     "DROP": {"label": "协议丢弃", "view": "loss-marker", "fields": ["reason"]},
     "DELIVER": {"label": "业务交付", "view": "delivery-counter", "fields": ["dst", "ipBytes"]},
     "LOST": {"label": "原报丢失", "view": "loss-counter", "fields": ["reason"]}

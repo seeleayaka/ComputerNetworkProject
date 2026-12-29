@@ -141,7 +141,7 @@ def test_all_event_kinds_have_a_typed_payload_and_required_fields():
     mapping = schema["discriminator"]["mapping"]
     assert set(mapping) == set(
         "LINK SEND PROTOCOL PROTOCOL_OFF SUBNET TX RX WIRE_DROP ARP SWITCH RIP_TX RIP_RX ROUTE FORWARD "
-        "SPLIT REASSEMBLED ICMP ECHO DROP DELIVER LOST".split()
+        "SPLIT REASSEMBLED ICMP ECHO DNS DROP DELIVER LOST".split()
     )
     for reference in mapping.values():
         record = definitions[reference.split("/")[-1]]

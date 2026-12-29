@@ -379,6 +379,90 @@
         "payload": "00000001596673808d9aa7b4c1cedbe8f502",
         "reason": "UDP 校验通过"
       }
+    },
+    {
+      "case": {
+        "protocol": "line",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "payload": "a5",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "9966",
+        "reason": "每位编码为两个电平样值"
+      }
+    },
+    {
+      "case": {
+        "protocol": "line",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": "9966",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "payload": "a5",
+        "reason": "解码得到原比特序列"
+      }
+    },
+    {
+      "case": {
+        "protocol": "dns",
+        "role": "initiator",
+        "callback": "on_query",
+        "inputs": {
+          "name": "lab.test",
+          "txid": 1,
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "000101000001000000000000036c616204746573740000010001",
+        "reason": "查询 A 记录"
+      }
+    },
+    {
+      "case": {
+        "protocol": "dns",
+        "role": "responder",
+        "callback": "on_request",
+        "inputs": {
+          "raw": "000101000001000000000000036c616204746573740000010001",
+          "answer_ip": "192.0.2.7",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "000181800001000100000000036c616204746573740000010001c00c000100010000003c0004c0000207",
+        "reason": "返回 A 记录"
+      }
+    },
+    {
+      "case": {
+        "protocol": "dns",
+        "role": "initiator",
+        "callback": "on_response",
+        "inputs": {
+          "raw": "000181800001000100000000036c616204746573740000010001c00c000100010000003c0004c0000207",
+          "name": "lab.test",
+          "txid": 1,
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "accept",
+        "address": "192.0.2.7",
+        "reason": "事务和问题一致"
+      }
     }
   ]
 }

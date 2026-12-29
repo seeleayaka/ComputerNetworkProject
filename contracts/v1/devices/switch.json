@@ -16,6 +16,7 @@
   },
   "software": {
     "protocols": [
+      "line",
       "ethernet",
       "bridge"
     ],

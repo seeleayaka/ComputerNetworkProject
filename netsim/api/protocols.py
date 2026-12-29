@@ -1,4 +1,5 @@
 """Protocol contracts. No topology, physical device, registry or runner imports."""
+import re
 from collections.abc import Mapping
 from copy import deepcopy
 from types import MappingProxyType
@@ -12,7 +13,20 @@ def _hook(name, inputs, outputs, actions):
                  outputs=["action", *outputs.split(), "reason"], actions=actions.split())]
 
 
+DNS_PATTERN = r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$"
+
 _ROLES = {
+    "line": {
+        "send": _hook("on_encode", "payload", "raw", "send drop"),
+        "receive": _hook("on_decode", "raw", "payload", "accept drop"),
+    },
+    "dns": {
+        "initiator": (
+            _hook("on_query", "name txid", "raw", "send drop")
+            + _hook("on_response", "raw name txid", "address", "accept not_found ignore")
+        ),
+        "responder": _hook("on_request", "raw answer_ip", "raw", "send ignore"),
+    },
     "ethernet": {
         "send": _hook("on_encode", "src dst ether_type payload", "raw", "send drop"),
         "receive": _hook("on_decode", "raw", "src dst ether_type payload", "accept drop"),
@@ -61,6 +75,7 @@ _ROLES = {
 # These callbacks already have an adapter in the core. The other roles must
 # be advertised by the stack at registration before selecting their programs.
 CORE_ROLES = frozenset({("arp", "initiator"), ("arp", "responder"),
+                        ("line", "send"), ("line", "receive"),
                         ("bridge", "forward"), ("rip", "receive")})
 
 
@@ -111,9 +126,14 @@ def _inputs(protocol, values):
             _fields.mac(value)
         elif name in ("src_ip", "dst_ip", "neighbor_ip"):
             _fields.ipv4(value)
+        elif name == "answer_ip" and value is not None:
+            _fields.ipv4(value)
+        elif name == "name":
+            if type(value) is not str or len(value) > 63 or not re.fullmatch(DNS_PATTERN, value):
+                raise ValueError("域名应为 1 到 63 个字符的小写 ASCII 标签")
         elif name in ("type", "code"):
             _fields.integer(value, name, 0, 255)
-        elif name in ("src_port", "dst_port", "ether_type"):
+        elif name in ("src_port", "dst_port", "ether_type", "txid"):
             _fields.integer(value, name, 0, 65535)
         elif name in ("raw", "payload", "original"):
             if type(value) is not bytes:
@@ -179,6 +199,8 @@ def _validate_output(data, spec):
                 raise BadDecision("协议字节字段无效")
         elif name in ("src", "dst"):
             _fields.mac(value)
+        elif name == "address":
+            _fields.ipv4(value)
         else:
             _fields.integer(value, name, 0, 65535)
 

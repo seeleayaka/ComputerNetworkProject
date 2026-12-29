@@ -8,7 +8,7 @@ from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
 from .library import ProtocolName
-from .project import Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
+from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
 Word = Annotated[int, Field(ge=0, le=65535)]
@@ -200,7 +200,7 @@ class ProtocolDecision(Data):
             if (self.programId is not None or not self.inputs
                     or (self.protocol, self.role) in (("bridge", "forward"), ("rip", "receive"))):
                 raise ValueError("内置处理应记录真实输入，不使用程序版本")
-        elif self.programId is None and (self.callback, self.action) != ("on_request", "ignore"):
+        elif self.programId is None and (self.protocol, self.callback, self.action) != ("arp", "on_request", "ignore"):
             raise ValueError("仅关闭 ARP 应答可省略程序版本")
         return self
 
@@ -290,6 +290,14 @@ class Icmp(Data):
     mtu: Mtu | None
 
 
+class Dns(Data):
+    phase: Literal["query", "received", "reply", "returned", "ignored"]
+    name: DnsName
+    txid: Word
+    address: IPv4 | None
+    raw: Hex
+
+
 class Echo(Data):
     phase: Literal["request", "received", "reply", "ignored", "returned"]
     identifier: Word
@@ -335,6 +343,7 @@ Event = Annotated[
     | Record[Literal["REASSEMBLED"], Reassembled]
     | Record[Literal["ICMP"], Icmp]
     | Record[Literal["ECHO"], Echo]
+    | Record[Literal["DNS"], Dns]
     | Record[Literal["DROP", "LOST"], Reason]
     | Record[Literal["DELIVER"], Deliver],
     Field(discriminator="kind"),

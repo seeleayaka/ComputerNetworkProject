@@ -96,7 +96,7 @@ class Replay:
             )
         if kind == "SPLIT":
             trace = replace(trace, split=seq)
-        if kind == "ECHO" and data["phase"] == "reply":
+        if kind in ("ECHO", "DNS") and data["phase"] == "reply":
             trace = replace(trace, control=True, returning=True, split=None)
         elif kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
             trace = replace(trace, control=True, returning=False, split=None)

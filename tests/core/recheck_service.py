@@ -128,6 +128,7 @@ def callbacks(ws, source):
     library = read_json(source / "scenarios/standard.library.json")
     require(get("/api/v1/protocols/standard") == library, "打包的协议库与源码不符")
     vectors = read_json(source / "contracts/v1/protocols/callback-cases.json")["cases"]
+    vectors = [v for v in vectors if v["case"]["protocol"] in library["roles"]]
     require(len(vectors) == 17, "缺少标准回调算例")
     corrupt = set()
     for i, vector in enumerate(vectors):

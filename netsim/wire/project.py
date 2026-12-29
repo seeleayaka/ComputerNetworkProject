@@ -4,6 +4,8 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import Field, FiniteFloat, NonNegativeInt, PositiveInt, ValidationError
 
+from netsim.api.protocols import DNS_PATTERN
+
 from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, IPv4, Mac, Model, Text, Version, WireError,
     check_size, model_error,
@@ -77,7 +79,16 @@ class EchoTraffic(TypedDict):
     reply: bool
 
 
-Traffic = Annotated[UdpTraffic | EchoTraffic, Field(discriminator="kind")]
+DnsName = Annotated[str, Field(max_length=63, pattern=DNS_PATTERN)]
+
+
+class DnsTraffic(TypedDict):
+    kind: Literal["dns"]
+    name: DnsName
+    answerIp: IPv4 | None
+
+
+Traffic = Annotated[UdpTraffic | EchoTraffic | DnsTraffic, Field(discriminator="kind")]
 
 
 class Flow(Model):
@@ -231,6 +242,8 @@ def check_project(project: Project, *, for_run: bool):
 
     for i, flow in enumerate(project.flows):
         traffic = flow.traffic
+        if traffic and traffic["kind"] == "dns" and flow.ipBytes != 46 + len(traffic["name"]):
+            raise WireError(f"/flows/{i}/ipBytes", "DNS 查询的 IP 总长应为 46 B 加上域名字符数")
         if traffic and traffic["kind"] == "udp" and "payload" in traffic:
             if len(traffic["payload"]) != (flow.ipBytes - 28) * 2:
                 raise WireError(f"/flows/{i}/traffic/payload", "UDP 载荷字节数应为 IP 总长减去 28 B")

@@ -17,7 +17,7 @@ from .protocols import CORE_ROLES, callbacks
 DeviceType = Literal["host", "switch", "router"]
 EventKind = Literal[
     "SUBNET", "ARP", "SWITCH", "RIP_TX", "RIP_RX", "ROUTE", "FORWARD", "SPLIT",
-    "REASSEMBLED", "ICMP", "ECHO", "DROP", "DELIVER",
+    "REASSEMBLED", "ICMP", "ECHO", "DNS", "DROP", "DELIVER",
 ]
 type Bindings = Mapping[str, BridgeProgram | RipProgram]
 
@@ -68,7 +68,7 @@ class DeviceContext(Protocol):
     @property
     def ports(self) -> Mapping[str, Port]: ...
     @property
-    def traffic(self) -> Mapping[str, str | int | bool] | None: ...
+    def traffic(self) -> Mapping[str, str | int | bool | None] | None: ...
     @property
     def capture_builtins(self) -> bool: ...
 
@@ -199,9 +199,17 @@ class Registry:
     def supports_device_roles(self) -> bool:
         return self._device_roles
 
+    def support_dns(self) -> None:
+        """Advertise DNS traffic and its two services as one stack capability."""
+        if "dns" in self._traffic or any(p == "dns" for p, _ in self._supported):
+            raise ValueError("DNS 服务已经注册")
+        self.support_traffic("dns")
+        self.support("dns", "initiator")
+        self.support("dns", "responder")
+
     def support_traffic(self, kind: str) -> None:
         """Opt in explicitly so an older stack cannot silently send legacy UDP."""
-        if kind not in ("udp", "echo") or kind in self._traffic:
+        if kind not in ("udp", "echo", "dns") or kind in self._traffic:
             raise ValueError("业务类型未知或重复注册")
         self._traffic.add(kind)
 
