@@ -1,0 +1,213 @@
+"""Development-only rehearsal from committed files. Never fetch, switch or merge."""
+import argparse
+import csv
+from io import BytesIO
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from tempfile import mkdtemp
+from zipfile import BadZipFile, ZipFile
+
+from netsim.report import compare, packet_csv, report
+from netsim.wire.files import read_json
+
+ROOT = Path(__file__).resolve().parents[1]
+OWNED = {
+    "A": ("netsim", "contracts/v1", "tests/core", "docs/python-lab", "requirements-dev.lock"),
+    "C": ("protocols", "scenarios", "tests/protocols"),
+    "B": ("studio", "tests/studio"),
+}
+REQUIRED = {
+    "A": ("netsim/__main__.py", "contracts/v1/project.schema.json", "tests/core/test_hardware.py",
+          "docs/python-lab/source.md", "requirements-dev.lock"),
+    "C": ("protocols/__init__.py", "tests/protocols/recheck.py"),
+    "B": ("studio/package.json",),
+}
+
+
+def _git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, timeout=60).stdout
+
+
+def snapshot(root, role, ref):
+    """Resolve a moving name only once, even if a fetch occurs during the run."""
+    try:
+        commit = _git(root, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
+    except subprocess.CalledProcessError:
+        return dict(commit=None, paths=[], missing=["本地没有该提交"])
+    tree = _git(root, "ls-tree", "-rz", "--name-only", commit, "--", *OWNED[role])
+    files = set(tree.decode().split("\0"))
+    paths = [p for p in OWNED[role] if p in files or any(f.startswith(p + "/") for f in files)]
+    missing = [name for name in REQUIRED[role] if name not in files]
+    if role == "C" and not any(f.startswith("scenarios/") and f.endswith(".project.json") for f in files):
+        missing.append("scenarios/*.project.json")
+    return dict(commit=commit, paths=paths, missing=missing)
+
+
+def _unpack(archive, destination):
+    """Only create ordinary files under the new directory, including on Windows."""
+    with ZipFile(archive) as z:
+        for entry in z.infolist():
+            parts = entry.filename.rstrip("/").split("/")
+            if (stat.S_ISLNK(entry.external_attr >> 16) or entry.orig_filename != entry.filename
+                    or "\\" in entry.filename
+                    or any(p in {"", ".", ".."} or p.lower() == ".git" or ":" in p
+                           or p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved() for p in parts)):
+                raise ValueError(f"不支持的归档路径 {entry.filename!r}")
+            if not entry.is_dir():
+                path = destination.joinpath(*parts)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(entry) as source, path.open("xb") as target:
+                    shutil.copyfileobj(source, target)
+
+
+def _results(folder):
+    with (folder / "summary.csv").open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    cases = {}
+    for row in rows:
+        name = row.get("case") or ""
+        if not re.fullmatch("[A-Za-z0-9_-]+", name) or name in cases:
+            raise ValueError("复测场景名无效或重复")
+        cases[name] = row
+    if not cases:
+        raise ValueError("没有复测结果")
+    return cases
+
+
+def _check_row(name, row, run, counts):
+    if (row.get("runId") != run["runId"] or any(str(v) != row.get(k) for k, v in counts.items())):
+        raise ValueError(f"{name} 复测清单与回放不符")
+
+
+def audit(source, portable=None):
+    """Check replay against wiring, timing, selected programs and the independent run."""
+    rows = _results(source)
+    exe_rows = _results(portable) if portable is not None else None
+    if exe_rows is not None and rows.keys() != exe_rows.keys():
+        raise ValueError("源码与程序包的复测场景不同")
+    summaries = {}
+    for name, row in rows.items():
+        project = read_json(source / f"{name}.project.json")
+        run = read_json(source / f"{name}.json", result=True)
+        summary = report(run, project=project)
+        metrics = summary["metrics"]
+        counts = {k: metrics[k] for k in ("sent", "delivered", "lost", "fragments")}
+        if summary["build"] != "protocols-v1" or metrics != run["payload"]["metrics"] or metrics["pending"]:
+            raise ValueError(f"{name} 需要完整的协议运行结果")
+        _check_row(name, row, run, counts)
+        if portable is not None:
+            if read_json(portable / f"{name}.project.json") != project:
+                raise ValueError(f"{name} 两版工程输入不同")
+            other = read_json(portable / f"{name}.json", result=True)
+            diff = compare(run, other)
+            _check_row(name, exe_rows[name], other, counts)
+            if not diff["equal"] or run["payload"] != other["payload"]:
+                raise ValueError(f"{name} 两版回放不同，首处差异 {diff['path']}")
+        (source / f"{name}.packets.csv").write_bytes(packet_csv(summary))
+        summaries[name] = dict(**counts, events=len(run["payload"]["events"]))
+    return summaries
+
+
+def _verify(work, manifest, package):
+    src = work / "src"
+    env = dict(os.environ, PYTHONUTF8="1")
+    for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONOPTIMIZE"):
+        env.pop(key, None)
+
+    def run(label, *cmd):
+        manifest["step"] = label
+        print(f"\n{label}", flush=True)
+        subprocess.run(cmd, cwd=src, env=env, check=True)
+        manifest["passed"].append(label)
+
+    py = (sys.executable, "-m")
+    run("v1 样例", *py, "netsim.wire", "--check")
+    run("内核与协议测试", *py, "pytest", "-q", "tests/core", "tests/protocols", "--tb=short")
+    if (src / "tests/protocols/review_core.py").is_file():
+        run("断链及丢片配对", *py, "tests.protocols.review_core", "--trusted-local")
+    recheck = (*py, "tests.protocols.recheck", "--trusted-local")
+    source = work / "source-results"
+    run("协议对照", *recheck, "--out", source)
+    studio = "B" in manifest["included"]
+    if studio:
+        npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+        if not npm:
+            raise ValueError("前端测试需要 npm")
+        prefix = (npm, "--prefix", "studio")
+        if (src / "studio/package-lock.json").is_file():
+            run("离线安装前端依赖", *prefix, "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund")
+        run("前端测试", *prefix, "test")
+        run("前端构建", *prefix, "run", "build")
+        if not (src / "studio/dist/index.html").is_file():
+            raise ValueError("缺少构建产物 studio/dist/index.html")
+    portable = None
+    if package:
+        run("Windows 打包", *py, "netsim.package", "--integrated" if studio else "--with-protocols")
+        label = "NetworkLab-Integration" if studio else "NetworkLab-Protocols"
+        archive, = (src / "dist").glob(f"portable-*/{label}.zip")
+        manifest["archive"] = archive.relative_to(work).as_posix()
+        _unpack(archive, work / "unpacked")
+        exe = work / "unpacked" / label / "可直接运行程序/NetworkLab.exe"
+        portable = work / "exe-results"
+        run("解压版协议对照", *recheck, "--exe", exe, "--out", portable)
+    manifest["step"] = "工程与回放核对"
+    manifest["cases"] = audit(source, portable)
+    manifest["passed"].append(manifest["step"])
+
+
+def main(argv=None, *, root=ROOT):
+    parser = argparse.ArgumentParser(description="按本地 Git 提交组装，默认只列出版本和缺件", allow_abbrev=False)
+    parser.add_argument("--core", default="HEAD")
+    parser.add_argument("--protocols", default="origin/lab/protocols")
+    parser.add_argument("--studio", default="origin/lab/studio")
+    parser.add_argument("--with-studio", action="store_true", help="要求包含 B，缺少时停止")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--prepare", action="store_true", help="只导出选定版本的源码")
+    action.add_argument("--verify", action="store_true", help="组装并复测")
+    action.add_argument("--package", action="store_true", help="复测并核对 Windows 解压版")
+    parser.add_argument("--trusted-local", action="store_true", help="已审阅选定提交、程序、场景及其脚本")
+    args = parser.parse_args(argv)
+    execute = args.verify or args.package
+    if execute and not args.trusted_local:
+        parser.error("运行前须审阅本地提交并指定 --trusted-local")
+    included = ["A", "C", "B"] if args.with_studio else ["A", "C"]
+    versions = {}
+    for role, ref in (("A", args.core), ("C", args.protocols), ("B", args.studio)):
+        version = versions[role] = snapshot(root, role, ref)
+        missing = "缺少 " + "、".join(version["missing"]) if version["missing"] else "入口齐全"
+        print(role, version["commit"] or ref, missing, "（未纳入）" if role not in included else "")
+    if any(versions[k]["missing"] for k in included):
+        parser.error("所选版本缺件，请核对本地提交")
+    if not (args.prepare or execute):
+        return
+    build = root / "build"
+    build.mkdir(exist_ok=True)
+    work = Path(mkdtemp(prefix="integration-", dir=build))
+    print(f"本轮目录 {work}", flush=True)
+    manifest = dict(included=included, versions=versions, status="failed", step="导出源码", passed=[])
+    try:
+        for role in included:
+            info = versions[role]
+            archive = _git(root, "archive", "--format=zip", info["commit"], "--", *info["paths"])
+            _unpack(BytesIO(archive), work / "src")
+        if execute:
+            _verify(work, manifest, args.package)
+        manifest["status"] = "verified" if execute else "prepared"
+        manifest.pop("step")
+    finally:
+        (work / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    print("+".join(included), manifest["status"], f"共 {len(manifest.get('cases', {}))} 组对照")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, BadZipFile, subprocess.SubprocessError) as error:
+        raise SystemExit(f"联调中止，{error}") from None

@@ -4,7 +4,41 @@
 
 A 的内核和 C 的设备程序已经在独立目录运行。A 的 `0e18c89` 修正丢包路径，`e39ee96` 增加分片接收统计，`011942e` 修正断链显示、丢片配对和冷 ARP 追踪。C 的首次联调使用 `d49ed34`，协议联调包选用 `549d12b`，增加主机出口分片及双版本复测。两条分支保持独立。这里记录了 A 的联调结果，页面、答辩录屏和 E 的独立验收另行复核。
 
-## 复跑
+## 从 Git 提交复测
+
+在 A 的 Git 工作区按[源码说明](source.md)准备 Python 环境。下列命令只读取本地已有的提交和远端跟踪引用，不拉取代码或切换分支。工作区未提交的改动不会进入组合源码。默认列出版本和缺件。先核对完整提交号，再用 `--prepare` 单独导出以供审阅。
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m netsim.integration
+& $py -m netsim.integration --core HEAD --protocols 549d12b --prepare
+```
+
+审阅两个提交的程序、场景和测试脚本后，在本地使用相同的提交号执行。若 HEAD 已移动，请用已审阅的 A 提交号替换 HEAD。以下两条命令任选一条。第二条包含第一条的步骤，在 Windows x64 上另行构建压缩包、解压、用其中的程序重跑所有对照，逐组核对工程与完整回放内容，允许外层运行号不同。
+
+```powershell
+& $py -m netsim.integration --core HEAD --protocols 549d12b --verify --trusted-local
+& $py -m netsim.integration --core HEAD --protocols 549d12b --package --trusted-local
+```
+
+每次导出在 `build/integration-*/` 新建目录。`manifest.json` 记录参与的分支版本、已通过的步骤、每组计数和压缩包相对路径。失败时保留失败阶段，不能以已有压缩包判断成功。`src/` 存选定源码，`source-results/` 存工程、回放和逐包 CSV，打包模式另有 `unpacked/` 和 `exe-results/`。运行脚本具有当前用户权限。
+
+默认仅检查 A+C。加 `--with-studio --studio origin/lab/studio` 要求纳入 B，缺少入口就停止。审阅前端脚本和依赖后，复测模式会按 `studio/package-lock.json` 从本机 npm 缓存离线安装依赖（如有锁文件），在 `studio` 下执行 `npm test`、`npm run build` 并检查 `dist/index.html`。实际 B 提交到位后再确认构建命令。构建成功仍需在浏览器验证从空白搭网、改程序、回退和重开。
+
+## 双网段的物理参数对照
+
+用 A `9d20a4a`、C `549d12b` 的 `scenarios/direct.project.json`，从 PC-A 向 PC-B 发送一份 1500 B 的 IP 数据报，每次从原始工程重开，保留冷 ARP。下表为源码实测，时间从 SEND 到 DELIVER。
+
+| 相对原始工程只改一处 | 交付耗时 | 可从回放核对的现象 |
+| --- | ---: | --- |
+| 基准，1000 kbit/s、单程 50 ms、出口 MTU 1500 B | 660 ms | 第一条线传过两个 64 B 的 ARP 帧和一个 1518 B 的数据帧，分别占用 1、1、13 ms |
+| `PC-A-S1.rateKbps` 改成 100 | 779 ms | 占用时间改为 6、6、122 ms，合计多 119 ms |
+| `PC-A-S1.delayMs` 改成 80 | 750 ms | 三次经过该链路，各多 30 ms，合计多 90 ms |
+| R1 的 `lan2.mtu` 改成 620 B | 655 ms | 生成三个 IP 片，长度 620、620、300 B，经 S2 转发后在 PC-B 重组，原报只交付一次 |
+
+本次分片组快 5 ms，原因可以从最后两段以太网的发帧时间复算。未分片时 1518 B 的帧在两条链路上各占 13 ms。分片后，R1 于 784、790、796 ms 依次开始发送，S2 在 840、846、852 ms 开始转发，最后一片在 905 ms 到达。S2 收齐第一片就能开始转发，后续各片仍在第一条线上传输或传播。该现象取决于本轮时延、速率、逐帧向上取整和排队条件。
+
+## 从联合源码或解压包手动复跑
 
 Windows 版解压后按[可运行版说明](portable.md)执行三轮对照。使用源码时，先按[开发环境](source.md)安装依赖。需要 A 的 `netsim/`、`contracts/` 和 C 的 `protocols/`、`scenarios/` 同级，测试分别在 `tests/core/` 和 `tests/protocols/`。只对已审阅的本地工程和协议包启用执行。
 

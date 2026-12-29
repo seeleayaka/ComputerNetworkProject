@@ -4,7 +4,7 @@
 
 **[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
 
-**[A+C 实测与复现](docs/python-lab/ac.md)**。将 C 的协议、测试和 5 份工程与 A 的内核放在独立目录后，已能运行两侧 LAN、四台路由器、RIP 改道、IPv4 分片重组和单变量对照。可使用 `python -m netsim.package --with-protocols` 构建独立 Windows 协议联调包。B 的工作台另行接入。
+**[设备与协议模块](docs/python-lab/runtime.md)** · **[按提交复测 A+C](docs/python-lab/ac.md)**。运行 `python -m netsim.integration` 查看本地三个分支的提交和缺件。A+C 已能运行两侧 LAN、四台路由器、RIP 改道、IPv4 分片重组和单变量对照。工程可独立替换交换机转发与 RIP 选路两个 Python 策略。B 的工作台另行接入。
 
 在 A 的 `lab/core` 分支，`python -m netsim check PROJECT` 无需执行脚本即可检查三类设备、地址分配、单向 MTU 和定时故障。`report` 和 `compare` 可从已有回放查看逐包 CSV、时段统计和首处差异。真实跨网段协议实验需接入 C 的设备栈，网页由 B 提供。
 

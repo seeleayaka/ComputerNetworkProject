@@ -2,13 +2,13 @@
 
 **课题二 · 网络层工作机制分析　｜　设计基线 v1　｜　五人，三路开发，七天**
 
-**[A 组最新交接](integration.md)** · [A+C 协议实测](ac.md) · [源码环境](source.md) · [Windows 联调包](portable.md)。两组代码已在独立目录运行真实校园网和对照实验。B 的工作台与整套离线验收仍待集成。
+**[模块边界与可替换策略](runtime.md)** · [A 组最新交接](integration.md) · [A+C 协议实测](ac.md) · [源码环境](source.md) · [Windows 联调包](portable.md)。两组代码已在独立目录运行校园网仿真和对照实验。工程目前可替换交换机转发与 RIP 路由更新两个 Python 策略。B 的工作台与整套离线验收仍待集成。
 
 **一台实体电脑，一个网页，首次打开是一张空白画布。** 使用者自己决定放哪几种设备、各放多少台、端口怎么接。可以只连两台主机，也可以搭多路由网络。三主机、双网段和校园网都是可选且可改的示例。首期按单机预算暂定总计最多 32 台设备、48 条链路，各类设备不设固定配比。
 
 在同一页面给设备装入 Python 程序，按下运行后，所有设备沿同一个仿真时钟收发帧。选中一份数据报，就能逐步核对设备读到了什么、执行了哪个决策、改变了哪张表、最终从哪个端口发出。更换一个程序并重跑相同实验，可以直接验证自己的算法。
 
-本方案以 `0d4f708` 的 [JavaScript 工作台](../../workbench/README.md) 为参照。设计基线为 `db0efed`。D1 已发布[公共接口和合成样例](../../contracts/v1/README.md)。A 在 `lab/core` 交付了 [D2 同网段 Python 联调版](d2.md)，可从命令行或本机 WebSocket 运行。网页编辑器、正式协议栈和完整验收由各组继续推进。旧版仍可打开 [workbench/index.html](../../workbench/index.html)。仓库根目录的 index.html 更早，Packet Tracer 工程另作对照。
+本方案以 `0d4f708` 的 [JavaScript 工作台](../../workbench/README.md) 为参照。设计基线为 `db0efed`。D1 已发布[公共接口和合成样例](../../contracts/v1/README.md)。单独检出 `lab/core` 可运行 [D2 同网段 Python 联调版](d2.md)。按[组合源码说明](ac.md)加入 C 的协议实现后，可通过命令行或本机 WebSocket 运行跨网段实验。旧版仍可打开 [workbench/index.html](../../workbench/index.html)。仓库根目录的 index.html 更早，Packet Tracer 工程另作对照。
 
 ## 先做一个能说明问题的实验
 
