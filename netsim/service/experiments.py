@@ -11,6 +11,13 @@ PRESETS = {
     "ethernet": "UDP 经 IPv4 和以太网往返编解码",
     "ppp": "UDP 经 IPv4 和 PPP 往返编解码",
     "fragments": "IPv4 分片按 3、1、2 到达",
+    "line-peer": "物理层 · 曼彻斯特编码和解码",
+    "ethernet-peer": "数据链路层 · 以太网成帧与校验",
+    "ppp-peer": "数据链路层 · PPP 转义和还原",
+    "ipv4-peer": "网络层 · IPv4 经路由器转发",
+    "ipv4-pieces": "网络层 · IPv4 乱序分片重组",
+    "udp-peer": "传输层 · UDP 端口和校验",
+    "dns-peer": "应用层 · DNS 查询和应答",
 }
 
 

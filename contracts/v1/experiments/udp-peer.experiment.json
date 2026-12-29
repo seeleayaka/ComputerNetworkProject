@@ -1,0 +1,56 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "source",
+      "instance": "Source",
+      "case": {
+        "protocol": "udp",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src_ip": "192.0.2.1",
+          "dst_ip": "198.51.100.2",
+          "src_port": 12001,
+          "dst_port": 9000,
+          "payload": "68656c6c6f20343038",
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "peer",
+      "instance": "Peer",
+      "case": {
+        "protocol": "udp",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "src_ip": "192.0.2.1",
+          "dst_ip": "198.51.100.2",
+          "raw": {
+            "$from": "source",
+            "field": "raw"
+          },
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "payload": "68656c6c6f20343038",
+        "dst_port": 9000,
+        "src_port": 12001
+      }
+    }
+  ]
+}

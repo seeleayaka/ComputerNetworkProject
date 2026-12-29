@@ -1,0 +1,146 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "sendIP",
+      "instance": "Source",
+      "case": {
+        "protocol": "ipv4",
+        "role": "send",
+        "callback": "on_send",
+        "inputs": {
+          "header": {
+            "src": "192.0.2.1",
+            "dst": "198.51.100.2",
+            "ttl": 3,
+            "protocol": 253,
+            "ident": 1,
+            "len": 120,
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 0
+          },
+          "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263",
+          "mtu": 68,
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "receive3",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 2,
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 2,
+            "view": "ipv4Payload"
+          },
+          "pieces": [],
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "wait"
+      }
+    },
+    {
+      "id": "receive1",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Payload"
+          },
+          "pieces": [
+            {
+              "$from": "sendIP",
+              "field": "packets",
+              "index": 2,
+              "view": "ipv4Piece"
+            }
+          ],
+          "now_ms": 2
+        }
+      },
+      "expect": {
+        "action": "wait"
+      }
+    },
+    {
+      "id": "receive2",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 1,
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 1,
+            "view": "ipv4Payload"
+          },
+          "pieces": [
+            {
+              "$from": "sendIP",
+              "field": "packets",
+              "index": 2,
+              "view": "ipv4Piece"
+            },
+            {
+              "$from": "sendIP",
+              "field": "packets",
+              "index": 0,
+              "view": "ipv4Piece"
+            }
+          ],
+          "now_ms": 3
+        }
+      },
+      "expect": {
+        "action": "deliver",
+        "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263"
+      }
+    }
+  ]
+}

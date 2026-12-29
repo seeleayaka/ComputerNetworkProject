@@ -1,0 +1,51 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "source",
+      "instance": "Source",
+      "case": {
+        "protocol": "ethernet",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src": "02:00:00:00:00:01",
+          "dst": "02:00:00:00:00:02",
+          "ether_type": 34997,
+          "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d",
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "peer",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ethernet",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": {
+            "$from": "source",
+            "field": "raw"
+          },
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d"
+      }
+    }
+  ]
+}

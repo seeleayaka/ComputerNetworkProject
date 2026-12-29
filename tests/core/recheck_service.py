@@ -83,6 +83,9 @@ def layers(ws, work):
         return
     index = get("/api/v1/experiments")["experiments"]
     names = {"arp", "ethernet", "ppp", "fragments"}
+    if (work / "src/contracts/v1/experiments/line-peer.experiment.json").exists():
+        names.update({"line-peer", "ethernet-peer", "ppp-peer", "ipv4-peer", "ipv4-pieces",
+                      "udp-peer", "dns-peer"})
     require({t["id"] for t in index} >= names, "解压版缺少组合实验模板")
     library = read_json(work / "src/scenarios/standard.library.json")
     for name in sorted(names | {"missing", "modified"}):

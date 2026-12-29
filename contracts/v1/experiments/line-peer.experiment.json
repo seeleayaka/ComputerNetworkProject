@@ -1,0 +1,62 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "line-manchester-v1",
+        "protocol": "line",
+        "name": "曼彻斯特编解码",
+        "revision": 1,
+        "source": "class Program:\n    \"\"\"曼彻斯特编码。最高位先发，0 对应 01，1 对应 10。\"\"\"\n\n    def on_encode(self, payload, now_ms):\n        if not payload:\n            return dict(action=\"drop\", raw=None, reason=\"没有要发送的比特\")\n        signal = bytearray()\n        for octet in payload:\n            levels = 0\n            for shift in range(7, -1, -1):\n                bit = (octet >> shift) & 1\n                levels = (levels << 2) | (2 if bit else 1)\n            signal.extend(levels.to_bytes(2, \"big\"))\n        return dict(action=\"send\", raw=bytes(signal), reason=\"每位编码为两个电平样值\")\n\n    def on_decode(self, raw, now_ms):\n        if not raw or len(raw) % 2:\n            return dict(action=\"drop\", payload=None, reason=\"样值不足一个完整字节\")\n        data = bytearray()\n        for start in range(0, len(raw), 2):\n            levels = int.from_bytes(raw[start:start + 2], \"big\")\n            value = 0\n            for shift in range(14, -1, -2):\n                pair = (levels >> shift) & 3\n                if pair not in (1, 2):\n                    return dict(action=\"drop\", payload=None, reason=\"位中间缺少电平跳变\")\n                value = (value << 1) | (pair >> 1)\n            data.append(value)\n        return dict(action=\"accept\", payload=bytes(data), reason=\"解码得到原比特序列\")\n"
+      }
+    ],
+    "roles": {
+      "line": {
+        "send": "line-manchester-v1",
+        "receive": "line-manchester-v1"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "source",
+      "instance": "Source",
+      "case": {
+        "protocol": "line",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "payload": "a5",
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send",
+        "raw": "9966"
+      }
+    },
+    {
+      "id": "peer",
+      "instance": "Peer",
+      "case": {
+        "protocol": "line",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": {
+            "$from": "source",
+            "field": "raw"
+          },
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "payload": "a5"
+      }
+    }
+  ]
+}

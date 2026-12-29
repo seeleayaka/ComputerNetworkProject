@@ -121,7 +121,9 @@ def check_experiments(command, out):
     folder = ROOT / "contracts/v1/experiments"
     library = ROOT / "scenarios/standard.library.json"
     checks = {}
-    for name in ("arp", "ethernet", "ppp", "fragments", "missing", "modified"):
+    peers = {"line-peer": "line", "ethernet-peer": "ethernet", "ppp-peer": "ppp",
+             "ipv4-peer": "ipv4", "ipv4-pieces": "ipv4", "udp-peer": "udp", "dns-peer": "dns"}
+    for name in ("arp", "ethernet", "ppp", "fragments", "missing", "modified", *peers):
         base = {"missing": "fragments", "modified": "ppp"}.get(name, name)
         experiment = read_json(folder / f"{base}.experiment.json")
         if name == "missing":
@@ -133,7 +135,7 @@ def check_experiments(command, out):
             experiment["steps"][0]["case"]["inputs"]["payload"] = "007e7d00"
         path, result = out / f"{name}.experiment.json", out / f"{name}.steps.json"
         path.write_text(json.dumps(experiment, ensure_ascii=False), "utf-8")
-        args = [] if base == "arp" else ["--library", library]
+        args = [] if experiment["protocols"]["programs"] else ["--library", library]
         subprocess.run([*command, "experiment", path, *args, "--trusted-local", "--output", result],
                        check=True, timeout=45)
         response = read_json(result, result=True)
@@ -152,6 +154,12 @@ def check_experiments(command, out):
             raise ValueError(f"组合实验与固定预期不符 {name}")
         if name == "fragments" and actions != ["send", "wait", "wait", "deliver"]:
             raise ValueError("乱序接收没有按片覆盖区间重组")
+        if name in peers and {s["protocol"] for s in rows} != {peers[name]}:
+            raise ValueError(f"{name} 调用了其他协议")
+        if name == "ipv4-peer" and [r["inputs"]["header"]["ttl"] for r in rows] != [3, 3, 2]:
+            raise ValueError("网络层未使用实际转发输出")
+        if name == "ipv4-pieces" and actions != ["send", "wait", "wait", "deliver"]:
+            raise ValueError("网络层乱序分片重组失败")
         checks[name] = rows
     return checks
 
@@ -184,7 +192,7 @@ def verify(command, out):
                 example = str(event["seq"])
     required = {f"{p}.{role}.{spec['callback']}"
                 for p, roles in protocol_catalog()["protocols"].items()
-                for role, specs in roles.items() for spec in specs}
+                for role, specs in roles.items() if role in library["roles"].get(p, {}) for spec in specs}
     if set(calls) != required or not example:
         raise ValueError(f"整网缺少可复测的协议回调 {sorted(required - calls.keys())}")
 

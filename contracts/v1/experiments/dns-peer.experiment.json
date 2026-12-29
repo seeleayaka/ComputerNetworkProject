@@ -1,0 +1,84 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "dns-a-v1",
+        "protocol": "dns",
+        "name": "DNS 单次 A 查询",
+        "revision": 1,
+        "source": "class Program:\n    \"\"\"一问一答的 DNS A 记录实验，所有数据都来自本次输入。\"\"\"\n\n    def question(self, name):\n        labels = b\"\".join(bytes([len(x)]) + x.encode(\"ascii\") for x in name.split(\".\"))\n        return labels + bytes.fromhex(\"00 0001 0001\")  # 名称结束、A、IN\n\n    def on_query(self, name, txid, now_ms):\n        header = txid.to_bytes(2, \"big\") + bytes.fromhex(\"0100 0001 0000 0000 0000\")\n        return dict(action=\"send\", raw=header + self.question(name), reason=\"查询 A 记录\")\n\n    def on_request(self, raw, answer_ip, now_ms):\n        ignore = dict(action=\"ignore\", raw=None, reason=\"未识别为单个 A 查询\")\n        if raw[2:12] != bytes.fromhex(\"0100 0001 0000 0000 0000\"):\n            return ignore\n        cursor, labels = 12, []\n        while cursor < len(raw) and raw[cursor]:\n            size = raw[cursor]\n            part = raw[cursor + 1:cursor + 1 + size]\n            if (size > 63 or len(part) != size or part.startswith(b\"-\") or part.endswith(b\"-\")\n                    or any(c not in b\"abcdefghijklmnopqrstuvwxyz0123456789-\" for c in part)):\n                return ignore\n            labels.append(part)\n            cursor += size + 1\n        if (not labels or len(b\".\".join(labels)) > 63\n                or raw[cursor:] != bytes.fromhex(\"00 0001 0001\")):\n            return ignore\n        if answer_ip is None:\n            header = raw[:2] + bytes.fromhex(\"8183 0001 0000 0000 0000\")\n            return dict(action=\"send\", raw=header + raw[12:], reason=\"名称不存在\")\n        header = raw[:2] + bytes.fromhex(\"8180 0001 0001 0000 0000\")\n        # 指向问题区名称，A、IN、TTL 60 秒、地址长度 4 字节。\n        record = bytes.fromhex(\"c00c 0001 0001 0000003c 0004\")\n        address = bytes(int(octet) for octet in answer_ip.split(\".\"))\n        return dict(action=\"send\", raw=header + raw[12:] + record + address, reason=\"返回 A 记录\")\n\n    def on_response(self, raw, name, txid, now_ms):\n        ident = txid.to_bytes(2, \"big\")\n        question = self.question(name)\n        if raw == ident + bytes.fromhex(\"8183 0001 0000 0000 0000\") + question:\n            return dict(action=\"not_found\", address=None, reason=\"已确认名称不存在\")\n        success = ident + bytes.fromhex(\"8180 0001 0001 0000 0000\") + question\n        success += bytes.fromhex(\"c00c 0001 0001 0000003c 0004\")\n        if len(raw) == len(success) + 4 and raw.startswith(success):\n            address = \".\".join(str(octet) for octet in raw[-4:])\n            return dict(action=\"accept\", address=address, reason=\"事务和问题一致\")\n        return dict(action=\"ignore\", address=None, reason=\"应答格式或查询不匹配\")\n"
+      }
+    ],
+    "roles": {
+      "dns": {
+        "initiator": "dns-a-v1",
+        "responder": "dns-a-v1"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "query",
+      "instance": "Client",
+      "case": {
+        "protocol": "dns",
+        "role": "initiator",
+        "callback": "on_query",
+        "inputs": {
+          "name": "lab.test",
+          "txid": 1,
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "reply",
+      "instance": "Server",
+      "case": {
+        "protocol": "dns",
+        "role": "responder",
+        "callback": "on_request",
+        "inputs": {
+          "raw": {
+            "$from": "query",
+            "field": "raw"
+          },
+          "answer_ip": "192.0.2.7",
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "check",
+      "instance": "Client",
+      "case": {
+        "protocol": "dns",
+        "role": "initiator",
+        "callback": "on_response",
+        "inputs": {
+          "raw": {
+            "$from": "reply",
+            "field": "raw"
+          },
+          "name": "lab.test",
+          "txid": 1,
+          "now_ms": 2
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "address": "192.0.2.7"
+      }
+    }
+  ]
+}

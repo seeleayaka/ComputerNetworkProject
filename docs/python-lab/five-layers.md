@@ -24,8 +24,8 @@
 | dns.responder | `on_request(raw, answer_ip, now_ms)` | send / ignore，raw |
 | dns.initiator | `on_response(raw, name, txid, now_ms)` | accept / not_found / ignore，address |
 
-- A 在内核接入 line，三类设备均可选，C 不注册 line。比特按字节从高位到低位排列。内置直通，模板包含曼彻斯特编码，0 对应 01，1 对应 10，两采样值表示一个信息位。输出电平样值按位打包，转为十六进制供前端绘图。传输速率仍指信息比特率。TX.frameHex 保留原链路帧，编码样值在 line 事件中，接收解码必须还原实际帧，否则丢弃。此处模拟数字编码与传播，不模拟模拟电路。
-- DNS 仅 PC 可选。C 注册 `support_traffic("dns")` 及 `support("dns", "initiator")`、`support("dns", "responder")`，与旧 A 兼容。C 实现本机协议栈内置 DNS 和调用，上报真实输入输出。A 提供可编辑的等价 DNS 教学模板。name 是 1 到 63 字符的小写 ASCII 域名，含点分隔，标签非空，只用 a-z、数字和连字符，标签首尾不能为连字符。不带末尾点。txid 为 0 到 65535。answer_ip 为 IPv4 字符串或 null，null 表示名称不存在。address 仅 accept 时为 IPv4 字符串。
+- A 在内核接入 line，三类设备均可选，C 不注册 line。比特按字节从高位到低位排列。内置直通，模板包含曼彻斯特编码，0 对应 01，1 对应 10，两采样值表示一个信息位。输出电平样值按位打包，转为十六进制供前端绘图。传输速率仍指信息比特率。TX.frameHex 保留原链路帧，编码样值在 line 事件中，接收解码必须还原实际帧，否则丢弃。此处模拟数字编码与传播，不涉及模拟电路。
+- DNS 仅 PC 可选。C 注册 `Registry.support_dns()`，一次声明业务类型和两端角色，与旧 A 兼容。C 实现本机协议栈内置 DNS 和调用，上报真实输入输出。A 提供可编辑的等价 DNS 教学模板。name 是 1 到 63 字符的小写 ASCII 域名，含点分隔，标签非空，只用 a-z、数字和连字符，标签首尾不能为连字符。不带末尾点。txid 为 0 到 65535。answer_ip 为 IPv4 字符串或 null，null 表示名称不存在。address 仅 accept 时为 IPv4 字符串。
 - 教学子集仅处理一问一答的 IN A。事务 ID 取原报 packetId。查询 flags 0x0100，响应成功 0x8180，名称不存在 0x8183。问题区按标签长度编码。成功响应一条 A 记录，名称压缩指针 c00c，TTL 60 秒，4 字节 IPv4。不存在时保留问题、无答案。不做递归、缓存和外部查询。
 - 业务 `flow.traffic` 支持 `{"kind":"dns","name":"lab.test","answerIp":"192.0.2.7"}`，answerIp 必填可为 null。查询 IP 总长由名称确定为 `46 + len(name)` B。UDP 源端口 49152 + packetId，目的端口 53；应答反向，TTL 64、DF false，响应成功增加 16 B。两向沿同一 traceId，不新建业务原报。查询到达服务端后记一次 DELIVER，应答不重复计数。C 检查 wire 消息与调用一致并限制回复到匹配的请求。接收关闭不交付，服务程序主动忽略已收到的请求允许记交付并记录 ignored。
 - C 用 `ctx.emit("DNS", dict(phase=..., name=..., txid=..., address=..., raw=...))`。raw 为十六进制 DNS 消息（不含 UDP 头），address 为解析出的地址或 null。去程 query → received → DELIVER，随后 reply → returned 或 ignored。ignored 时 raw 为原请求。响应失败可止于 reply。A 识别 reply 为返回控制流，校验阶段、请求和响应与真实网络记录；B 分别呈现查询、交付、响应及往返结果。名称不存在也可成功收到应答。关闭角色、语法和异常保护沿用设备约定。

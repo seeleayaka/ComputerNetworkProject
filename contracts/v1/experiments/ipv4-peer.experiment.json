@@ -1,0 +1,106 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "sendIP",
+      "instance": "Source",
+      "case": {
+        "protocol": "ipv4",
+        "role": "send",
+        "callback": "on_send",
+        "inputs": {
+          "header": {
+            "src": "192.0.2.1",
+            "dst": "198.51.100.2",
+            "ttl": 3,
+            "protocol": 253,
+            "ident": 1,
+            "len": 29,
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 0
+          },
+          "payload": "68656c6c6f20343038",
+          "mtu": 1500,
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "forwardIP",
+      "instance": "Router",
+      "case": {
+        "protocol": "ipv4",
+        "role": "forward",
+        "callback": "on_forward",
+        "inputs": {
+          "ingress": "left",
+          "header": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Payload"
+          },
+          "route": {
+            "prefix": "198.51.100.0/24",
+            "metric": 1,
+            "via": null,
+            "port": "right",
+            "direct": true
+          },
+          "mtu": 1500,
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "acceptIP",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "$from": "forwardIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "forwardIP",
+            "field": "packets",
+            "index": 0,
+            "view": "ipv4Payload"
+          },
+          "pieces": [],
+          "now_ms": 2
+        }
+      },
+      "expect": {
+        "action": "deliver",
+        "payload": "68656c6c6f20343038"
+      }
+    }
+  ]
+}

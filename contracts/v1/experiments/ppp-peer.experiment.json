@@ -1,0 +1,48 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "source",
+      "instance": "Source",
+      "case": {
+        "protocol": "ppp",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "payload": "007e7d111308",
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "peer",
+      "instance": "Peer",
+      "case": {
+        "protocol": "ppp",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": {
+            "$from": "source",
+            "field": "raw"
+          },
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "payload": "007e7d111308"
+      }
+    }
+  ]
+}

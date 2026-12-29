@@ -6,6 +6,20 @@
 
 **从三条路由回到一次调用。** [三前缀工程](three-prefix.project.json)带有一份可读的 RIP 接收程序。它按前缀选择度量，设备本身不绑定脚本。在集成版审阅并运行后，查看 West 从 East 收到的三条 `172.20.20.0/24`、`172.20.21.0/24`、`172.20.22.0/24`。度量应依次为 15、9、6。可任选一条带入独立测试，再提取为组合实验。只换回标准 RIP 接收程序时，三个度量都应是 2。选择事件时以实际前缀和端口定位，加载其他可编程角色后事件序号会变化。
 
+## 按 408 五层做同层实验
+
+在空画布上选择下列模板即可运行。每次只改一项，复跑时看后继输入与上一轮的差异。[五层说明](../../../docs/python-lab/five-layers.md)列出同层实验和整网仪表的边界。
+
+| 层次 | 实验 | 可复查的变化 |
+| --- | --- | --- |
+| 物理层 | [曼彻斯特](line-peer.experiment.json) | 初值 a5 对应 9966。将接收端输入单独改为 0066，首位缺少跳变，解码失败 |
+| 数据链路层 | [以太网](ethernet-peer.experiment.json)、[PPP](ppp-peer.experiment.json) | 以太网短载荷会补齐至 46 B。PPP 试 7e、7d 的转义和还原 |
+| 网络层 | [转发](ipv4-peer.experiment.json)、[乱序分片](ipv4-pieces.experiment.json) | TTL 从 3 改到 1，中间节点停止转发。重组时移除一个已收分片，观察等待 |
+| 传输层 | [UDP](udp-peer.experiment.json) | 只改接收端目的地址，伪首部校验失败 |
+| 应用层 | [DNS](dns-peer.experiment.json) | 将应答地址设为 null，观察名称不存在。只改接收端事务号会忽略应答 |
+
+物理层和应用层模板自带独立 Python 程序。在命令行运行这两个模板时不传 `--library`。其余五个新模板从集成版标准库取程序。引用 `$from` 会把实际输出传给下一步。若手工改为固定值，就可以单测损坏数据。
+
 ## 运行与保存
 
 实验文件只含 `format: "python-lab-experiment"`、`version: 1`、独立协议库 `protocols` 和按执行顺序排列的 `steps`。协议库采用 [v1 的独立结构](../protocols.schema.json)。无需节点、端口接线和工程模板。文件不接受 trusted 字段。查看和检查都不执行 Python，只有明确审核过的库才适合用 `--trusted-local` 运行。
