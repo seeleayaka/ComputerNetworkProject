@@ -445,7 +445,14 @@ root.addEventListener('focusin', e => {
   }
 });
 window.addEventListener('beforeunload', e => {
-  if (ui.draft.dirty || modal.querySelector('.editor')) { e.preventDefault(); e.returnValue = true; }
+  if (ui.draft.dirty || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
+});
+window.addEventListener('pagehide', () => {
+  ui.pause();
+  if (ui.session.status !== 'offline') ui.session.disconnect('已离开实验页面');
+});
+window.addEventListener('pageshow', e => {
+  if (e.persisted && location.origin === SERVICE) ui.connect();
 });
 document.addEventListener('keydown', e => {
   if (modal.open || e.target.closest('input,textarea,select,[contenteditable]') || e.isComposing) return;
