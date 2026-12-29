@@ -1,0 +1,149 @@
+"""Per-interface ARP and LAN transmission shared by hosts and routers."""
+from ipaddress import IPv4Network
+
+from . import wire
+
+
+class Endpoint:
+    def __init__(self, ctx, settings):
+        self.ctx = ctx
+        self.settings = settings
+        self.cache = {}
+        self.pending = {}
+
+    def drop(self, reason):
+        self.ctx.emit("DROP", {"reason": reason})
+
+    def patch(self, name, table):
+        return [{"path": f"/nodes/{self.ctx.node_id}/{name}",
+                 "value": [table[k] for k in sorted(table)]}]
+
+    def arp_event(self, port, ip, op, outcome):
+        self.ctx.emit("ARP", dict(portId=port.id, targetIp=ip, op=op, outcome=outcome,
+                                  patch=self.patch("arp", self.cache)))
+
+    def transmit(self, port, target, packet=None):
+        if not port.up:
+            self.drop("link_down")
+            return
+        key = f"{port.id}:{target}"
+        if key in self.cache:
+            self.arp_event(port, target, "lookup", "hit")
+            if packet:
+                self.ctx.send(port.id, wire.ethernet(self.cache[key]["mac"], port.mac,
+                                                     wire.IPV4, packet))
+            return
+        first = key not in self.pending
+        queue = self.pending.setdefault(key, [])
+        if packet:
+            queue.append((self.ctx.capture(), packet))
+        if not first:
+            self.arp_event(port, target, "lookup", "waiting")
+            return
+        self.ctx.after("wait:" + key, 1500)
+        self.arp_event(port, target, "request", "sent")
+        self.ctx.send(port.id, wire.arp(port.mac, port.ip, target))
+
+    def receive_arp(self, port, frame):
+        op, sender, target = wire.read_arp(frame)
+        if target != port.ip or (op == "reply" and frame.dst != port.mac.lower()):
+            self.arp_event(port, target, op, "ignored")
+            return
+        key = f"{port.id}:{sender}"
+        self.cache[key] = dict(ip=sender, mac=frame.src, portId=port.id,
+                               expiresMs=self.ctx.now_ms + 60000)
+        self.ctx.after("expire:" + key, 60000)
+        self.arp_event(port, target, op, "learned")
+        if op == "request":
+            self.arp_event(port, sender, "reply", "sent")
+            self.ctx.send(port.id, wire.arp(port.mac, port.ip, sender, frame.src))
+        self.ctx.cancel("wait:" + key)
+        for handle, packet in self.pending.pop(key, []):
+            with self.ctx.resume(handle):
+                self.ctx.send(port.id, wire.ethernet(frame.src, port.mac, wire.IPV4, packet))
+
+    def on_frame(self, port_id, raw):
+        port = self.ctx.ports[port_id]
+        try:
+            frame = wire.read_ethernet(raw)
+            if frame.dst not in (port.mac.lower(), wire.BROADCAST):
+                raise wire.FrameError("mac_filter")
+            if frame.ether_type == wire.ARP:
+                self.receive_arp(port, frame)
+            elif frame.ether_type == wire.IPV4:
+                self.receive_ip(port, frame.payload)
+            else:
+                self.drop("unsupported_ethertype")
+        except wire.FrameError as exc:
+            self.drop(str(exc))
+
+    def on_timer(self, key):
+        op, pid, ip = key.split(":")
+        token = f"{pid}:{ip}"
+        port = self.ctx.ports[pid]
+        if op == "wait":
+            self.arp_event(port, ip, "lookup", "timeout")
+            for handle, _ in self.pending.pop(token, []):
+                with self.ctx.resume(handle):
+                    self.drop("arp_timeout")
+        elif op == "expire" and self.cache.pop(token, None):
+            self.arp_event(port, ip, "expire", "removed")
+
+    def on_link(self, port_id, up):
+        if up:
+            return
+        for key in sorted(self.cache.keys() | self.pending.keys()):
+            pid, ip = key.split(":")
+            if pid != port_id:
+                continue
+            self.ctx.cancel("expire:" + key)
+            self.ctx.cancel("wait:" + key)
+            self.cache.pop(key, None)
+            self.arp_event(self.ctx.ports[pid], ip, "flush", "link_down")
+            for handle, _ in self.pending.pop(key, []):
+                with self.ctx.resume(handle):
+                    self.drop("link_down")
+
+
+class Host(Endpoint):
+    def __init__(self, ctx, settings):
+        super().__init__(ctx, settings)
+        self.pid, = ctx.ports
+        self.delivered = set()
+
+    def on_start(self):
+        if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
+            if self.ctx.now_ms < -1650:
+                self.ctx.after("warm", -1650 - self.ctx.now_ms)
+            else:
+                self.on_timer("warm")
+
+    def on_timer(self, key):
+        if key == "warm":
+            port = self.ctx.ports[self.pid]
+            self.transmit(port, port.gateway)
+        else:
+            super().on_timer(key)
+
+    def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
+        port = self.ctx.ports[self.pid]
+        local = IPv4Network((port.ip, port.bits), strict=False)
+        remote = IPv4Network((dst_ip, port.bits), strict=False)
+        target = dst_ip if local == remote else port.gateway
+        self.ctx.emit("SUBNET", dict(ip=port.ip, mask=str(local.netmask),
+                                     localNet=str(local.network_address),
+                                     targetNet=str(remote.network_address), nextHop=target))
+        if not target:
+            self.drop("no_gateway")
+        elif ip_bytes > port.mtu:
+            self.drop("source_mtu")
+        else:
+            self.transmit(port, target, wire.datagram(port.ip, dst_ip, packet_id, ip_bytes, ttl, df))
+
+    def receive_ip(self, port, packet):
+        src, ident, size = wire.read_datagram(packet, port.ip)
+        if (src, ident) in self.delivered:
+            self.drop("duplicate")
+            return
+        self.delivered.add((src, ident))
+        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=size))
