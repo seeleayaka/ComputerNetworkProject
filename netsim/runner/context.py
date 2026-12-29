@@ -10,6 +10,7 @@ from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
 from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
 
+from . import line
 from .programs import LocalPrograms
 from .replay import Trace
 from .roles import PendingRequest, accept_arp, decision_data, output
@@ -154,6 +155,13 @@ class Context:
             self._active = self._engine.replay.record(kind, self._id, port, data, self._active)
 
     def receive(self, port_id, raw):
+        signal = self._active.levels
+        if signal is not None or self.capture_builtins or "receive" in self._roles.get("line", {}):
+            self._active = replace(self._active, levels=None)
+            if reason := line.decode(self, port_id, signal if signal is not None else raw, raw):
+                self._active = self._engine.replay.record("DROP", self._id, port_id, dict(reason=reason),
+                                                          self._active)
+                return
         if not self._arp or accept_arp(self, self._ports[port_id], raw):
             return self._engine.stacks[self._id].on_frame(port_id, raw)
 
@@ -179,6 +187,18 @@ class Context:
                 if choice["action"] == "skip":
                     return
         self._check_pending()
+        if self.capture_builtins or "send" in self._roles.get("line", {}):
+            # Keep siblings of a flood or split independent. An ARP lookup
+            # may also have handed us a dedicated control trace above.
+            previous, self._active = self._active, trace
+            try:
+                levels, reason = line.encode(self, port_id, raw)
+                if reason:
+                    self._engine.replay.record("DROP", self._id, port_id, dict(reason=reason), self._active)
+                    return
+                trace = replace(self._active, levels=levels)
+            finally:
+                self._active = previous
         self._engine.send((self._id, port_id), raw, trace)
 
     def after(self, key: str, delay_ms: int) -> None:

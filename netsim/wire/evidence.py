@@ -57,14 +57,7 @@ def check_arp_input(event, result, path, *, from_send):
         # received bytes, even when the corresponding TX preceded time zero.
         if from_send or not event.parentSeq:
             raise WireError(path, "业务发起后的 ARP 采集缺少本机接收记录")
-        decoded = events[event.parentSeq - 1]
-        if (decoded.kind != "PROTOCOL" or decoded.parentSeq is not None
-                or (decoded.nodeId, decoded.portId, decoded.traceId, decoded.tMs)
-                != (event.nodeId, event.portId, event.traceId, event.tMs)
-                or decoded.data.protocol != "ethernet" or decoded.data.callback != "on_decode"
-                or decoded.data.action != "accept" or not decoded.data.inputs):
-            raise WireError(path, "ARP 采集缺少本机接收记录")
-        raw = ethernet_bytes(bytes.fromhex(decoded.data.inputs["raw"]))
+        raw = _preheated_frame(event, events, path)
     operation = 1 if data.callback == "on_request" else 2
     if (raw[12:14] != b"\x08\x06" or int.from_bytes(raw[20:22]) != operation
             or raw[6:12] != raw[22:28] or raw[22:28].hex(":") != values["sender_mac"].lower()
@@ -73,13 +66,37 @@ def check_arp_input(event, result, path, *, from_send):
         raise WireError(path, "ARP 输入与线上收帧不符")
 
 
+def _preheated_frame(event, events, path):
+    """At zero the first visible event can be a line or Ethernet decode."""
+    parent, frame = event.parentSeq, None
+    for protocol in ("ethernet", "line"):
+        if not parent:
+            break
+        item = events[parent - 1]
+        if item.kind != "PROTOCOL" or item.data.protocol != protocol:
+            continue
+        if ((item.nodeId, item.portId, item.traceId, item.tMs)
+                != (event.nodeId, event.portId, event.traceId, event.tMs)
+                or item.data.callback != "on_decode" or item.data.action != "accept" or not item.data.inputs):
+            raise WireError(path, "预热的解码与本机接收记录不符")
+        raw = item.data.inputs["raw"] if protocol == "ethernet" else item.data.outputs["payload"]
+        if frame is not None and frame != raw:
+            raise WireError(path, "预热帧的物理层和链路层字节不一致")
+        frame, parent = raw, item.parentSeq
+    if parent or not frame:
+        raise WireError(path, "ARP 采集缺少本机接收记录")
+    return ethernet_bytes(bytes.fromhex(frame))
+
+
 def check_arp_send(event, events, path):
     """An ARP request may go directly to the wire or through the Ethernet role."""
     if not event.parentSeq:
         return
     cause = events[event.parentSeq - 1]
-    if cause.kind == "PROTOCOL" and cause.data.callback == "on_encode" and cause.parentSeq:
-        cause = events[cause.parentSeq - 1]
+    for protocol in ("line", "ethernet"):
+        if (cause.kind == "PROTOCOL" and cause.data.protocol == protocol
+                and cause.data.callback == "on_encode" and cause.parentSeq):
+            cause = events[cause.parentSeq - 1]
     if (cause.kind != "ARP" or cause.data.op != "request" or cause.data.outcome != "sent"
             or not cause.parentSeq):
         return

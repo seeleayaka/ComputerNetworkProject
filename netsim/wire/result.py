@@ -12,6 +12,7 @@ from .evidence import (EchoState, RouteHistory, check_arp_input, check_arp_send,
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import DeviceRoles, Roles, check_arp_roles, overlay_roles
+from .line import check_line_call, check_line_frame
 
 
 class Packet(Model):
@@ -309,6 +310,8 @@ def check_completed(result: Completed):
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF", "SWITCH", "RIP_RX"):
             _check_selection(event, result, selections, path)
         trace, data = event.traceId, event.data
+        if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
+            check_line_call(event, result, path, from_send=trace in sends)
         # Control branches share a trace with the waiting original. An ARP
         # receive/lookup can resume its data, so do not inherit through it.
         if trace in sends and trace not in terminals:
@@ -323,6 +326,7 @@ def check_completed(result: Completed):
         elif isinstance(data, Frame):
             parent_ms = result.events[event.parentSeq - 1].tMs if event.parentSeq else None
             transport.frame(event, path, parent_ms)
+            check_line_frame(event, result, selections.get(event.nodeId, result.protocolRoles), path)
             if event.kind == "TX":
                 check_arp_send(event, result.events, path)
             if event.kind == "RX" and trace in arrivals and trace not in terminals and event.seq not in control:

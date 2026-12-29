@@ -75,7 +75,9 @@ def _check_events(project, result, links):
                 and data["callback"] in ("on_reply", "on_request")
                 and (project["settings"]["coldArp"] or project["settings"]["warmupMs"] == 0)):
             parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None
-            if not parent or (parent["kind"] == "PROTOCOL" and parent["parentSeq"] is None):
+            while parent and parent["kind"] == "PROTOCOL":
+                parent = result["events"][parent["parentSeq"] - 1] if parent["parentSeq"] else None
+            if not parent or parent["kind"] != "RX":
                 raise WireError(f"/payload/events/{event['seq'] - 1}", "冷启动的 ARP 采集缺少本机收帧")
         if (kind == "ARP" and (native or "initiator" in selected.get(node, {}).get("arp", {}))
                 and data["op"] == "request"

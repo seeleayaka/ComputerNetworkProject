@@ -15,6 +15,8 @@ class Trace:
     warm_frame: bool = False
     split: int | None = None
     returning: bool = False
+    # An immutable signal lives for exactly one hop, including queued frames.
+    levels: bytes | None = None
 
 
 def _port_state(port):
