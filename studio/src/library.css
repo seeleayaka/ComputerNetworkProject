@@ -38,7 +38,7 @@
 }
 .lab-source .line-nums {
   position: sticky; left: 0; min-width: 49px; padding: 18px 11px; text-align: right; user-select: none;
-  color: #77787e; border-right: 1px solid var(--rule); background: white;
+  color: #787878; border-right: 1px solid var(--rule); background: white;
 }
 .library-save input[name=version] { width: 13rem; margin: 0 12px 0 6px; }
 .review-grid {
@@ -56,7 +56,7 @@
 .trial-input > span { display: flex; justify-content: space-between; gap: 5px; }
 .trial-input :is(input, select, textarea) { font: .8125rem/1.55 var(--mono); color: var(--ink); width: 100%; }
 .trial-input textarea {
-  min-height: 48px; resize: vertical; padding: 6px 9px; border: 1px solid #d2d2d6;
+  min-height: 48px; resize: vertical; padding: 6px 9px; border: 1px solid #d2d2d2;
   border-radius: 6px; background: white; overflow-wrap: anywhere;
 }
 .trial-input textarea:focus-visible { border-color: var(--ink); outline-offset: 0; }
@@ -75,10 +75,10 @@
 .output-rows .kv > strong { min-width: 0; }
 .output-rows .kv:has(.octets[open], .table-wrap) { display: block; }
 .octets pre { text-align: left; font-size: .75rem; max-height: 155px; overflow-y: auto; }
-.port-on { display: inline-block; margin: 0 0 2px 4px; background: #39393b; color: white; padding: 0 5px; border-radius: 3px; }
+.port-on { display: inline-block; margin: 0 0 2px 4px; background: #393939; color: white; padding: 0 5px; border-radius: 3px; }
 .capture-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .capture-tools button { height: auto; white-space: normal; padding: 6px 9px; }
-.trial-origin { display: grid; gap: 5px; margin: 10px 0; padding: 10px; background: #f4f4f5; border-radius: 6px; overflow-wrap: anywhere; }
+.trial-origin { display: grid; gap: 5px; margin: 10px 0; padding: 10px; background: #f4f4f4; border-radius: 6px; overflow-wrap: anywhere; }
 .trial-origin button { justify-self: start; }
 .field-diff td, .field-diff th { vertical-align: top; overflow-wrap: anywhere; white-space: normal; }
 .field-diff table { table-layout: fixed; }

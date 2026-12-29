@@ -3,7 +3,12 @@ import { statuses, labels } from './report.js';
 import { metrics } from './timeline.js';
 import { echoStatus, dnsStatus, service } from './traffic.js';
 
-const series = [['sent', '发送', '#242426'], ['delivered', '交付', '#626367'], ['lost', '判失', '#ba3021']];
+// Keep the first stroke visible underneath the two interrupted strokes.
+const series = [
+  ['sent', '发送', '#878787', 4, 'none'],
+  ['delivered', '交付', '#161616', 2.8, '10 6'],
+  ['lost', '判失', '#393939', 3, '1 6'],
+];
 
 export function packetRows(run) {
   return [...run.state.packets.values()].map(p => {
@@ -29,12 +34,16 @@ function chart(rows, now) {
     return 'M20,116' + points.map((t, i) => `H${mx(t)}V${my(i + 1)}`).join('') + 'H760';
   }
   return html`<div class="trend">
-    <div class="row"><strong>累计原报</strong>${series.map(([, name, color]) =>
-      html`<span style="color:${color}"><i></i>${name}</span>`)}</div>
+    <div class="row"><strong>累计原报</strong>${series.map(([, name, color, width, dash]) =>
+      html`<span><svg class="sample" viewBox="0 0 32 10" aria-hidden="true">
+        <path d="M2 5H30" stroke=${color} stroke-width=${width} stroke-dasharray=${dash} stroke-linecap="round"/>
+      </svg>${name}</span>`)}</div>
     <svg viewBox="0 0 790 142" role="img" aria-label="截至游标的发送、交付与判失累计曲线">
-      <path d="M20 14H760M20 65H760M20 116H760" fill="none" stroke="#dedee1" stroke-dasharray="4 4"/>
-      ${series.map(([key, , color]) => svg`<path d=${line(key)} stroke=${color} stroke-width="2" fill="none"/>`)}
-      <g font-size="12" fill="#585a60">
+      <path d="M20 14H760M20 65H760M20 116H760" fill="none" stroke="#dedede" stroke-dasharray="4 4"/>
+      ${series.map(([key, name, color, width, dash]) => svg`<path data-series=${key} d=${line(key)}
+        stroke=${color} stroke-width=${width} stroke-dasharray=${dash} stroke-linecap="round" fill="none">
+        <title>${name}</title></path>`)}
+      <g font-size="12" fill="#5a5a5a">
         <text x="0" y="18">${rows.length}</text><text x="10" y="135">0 ms</text>
         <text x="760" y="135" text-anchor="end">${now} ms</text>
       </g>
@@ -58,11 +67,11 @@ function latencyChart(rows, now) {
   return html`<div class="trend">
     <div class="row"><strong>交付时延 (ms)</strong><span>按原报发送时刻排列</span></div>
     <svg viewBox="0 0 790 142" role="img" aria-label="截至游标的原报交付时延">
-      <path d="M42 14H752M42 65H752M42 116H752" fill="none" stroke="#dedee1" stroke-dasharray="4 4"/>
-      ${segments.map(([a, b]) => svg`<line x1=${x(a)} x2=${x(b)} y1=${y(a)} y2=${y(b)} stroke="#77787e" stroke-width="2"/>`)}
-      ${completed.map(p => svg`<circle data-latency=${p.latency} cx=${x(p)} cy=${y(p)} r="4" fill="#242426">
+      <path d="M42 14H752M42 65H752M42 116H752" fill="none" stroke="#dedede" stroke-dasharray="4 4"/>
+      ${segments.map(([a, b]) => svg`<line x1=${x(a)} x2=${x(b)} y1=${y(a)} y2=${y(b)} stroke="#787878" stroke-width="2"/>`)}
+      ${completed.map(p => svg`<circle data-latency=${p.latency} cx=${x(p)} cy=${y(p)} r="4" fill="#242424">
         <title>${p.flowId} #${p.ordinal} · ${p.latency} ms</title></circle>`)}
-      <g font-size="12" fill="#585a60">
+      <g font-size="12" fill="#5a5a5a">
         <text x="37" y="18" text-anchor="end">${max}</text><text x="33" y="135">0 ms</text>
         <text x="752" y="135" text-anchor="end">${now} ms</text>
       </g>

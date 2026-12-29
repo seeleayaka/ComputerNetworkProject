@@ -19,7 +19,7 @@ export function miniGraph(p) {
   return svg`<svg aria-hidden="true" viewBox=${[x - 65, y - 70, w + 130, h + 140].join(' ')}>
     ${p.links.map(l => {
       const [a, b] = ends(l).map(e => byId(p.nodes, e.nodeId));
-      return svg`<line x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y} stroke="#77787b" stroke-width="7"/>`;
+      return svg`<line x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y} stroke="#787878" stroke-width="7"/>`;
     })}
     ${p.nodes.map(n => svg`<g class=${n.type} transform="translate(${n.x} ${n.y}) scale(1.9)">${deviceShape(n.type)}</g>`)}
   </svg>`;
@@ -237,10 +237,10 @@ function frames(ui, trace) {
       data-frame=${d.frameId} data-piece=${sequence || nothing}>
       <title>${d.frameId} · ${d.from.nodeId} → ${d.to.nodeId}</title>
       ${business ? svg`<rect x="-16.5" y="-12" width="33" height="24" rx="5"
-        fill=${['#242426', '#333436', '#545558', '#6b6c70'][sequence] || '#343537'} stroke="white" stroke-width="2.2"/>
+        fill=${['#242424', '#343434', '#555555', '#6c6c6c'][sequence] || '#353535'} stroke="white" stroke-width="2.2"/>
         <path d="M-15 -9 0 1.5 15 -9" fill="none" stroke="white" stroke-width="2.2"/>
         ${sequence ? svg`<text y="31">${sequence}</text>` : nothing}` :
-        svg`<path d="M0-7 7 0 0 7-7 0Z" fill="white" stroke="#565659" stroke-width="1.8"/>`}
+        svg`<path d="M0-7 7 0 0 7-7 0Z" fill="white" stroke="#565656" stroke-width="1.8"/>`}
     </g>`;
   });
 }
@@ -325,7 +325,7 @@ export function canvas(ui) {
     ${!ui.live || ui.palette || ui.tool !== 'pick' || ui.panel === 'right' ? editTools(ui) : nothing}
     ${empty && !instruction ? html`<section class="welcome">
       <svg viewBox="0 0 232 56" aria-hidden="true">
-        <path d="M50 28H181" stroke="#88898b" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <path d="M50 28H181" stroke="#898989" stroke-width="1.5" stroke-dasharray="4 4"/>
         ${['host', 'switch', 'router'].map((type, i) => svg`<g transform="translate(${32 + i * 84} 28) scale(.81)">${deviceShape(type)}</g>`)}
       </svg>
       <h2>搭建网络拓扑</h2>

@@ -1,7 +1,7 @@
 // Only trusted, reviewed A and C fixtures are used to create the inputs here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { Replay } from '../../studio/src/replay.js';
@@ -9,8 +9,7 @@ import { standard, templatesFor } from '../../studio/src/library.js';
 import { signalBits } from '../../studio/src/layers.js';
 
 const root = fileURLToPath(new URL('../../',import.meta.url));
-const dir = join(root,'studio/build/preheat');
-mkdirSync(dir,{recursive:true});
+const dir = mkdtempSync(join(root,'studio/build/preheat-'));
 
 function execute(name,project) {
   const input = join(dir,name + '.project.json'), output = join(dir,name + '.raw.json');

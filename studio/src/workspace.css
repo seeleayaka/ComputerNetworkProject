@@ -80,7 +80,7 @@
 .tabs { display: flex; align-items: center; }
 .tabs.compact { gap: 2px; }
 .tabs.compact button { border: 0; background: transparent; padding: 4px 5px; flex: 1; }
-.tabs.compact button[aria-pressed="true"] { background: #e4e4e6; }
+.tabs.compact button[aria-pressed="true"] { background: #e4e4e4; }
 .commands { gap: 6px; margin: 10px 0 4px; }
 .commands button { padding: 4px 8px; gap: 5px; flex: 1; }
 .commands .trust { flex: 1.25; }
@@ -159,7 +159,7 @@ aside .stack { margin-top: 12px; }
   .left { left: 0; }
   .inspector { right: 0; width: min(335px, 94vw); }
   .work > main { container-type: normal; }
-  .shade { display: block; position: absolute; inset: 0; background: #16161940; z-index: 4; }
+  .shade { display: block; position: absolute; inset: 0; background: #16161640; z-index: 4; }
   .left .row-link { min-height: 40px; }
   .brand .icon-button { width: 34px; }
   .left .scroll { padding-right: 12px; padding-left: 12px; }

@@ -4,11 +4,11 @@
 #surface.tool-pick { cursor: default; }
 #surface.tool-pan, .tool-pick .device { cursor: grab; }
 #surface.dragging, #surface.dragging .device { cursor: grabbing; }
-.device, .device-icon, .scenes svg, .welcome > svg { color: #343538; }
+.device, .device-icon, .scenes svg, .welcome > svg { color: #353535; }
 .device { cursor: pointer; outline: none; }
 .device .plate { fill: transparent; stroke: transparent; stroke-width: 1.45; }
-.device.selected .plate, .device:focus-visible .plate { fill: #eeeeef; stroke: #242426; }
-.device.selected { color: #545558; }
+.device.selected .plate, .device:focus-visible .plate { fill: #eeeeee; stroke: #242424; }
+.device.selected { color: #555555; }
 .device text, .wire text, .frame text {
   font-size: 15px; text-anchor: middle; font-weight: 500; fill: var(--ink);
   paint-order: stroke; stroke-width: 4px; stroke: white; stroke-linejoin: round;
@@ -16,19 +16,19 @@
 .device .ip { font-size: 14px; fill: var(--muted); }
 .frame text { font-size: 14px; }
 .wire { cursor: pointer; outline: none; }
-.wire .line, .wire .hit, .wire .chevron { fill: none; stroke-width: 2; stroke: #c6c6c9; vector-effect: non-scaling-stroke; }
+.wire .line, .wire .hit, .wire .chevron { fill: none; stroke-width: 2; stroke: #c6c6c6; vector-effect: non-scaling-stroke; }
 .wire .hit { stroke-width: 20; stroke: transparent; }
-.wire .chevron { stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke: #444548; }
-.wire.carrying .line, .wire.highlight .line, .wire:focus-visible .line { stroke: #444548; stroke-width: 3; }
+.wire .chevron { stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke: #454545; }
+.wire.carrying .line, .wire.highlight .line, .wire:focus-visible .line { stroke: #454545; stroke-width: 3; }
 .wire text { fill: var(--muted); font-size: 15px; font-weight: 550; }
-.wire.off .line { stroke: #dd3220; stroke-width: 2; stroke-dasharray: 10 9; stroke-linecap: round; }
-.wire.off text { fill: #cf2e1d; font-weight: 650; }
-.cut circle { fill: #d93422; stroke: white; stroke-width: 2; }
+.wire.off .line { stroke: #494949; stroke-width: 2; stroke-dasharray: 10 9; stroke-linecap: round; }
+.wire.off text { fill: #111111; font-weight: 650; }
+.cut circle { fill: #1b1b1b; stroke: white; stroke-width: 2; }
 .cut path { stroke: white; stroke-width: 3; stroke-linecap: round; }
 @media (hover: hover) and (pointer: fine) {
-  .device:hover:not(.selected) .plate { fill: #f5f5f6; stroke: #c0c1c4; }
+  .device:hover:not(.selected) .plate { fill: #f5f5f5; stroke: #c1c1c1; }
   .wire:hover .line { stroke-width: 3.5; }
-  .wire:hover:not(.off) .line { stroke: #55565a; }
+  .wire:hover:not(.off) .line { stroke: #565656; }
 }
 .tools, .hint {
   position: absolute; top: 14px; left: var(--gutter); display: flex; gap: 2px; align-items: center;

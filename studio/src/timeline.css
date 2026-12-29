@@ -27,18 +27,18 @@
 .track { position: relative; height: 22px; }
 .track::before, .track::after {
   content: ""; position: absolute; left: 0; top: calc(50% - 1.5px); height: 3px;
-  background: #d7d7da; border-radius: 2px; width: 100%; pointer-events: none;
+  background: #d7d7d7; border-radius: 2px; width: 100%; pointer-events: none;
 }
-.track::after { background: #343538; width: var(--progress); }
+.track::after { background: #353535; width: var(--progress); }
 .track input[type="range"] {
   position: absolute; z-index: 1; appearance: none; width: calc(100% + 14px);
   height: 22px; margin: 0; left: -7px; background: transparent; cursor: ew-resize;
 }
 .track input[type="range"]::-webkit-slider-thumb {
-  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: white; border: 1.4px solid #363638;
+  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: white; border: 1.4px solid #363636;
 }
 .track input[type="range"]::-moz-range-thumb {
-  width: 12px; height: 12px; border-radius: 50%; background: white; border: 1.4px solid #363638;
+  width: 12px; height: 12px; border-radius: 50%; background: white; border: 1.4px solid #363636;
 }
 .chapters { display: flex; position: relative; align-items: center; justify-content: space-between; gap: 4px; }
 .chapters button { font-weight: 400; min-height: 24px; padding: 0 2px; color: var(--muted); }
@@ -97,11 +97,11 @@
 .readout td .text { padding: 0; min-height: 18px; }
 .pieces { display: flex; gap: 2px; min-height: 27px; }
 .pieces button {
-  flex-basis: 0; min-height: 27px; display: block; background: #343538; border: none; border-radius: 0;
+  flex-basis: 0; min-height: 27px; display: block; background: #353535; border: none; border-radius: 0;
   padding: 2px; color: white; font-size: .75rem; font-weight: 600; text-overflow: ellipsis; overflow: hidden;
 }
-.pieces button:nth-child(2n) { background: #515255; }
-.pieces button:nth-child(3n) { background: #68696d; }
+.pieces button:nth-child(2n) { background: #525252; }
+.pieces button:nth-child(3n) { background: #696969; }
 .event-link {
   border: 0; width: 100%; justify-content: space-between; min-height: 27px;
   font-size: .8125rem; font-weight: 400; text-align: left; padding: 2px 0;
@@ -127,7 +127,7 @@
 .empty-log { text-align: center; color: var(--muted); padding-top: 24px; }
 @media (hover: hover) and (pointer: fine) {
   .dock-bar .tabs button:hover { color: var(--ink); border-bottom-color: #999; background: white; }
-  .pieces button:hover { background: #17181a; }
+  .pieces button:hover { background: #181818; }
 }
 @container (max-width: 1130px) {
   .has-decisions .document-actions span { display: none; }

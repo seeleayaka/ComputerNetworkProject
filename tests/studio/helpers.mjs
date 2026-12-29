@@ -31,7 +31,26 @@ export async function withBrowser(url, test, isolatedPort = null) {
   const click = name => btn(name).click();
   const label = name => page.getByLabel(name, { exact: true });
   const text = name => page.getByText(name, { exact: true });
-  const shot = name => page.screenshot({ path: join(root, 'studio/build/screenshots', name + '.png'), animations: 'disabled' });
+  const shot = async name => {
+    await page.screenshot({ path: join(root, 'studio/build/screenshots', name + '.png'), animations: 'disabled' });
+    if (name === 'failure') return;
+    const colors = await page.evaluate(() => {
+      const selector = ':is(#surface,.signal,.trend,.meter-detail,.meter-list,.meter nav,.io-pair,.frame-timing,' +
+        '.trial-result,.step-result,.comparison,.contrast-values,.track,.readout,.event-row,.pieces,.ip-grid)';
+      const colored = new Set();
+      for (const el of document.querySelectorAll(selector + ', ' + selector + ' *')) {
+        if (!el.getClientRects().length || el.closest('.danger')) continue;
+        const s = getComputedStyle(el);
+        for (const k of ['color','fill','stroke','backgroundColor','backgroundImage','borderTopColor','boxShadow']) {
+          for (const [,r,g,b] of s[k].matchAll(/rgba?\((\d+), (\d+), (\d+)/g)) {
+            if (r !== g || g !== b) colored.add([el.tagName, el.getAttribute('class'), k, s[k]].join(' '));
+          }
+        }
+      }
+      return [...colored].slice(0,6);
+    });
+    assert.deepEqual(colors, [], name + ' 图表需为黑白灰 ' + colors.join('，'));
+  };
   const fill = async (name, value) => {
     await label(name).fill(String(value));
     await label(name).press('Tab');

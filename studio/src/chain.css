@@ -7,12 +7,12 @@
 .chain-grid > section { min-width: 0; padding: 18px var(--gutter) 30px; overflow-wrap: anywhere; }
 .chain-grid .empty-center { grid-column: 2 / -1; }
 .chain-grid fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
-.chain-grid .step-list { padding-inline: 12px; background: #fafafb; border-right: 1px solid var(--line); }
+.chain-grid .step-list { padding-inline: 12px; background: #fafafa; border-right: 1px solid var(--line); }
 .step-list h3 { margin: 6px 8px 12px; }
 .step-list > button { width: 100%; }
 .step-list [data-step] { display: grid; gap: 3px; padding: 9px; text-align: left; justify-content: stretch; border: none;
   white-space: normal; height: auto; background: none; overflow-wrap: anywhere; }
-.step-list [data-step]:is(:hover,[aria-pressed=true]) { background: #e6e6e9; }
+.step-list [data-step]:is(:hover,[aria-pressed=true]) { background: #e6e6e6; }
 .step-list > button:last-of-type, .step-list > small { margin-top: 12px; }
 .chain-grid small { display: block; line-height: 1.6; }
 .step-editor .fields { margin-block: 12px; }

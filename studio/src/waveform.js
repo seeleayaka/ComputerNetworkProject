@@ -15,7 +15,7 @@ export function waveform(step, inputs, result) {
     <figcaption>数字电平 · ${send ? '编码输出' : '解码输入'} <small>前 ${size} / ${raw.length * 4} 个样值</small></figcaption>
     <svg viewBox="0 0 480 80" role="img" aria-label=${'电平样值 ' + bits}>
       <text x="2" y="17">1</text><text x="2" y="59">0</text>
-      ${[...bits].map((b, i) => svg`<path stroke="#dadfe1" d=${'M' + (23 + stepX * i) + ' 7v54'}/>
+      ${[...bits].map((b, i) => svg`<path stroke="#dfdfdf" d=${'M' + (23 + stepX * i) + ' 7v54'}/>
         <text x=${23 + stepX * (i + .5)} y="76" text-anchor="middle">${b}</text>`)}
       <path d=${path} stroke="currentColor" fill="none" stroke-width="2.2"/>
     </svg>

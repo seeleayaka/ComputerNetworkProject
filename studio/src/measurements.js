@@ -20,11 +20,13 @@ export function routeChart(run, node, prefix) {
   return html`<div class="trend route-trend">
     <div class="row"><strong>${node} · ${prefix}</strong><span>路由度量 (跳)</span><small class="right">截至 #${run.state.seq}</small></div>
     <svg viewBox="0 0 790 154" role="img" aria-label="截至游标的路由度量阶梯图">
-      ${[16, 8, 1].map(n => svg`<path d="M38 ${y(n)}H752" fill="none" stroke="#dedee1" stroke-dasharray="4 4"/>
-        <text x="28" y=${y(n) + 4} font-size="12" text-anchor="end" fill="#585a60">${n}</text>`)}
-      <path d=${path} fill="none" stroke="#303034" stroke-width="2"/>
-      ${points.filter(p => p.metric !== null).map(p => svg`<circle cx=${x(p.tMs)} cy=${y(p.metric)} r="4"
-        fill=${p.metric === 16 ? '#ba3021' : '#303034'}><title>${p.tMs} ms · ${metric(p.metric)}</title></circle>`)}
+      ${[16, 8, 1].map(n => svg`<path d="M38 ${y(n)}H752" fill="none" stroke="#dedede" stroke-dasharray="4 4"/>
+        <text x="28" y=${y(n) + 4} font-size="12" text-anchor="end" fill="#555">${n}</text>`)}
+      <path d=${path} fill="none" stroke="#303030" stroke-width="2"/>
+      ${points.filter(p => p.metric !== null).map(p => svg`<g transform="translate(${x(p.tMs)} ${y(p.metric)})">
+        <title>${p.tMs} ms · ${metric(p.metric)}</title>
+        ${p.metric === 16 ? svg`<path d="M-5 -5H5V5H-5Z M-5 -5L5 5 M5 -5L-5 5" fill="white" stroke="#111" stroke-width="2"/>` :
+          svg`<circle r="4" fill="#303030"/>`}</g>`)}
       <text x="38" y="145" font-size="12">0 ms</text>
       <text x="752" y="145" font-size="12" text-anchor="end">${now} ms</text>
     </svg>

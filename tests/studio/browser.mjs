@@ -57,6 +57,11 @@ await withBrowser(url, async ctx => {
   assert.equal(await page.locator('#modal tbody tr').count(), 0);
   await click('关闭窗口');
   await fill('事件序号', 6);
+  await click('逐包记录');
+  assert.deepEqual(await page.locator('[data-series]').evaluateAll(rows =>
+    rows.map(r => r.getAttribute('stroke-dasharray'))), ['none','10 6','1 6']);
+  await shot('packet-curves');
+  await click('关闭窗口');
   await click('设备详情');
   assert.match(await page.locator('[data-table=fdb]').innerText(), /02:00:00:00:00:14/);
   await click('上一步 (←)');
