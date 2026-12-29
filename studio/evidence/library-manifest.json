@@ -1,0 +1,243 @@
+{
+  "included": [
+    "A",
+    "C",
+    "B"
+  ],
+  "versions": {
+    "A": {
+      "commit": "9baed74e38c362b1ab208d9ace7ea07b99614321",
+      "paths": [
+        "netsim",
+        "contracts/v1",
+        "tests/core",
+        "docs/python-lab",
+        "requirements-dev.lock"
+      ],
+      "missing": []
+    },
+    "C": {
+      "commit": "ab9d25f3d7da825157d97b22bbce60206191d88f",
+      "paths": [
+        "protocols",
+        "scenarios",
+        "tests/protocols"
+      ],
+      "missing": []
+    },
+    "B": {
+      "commit": "a5e8dd5b93c75edae8f81150ede94bfad7cc833c",
+      "paths": [
+        "studio",
+        "tests/studio"
+      ],
+      "missing": []
+    }
+  },
+  "status": "verified",
+  "passed": [
+    "v1 样例",
+    "内核与协议测试",
+    "断链及丢片配对",
+    "协议对照",
+    "跨拓扑协议库和物理参数",
+    "离线安装前端依赖",
+    "前端测试",
+    "前端构建",
+    "工程与回放核对",
+    "工作台回放、协议选择与信任"
+  ],
+  "studioReplay": {
+    "status": "verified",
+    "replays": {
+      "passed": 25,
+      "total": 25
+    },
+    "checks": {
+      "passed": 4,
+      "total": 4
+    },
+    "failures": []
+  },
+  "browserStatus": "not-run",
+  "cases": {
+    "lan3": {
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "fragments": 0,
+      "events": 34
+    },
+    "lan3-flood": {
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "fragments": 0,
+      "events": 43
+    },
+    "direct": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 0,
+      "events": 44
+    },
+    "campus": {
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "fragments": 30,
+      "events": 1264
+    },
+    "campus-reject": {
+      "sent": 30,
+      "delivered": 18,
+      "lost": 12,
+      "fragments": 0,
+      "events": 936
+    },
+    "campus-repeat": {
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "fragments": 30,
+      "events": 1264
+    },
+    "mtu1500": {
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "fragments": 0,
+      "events": 1014
+    },
+    "df": {
+      "sent": 30,
+      "delivered": 18,
+      "lost": 12,
+      "fragments": 0,
+      "events": 1004
+    },
+    "missing": {
+      "sent": 30,
+      "delivered": 27,
+      "lost": 3,
+      "fragments": 30,
+      "events": 1254
+    },
+    "mask16": {
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "fragments": 0,
+      "events": 14
+    },
+    "ttl1": {
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "fragments": 0,
+      "events": 33
+    },
+    "programmable": {
+      "sent": 5,
+      "delivered": 3,
+      "lost": 2,
+      "fragments": 3,
+      "events": 1128
+    },
+    "program-plain": {
+      "sent": 5,
+      "delivered": 3,
+      "lost": 2,
+      "fragments": 3,
+      "events": 504
+    },
+    "program-missing": {
+      "sent": 5,
+      "delivered": 2,
+      "lost": 3,
+      "fragments": 3,
+      "events": 1107
+    },
+    "program-quiet": {
+      "sent": 5,
+      "delivered": 0,
+      "lost": 5,
+      "fragments": 0,
+      "events": 938
+    },
+    "program-no-rip": {
+      "sent": 5,
+      "delivered": 0,
+      "lost": 5,
+      "fragments": 0,
+      "events": 254
+    },
+    "program-campus": {
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "fragments": 30,
+      "events": 2566
+    }
+  },
+  "roleCases": {
+    "two-host": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 0,
+      "events": 16
+    },
+    "quiet": {
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "fragments": 0,
+      "events": 11
+    },
+    "lan3": {
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "fragments": 0,
+      "events": 37
+    },
+    "direct": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 0,
+      "events": 50
+    },
+    "slower": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 0,
+      "events": 50
+    },
+    "delay": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 0,
+      "events": 50
+    },
+    "mtu620": {
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "fragments": 3,
+      "events": 63
+    },
+    "global": {
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "fragments": 30,
+      "events": 1264
+    }
+  },
+  "recordingsStatus": "verified"
+}

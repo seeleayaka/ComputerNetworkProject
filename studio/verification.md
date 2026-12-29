@@ -1,5 +1,50 @@
 # 工作台操作图与复测记录
 
+## 协议库与整网联调
+
+2026-12-29，B `a5e8dd5`，A `9baed74`，C `ab9d25f`。运行环境为 Windows x64、CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。仅变更 `studio/` 和 `tests/studio/`。[截图索引、实际运行编号和五个原报](evidence/library.json)与 [A 的联调清单](evidence/library-manifest.json)分开保存。清单中 `browserStatus` 是 A 的自动脚本状态，浏览器操作由 B 另跑。
+
+**问题复现与修正**　旧版 `aa99946` 在省略 `programs` 的 `programmable.project.json` 上导入失败。补空数组后，审阅窗口仍漏掉 `protocols.programs`。本轮兼容省略的旧字段，审阅两个程序列表，按全局角色解析实际程序。A 的回放与 CSV 复核由 16/25 变为 25/25，全局选择、源码与角色更改撤销信任、拒绝错配回放由 0/4 变为 4/4。前端 31 项、内核与协议 476 项及 66 个子测试均通过。
+
+| 用例 | 操作与实测 | 证据 |
+| --- | --- | --- |
+| M01、M02 | 零设备导入 `arp.library.json`。审阅与导入不发运行命令，明确试运行后返回 `request`，仅把下一跳改成本机返回 `skip`。未选版本即使含异常语句也未执行。标准库 9 份源码、16 个角色逐项核对，17 个回调的动作及输出与算例一致 | [独立回调](evidence/lab-request.png) · [审阅](evidence/lab-review.png) · [IPv4](evidence/lab-ipv4.png) |
+| M03、M04 | `two-host.project.json` 加 ARP 库。3 次收帧分别在 51、102、154 ms，H2 上交 1 份。只将 `/protocols/roles/arp/responder` 改为 `quiet-v1`，首次差异在事件 #7 的 `data.action`，从 `reply` 变为 `ignore`。只发 1 帧，1500 ms 超时，2500 ms 判失。省略、指定和显式 `null` 三态保存重开后分别保留 | [正常](evidence/lab-delivered.png) · [对照](evidence/lab-compare.png) |
+| M05、M06 | 同库用于直连、三主机交换和跨网段，交付依次为 1、2、1。PC-A 先查 192.168.10.1，R1 再查 192.168.20.10。全局交换与 RIP 接收覆盖单机，去掉旧绑定结果不变。撤回后 1264 条事件与原校园网完全一致，交付 28/30 | [真实浏览器脚本](../tests/studio/library-live.mjs) |
+| M07–M10 | 新场景仅用独立协议库。15 种入口在 `PROTOCOL`，交换和 RIP 收表分别读 `SWITCH` 和 `RIP_RX.entries`。R1 到 192.168.20.0/24 度量 2 → 16 → 4 → 2，备用路径在 6053 ms 生效，不可达 1053 ms | [路由](evidence/lab-route.png) · [五份原报](evidence/lab-packets.png) |
+| M11、P0-09 | 同毫秒 6 → 7 → 8 → 6，只有经过 #7 才显示应答端程序和动作，回退清除，未重发请求。另只在 25 ms 切断两主机链路，在途帧从 1 变 0，回退恢复。独立试运行后整网游标和统计不变 | [#7 拓扑](evidence/lab-quiet.png) · [#7 字段](evidence/lab-quiet-fields.png) |
+| M12、P0-11 | 语法、回调异常定位第 3 行，非法返回定位到回调定义第 2 行。取消、运行中断开、重连、超时后保留旧游标，重连未重发。重新选择原程序后完整事件与成功轮一致 | [失败恢复脚本](../tests/studio/library-live.mjs) · [连接状态测试](../tests/studio/library.test.mjs) |
+
+全协议工程 `programmable.project.json` 的 1128 条事件中，原报明细如下。时间均为虚拟毫秒。
+
+| 业务流 | 发送 | 观察结果 |
+| --- | ---: | --- |
+| normal | 250 | 经 R1、R4，921 交付 |
+| ttl | 2500 | R1 在 2604 丢弃，PC-A 在 2706 收到 ICMP 11/0 |
+| split | 7000 | R2 在 7224 分成 620、620、300 B，经过 R3、R4，7500 重组并交付一次。[#544 拓扑](evidence/lab-campus.png) · [同一事件首部](evidence/lab-campus-fields.png) |
+| df | 8500 | R2 在 8724 丢弃，PC-A 在 8879 收到 ICMP 3/4，出口 MTU 620 B |
+| restored | 12000 | 主路恢复，经过 R1、R4，12263 交付 |
+
+在能读取这三个提交的 A 工作目录复跑。先按源码说明安装 Python 依赖，并按 B 锁文件准备 npm 离线缓存。`--verify` 可改为 `--package` 复核 Windows 解压版。先审阅三个提交及随附程序。
+
+```powershell
+$py = (Resolve-Path .venv\Scripts\python.exe).Path
+& $py -m netsim.integration --core 9baed74 --protocols ab9d25f --studio a5e8dd5 --with-studio --verify --trusted-local
+```
+
+在生成的 `src` 目录用同一个 `$py` 执行以下命令。8792 已占用时按 [测试说明](README.md) 使用独立测试端口。每次运行会生成新的运行编号，截图写到 `studio/build/screenshots/`。
+
+```powershell
+$env:STUDIO_PYTHON = $py
+npm.cmd --prefix studio run test:browser
+node tests/studio/live.mjs --library
+node tests/studio/live.mjs --library-failures
+node tests/studio/live.mjs
+node tests/studio/live.mjs --failures
+```
+
+## 早期工作台基线
+
 2026-12-29，开发组 B，`lab/studio`。基于接口提交 `a7b5027`，工作台主体 `fb5d230`，回放与逐包视图 `44c60f1`，页面生命周期 `f365452`，浏览器与复算脚本 `cc2de27`，NetLab 界面与录制实验 `3df199f`，键盘跳转 `54521d6`。联调使用 A `9d20a4a` 和 C `549d12b`，协议构建标识 `protocols-v1`。Windows x64，CPython 3.12.16，Node.js 22.15.0，npm 10.9.2，Edge 159.0.4402.78。本文记录开发自测，正式独立验收另行记录。
 
 [启动与命令](README.md) · [运行编号与事件索引](evidence/index.json)。时间轴使用秒，事件和原始索引使用毫秒。空白页尚无运行编号，其他截图按文件名对应索引中的键。每次重跑都会生成新的运行编号。编辑弹窗记录打开时背景的最近成功轮次，对照页记录右栏轮次，左栏编号直接显示在图内。

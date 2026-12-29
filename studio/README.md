@@ -1,6 +1,25 @@
 # NetLab 网络实验台
 
-一个浏览器页面完成搭网、Python 程序编辑、运行、逐事件回放与实验对照。服务仅限本机。工程和回放是数据，只有审阅信任后主动点击“运行”才会执行 Python。程序具有本机账户权限，请只运行已核对的本地源码。
+一个浏览器页面完成搭网、Python 协议编程、独立试运行、整网回放与实验对照。只有审阅信任后主动点击“试运行”或“运行”才会执行 Python。程序具有本机账户权限，请只运行已核对的本地源码。
+
+## 从空画布试验 ARP
+
+1. 在右上角点“协议库”，左侧选“ARP 示例库”。也可导入 `contracts/v1/protocols/arp.library.json`。选“发起端”，查看 `on_resolve` 的参数、动作和返回值。单独导出协议库不包含设备、地址规划、业务流或回放。
+2. 连接本机服务，审阅源码后点“试运行”。默认下一跳返回 `request`。把 `target_ip` 改为与 `local_ip` 相同，再试得到 `skip`。独立试运行不会发送物理帧或替换整网回放。
+3. 点“复制编辑”写 Python。保存会创建新 ID 和版本，可取消勾选“保存后用于…”留作备选。取消时可继续编辑或放弃草稿。源码、角色或绑定改变后须重新审阅。可直接载入标准库，或只为所选角色启用只读模板的副本。
+4. 点“换用拓扑 → 两主机直连”。确认信任后点左下角“运行”。在“协议决策”输入事件序号 7，查看 H2 的应答。跳到终点可见 3 帧发出、3 帧收到、1 份交付。固定基线。
+5. 返回协议库选“应答端”，仅将角色版本换成 `quiet-v1`，重新审阅和运行。第 7 条决策改为 `ignore`。在“实验对比”核对输入只改变应答版本。选择“标准处理”会省略该字段，选择“关闭应答”则写入 `null`。
+6. 通过“换用拓扑”复用当前库。打开“全部场景”会载入另一份完整工程。全局交换转发和 RIP 接收程序优先于单机版本，切回“沿用设备绑定”即可恢复原有绑定。无旧绑定时，先从属性栏补选兼容程序。
+
+只看实测记录时，在“协议库”左侧选“正常应答”或“静默应答”。页面直接停在第 7 条事件。离线也可查看这两份记录、修改程序、保存工程或导出库。
+
+[独立回调](evidence/lab-request.png) · [源码审阅](evidence/lab-review.png) · [静默决策](evidence/lab-quiet.png) · [整轮对比](evidence/lab-compare.png)
+
+## 全协议校园网
+
+选择“全部场景 → 全协议校园网”，核对 9 份程序和 16 个角色。运行后看“逐包记录”中的 `normal`、`ttl`、`split`、`df`、`restored`。在本轮事件记录中选择协议决策可查看当时的版本、理由和返回字段。交换机和 RIP 接收沿用 `SWITCH` 和 `RIP_RX`。点路由表中的前缀可查看截至当前事件的度量变化。
+
+“协议详情”按实际事件显示下一跳、ARP 等待、MAC 表变化、帧时序、PPP 转义、IP 首部与分片、ICMP 回送路径。原报交付时延由交付时刻减去发送时刻计算。未交付的报文没有时延点，丢帧、局部丢弃和最终判失分别记录。
 
 ## 查看校园网故障切换
 
@@ -56,12 +75,17 @@ $env:STUDIO_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
 npm.cmd --prefix studio run test:live -- --synthetic
 npm.cmd --prefix studio run test:live
 npm.cmd --prefix studio run test:live -- --failures
+npm.cmd --prefix studio run test:live -- --library
+npm.cmd --prefix studio run test:live -- --library-failures
 ```
 
 - `--synthetic` 使用 D1 约定样例，检查握手、取消、成功回放和错误定位。默认和 `--failures` 需要 A、B、C 组合源码。后者故意使用错误程序、短时休眠和测试页断连，验证旧结果保留与手动重跑。
-- 测试只在 8792 空闲时启动临时服务，结束即退出。若已手动启动可信的可运行包，执行 `node tests/studio/live.mjs --running`。测试会运行本机预设与测试中明确写出的脚本，请先核对服务来源。
+- `--library` 复核零设备回调、应答三态、拓扑复用、全局程序、五个原报和 17 个回调的动作与输出。`--library-failures` 复核语法、运行时异常、非法返回、取消、断线重连、超时和恢复。独立测试会故意执行测试文件中的异常或休眠程序。
+- 默认只在 8792 空闲时启动临时服务，结束即退出。若 8792 正在使用，可在当前 PowerShell 进程设置 `$env:STUDIO_TEST_PORT = '54243'`，请选 49152–65535 内未占用且系统未保留的端口。只有无界面测试浏览器把本机请求导向测试端口，页面地址和服务的同源校验保持原样。用完执行 `Remove-Item Env:STUDIO_TEST_PORT`。
+- 若已手动启动可信的可运行包，执行 `node tests/studio/live.mjs --running`。可追加 `--library`、`--failures` 或 `--library-failures`。测试会运行本机预设与测试中明确写出的脚本，请先核对服务来源。
 - 独立工作目录联调时可将 `STUDIO_LAB_ROOT` 指向组合源码根目录，`STUDIO_PYTHON` 指向该环境的 Python。服务读取组合目录的 `studio/dist/`，前端更改后要同步构建产物。
-- 复核 C 的记录先用 `python -m tests.protocols.recheck --trusted-local --out records` 生成新目录，再用 `node tests/studio/recheck.mjs records` 检查 11 组回放。可追加第二个记录目录比较源码与可运行包。如同目录有 `<场景>.csv`，同时对照 `netsim report` 输出。
+- 组合目录直接从本地契约和场景构建。单独检出 `lab/studio` 时，可先 `git fetch origin lab/core lab/protocols` 取得 `materials.mjs` 固定的 A、C 提交，或设置 `STUDIO_LAB_ROOT`。前端构建只读 JSON，不运行模板。
+- 用 `node tests/studio/recheck.mjs <本轮目录>/source-results <本轮目录>/exe-results` 复核 17 组，将最后两段目录名换成 `source-roles`、`exe-roles` 复核另外 8 组。只检查源码时省略第二个路径。A 的 `tests/core/recheck_studio.mjs` 另行核对回放、CSV、全局程序、信任和错误配对。
 
 [操作图和实测索引](verification.md) · [接口约定](../docs/python-lab/wire.md) · [工作台规格](../docs/python-lab/studio.md) · [测试代码](../tests/studio/)
 

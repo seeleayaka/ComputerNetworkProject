@@ -1,0 +1,419 @@
+{
+  "evidence": {
+    "lab-request": {
+      "runId": "b6923c76-cca0-4749-aa5c-312c3fb0af6d",
+      "callback": "on_resolve",
+      "action": "request"
+    },
+    "lab-delivered": {
+      "runId": "128e2600-f118-4cd5-a40b-215628fe921c",
+      "seq": 16,
+      "tMs": 154,
+      "kind": "DELIVER"
+    },
+    "lab-quiet": {
+      "runId": "490c3ee8-2542-42de-a8a9-80e28250371d",
+      "seq": 7,
+      "tMs": 51,
+      "kind": "PROTOCOL"
+    },
+    "lab-quiet-fields": {
+      "runId": "490c3ee8-2542-42de-a8a9-80e28250371d",
+      "seq": 7,
+      "tMs": 51,
+      "kind": "PROTOCOL"
+    },
+    "lab-compare": {
+      "runId": "490c3ee8-2542-42de-a8a9-80e28250371d",
+      "seq": null
+    },
+    "lab-review": {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "versions": 9,
+      "roles": 16
+    },
+    "lab-route": {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "seq": 859,
+      "tMs": 11053,
+      "kind": "ROUTE"
+    },
+    "lab-packets": {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "seq": 1128,
+      "tMs": 14500,
+      "kind": "LOST"
+    },
+    "lab-campus": {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "seq": 544,
+      "tMs": 7224,
+      "kind": "SPLIT"
+    },
+    "lab-campus-fields": {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "seq": 544,
+      "tMs": 7224,
+      "kind": "SPLIT"
+    },
+    "lab-ipv4": {
+      "runId": "25db2a0c-46de-46ed-8a21-a1912a8e04bc",
+      "callback": "on_forward",
+      "action": "send"
+    }
+  },
+  "packets": [
+    {
+      "traceId": "packet-1",
+      "flowId": "normal",
+      "ordinal": 1,
+      "sentMs": 250,
+      "doneMs": 921,
+      "status": "delivered",
+      "reason": null,
+      "fragments": 0,
+      "path": [
+        "PC-A",
+        "S1",
+        "R1",
+        "R4",
+        "S2",
+        "PC-B"
+      ]
+    },
+    {
+      "traceId": "packet-2",
+      "flowId": "ttl",
+      "ordinal": 1,
+      "sentMs": 2500,
+      "doneMs": 14500,
+      "status": "lost",
+      "reason": "ttl_expired",
+      "fragments": 0,
+      "path": [
+        "PC-A",
+        "S1",
+        "R1"
+      ]
+    },
+    {
+      "traceId": "packet-3",
+      "flowId": "split",
+      "ordinal": 1,
+      "sentMs": 7000,
+      "doneMs": 7500,
+      "status": "delivered",
+      "reason": null,
+      "fragments": 3,
+      "path": [
+        "PC-A",
+        "S1",
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "S2",
+        "PC-B"
+      ]
+    },
+    {
+      "traceId": "packet-4",
+      "flowId": "df",
+      "ordinal": 1,
+      "sentMs": 8500,
+      "doneMs": 14500,
+      "status": "lost",
+      "reason": "df_mtu",
+      "fragments": 0,
+      "path": [
+        "PC-A",
+        "S1",
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "traceId": "packet-5",
+      "flowId": "restored",
+      "ordinal": 1,
+      "sentMs": 12000,
+      "doneMs": 12263,
+      "status": "delivered",
+      "reason": null,
+      "fragments": 0,
+      "path": [
+        "PC-A",
+        "S1",
+        "R1",
+        "R4",
+        "S2",
+        "PC-B"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "runId": "128e2600-f118-4cd5-a40b-215628fe921c",
+      "events": 16,
+      "delivered": 1,
+      "lost": 0,
+      "TX": 3,
+      "RX": 3,
+      "DELIVER": 1
+    },
+    {
+      "runId": "490c3ee8-2542-42de-a8a9-80e28250371d",
+      "events": 11,
+      "delivered": 0,
+      "lost": 1,
+      "TX": 1,
+      "RX": 1,
+      "DELIVER": 0
+    },
+    {
+      "runId": "43654bb6-dbb0-4b65-94f5-b48e2f68d63d",
+      "events": 15,
+      "delivered": 1,
+      "lost": 0,
+      "TX": 3,
+      "RX": 3,
+      "DELIVER": 1
+    },
+    {
+      "runId": "a389eb01-322f-430c-8871-dc42b125800b",
+      "events": 11,
+      "delivered": 0,
+      "lost": 1,
+      "TX": 1,
+      "RX": 1,
+      "DELIVER": 0
+    },
+    {
+      "runId": "1fc1ef36-4684-4ed9-85a4-2fce62705525",
+      "events": 37,
+      "delivered": 2,
+      "lost": 0,
+      "TX": 9,
+      "RX": 9,
+      "DELIVER": 2
+    },
+    {
+      "runId": "6dbf32eb-1586-4664-b981-baf8f581a8c6",
+      "events": 50,
+      "delivered": 1,
+      "lost": 0,
+      "TX": 12,
+      "RX": 12,
+      "DELIVER": 1
+    },
+    {
+      "runId": "f0b90519-58f6-4346-b4ef-3bfe48d60fc1",
+      "events": 10,
+      "delivered": 0,
+      "lost": 1,
+      "TX": 1,
+      "RX": 0,
+      "DELIVER": 0
+    },
+    {
+      "runId": "a1f4816e-606e-4dac-b226-08bffd380eda",
+      "events": 1264,
+      "delivered": 28,
+      "lost": 2,
+      "TX": 326,
+      "RX": 326,
+      "DELIVER": 28
+    },
+    {
+      "runId": "c4d748df-36d3-46cf-8ea2-6604884acf69",
+      "events": 1264,
+      "delivered": 28,
+      "lost": 2,
+      "TX": 326,
+      "RX": 326,
+      "DELIVER": 28
+    },
+    {
+      "runId": "da52e4e2-284e-46e3-8f75-b78c53a9ce3f",
+      "events": 1264,
+      "delivered": 28,
+      "lost": 2,
+      "TX": 326,
+      "RX": 326,
+      "DELIVER": 28
+    },
+    {
+      "runId": "7de95cb4-c9a1-4354-9921-784fb16d17ca",
+      "events": 1264,
+      "delivered": 28,
+      "lost": 2,
+      "TX": 326,
+      "RX": 326,
+      "DELIVER": 28
+    },
+    {
+      "runId": "6b11c60e-9dd5-4eb3-9c7b-8ae5398f4243",
+      "events": 1128,
+      "delivered": 3,
+      "lost": 2,
+      "TX": 113,
+      "RX": 113,
+      "DELIVER": 3
+    }
+  ],
+  "trials": [
+    {
+      "runId": "b6923c76-cca0-4749-aa5c-312c3fb0af6d",
+      "programId": "arp-v1",
+      "role": "arp.initiator",
+      "callback": "on_resolve",
+      "action": "request"
+    },
+    {
+      "runId": "68a24e29-26f2-470a-a1be-66e9be07bdf3",
+      "programId": "arp-v1",
+      "role": "arp.initiator",
+      "callback": "on_resolve",
+      "action": "skip"
+    },
+    {
+      "runId": "b58623dc-a6f4-4460-82c4-f24b5b893fce",
+      "programId": "arp-v1",
+      "role": "arp.responder",
+      "callback": "on_request",
+      "action": "reply"
+    },
+    {
+      "runId": "8b5c148c-bdbc-4bd5-86e2-e0a45f119061",
+      "programId": "quiet-v1",
+      "role": "arp.responder",
+      "callback": "on_request",
+      "action": "ignore"
+    },
+    {
+      "runId": "dfc039f8-7b9d-4c39-8b8a-c08ee44af4e5",
+      "programId": null,
+      "role": "arp.responder",
+      "callback": "on_request",
+      "action": "ignore"
+    },
+    {
+      "runId": "30508c66-4bb9-4c70-a221-0ff249f8d0d9",
+      "programId": "std-arp",
+      "role": "arp.initiator",
+      "callback": "on_resolve",
+      "action": "request"
+    },
+    {
+      "runId": "a7d42e9b-749f-4ad3-9497-7795e5d17538",
+      "programId": "std-arp",
+      "role": "arp.initiator",
+      "callback": "on_reply",
+      "action": "accept"
+    },
+    {
+      "runId": "7fbaf5d0-0475-4960-beac-755e9714b891",
+      "programId": "std-arp",
+      "role": "arp.responder",
+      "callback": "on_request",
+      "action": "reply"
+    },
+    {
+      "runId": "d8083abc-b46d-4336-8bcc-eed31f7659ee",
+      "programId": "std-bridge",
+      "role": "bridge.forward",
+      "callback": "on_frame"
+    },
+    {
+      "runId": "c18f0dee-b1f0-44d1-8a09-b615d629ae7d",
+      "programId": "std-rip-send",
+      "role": "rip.send",
+      "callback": "on_advertise",
+      "action": "advertise"
+    },
+    {
+      "runId": "e8700cc0-d3d8-45b0-bc53-d51d12f35854",
+      "programId": "std-rip-receive",
+      "role": "rip.receive",
+      "callback": "on_entry",
+      "action": "install"
+    },
+    {
+      "runId": "6bfa50c6-75bc-4697-8afc-4fab79322b1e",
+      "programId": "std-ethernet",
+      "role": "ethernet.send",
+      "callback": "on_encode",
+      "action": "send"
+    },
+    {
+      "runId": "10651d2a-ecff-4f4c-a2a7-6f34b624fa04",
+      "programId": "std-ethernet",
+      "role": "ethernet.receive",
+      "callback": "on_decode",
+      "action": "accept"
+    },
+    {
+      "runId": "7bb345d0-9da3-47a8-94ea-591175554fd3",
+      "programId": "std-ppp",
+      "role": "ppp.send",
+      "callback": "on_encode",
+      "action": "send"
+    },
+    {
+      "runId": "4c2f964c-09db-4865-9498-9156136e65a1",
+      "programId": "std-ppp",
+      "role": "ppp.receive",
+      "callback": "on_decode",
+      "action": "accept"
+    },
+    {
+      "runId": "e2446f4e-d2ef-437b-a8ce-eddebdaa3d8f",
+      "programId": "std-ipv4",
+      "role": "ipv4.send",
+      "callback": "on_send",
+      "action": "send"
+    },
+    {
+      "runId": "25db2a0c-46de-46ed-8a21-a1912a8e04bc",
+      "programId": "std-ipv4",
+      "role": "ipv4.forward",
+      "callback": "on_forward",
+      "action": "send"
+    },
+    {
+      "runId": "c02ccf9b-635c-4603-8d6a-2a282d90f56b",
+      "programId": "std-ipv4",
+      "role": "ipv4.receive",
+      "callback": "on_receive",
+      "action": "deliver"
+    },
+    {
+      "runId": "b1717fd9-f591-42fb-9ecd-d018e26aa049",
+      "programId": "std-icmp",
+      "role": "icmp.send",
+      "callback": "on_error",
+      "action": "send"
+    },
+    {
+      "runId": "de2d5dc3-e446-413f-9cf5-4616365e4172",
+      "programId": "std-icmp",
+      "role": "icmp.receive",
+      "callback": "on_receive",
+      "action": "accept"
+    },
+    {
+      "runId": "05b4134b-085d-4d19-9399-e46e3e1ce289",
+      "programId": "std-udp",
+      "role": "udp.send",
+      "callback": "on_encode",
+      "action": "send"
+    },
+    {
+      "runId": "d11b548b-b1db-4e4f-922d-05703b213b5a",
+      "programId": "std-udp",
+      "role": "udp.receive",
+      "callback": "on_decode",
+      "action": "accept"
+    }
+  ]
+}
