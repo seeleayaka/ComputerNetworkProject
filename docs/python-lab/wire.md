@@ -128,6 +128,7 @@ B 用纯文本显示 file。用户选择后直接 GET 返回的 url，得到完�
 ## 4. 结果、复测与版本演进
 
 - metrics 含 `sent, delivered, lost, pending, fragments, packets`。packets 按发包顺序列出 `traceId, flowId, ordinal, sentMs, doneMs, status, reason, fragments, path`。status 为 pending、delivered 或 lost。path 表示首片实际经过的设备序列，其他分支查事件，不用拓扑猜测。
+- 逐包路径的每一跳都要有同一 `traceId` 下按序出现的定向 TX、RX。发送须晚于上一跳接收的事件序号，接收须在本报终态之前。排除可识别的 ARP、ICMP 和 RIP 控制分支。不要把泛洪副本、其他片的重复到达或未接收的丢帧依次拼成路径。缺少证据时拒绝导入或导出为有效结果，定位到 `/payload/metrics/packets/{i}/path/{j}`。此检查验证可观察到的收发顺序，不能证明导入的源码确实生成了回放。
 - 一个 SEND 只有一个最终交付或判失事件。全部合法副本均无后续任务、无待决 ARP 和重组项且未交付，才发 LOST。缺片必须等重组超时。每次 SPLIT 计入全部新片。完整轮次满足 `sent = delivered + lost`，任意游标再加 pending。
 - 工程保存输入。复测另存输入、build、runId、完整结果、逐包 CSV；CSV 使用 UTF-8，时间为 ms，未观察到的值留空。跨轮按 flowId、ordinal 匹配。确定性检查排除会话标识、墙钟时间和画布位置，优先报告首个不一致的 seq。
 - D1 交付 lan3 输入、成功回放、非法端口、脚本报错四份标注为示例的契约数据。A 验证序列化与上限，B 还原界面，C 验证两类回调。新可选结果字段允许旧客户端忽略。重命名、改单位、改语义必须升级版本并给出迁移方式。

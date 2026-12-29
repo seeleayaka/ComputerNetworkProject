@@ -160,6 +160,10 @@ def test_loss_path_stops_at_the_router_that_dropped_the_data_before_returning_ic
     # A third-party v1 import may omit its optional parent. Never infer one.
     lost["parentSeq"] = None
     assert report(message)["losses"][0]["cause"] is None
+    # The ICMP error returns to A, but the original never traveled back.
+    packet["path"].append("A")
+    with pytest.raises(WireError, match="路径"):
+        validate_message(message)
 
 
 def test_one_clock_per_node_timer_names_and_arrival_before_timer():
@@ -472,6 +476,21 @@ def test_drop_once_charges_queue_and_propagation_before_injection():
     assert joined["parentSeq"] == receipts[2]
     assert result["metrics"]["fragments"] == 6
     assert result["warnings"] == []
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_fragment_path_cannot_skip_the_splitting_router(index):
+    data = split_project(2)
+    result = run(data, Fragments)
+    msg = dict(v=1, type="run.completed", runId="path", payload=result)
+    report(msg, project=data)
+    # The first packet times out, the second is reassembled. Both went via R.
+    packet = result["metrics"]["packets"][index]
+    assert packet["path"] == ["A", "R", "B"]
+    packet["path"] = ["A", "B"]
+    with pytest.raises(WireError) as failure:
+        report(msg, project=data)
+    assert failure.value.path == f"/payload/metrics/packets/{index}/path/1"
 
 
 def test_unmatched_fragment_leaves_traffic_intact_and_warns():

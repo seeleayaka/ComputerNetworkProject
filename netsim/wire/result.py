@@ -1,6 +1,7 @@
 """Cross-check replay references and original-packet accounting in one pass."""
 
 from collections import Counter
+from itertools import pairwise
 from typing import Literal
 
 from pydantic import Field, NonNegativeInt, PositiveInt
@@ -192,8 +193,27 @@ class _Transport:
                 raise WireError(f"/payload/events/{tx.seq - 1}", "已到期的帧缺少接收或丢弃事件")
 
 
+def _check_hops(packet, send, arrivals, index):
+    """Each claimed hop needs a real, ordered TX/RX pair for this original."""
+    # A trace can contain many copies (flooding and fragments).
+    # Consume the earliest matching arrival, never the entire list as one route.
+    # _Transport.frame has verified that every RX parent is its corresponding TX.
+    remaining = iter(arrivals)
+    previous = send.seq
+    for hop, (source, target) in enumerate(pairwise(packet.path), 1):
+        for rx in remaining:
+            if rx.parentSeq > previous and rx.data.from_.nodeId == source and rx.nodeId == target:
+                previous = rx.seq
+                break
+        else:
+            raise WireError(f"/payload/metrics/packets/{index}/path/{hop}",
+                            "逐包路径缺少同一原报按顺序发送和接收的帧")
+
+
 def check_completed(result: Completed):
     sends, terminals = {}, {}
+    arrivals = {}
+    control = set()
     transport = _Transport(result.initial)
     originals = set()
     fragments = Counter()
@@ -207,6 +227,13 @@ def check_completed(result: Completed):
         previous = event.tMs
         _references(event, result.initial, path)
         trace, data = event.traceId, event.data
+        # Control branches share a trace with the waiting original. An ARP
+        # receive/lookup can resume its data, so do not inherit through it.
+        if trace in sends and trace not in terminals:
+            if (event.kind in ("ICMP", "RIP_TX", "RIP_RX")
+                    or (event.kind == "ARP" and data.outcome == "sent")
+                    or (event.kind != "ARP" and event.parentSeq in control)):
+                control.add(event.seq)
         if isinstance(data, ProtocolDecision):
             versions = result.protocolRoles.get(data.protocol, {})
             if (event.nodeId is None or data.role not in versions
@@ -215,6 +242,8 @@ def check_completed(result: Completed):
         elif isinstance(data, Frame):
             parent_ms = result.events[event.parentSeq - 1].tMs if event.parentSeq else None
             transport.frame(event, path, parent_ms)
+            if event.kind == "RX" and trace in arrivals and trace not in terminals and event.seq not in control:
+                arrivals[trace].append(event)
         elif isinstance(data, LinkChange):
             transport.change(event, path)
         elif event.kind == "SEND":
@@ -223,6 +252,7 @@ def check_completed(result: Completed):
                 raise WireError(path, "原报标识重复或编号不连续")
             originals.add(key)
             sends[trace] = event
+            arrivals[trace] = []
         elif event.kind == "SPLIT":
             if trace not in sends or len(data.headersOut) < 2:
                 raise WireError(path, "分片缺少原报或输出片")
@@ -266,3 +296,4 @@ def check_completed(result: Completed):
             and (done.kind != "DELIVER" or packet.path[-1] == done.nodeId)
         ):
             raise WireError(f"/payload/metrics/packets/{i}", "逐包记录与事件不符")
+        _check_hops(packet, send, arrivals[send.traceId], i)

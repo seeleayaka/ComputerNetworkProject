@@ -53,6 +53,28 @@ def test_completed_counts_must_match_events(message, field, value):
         validate_message(message)
 
 
+@pytest.mark.parametrize("route", [
+    ["B", "A"],                    # both endpoints exist, but there is no direct hop
+    ["B", "C", "A"],              # C only receives an unrelated flooded copy
+    ["B", "S1", "C", "S1", "A"],  # S1 -> C exists, C -> S1 never happened
+    ["B", "S1", "S1", "A"],
+    ["B", "S1", "A", "S1", "B", "S1", "A"],  # request and reply are ARP, not data hops
+])
+def test_path_needs_ordered_receive_evidence_for_each_hop(message, route):
+    validate_message(message)
+    message["payload"]["metrics"]["packets"][0]["path"] = route
+    with pytest.raises(WireError) as failure:
+        validate_message(message)
+    assert failure.value.path.startswith("/payload/metrics/packets/0/path/")
+
+
+def test_hops_cannot_be_borrowed_from_a_different_original(message):
+    # Every cable exists and B -> S1 -> A was used by the first packet, not the second.
+    message["payload"]["metrics"]["packets"][1]["path"] = ["A", "S1", "B", "S1", "A", "S1", "B"]
+    with pytest.raises(WireError, match="路径"):
+        validate_message(message)
+
+
 def test_lost_is_terminal_but_local_drop_is_not(message):
     payload = message["payload"]
     last = payload["events"][-1]
