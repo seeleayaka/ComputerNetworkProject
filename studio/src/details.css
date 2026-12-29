@@ -59,6 +59,9 @@ dialog.packet-dialog { width: min(1160px, 95vw); }
 .pair .metrics { margin: 9px 0 0; gap: 6px; flex-wrap: wrap; }
 .pair .metrics > div { flex-direction: column; gap: 2px; }
 .comparison-head h3 { margin-bottom: 1px; }
+.comparison-start .comparison-head { margin-bottom: 12px; }
+.comparison-start .row.wrap { margin-top: 14px; }
+.comparison-start .metrics { flex-wrap: wrap; justify-content: flex-start; }
 .compare-timeline .row { gap: 3px; }
 .compare-timeline p { min-height: 40px; }
 .change { justify-content: flex-start; width: 100%; font-size: 12px; white-space: normal; text-align: left; }

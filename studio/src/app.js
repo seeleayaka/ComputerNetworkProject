@@ -68,8 +68,8 @@ function header(ui) {
     <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : '实验对比'}
       ${graph && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
     ${ui.baseline ? html`<div class="baseline row">
-      <button class="text" aria-label="已固定基线" title="已固定基线，查看实验对比" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>已固定基线</span></button>
-      ${button('PinOff', '清除基线', () => { ui.baseline = ui.comparison = ui.pinnedRun = null; ui.draw(); })}
+      <button class="text" aria-label="已固定基线" title="基线 · ${ui.baselineName} · ${ui.baseline.runId}" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>基线 · ${ui.baselineName}</span></button>
+      ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
     </div>` : nothing}
     <div class="workspace-heading">
       <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
@@ -115,8 +115,9 @@ function notice(ui) {
       ${failure.line ? ' · 第 ' + failure.line + ' 行' : nothing}${run ? ' · 保留上次成功回放' : nothing}</span>
       ${failure.path ? html`<button class="text" @click=${() => actions.locate(ui, failure)}>定位</button>` : nothing}
       ${button('X', '关闭提示', () => { ui.failure = null; ui.draw(); })}` : nothing}
-    ${ui.stale ? html`<b>${ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
-      <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : '查看旧回放'}</button>` : nothing}
+    ${ui.stale ? html`<b>${run.unverified ? '自动地址尚未核验 · 仅可回看，连接本机服务后请重新导入' :
+      ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
+      <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
     ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
       ${icon('TriangleAlert')}${warnings[0]} ${warnings.length > 1 ? '等 ' + warnings.length + ' 项' : ''}</button>` : nothing}
@@ -125,9 +126,11 @@ function notice(ui) {
 
 class Studio {
   draft = new Draft();
+  draftLabels = new WeakMap();
   lab = labState();
   session = new Session((type, data) => this.receive(type, data));
   name = '未命名工程';
+  documentId = 0;
   view = 'topology';
   left = 'devices';
   panel = '';
@@ -172,7 +175,7 @@ class Studio {
   }
 
   get online() { return this.session.status === 'ready'; }
-  get stale() { return this.run && this.run.key !== this.draft.key; }
+  get stale() { return this.run && (this.run.unverified || this.run.key !== this.draft.key); }
   get live() { return this.stale && !this.old ? null : this.run; }
   get data() { return this.old ? this.run.project : this.draft.data; }
 
@@ -250,8 +253,12 @@ class Studio {
 
   openReplay(run, action) {
     this.pause();
+    this.beforePreview = run.unverified && this.run && !this.run.unverified ?
+      { run: this.run, runName: this.runName, lesson: this.lesson, dock: this.dock, filter: this.filter } : null;
     this.run = run;
-    this.old = false;
+    this.runName = this.name;
+    this.comparison = null;
+    this.old = !!run.unverified;
     this.failure = null;
     this.fragment = this.logScroll = 0;
     this.filter = { node: '', trace: '', kind: '' };
@@ -291,9 +298,15 @@ class Studio {
     this.draw();
   }
 
+  rememberDraft() {
+    const { name, lesson, contrastEdit } = this;
+    this.draftLabels.set(this.draft.data, { name, lesson, contrastEdit });
+  }
+
   edit(fn, after) {
     if (this.old) return;
     try {
+      this.rememberDraft();
       this.draft.edit(fn);
       after?.();
       this.changed();
@@ -324,7 +337,9 @@ class Studio {
 
   undo(redo) {
     if (this.old) return;
+    this.rememberDraft();
     this.draft.undo(redo);
+    Object.assign(this, this.draftLabels.get(this.draft.data));
     this.changed();
   }
 
@@ -438,6 +453,10 @@ class Studio {
 
   showDraft() {
     this.pause();
+    if (this.beforePreview) {
+      Object.assign(this, this.beforePreview);
+      this.beforePreview = this.comparison = null;
+    }
     this.old = false;
     this.view = 'topology';
     this.restoreSelection();
@@ -526,13 +545,23 @@ class Studio {
     cancelAnimationFrame(this.frame);
   }
 
+  setBaseline(run) {
+    if (run?.unverified) return;
+    this.comparison = this.contrastEdit = null;
+    this.pinnedRun = run;
+    this.baselineName = this.runName || this.name;
+    this.baselineDocument = this.documentId;
+    this.baseline = run && new Replay(run.project, run.message);
+    if (run) this.baseline.seek(run.state.seq, run.state.tMs);
+  }
+
   async pin() {
-    if (!this.run) return;
+    const run = this.run;
+    if (!run || run.unverified) return;
     this.pause();
     if (this.baseline && !await confirmAction('替换对照基线？', '原基线将由当前成功轮次替代。', '替换')) return;
-    this.pinnedRun = this.run;
-    this.baseline = new Replay(this.run.project, this.run.message);
-    this.baseline.seek(this.run.state.seq, this.run.state.tMs);
+    if (this.run !== run) return;
+    this.setBaseline(run);
     this.draw();
     toast('已固定基线，可选择另一组实验对比');
   }

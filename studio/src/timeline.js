@@ -182,8 +182,8 @@ function dockTabs(ui, run) {
         @click=${() => ui.setView('protocol')}>${icon('Layers3', 15)}<span>协议详情</span></button>` : nothing}
       <button class="text" aria-label="实验对比" title="实验对比"
         @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>实验对比</span></button>
-      ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '')}
-      ${button('Download', '导出整轮记录', () => ui.exportRun())}
+      ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '', !!ui.run.unverified)}
+      ${button('Download', '导出整轮记录', () => ui.exportRun(), '', !!ui.run.unverified)}
       ${button('Package', '逐包记录', () => ui.packets())}
     </div>
     <label class="seq" title="输入事件序号，按回车跳转">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
@@ -207,7 +207,7 @@ export function timeline(ui) {
       ${icon('Send', 14)}业务流 ${ui.data.flows.length}</button>
     <button class="text" @click=${() => { ui.left = 'clock'; ui.setPanel('left'); }}>
       ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
-    ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right') : nothing}
+    ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right', !!ui.run.unverified) : nothing}
   </footer>`;
   return html`<section class="timeline ${ui.logs ? 'expanded' : ''}">
     ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}

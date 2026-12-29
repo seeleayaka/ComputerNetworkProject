@@ -41,8 +41,8 @@ export async function withBrowser(url, test, isolatedPort = null) {
     await click(button);
     return readFile(await (await download).path(), 'utf8');
   };
-  const upload = async obj => {
-    await page.locator('#file').setInputFiles({ name: 'lab.project.json',
+  const upload = async (obj, name = 'lab.project.json') => {
+    await page.locator('#file').setInputFiles({ name,
       mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(obj)) });
   };
   const wait = async selector => page.locator(selector).first().waitFor({ state: 'visible' });

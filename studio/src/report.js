@@ -78,6 +78,53 @@ export function pairPackets(a, b) {
   return [...rows.values()];
 }
 
+// A run id or a gallery name cannot identify a network. Require the same
+// devices, port endpoints and flow identities before aligning experiments.
+export function sameNetwork(a, b) {
+  const shape = p => {
+    const sorted = rows => rows.map(row => JSON.stringify(row)).sort();
+    return JSON.stringify([
+      sorted(p.nodes.map(n => [n.id, n.type, sorted(n.ports.map(port => [port.id, port.medium]))])),
+      sorted(p.links.map(l => [l.id, sorted([l.a, l.b].map(e => [e.nodeId, e.portId]))])),
+      sorted(p.flows.map(f => [f.id, f.source, f.target])),
+    ]);
+  };
+  return shape(a) === shape(b);
+}
+
+export function relatedBaseline(ui, project, delta) {
+  const [path, before, after] = delta[0] ?? [];
+  const simple = delta.length <= 1 && (path === '/settings/dropOnce' ||
+    ![before, after].some(value => value && typeof value === 'object'));
+  return sameNetwork(ui.baseline.project, project) &&
+    (ui.baselineDocument === ui.documentId || simple);
+}
+
+// RIP advertisements have their own control traces. A UDP packet ID cannot
+// match them. Align identical announcements and compare the recorded decisions.
+export function ripDifference(a, b) {
+  const first = new Map();
+  for (const run of [a, b]) {
+    for (const event of run.events) {
+      if (event.kind !== 'RIP_RX') continue;
+      const { nodeId, portId, tMs, data } = event;
+      for (const entry of data.entries) {
+        const key = JSON.stringify([tMs, nodeId, portId, data.neighborIp, entry.prefix, entry.advertised]);
+        if (run === a) {
+          if (!first.has(key)) first.set(key, []);
+          first.get(key).push({ event, entry });
+          continue;
+        }
+        const prior = first.get(key)?.shift();
+        if (prior && (prior.entry.action !== entry.action || prior.entry.candidate !== entry.candidate)) {
+          return [prior, { event, entry }];
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function differences(a, b) {
   const rows = [];
   function walk(left, right, path) {
@@ -96,11 +143,20 @@ export function differences(a, b) {
   return rows;
 }
 
+// JSON objects have no key order. Arrays, scalar types and missing keys matter.
+export function equalJSON(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((item, i) => equalJSON(item, b[i]));
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && equalJSON(a[key], b[key]));
+}
+
 export function firstDifference(a, b) {
-  if (JSON.stringify(a.result.initial) !== JSON.stringify(b.result.initial)) return '初始状态不同';
+  if (!equalJSON(a.result.initial, b.result.initial)) return '初始状态不同';
   const count = Math.max(a.events.length, b.events.length);
   for (let i = 0; i < count; i++) {
-    if (JSON.stringify(a.events[i]) !== JSON.stringify(b.events[i])) return `首个不同事件 #${i + 1}`;
+    if (!equalJSON(a.events[i], b.events[i])) return `首个不同事件 #${i + 1}`;
   }
-  return JSON.stringify(a.result.metrics) === JSON.stringify(b.result.metrics) ? '事件与统计一致' : '统计不同';
+  return equalJSON(a.result.metrics, b.result.metrics) ? '事件与统计一致' : '统计不同';
 }

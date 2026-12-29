@@ -7,7 +7,7 @@ import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
-import { Replay } from './replay.js';
+import { Replay, verifyAssembly } from './replay.js';
 import { lessonMoment } from './trace.js';
 import { lessonLayout, lessons, unpack } from './lessons.js';
 import recordings from '../examples/recordings.json' with { type: 'json' };
@@ -39,6 +39,7 @@ export async function switchTopology(ui) {
   }, () => {
     ui.view = 'topology';
     ui.name = names[key];
+    ui.gallery = null;
     ui.panel = '';
     ui.selected = [];
     ui.link = ui.lesson = null;
@@ -51,8 +52,8 @@ export async function switchTopology(ui) {
 export async function openRecording(ui, key) {
   const { project, message } = samples[key];
   try {
-    await load(ui, project, key === 'arp' ? 'ARP 正常应答' : 'ARP 静默应答', false, message);
-    if (ui.run?.runId !== message.runId) return;
+    const loaded = await load(ui, project, key === 'arp' ? 'ARP 正常应答' : 'ARP 静默应答', false, message);
+    if (!loaded) return;
     const event = ui.run.events.find(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
     if (event) ui.seek(event.seq);
   } catch (error) { ui.error(error); }
@@ -104,15 +105,30 @@ export async function examples(ui) {
   }
 }
 
-export async function load(ui, p, name, importing, message = null, lesson = null) {
+async function importedReplay(ui, project, message) {
+  const replay = new Replay(project, message);
+  const plan = ui.online ? await previewPlan(project) : null;
+  replay.unverified = !verifyAssembly(replay, plan);
+  return replay;
+}
+
+export async function load(ui, p, name, importing, message = null, lesson = null, current = () => true) {
   checkDraft(p);
-  const replay = message ? new Replay(p, message) : null;
-  if (ui.session.active) return toast('请等待本轮结束或先取消', true);
-  if (ui.draft.dirty && !await confirmAction('替换未保存的草稿？', '未保存的修改将丢失。可先取消并保存工程。', '替换草稿', true)) return;
+  if (ui.session.active) {
+    toast('请等待本轮结束或先取消', true);
+    return false;
+  }
+  const replay = !message ? null : importing ? await importedReplay(ui, p, message) : new Replay(p, message);
+  if (!current()) return false;
+  if (ui.draft.dirty && !await confirmAction('替换未保存的草稿？', '未保存的修改将丢失。可先取消并保存工程。', '替换草稿', true)) return false;
+  if (!current()) return false;
   const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
-  if (!choice) return;
+  if (!choice || !current()) return false;
   ui.pause();
   ui.draft.reset(lesson ? lessonLayout(p) : p);
+  ui.documentId++;
+  ui.contrastEdit = ui.comparison = null;
+  ui.gallery = null;
   ui.draft.trusted = choice === 'trust';
   ui.name = name;
   ui.lesson = lesson;
@@ -122,6 +138,8 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.lab = labState();
   ui.picked = false;
   ui.run = replay;
+  ui.beforePreview = null;
+  ui.runName = name;
   if (lesson) {
     lessonMoment(replay, lesson);
     ui.speed = 0.1;
@@ -142,36 +160,46 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.logScroll = ui.fragment = 0;
   ui.filter = { node: '', trace: '', kind: '' };
   ui.changed();
-  ui.fit();
+  if (replay?.unverified) ui.showPrevious();
+  else ui.fit();
   if (replay && !lesson) toast(replay.result.build === 'd1-synthetic' ? 'D1 合成回放，仅用于教学' : '已打开回放，未执行 Python');
+  return true;
 }
 
 export async function importFile(ui, file) {
   if (!file) return;
+  if (ui.session.active) return toast('请等待本轮结束或先取消', true);
   ui.pause();
+  const token = ui.pendingImport = Symbol();
+  const { data } = ui.draft, { run, documentId } = ui;
+  const current = () => token === ui.pendingImport && data === ui.draft.data && documentId === ui.documentId &&
+    run === ui.run && !ui.session.active;
   try {
     const max = limits.maxResultBytes + limits.maxInputBytes + 4096;
     if (file.size > max) throw new Issue('文件过大');
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
+    if (!current()) return;
     const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
     if (input?.format === 'python-lab-protocols') {
       await replaceLibrary(ui, input);
     } else if (input?.format === 'python-lab-replay') {
       if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');
-      await load(ui, input.project, name, true, input.message);
+      await load(ui, input.project, name, true, input.message, null, current);
     } else if (input?.type === 'run.completed') {
-      if (ui.session.active) throw new Issue('请等待本轮结束或先取消');
       if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含工程，请先打开对应的 .project.json 文件');
-      const replay = new Replay(ui.draft.data, input);
-      const ok = await confirmAction('将原始事件与当前工程配对？', html`
-        <p>已核对设备、报文计划和事件引用。原始事件不含 Python 源码，无法确认是否来自同一份程序。</p>
-        <p>请确认工程「${ui.name}」对应运行 <code>${replay.runId}</code>。配对保留草稿和审阅状态，不会执行程序。</p>`, '确认配对');
-      if (ok) ui.openReplay(replay, '已配对原始事件');
+      const replay = await importedReplay(ui, data, input);
+      if (!current()) return;
+      const ok = replay.unverified ? await confirmAction('仅回看原始事件？',
+        '离线时无法核验自动装配的地址。可只读回看，不能固定为基线。连接本机服务后请重新导入。', '只读回看') :
+        await confirmAction('将原始事件与当前工程配对？', html`
+          <p>已核对设备、报文计划和事件引用。原始事件不含 Python 源码，无法确认是否来自同一份程序。</p>
+          <p>请确认工程「${ui.name}」对应运行 <code>${replay.runId}</code>。配对保留草稿和审阅状态，不会执行程序。</p>`, '确认配对');
+      if (ok && current()) ui.openReplay(replay, replay.unverified ? '只读回看' : '已配对原始事件');
     } else {
-      await load(ui, input, name, true);
+      await load(ui, input, name, true, null, null, current);
     }
   } catch (e) {
-    ui.error(e);
+    if (current()) ui.error(e);
   }
 }
 
@@ -190,8 +218,8 @@ export function save(ui) {
 export function exportsDialog(ui) {
   ui.pause();
   const run = ui.run;
-  if (!run) return;
-  const name = ui.name + '-' + run.runId;
+  if (!run || run.unverified) return;
+  const name = (ui.runName || ui.name) + '-' + run.runId;
   const options = [
     ['工程与回放', '可重新导入，含本轮源码、版本和完整事件', 'replay.json',
       { format: 'python-lab-replay', version: 1, project: run.project, message: run.message }],
@@ -259,8 +287,12 @@ export async function check(ui) {
 export function help(ui) {
   ui.pause();
   return detail('操作指南', html`<div class="tips">
-    <h3>从对照实验开始</h3>
-    <p>左侧五项是已录制的校园网实验。点播放或时间轴上的断链、分片、恢复节点。点击设备查看接口和状态，双击设备打开属性。下方“事件记录”可筛选和逐条定位。</p>
+    <h3>查看示例回放</h3>
+    <p>左侧“打开示例回放”列出五份校园网记录，选择后会打开整份示例。要保留自己搭的网络，请使用“对照实验”。</p>
+    <h3>在当前工程做对照</h3>
+    <p>先运行并固定基线，也可导入核验过的回放。选择左侧对照项，核对目标与改前、改后值后点“应用对照”。只改一项，不会自动运行。</p>
+    <p>比较程序前，先在协议库或设备的“绑定版本”里准备两个版本，用同一组源码做两轮实验。离线时无法核验的自动地址只能回看，连接本机服务后请重新导入。</p>
+    <p>切换程序或角色后需重新审阅。运行成功后点“实验对比”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
     <h3>搭建网络</h3>
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
     <p>在“发包”设置 UDP 流，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
@@ -272,7 +304,7 @@ export function help(ui) {
     <h3>追踪原报</h3>
     <p>计算完成后用左右键逐条移动，或拖动到某毫秒的最后一条事件。事件序号栏可直接跳转。下方筛选只改变列表。</p>
     <p>打开协议详情，选择 SPLIT 查看偏移和校验和。可指定下一轮丢片，重跑后核对 WIRE_DROP 和重组超时。局部丢弃和最终判失时刻不同。</p>
-    <p>固定基线后只改一个参数再运行。“实验对比”按流和原报序号对齐，显示两轮完整结果。回放或对比不会重新执行 Python。</p>
+    <p>只有当前配置的回放已走到分片事件，才能从左侧选“丢弃第 2 片”。可选目标由实际的流、原报序号与出口决定。</p>
     <h3>快捷键</h3>
     ${table(['按键', '操作'], [['V / C / F', '选择 / 接线 / 适应画布'], ['Delete / Esc', '删除所选 / 取消操作'],
       ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存工程'], ['空格 / ← / →', '播放暂停 / 前后单步']])}

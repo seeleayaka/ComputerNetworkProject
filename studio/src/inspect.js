@@ -76,7 +76,7 @@ function ports(ui, n) {
   const end = active && { nodeId: n.id, portId: active.id };
   const cable = active && linkAt(p, end);
   const add = medium => {
-    ui.edit(q => { ui.port = addPort(byId(q.nodes, n.id), medium); });
+    ui.edit(q => { ui.port = addPort(byId(q.nodes, n.id), medium, q.settings.dropOnce); });
   };
   return html`<section><div class="section-title"><h3>端口 · ${n.ports.length}</h3>
     ${n.type !== 'host' && !ui.old ? html`<div class="row">

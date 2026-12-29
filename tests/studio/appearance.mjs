@@ -108,7 +108,10 @@ export async function checkAppearance(ctx) {
   await click('事件记录');
   await wait('.event-row.active[data-seq="405"]');
   await click('固定当前轮为基线');
+  await click('打开示例回放');
   await click('丢失第二片');
+  await page.locator('.topbar h1').filter({ hasText: '丢失第二片' }).waitFor();
+  await click('打开示例回放');
   await wait('button.lesson[aria-pressed="true"]:has-text("丢失第二片")');
   await click('实验对比');
   assert.equal(await label('比较原报').inputValue(), 'data · 13');

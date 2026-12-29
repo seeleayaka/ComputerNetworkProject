@@ -118,10 +118,10 @@ export function showDialog(title, content, footer, cls = '', cancel) {
     el.oncancel = e => { e.preventDefault(); back(); };
     el.className = cls;
     el.setAttribute('aria-label', title);
-    const body = typeof content === 'function' ? content(done) : content;
-    render(html`<header><h2>${title}</h2>${button('X', '关闭', back)}</header>
-      <div class="modal-body">${body}</div>
-      ${footer ? html`<footer>${footer(done, back)}</footer>` : nothing}`, el);
+    const refresh = () => render(html`<header><h2>${title}</h2>${button('X', '关闭', back)}</header>
+      <div class="modal-body">${typeof content === 'function' ? content(done, refresh) : content}</div>
+      ${footer ? html`<footer>${footer(done, back, refresh)}</footer>` : nothing}`, el);
+    refresh();
     el.showModal();
   });
 }

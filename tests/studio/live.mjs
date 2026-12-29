@@ -87,6 +87,17 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--contrasts')) {
+    assert.equal(mode, 'protocols');
+    const { contrastSuite } = await import('./contrast-live.mjs');
+    return contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot, evidence });
+  }
+  if (process.argv.includes('--guards')) {
+    assert.equal(mode, 'protocols');
+    const { guardSuite } = await import('./guard-live.mjs');
+    return guardSuite(ctx, { starts, run, atEnd });
+  }
+
   if (process.argv.includes('--library') || process.argv.includes('--library-failures')) {
     assert.equal(mode, 'protocols');
     const { librarySuite } = await import('./library-live.mjs');

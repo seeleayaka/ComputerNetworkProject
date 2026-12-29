@@ -72,10 +72,23 @@ export class Draft {
   }
 }
 
-export function nextId(list, prefix) {
+export function nextId(list, prefix, reserved = []) {
+  const taken = new Set([...list.map(item => item.id), ...reserved]);
   let i = 1;
-  while (byId(list, prefix + i)) i++;
+  while (taken.has(prefix + i)) i++;
   return prefix + i;
+}
+
+// A missing object can still be referenced by an imported or saved draft.
+const referencedNodes = p => [...p.flows.flatMap(f => [f.source, f.target]), p.settings.dropOnce?.nodeId];
+export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId]);
+
+export function setFlow(p, index, key, value) {
+  const flow = p.flows[index];
+  if ((key === 'source' || key === 'target') && value !== flow[key] && p.settings.dropOnce?.flowId === flow.id) {
+    throw new Issue('此流已有丢片条件，请先在“时序”清除，再更换主机', '/settings/dropOnce');
+  }
+  flow[key] = value;
 }
 
 function install(p, template) {
@@ -113,9 +126,10 @@ export function saveVersion(p, nodeId, source, references = [nodeId]) {
   return id;
 }
 
-export function addPort(node, medium = 'ethernet') {
-  const prefix = medium === 'ppp' ? 'ppp' : node.type === 'switch' ? 'p' : 'lan';
-  const id = node.type === 'host' ? 'eth0' : nextId(node.ports, prefix);
+export function addPort(node, medium = 'ethernet', drop = null) {
+  const prefix = medium === 'ppp' ? 'ppp' : { host: 'eth', switch: 'p', router: 'lan' }[node.type];
+  const reserved = drop?.nodeId === node.id ? [drop.portId] : [];
+  const id = node.type === 'host' && !reserved.includes('eth0') ? 'eth0' : nextId(node.ports, prefix, reserved);
   if (node.type === 'host' && node.ports.length) throw new Issue('主机仅支持单网卡');
   if (medium === 'ppp' && node.type !== 'router') throw new Issue('PPP 仅用于路由器');
   node.ports.push({ id, medium, mtu: 1500, mac: null, ip: null, bits: null, gateway: null });
@@ -150,7 +164,7 @@ export function addNodes(p, counts, at, budget = limits) {
   for (const type of Object.keys(types)) {
     const positions = at ? [] : slotsFor(p.nodes, type, counts[type] ?? 0, span);
     for (let i = 0; i < (counts[type] || 0); i++) {
-      const id = nextId(p.nodes, { host: 'H', switch: 'S', router: 'R' }[type]);
+      const id = nextId(p.nodes, { host: 'H', switch: 'S', router: 'R' }[type], referencedNodes(p));
       const node = { id, type, ...(at ?? positions[i]), ports: [], bindings: {} };
       const media = { host: ['ethernet'], switch: Array(4).fill('ethernet'), router: ['ethernet', 'ethernet', 'ppp', 'ppp'] };
       media[type].forEach(medium => addPort(node, medium));
@@ -165,6 +179,9 @@ export function addNodes(p, counts, at, budget = limits) {
 }
 
 export function renameNode(p, id, next) {
+  if (id !== next && referencedNodes(p).includes(next) && !byId(p.nodes, next)) {
+    throw new Issue('该编号仍被发包或丢片设置引用，请先修复引用或换用其他编号');
+  }
   byId(p.nodes, id).id = next;
   for (const end of p.links.flatMap(ends)) if (end.nodeId === id) end.nodeId = next;
   for (const flow of p.flows) {
@@ -215,7 +232,11 @@ function cableErrors(p) {
 
 export function connect(p, a, b, budget = limits) {
   if (p.links.length >= budget.maxLinks) throw new Issue(`链路上限 ${budget.maxLinks} 条，还可添加 0 条`);
-  const id = nextId(p.links, 'L');
+  const drop = p.settings.dropOnce;
+  if (drop && [a, b].some(end => same(drop, end)) && !linkAt(p, drop)) {
+    throw new Issue('此端口仍有旧丢片条件，请先在“时序”清除，再重新连线', '/settings/dropOnce');
+  }
+  const id = nextId(p.links, 'L', p.actions.map(action => action.linkId));
   p.links.push({ id, a, b, rateKbps: portAt(p, a)?.medium === 'ppp' ? 256 : 1000, delayMs: 10, up: true });
   const errors = cableErrors(p);
   if (errors.length) {

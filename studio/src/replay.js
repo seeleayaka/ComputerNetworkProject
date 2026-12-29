@@ -74,6 +74,30 @@ function checkInjection(project, result, traces) {
   throw new Issue('丢片记录与工程指定的原报、出口或片序不符', '/settings/dropOnce');
 }
 
+// Each hop must have a matching TX/RX after the previous arrival. Flood copies
+// and fragments can share a trace. Control traffic must not prove a data hop.
+function checkHops(packet, history, send, terminal, index) {
+  const control = new Set();
+  let hop = 1, previous = send.seq;
+  for (const e of history) {
+    if (e.seq <= send.seq) continue;
+    if (e.seq >= terminal.seq || hop === packet.path.length) break;
+    if (['ICMP', 'RIP_TX', 'RIP_RX'].includes(e.kind) ||
+        (e.kind === 'ARP' ? e.data.outcome === 'sent' : control.has(e.parentSeq))) {
+      control.add(e.seq);
+      continue;
+    }
+    if (e.kind === 'RX' && e.parentSeq > previous && e.data.from.nodeId === packet.path[hop - 1] &&
+        e.nodeId === packet.path[hop]) {
+      previous = e.seq;
+      hop++;
+    }
+  }
+  if (hop !== packet.path.length) {
+    throw new Issue('逐包路径缺少同一原报按顺序发送和接收的帧', `/payload/metrics/packets/${index}/path/${hop}`);
+  }
+}
+
 // A complete schema check precedes this pass. Only existing, whitelisted
 // pointers can be replaced. Validation finishes before a run is published.
 function verify(project, result) {
@@ -223,9 +247,63 @@ function verify(project, result) {
       p.reason === (terminal.data.reason ?? null) && p.path[0] === event.nodeId &&
       p.path.every(id => nodes.has(id)) && (p.status !== 'delivered' || p.path.at(-1) === terminal.nodeId),
     '逐包统计与事件不一致', event);
+    checkHops(p, traces.get(trace), event, terminal, i - 1);
   }
   checkInjection(project, result, traces);
   return traces;
+}
+
+// Offline, the v1 MAC allocator is deterministic even when an Ethernet port
+// omits its address. Leave automatic IP plans to the local planning service.
+function offlinePorts(project) {
+  const reserved = new Set(project.nodes.flatMap(n => n.ports.map(p => p.mac?.toLowerCase())));
+  const ordered = rows => [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const nodes = Object.create(null);
+  let serial = 0, complete = true;
+  const hasRouter = project.nodes.some(n => n.type === 'router');
+  for (const n of ordered(project.nodes)) {
+    const ports = Object.create(null);
+    nodes[n.id] = { ports };
+    for (const port of ordered(n.ports)) {
+      const p = ports[port.id] = { ...port };
+      if (n.type === 'switch') continue;
+      if (p.medium === 'ethernet' && p.mac == null) {
+        do {
+          p.mac = '02:' + (++serial).toString(16).padStart(10, '0').match(/../g).join(':');
+        } while (reserved.has(p.mac));
+      }
+      if (p.ip == null || p.bits == null || (hasRouter && n.type === 'host' && p.gateway == null)) complete = false;
+    }
+  }
+  return complete ? nodes : null;
+}
+
+export function verifyAssembly(replay, plan = null) {
+  const { initial } = replay.result;
+  const nodes = plan ? plan.nodes : offlinePorts(replay.project);
+  if (!nodes && !plan) return false;
+  const fields = ['medium', 'ip', 'bits', 'mac', 'gateway', 'mtu'];
+  if (plan) fields.push('up');
+  for (const node of replay.project.nodes) {
+    for (const port of node.ports) {
+      const expected = nodes?.[node.id]?.ports?.[port.id];
+      const actual = initial.nodes[node.id].ports[port.id];
+      for (const key of fields) {
+        const normalize = value => key === 'mac' && value ? value.toLowerCase() : value;
+        if (!expected || normalize(expected[key]) !== normalize(actual[key])) {
+          throw new Issue(`${node.id} · ${port.id} 的 ${key} 与工程装配不符`,
+            `/payload/initial/nodes/${node.id}/ports/${port.id}/${key}`);
+        }
+      }
+    }
+  }
+  if (plan) for (const { id } of replay.project.links) {
+    const expected = plan.links?.[id]?.initial, actual = initial.links[id];
+    if (!expected || expected.up !== actual.up || expected.epoch !== actual.epoch) {
+      throw new Issue(`${id} 链路初态与工程装配不符`, '/payload/initial/links/' + id);
+    }
+  }
+  return true;
 }
 
 function start(initial) {

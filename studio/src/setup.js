@@ -1,7 +1,6 @@
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
-import { addNodes, byId, types, nextId, endpoint } from './project.js';
-
-import { lessons } from './lessons.js';
+import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
+import { experiments } from './contrast-view.js';
 
 const tools = [['devices', 'Network', '设备'], ['flows', 'Send', '发包'], ['clock', 'Clock3', '时序']];
 function open(ui, tab) {
@@ -35,19 +34,6 @@ export async function batch(ui) {
       }
     }}>放入画布</button>`);
   if (result) ui.add(result);
-}
-
-function experiments(ui) {
-  return html`<section class="experiments">
-    <div class="section-title"><h3>对照实验</h3>
-      <button class="text" title="全部场景" aria-label="全部场景" @click=${() => ui.examples()} ?disabled=${!!ui.session.active}>
-        全部场景${icon('ChevronRight', 13)}</button>
-    </div>
-    ${lessons.map(([id, glyph, title]) => html`<button class="row-link lesson"
-      aria-pressed=${ui.lesson === id && !ui.stale} ?disabled=${!!ui.session.active}
-      title="打开已录制的实验 · ${title}" @click=${() => ui.openLesson(id)}>
-      ${icon(glyph, 16)}${title}</button>`)}
-  </section>`;
 }
 
 const symbols = { host: 'Monitor', router: 'CirclePlus', switch: 'RectangleEllipsis' };
@@ -94,14 +80,14 @@ function flows(ui) {
   const total = p.flows.reduce((s, f) => s + f.count, 0);
   const add = () => {
     if (hosts.length < 2) return toast('请先放置两台主机', true);
-    ui.edit(data => data.flows.push({ id: nextId(data.flows, 'F'), source: hosts[0][0], target: hosts.at(-1)[0],
+    ui.edit(data => data.flows.push({ id: nextFlowId(data), source: hosts[0][0], target: hosts.at(-1)[0],
       startMs: 250, intervalMs: 500, count: 1, ipBytes: 128, ttl: 64, df: false }));
   };
   return html`<section>
     <div class="section-title"><h3>UDP 业务流</h3>${button('Plus', '添加业务流', add, 'soft')}</div>
     <p class="muted">原报 ${total} / ${ui.session.budget.maxPackets} 份</p>
     ${p.flows.map((flow, index) => {
-      const set = k => value => ui.edit(data => { data.flows[index][k] = value; });
+      const set = k => value => ui.edit(data => setFlow(data, index, k, value));
       const num = (k, text, min, max, unit) => field(text, flow[k], set(k), { min, max, unit, required: true });
       const host = (k, text) => {
         const invalid = !hosts.some(([id]) => id === flow[k]);
