@@ -16,6 +16,47 @@ def save(name, project):
         json.dumps(project, ensure_ascii=False, indent=2) + "\n", encoding="utf8", newline="\n")
 
 
+def standard_library():
+    """Only protocol programs and roles. The library can be opened on an empty canvas."""
+    library = dict(format="python-lab-protocols", version=1, programs=[], roles={})
+
+    def add(name, protocol, roles, path=None):
+        key = "std-" + name
+        path = path or f"templates/{protocol}.py"
+        source = (ROOT / "protocols" / path).read_text("utf-8")
+        library["programs"].append(dict(id=key, protocol=protocol, name=name,
+                                        revision=1, source=source))
+        selected = library["roles"].setdefault(protocol, {})
+        selected.update({role: key for role in roles})
+
+    add("arp", "arp", ("initiator", "responder"))
+    add("bridge", "bridge", ("forward",), "bridge.py")
+    add("rip-send", "rip", ("send",))
+    add("rip-receive", "rip", ("receive",), "rip.py")
+    for name in ("ethernet", "ppp", "udp", "icmp"):
+        add(name, name, ("send", "receive"))
+    add("ipv4", "ipv4", ("send", "forward", "receive"))
+    return library
+
+
+def programmable():
+    project = routed(True)
+    project["settings"]["coldArp"] = True
+    project["protocols"] = standard_library()
+    del project["programs"]
+    for node in project["nodes"]:
+        del node["bindings"]
+    common = dict(source="PC-A", target="PC-B", intervalMs=500, count=1)
+    project["flows"] = [
+        dict(common, id="normal", startMs=250, ipBytes=128, ttl=64, df=False),
+        dict(common, id="ttl", startMs=2500, ipBytes=128, ttl=1, df=False),
+        dict(common, id="split", startMs=7000, ipBytes=1500, ttl=64, df=False),
+        dict(common, id="df", startMs=8500, ipBytes=1500, ttl=64, df=True),
+        dict(common, id="restored", startMs=12000, ipBytes=128, ttl=64, df=False),
+    ]
+    return project
+
+
 def lan():
     project = json.loads((ROOT / "contracts/v1/examples/lan3.project.json").read_text("utf8"))
     project["programs"] = [program(name, "bridge") for name in ("bridge", "flood")]
@@ -86,3 +127,8 @@ if __name__ == "__main__":
     save("campus", campus)
     next(n for n in campus["nodes"] if n["id"] == "R1")["bindings"]["rip"] = reject["id"]
     save("campus-reject", campus)
+    example = programmable()
+    save("programmable", example)
+    (OUT / "standard.library.json").write_text(
+        json.dumps(example["protocols"], ensure_ascii=False, indent=2) + "\n",
+        encoding="utf8", newline="\n")

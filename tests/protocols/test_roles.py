@@ -12,8 +12,11 @@ from netsim.hardware import CONTRACTS
 from netsim.report import report
 from netsim.runner.programs import WorkerError, load_programs
 from netsim.runner.provider import StackProvider
-from netsim.wire import validate_project
+from netsim.runner.roles import trial
+from netsim.wire import validate_library, validate_message, validate_project
 from protocols import register_devices, wire
+from scenarios.build import programmable, standard_library
+from tests.protocols import recheck
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = CONTRACTS / "protocols"
@@ -309,3 +312,52 @@ def test_bad_icmp_program_is_located(role, method, fields):
         run(project)
     assert exc.value.payload["code"] == "BAD_DECISION"
     assert exc.value.payload["programId"] == f"lab-icmp-{role}"
+
+
+def test_portable_programs_are_reproducible_and_need_no_device_binding():
+    library = standard_library()
+    validate_library(library)
+    assert library == json.loads((ROOT / "scenarios/standard.library.json").read_bytes())
+    example = load("programmable")
+    assert example == programmable() and example["protocols"] == library
+    assert "programs" not in example and all("bindings" not in n for n in example["nodes"])
+    assert set(library) == {"format", "version", "programs", "roles"}
+    assert sum(map(len, library["roles"].values())) == 16
+
+
+VECTORS = json.loads((EXAMPLES / "callback-cases.json").read_bytes())["cases"]
+
+
+@pytest.mark.parametrize("vector", VECTORS, ids=lambda v: v["case"]["protocol"] + "-" + v["case"]["callback"])
+def test_portable_template_against_real_standalone_callback_case(vector):
+    request = dict(protocols=standard_library(), case=vector["case"], trusted=True)
+    validate_message(dict(v=1, type="protocol.test", runId="reference", payload=request))
+    response = trial(request)
+    validate_message(dict(v=1, type="protocol.completed", runId="reference", payload=response))
+    result = response["result"]
+    assert result["reason"].strip()
+    assert dict(result, reason=vector["result"]["reason"]) == vector["result"]
+
+
+def test_programmable_scenario_runs_every_callback_and_preserves_default_wire_bytes():
+    project = load("programmable")
+    result = run(project)
+    recheck.check("programmable", dict(type="run.completed", payload=result), None)
+    recheck.alter("program-plain", project, None)
+    default = run(project)
+    assert result["metrics"] == default["metrics"]
+    assert recheck.wire_history(result) == recheck.wire_history(default)
+    assert not events(default, "PROTOCOL")
+    assert run(load("programmable")) == result
+
+
+@pytest.mark.parametrize("variant", ["program-missing", "program-quiet", "program-no-rip", "program-campus"])
+def test_all_protocols_share_a_clock_and_stop_on_real_service_boundaries(variant):
+    project = load("campus" if variant == "program-campus" else "programmable")
+    recheck.alter(variant, project, None)
+    result = run(project)
+    recheck.check(variant, dict(type="run.completed", payload=result), None)
+    if variant == "program-campus":
+        control = run(load("campus"))
+        assert result["metrics"] == control["metrics"]
+        assert recheck.wire_history(result) == recheck.wire_history(control)
