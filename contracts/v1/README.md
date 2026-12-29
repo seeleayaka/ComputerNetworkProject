@@ -12,7 +12,7 @@ D1 提供设备描述、Python 类型与回调校验、工程及消息校验、�
 | --- | --- | --- |
 | B · 单页前端 | [空白工程](examples/blank.project.json)、[三主机工程](examples/lan3.project.json)、[回放和错误定位](examples/README.md) | 不启动 Python 也能加载样例。在页面显示空白画布和设备列表，选取 lan3 后逐条前进、回退并定位错误 |
 | C · 协议 | [设备栈与回调 API](../../netsim/api/README.md)、[8 组策略输入输出](examples/policy-cases.json) | 用 RecordingContext 代替内核，向本设备注入端口和字节，核对输出口、定时器、观测事件及错误决策 |
-| E · 测试 | [工程 Schema](project.schema.json)、[消息 Schema](message.schema.json)、[验收表](../../docs/python-lab/acceptance.md) | 核对结构、交付守恒及时间轴，另准备独立的真实运行复测输入 |
+| A · 自测 | [工程 Schema](project.schema.json)、[消息 Schema](message.schema.json)、[验收表](../../docs/python-lab/acceptance.md) | 核对结构、交付守恒及时间轴，提供可复跑的真实输入 |
 
 ## 固定边界，允许不同实现
 
@@ -72,5 +72,5 @@ py -3.12 -m venv .venv
 ## A 的维护入口
 
 - `netsim.wire.validate_project(data, for_run=False)` 校验草稿，默认执行前进一步检查引用、设备和端口。`validate_message(data)` 校验消息及完成结果中的因果和统计。先用 `loads_json` 拒绝重复键。WireError 的 path 相对工程根，源码行列从 1 开始。
-- Schema 由 `python -m netsim.wire` 生成。不得手改生成物。JSON Schema 负责外形，设备引用、行为限制、时间先后及计数由 Python 复核。改动要同步样例、文档和反例，B、C、E 共同核对。
+- Schema 由 `python -m netsim.wire` 生成。不得手改生成物。JSON Schema 负责外形，设备引用、行为限制、时间先后及计数由 Python 复核。改动要同步样例、文档和反例，A、B、C 共同核对。
 - D2 的可信模式每轮新建一个工作进程。主进程仅校验、发起、取消与回收，子进程沿同一虚拟时钟调用设备栈，输出有界事件集。WebSocket、编辑器与动画字段保持不变。执行失败不会回退到样例。

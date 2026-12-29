@@ -1,5 +1,7 @@
 # 可直接运行程序 · Windows x64
 
+**完整初版的使用者**请先看同一交付包中的 `源程序/docs/python-lab/handoff.md`，从一个工作台完成操作并反馈问题。以下分版本命令主要供开发复测。
+
 解压整个 ZIP，进入“可直接运行程序”目录。在资源管理器地址栏输入 `powershell` 并回车。保留 `NetworkLab.exe`、`_internal` 和 `examples` 的相对位置。无需另装 Python。要写结果，请使用自己有写权限的目录。
 
 **当前范围**。NetworkLab-Core 提供同网段实验、跨网段装配预检、回放和统计工具。NetworkLab-Protocols 另含 C 的本机协议和场景，可用命令行或 WebSocket 运行校园网。NetworkLab-Integration 还包含工作台网页。联调包仅供开发复测。

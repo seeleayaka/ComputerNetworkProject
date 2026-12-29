@@ -59,7 +59,7 @@ $r.fragmentRx | Select-Object -First 1 | ConvertTo-Json -Depth 6
 - `direct.project.json` 用 /24 时 PC-A 查询 192.168.10.1，R1 将 TTL 从 64 减至 63，首部校验和从 D5AB 变为 D6AB。1500 B 原报在 250 ms 发出，910 ms 到达。仅把 PC-A 的 bits 改为 16 时查询 192.168.20.10，ARP 等待超时。另从原始输入仅将 ttl 改为 1，R1 生成且 PC-A 收到 ICMP 11/0。
 - `lan3.project.json` 与 `lan3-flood.project.json` 只切换 S1 的交换程序绑定。只追踪第二份业务的 IPv4 单播，标准组由 p2 发出，泛洪组由 p2 和 p3 发出。第三台主机收到的副本被 MAC 过滤，两组都只向 B 交付这份原报一次。
 
-## 交给 B 和 E
+## 开发组内部复核
 
 C 的 `cd24114` 加入两项跨模块复核，设备实现和标准场景与 `d49ed34` 相同。在包含该提交的联合源码目录运行 `& $py -m tests.protocols.review_core --trusted-local`。flight 核对断链立即清空旧代在途帧，pairing 核对缺片回放不能与标准工程混配，两项均应为 True。另一组补测在 direct 中只把 R1 的 lan2 出口改为 620 B。冷 ARP 应保留分片的原报归属，单独指定丢弃第 1、2、3 片均应命中，ARP 请求不计入片序。
 
