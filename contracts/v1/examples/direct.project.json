@@ -1,0 +1,134 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "PC-A",
+      "type": "host",
+      "x": 70,
+      "y": 210,
+      "ports": [
+        {"id":"eth0","medium":"ethernet","mtu":1500,"mac":null,"ip":"192.168.10.10","bits":24,"gateway":"192.168.10.1"}
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "S1",
+      "type": "switch",
+      "x": 215,
+      "y": 210,
+      "ports": [
+        {"id":"p1","medium":"ethernet","mtu":1500,"mac":null,"ip":null,"bits":null,"gateway":null},
+        {"id":"p2","medium":"ethernet","mtu":1500,"mac":null,"ip":null,"bits":null,"gateway":null}
+      ],
+      "bindings": {
+        "bridge": "bridge-learn-v1"
+      }
+    },
+    {
+      "id": "R1",
+      "type": "router",
+      "x": 475,
+      "y": 210,
+      "ports": [
+        {"id":"lan10","medium":"ethernet","mtu":1500,"mac":null,"ip":"192.168.10.1","bits":24,"gateway":null},
+        {"id":"lan20","medium":"ethernet","mtu":1500,"mac":null,"ip":"192.168.20.1","bits":24,"gateway":null}
+      ],
+      "bindings": {
+        "rip": "rip-example-v1"
+      }
+    },
+    {
+      "id": "S2",
+      "type": "switch",
+      "x": 765,
+      "y": 210,
+      "ports": [
+        {"id":"p1","medium":"ethernet","mtu":1500,"mac":null,"ip":null,"bits":null,"gateway":null},
+        {"id":"p2","medium":"ethernet","mtu":1500,"mac":null,"ip":null,"bits":null,"gateway":null}
+      ],
+      "bindings": {
+        "bridge": "bridge-learn-v1"
+      }
+    },
+    {
+      "id": "PC-B",
+      "type": "host",
+      "x": 910,
+      "y": 210,
+      "ports": [
+        {"id":"eth0","medium":"ethernet","mtu":1500,"mac":null,"ip":"192.168.20.10","bits":24,"gateway":"192.168.20.1"}
+      ],
+      "bindings": {}
+    }
+  ],
+  "links": [
+    {
+      "id": "LA",
+      "a": {"nodeId":"PC-A","portId":"eth0"},
+      "b": {"nodeId":"S1","portId":"p1"},
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    },
+    {
+      "id": "L10",
+      "a": {"nodeId":"S1","portId":"p2"},
+      "b": {"nodeId":"R1","portId":"lan10"},
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    },
+    {
+      "id": "L20",
+      "a": {"nodeId":"R1","portId":"lan20"},
+      "b": {"nodeId":"S2","portId":"p1"},
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    },
+    {
+      "id": "LB",
+      "a": {"nodeId":"S2","portId":"p2"},
+      "b": {"nodeId":"PC-B","portId":"eth0"},
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    }
+  ],
+  "programs": [
+    {
+      "id": "bridge-learn-v1",
+      "slot": "bridge",
+      "name": "D1 教学示例 · 学习交换",
+      "revision": 1,
+      "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        port = fdb.get(frame[\"dst\"])\n        if port not in ports:\n            outputs = [p for p in ports if p != ingress]\n            reason = \"广播或未知目的，泛洪\"\n        elif port == ingress:\n            outputs = []\n            reason = \"同端口过滤\"\n        else:\n            outputs = [port]\n            reason = \"已知目的，单播\"\n        return {\"learn\": True, \"outputs\": outputs, \"reason\": reason}\n"
+    },
+    {
+      "id": "rip-example-v1",
+      "slot": "rip",
+      "name": "接口样例 · 邻居路由决策",
+      "revision": 1,
+      "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        def decide(action, metric, reason):\n            return {\"action\": action, \"metric\": metric, \"reason\": reason}\n\n        if current and current[\"direct\"]:\n            return decide(\"ignore\", None, \"保留直连网段\")\n        candidate = min(16, entry[\"metric\"] + 1)\n        same = current and current[\"via\"] == neighbor_ip and current[\"port\"] == ingress\n        if candidate == 16:\n            if same and current[\"metric\"] < 16:\n                return decide(\"invalidate\", 16, \"当前下一跳已撤销该网段\")\n            return decide(\"ignore\", None, \"无可用候选\")\n        if not current or current[\"metric\"] == 16:\n            return decide(\"install\", candidate, f\"候选度量为 {candidate}，安装首条可达路由\")\n        old = current[\"metric\"]\n        if same and candidate == old:\n            return decide(\"refresh\", None, \"当前下一跳和度量均未变\")\n        if same or candidate < old:\n            return decide(\"install\", candidate, \"更新下一跳或度量\")\n        if old == candidate:\n            return decide(\"ignore\", None, \"等价保留原路\")\n        return decide(\"ignore\", None, f\"现有度量 {old} 优于候选度量 {candidate}\")\n"
+    }
+  ],
+  "flows": [
+    {
+      "id": "A-to-B",
+      "source": "PC-A",
+      "target": "PC-B",
+      "startMs": 250,
+      "intervalMs": 500,
+      "count": 1,
+      "ipBytes": 1500,
+      "ttl": 64,
+      "df": false
+    }
+  ],
+  "actions": [],
+  "settings": {
+    "periodMs": 2000,
+    "coldArp": true,
+    "warmupMs": 0
+  }
+}

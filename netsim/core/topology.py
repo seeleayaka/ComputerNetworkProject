@@ -193,8 +193,17 @@ def _resolve(members: list[_Interface], network: IPv4Network, ips: set[str],
                     warnings.append(f"{label} 的默认网关 {spec.gateway} 与接入路由器不符")
 
 
-def assemble(project: dict) -> tuple[dict[str, dict[str, Port]], list[str]]:
-    """Return fresh ID-ordered ports and warnings. Never change the input draft."""
+@dataclass(slots=True)
+class Topology:
+    """Resolved ports and the IP endpoints in each physical address domain."""
+
+    ports: dict[str, dict[str, Port]]
+    networks: list[tuple[IPv4Network, tuple[_Key, ...]]]
+    warnings: list[str]
+
+
+def resolve(project: dict) -> Topology:
+    """Allocate addresses once, without loading programs or changing the draft."""
     model = validate_project(project)
     # The validator materializes private PortSpec objects. Preserve original
     # JSON indices for diagnostics even though allocation always follows IDs.
@@ -205,8 +214,10 @@ def assemble(project: dict) -> tuple[dict[str, dict[str, Port]], list[str]]:
     domains = _domains(model, ports)
     ips = {p.spec.ip for p in ports.values() if p.spec.ip}
     warnings = []
+    networks = []
     for members, network in zip(domains, _networks(domains, ips), strict=True):
         _resolve(members, network, ips, warnings)
+        networks.append((network, tuple((p.node, p.spec.id) for p in members)))
 
     macs = {p.spec.mac.lower() for p in ports.values() if p.spec.mac}
     automatic = ("02:" + n.to_bytes(5).hex(":") for n in count(1))
@@ -217,4 +228,10 @@ def assemble(project: dict) -> tuple[dict[str, dict[str, Port]], list[str]]:
             spec.mac = next(mac for mac in automatic if mac not in macs)
         result[node][name] = Port(name, spec.medium, end.up, spec.mac, spec.ip,
                                   spec.bits, spec.gateway, spec.mtu)
-    return result, warnings
+    return Topology(result, networks, warnings)
+
+
+def assemble(project: dict) -> tuple[dict[str, dict[str, Port]], list[str]]:
+    """Return fresh ID-ordered ports and warnings for a simulation."""
+    topology = resolve(project)
+    return topology.ports, topology.warnings

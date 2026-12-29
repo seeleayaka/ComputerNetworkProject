@@ -3,6 +3,7 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 
+from netsim.core.plan import initial_links
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
 
@@ -15,12 +16,7 @@ def _check_ports(project, initial):
     if set(initial["nodes"]) != ports.keys() or set(initial["links"]) != links.keys():
         raise WireError(None, "回放的设备或链路与工程不一致")
     # Preheat can bring cables up and increment their epoch before seq 1.
-    states = {key: dict(up=link["up"], epoch=0) for key, link in links.items()}
-    for change in project["actions"]:
-        if change["tMs"] < 0:
-            state = states[change["linkId"]]
-            if state["up"] != change["up"]:
-                state.update(up=change["up"], epoch=state["epoch"] + 1)
+    states = initial_links(project)
     if states != initial["links"]:
         raise WireError(None, "回放的初始链路状态与工程不一致")
     online = {

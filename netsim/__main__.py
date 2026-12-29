@@ -71,7 +71,8 @@ def main():
 
     parser = _Parser(description="Python 网络实验平台", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="检查 D1 契约和合成样例")
+    check = commands.add_parser("check", help="检查工程装配和时序，不执行源码。省略工程时自检 D1 样例")
+    check.add_argument("project", type=Path, nargs="?", metavar="PROJECT")
     viewer = configure(commands.add_parser("inspect", help="只读查看设备及其历史状态", allow_abbrev=False))
     serve = commands.add_parser("serve", help="启动本机服务，默认仅回放样例", allow_abbrev=False)
     run = commands.add_parser("run", help="在独立进程中运行已审核的本机工程", allow_abbrev=False)
@@ -84,9 +85,19 @@ def main():
     if args.command == "inspect":
         return inspect(args, viewer)
     if args.command == "check":
+        from netsim.core.plan import plan
         from netsim.hardware import catalog
         from netsim.service.app import example_response, sample
-        from netsim.wire import validate_project
+        from netsim.wire import WireError, validate_project
+        from netsim.wire.files import read_json
+
+        if args.project is not None:
+            try:
+                report = plan(read_json(args.project))
+            except WireError as exc:
+                return _failure("cli-check", exc)
+            sys.stdout.buffer.write(_json_line(report))
+            return 0
 
         blank = sample("blank.project.json")
         validate_project(blank, for_run=False)

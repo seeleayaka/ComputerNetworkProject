@@ -6,6 +6,7 @@ from functools import partial
 from netsim.api import Registry
 from netsim.core import Clock, Link
 from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
+from netsim.core.plan import observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 
@@ -136,18 +137,13 @@ class _Engine:
                                  number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
 
     def run(self, project, build, warnings):
-        last_ms = 0
         for item in project["actions"]:
             self.clock.at(item["tMs"], LINK_CHANGE, partial(self._change, item))
-            last_ms = max(last_ms, item["tMs"])
-        for flow in sorted(project["flows"], key=lambda item: item["id"]):
-            for index in range(flow["count"]):
-                when = flow["startMs"] + index * flow["intervalMs"]
-                self.clock.at(when, APPLICATION, partial(self._inject, flow, index + 1))
-                last_ms = max(last_ms, when)
+        for when, flow, ordinal in transmissions(project):
+            self.clock.at(when, APPLICATION, partial(self._inject, flow, ordinal))
         for key, stack in self.stacks.items():
             self.contexts[key]._call(self.replay.control(), None, stack.on_start)
-        self.clock.run(last_ms + max(2500, project["settings"]["periodMs"] + 500))
+        self.clock.run(observation_ms(project))
         # Periodic control traffic and aging timers must not extend the horizon.
         while self._copies or any(ctx._waiting() for ctx in self.contexts.values()):
             when = self.clock.next_ms
