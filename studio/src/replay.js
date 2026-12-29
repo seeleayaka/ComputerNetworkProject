@@ -76,25 +76,36 @@ function checkInjection(project, result, traces) {
 
 // Each hop must have a matching TX/RX after the previous arrival. Flood copies
 // and fragments can share a trace. Control traffic must not prove a data hop.
-function checkHops(packet, history, send, terminal, index) {
-  const control = new Set();
+function checkHops(packet, history, send, terminal, control, index) {
   let hop = 1, previous = send.seq;
   for (const e of history) {
     if (e.seq <= send.seq) continue;
     if (e.seq >= terminal.seq || hop === packet.path.length) break;
-    if (['ICMP', 'RIP_TX', 'RIP_RX'].includes(e.kind) ||
-        (e.kind === 'ARP' ? e.data.outcome === 'sent' : control.has(e.parentSeq))) {
-      control.add(e.seq);
-      continue;
-    }
-    if (e.kind === 'RX' && e.parentSeq > previous && e.data.from.nodeId === packet.path[hop - 1] &&
-        e.nodeId === packet.path[hop]) {
+    if (e.kind === 'RX' && !control.has(e.seq) && e.parentSeq > previous &&
+        e.data.from.nodeId === packet.path[hop - 1] && e.nodeId === packet.path[hop]) {
       previous = e.seq;
       hop++;
     }
   }
   if (hop !== packet.path.length) {
     throw new Issue('逐包路径缺少同一原报按顺序发送和接收的帧', `/payload/metrics/packets/${index}/path/${hop}`);
+  }
+}
+
+function checkLossEndpoint(packet, terminal, events, control, index) {
+  if (terminal.kind !== 'LOST' || packet.fragments || terminal.parentSeq === null ||
+      packet.path.at(-1) === terminal.nodeId) return;
+  let cause = events[terminal.parentSeq - 1];
+  if (cause.kind !== 'DROP' || cause.data.reason !== packet.reason ||
+      packet.reason === 'mac_filter' || packet.reason === 'duplicate') return;
+
+  // Only a local data RX proves arrival. Protocol decisions may separate it from DROP.
+  while (cause.traceId === packet.traceId && cause.nodeId === terminal.nodeId && !control.has(cause.seq)) {
+    if (cause.kind === 'RX') {
+      throw new Issue('未分片原报的路径缺少已收帧并丢弃该报的设备', `/payload/metrics/packets/${index}/path`);
+    }
+    if (cause.parentSeq === null) return;
+    cause = events[cause.parentSeq - 1];
   }
 }
 
@@ -110,7 +121,7 @@ function verify(project, result) {
   const links = new Map(project.links.map(l => [l.id, l]));
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
   const frames = new Map(), busy = new Map(), sends = new Map(), done = new Map();
-  const traces = new Map();
+  const traces = new Map(), control = new Set();
   for (const n of project.nodes) {
     const node = initial.nodes[n.id];
     assertKeys(node.ports, n.ports, n.id + ' 的端口');
@@ -141,6 +152,12 @@ function verify(project, result) {
     expect(seq === index + 1 && last <= tMs && tMs <= endMs, '事件序号或时间无效');
     last = tMs;
     expect(parentSeq === null || parentSeq < seq, '原因不是更早的事件');
+    // Classify the entire trace even when the claimed path stops early.
+    // An ARP lookup or reply can resume the original data branch.
+    if (sends.has(trace) && !done.has(trace) && (['ICMP', 'RIP_TX', 'RIP_RX'].includes(kind) ||
+        (kind === 'ARP' ? d.outcome === 'sent' : control.has(parentSeq)))) {
+      control.add(seq);
+    }
     const node = nodes.get(nodeId);
     const hasPort = id => !!node && Object.hasOwn(initial.nodes[nodeId].ports, id);
     expect(nodeId === null || node, '引用了未知设备');
@@ -247,7 +264,8 @@ function verify(project, result) {
       p.reason === (terminal.data.reason ?? null) && p.path[0] === event.nodeId &&
       p.path.every(id => nodes.has(id)) && (p.status !== 'delivered' || p.path.at(-1) === terminal.nodeId),
     '逐包统计与事件不一致', event);
-    checkHops(p, traces.get(trace), event, terminal, i - 1);
+    checkHops(p, traces.get(trace), event, terminal, control, i - 1);
+    checkLossEndpoint(p, terminal, events, control, i - 1);
   }
   checkInjection(project, result, traces);
   return traces;

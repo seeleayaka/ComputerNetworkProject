@@ -10,7 +10,7 @@ const bundle = (project, message) => ({ format: 'python-lab-replay', version: 1,
 const host = nodeId => ({ nodeId, portId: 'eth0' });
 
 export async function guardSuite(ctx, { starts, run, atEnd }) {
-  const { page, click, save, upload, label, btn, wait, messages, events } = ctx;
+  const { page, click, save, upload, label, btn, wait, events } = ctx;
   const manifest = await read('manifest');
   assert.ok(manifest.recordingsStatus === 'verified' || manifest.status === 'verified');
   const draft = async () => JSON.parse(await save());
@@ -152,10 +152,38 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   await rejected(broken, /\/payload\/metrics\/packets\/2\/path\/1/);
   await rejected(broken.message, /\/payload\/metrics\/packets\/2\/path\/1/);
   assert.equal(Number(await events()), valid.message.payload.events.length);
-  await click('导出整轮记录');
-  const csv = await save('逐包 CSV 每个原报一行，时间单位为 ms');
+  const exportCsv = async () => {
+    await click('导出整轮记录');
+    return save('逐包 CSV 每个原报一行，时间单位为 ms');
+  };
+  const csv = await exportCsv();
   assert.ok(csv.includes('PC-A -> S1 -> R1 -> R2 -> R3 -> R4 -> S2 -> PC-B'));
   assert.ok(!csv.includes('PC-A -> R4 -> PC-B'));
-  assert.equal(messages.filter(m => m.type === 'run.start').length, 3);
   console.log('X-03、X-04 · 实际预检', count, '份正常回放、', packets, '份原报。两种坏路径均拒绝，旧轮 CSV 完整');
+
+  // Leave the cursor on the causal DROP, not the terminal event or the start.
+  const ttl = bundle(await read('source-results/ttl1.project'), await read('source-results/ttl1'));
+  for (const [record, reason] of [[ttl, 'ttl_expired'], [valid, 'df_mtu']]) {
+    const { metrics, events: history } = record.message.payload;
+    const index = metrics.packets.findIndex(p => p.reason === reason && !p.fragments);
+    assert.ok(index >= 0);
+    const { traceId, path } = metrics.packets[index];
+    const drop = history.find(e => e.traceId === traceId && e.kind === 'DROP' && e.data.reason === reason);
+    await open(record);
+    await ctx.fill('事件序号', drop.seq);
+    const before = await exportCsv();
+    assert.ok(before.includes(path.join(' -> ')));
+    const pointer = new RegExp(`/payload/metrics/packets/${index}/path(?!/)`);
+    for (const keep of [1, path.length - 1]) {
+      const damaged = structuredClone(record);
+      damaged.message.payload.metrics.packets[index].path = path.slice(0, keep);
+      for (const input of [damaged, damaged.message]) {
+        await rejected(input, pointer);
+        assert.equal(await events(), String(drop.seq));
+        assert.equal(await exportCsv(), before);
+      }
+    }
+  }
+  assert.equal(starts(), 3);
+  console.log('X-07 · TTL 耗尽、DF 超 MTU 的 8 次截短导入均被拒绝，草稿、丢弃事件游标和 CSV 不变');
 }

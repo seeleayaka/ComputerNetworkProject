@@ -19,6 +19,22 @@ const required = cases.includes('two-host') ? ['two-host', 'quiet', 'lan3', 'dir
   ['lan3', 'lan3-flood', 'direct', 'campus', 'campus-repeat', 'campus-reject', 'mtu1500', 'df', 'missing', 'mask16', 'ttl1'];
 for (const key of required) assert.ok(cases.includes(key), '缺少 ' + key);
 if (portable) assert.deepEqual(await names(portable), cases);
+// In these reference scenarios the three failures are witnessed local data drops.
+// Exercise every proper prefix without touching the recorded events or CSV.
+const truncated = { ttl_expired: 0, df_mtu: 0, no_route: 0 };
+function checkLossPrefixes(run, name) {
+  for (const [index, packet] of run.result.metrics.packets.entries()) {
+    if (packet.fragments || !Object.hasOwn(truncated, packet.reason) || packet.path.length < 2) continue;
+    const damaged = structuredClone(run.message);
+    for (let keep = 1; keep < packet.path.length; keep++) {
+      damaged.payload.metrics.packets[index].path = packet.path.slice(0, keep);
+      assert.throws(() => new Replay(run.project, damaged), { path: `/payload/metrics/packets/${index}/path` },
+        `${name} · ${packet.traceId} · 保留 ${keep} 个节点`);
+      truncated[packet.reason]++;
+    }
+  }
+}
+
 let total = 0;
 for (const name of cases) {
   const run = await load(source, name);
@@ -64,8 +80,10 @@ for (const name of cases) {
     if (e.code !== 'ENOENT') throw e;
   });
   if (csv !== undefined) assert.equal(packetsCSV(run.result), csv.replace(/^\uFEFF/, ''), name + ' 逐包 CSV');
+  checkLossPrefixes(run, name);
   total += run.events.length;
   console.log(name, run.events.length, '条事件', csv === undefined ? '' : '· CSV 一致');
 }
+console.log('X-07 · 已拒绝截短路径', truncated);
 console.log(cases.length + ' 组共 ' + total + ' 条事件，游标、原报、收片和校验和通过' +
   (portable ? '，源码与可运行包输入及结果相同' : ''));
