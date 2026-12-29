@@ -23,6 +23,12 @@ Echo 的分片图按同一 traceId 下的请求、应答分两行，使用 IP �
 
 验收用双主机 ARP、交换学习前的 FDB、多条 RIP 通告和 IPv4 分片缓冲。导入旧文件提示重新采集，禁用的响应方不生成虚构输入。导出整个工程与回放时保留 sourceDigests 和各条调用输入。抽查修改一份源码、替换一项回调时间、把决策移到游标之后三种情况，不得误标为同一次原始调用。
 
+### 协议组合编辑
+
+在协议编辑区提供无设备的步骤列表。[组合实验规范](../../contracts/v1/experiments/README.md)包含消息、错误和固定输入。先用 /api/v1/experiments 取本机可用模板，载入前提示未保存变动。支持从空白逐步选择角色、回调和实例，也能从可见事件提取带对照的实验。每个输入可选固定值或先前输出，序号越界和空值应保留具体来源。支持编辑、增删、排序、保存、导入与用户明确运行。协议选择和实验文件独立于拓扑。
+
+结果按步骤展示实际输入、输出、预期差异与阻塞来源，数据图表沿用 [instruments.json](../../contracts/v1/protocols/instruments.json)。将分片顺序设为 3、1、2。正常时两次等待后交付，省去第二片时下游 UDP 阻塞。程序错误定位到对应步骤和源码。取消后能继续单测或运行整网。导入不会触发执行，临时授权不写入实验。
+
 ## X-07 已关闭，保留双入口回归
 
 B [`d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a844) 修复判失路径截短，[`335328c`](https://github.com/seeleayaka/ComputerNetworkProject/blob/335328c/studio/verification.md) 记录测试。A 的源码页、解压版页面、实连服务和 X 的独立页面复验均通过，详见[X-07 复现步骤与检查条件](x-feedback.md)。协议、v1 字段和场景生成逻辑保持不变。

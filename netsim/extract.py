@@ -85,6 +85,12 @@ def extract(data, project=None, *, seq=None, entry=None, part="case"):
             value = deepcopy(result)
         elif part == "library":
             value = _library(project, case, origin["programId"])
+        elif part == "experiment":
+            from netsim.wire import validate_experiment
+            value = dict(format="python-lab-experiment", version=1,
+                         protocols=_library(project, case, origin["programId"]),
+                         steps=[dict(id="call", case=deepcopy(case), expect=deepcopy(result))])
+            validate_experiment(value)
         else:
             raise WireError(None, "不支持的导出类型")
         check_size(value, LIMITS["maxInputBytes"])
@@ -98,8 +104,8 @@ def configure(parser):
     parser.add_argument("--library", type=Path, help="运行时另选的协议库")
     parser.add_argument("--seq", type=int, help="事件序号，省略时列出可用调用")
     parser.add_argument("--entry", type=int, help="RIP_RX 条目索引，从 0 开始")
-    parser.add_argument("--part", choices=("case", "library", "result"), default="case",
-                        help="独立测试输入、原程序库或当时的输出")
+    parser.add_argument("--part", choices=("case", "library", "result", "experiment"), default="case",
+                        help="独立测试输入、原程序库、当时的输出或带原始对照的实验")
     parser.add_argument("--output", type=Path, help="写入新文件，省略时输出到终端")
 
 

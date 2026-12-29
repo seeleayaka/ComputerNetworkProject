@@ -1,5 +1,7 @@
 # D1 联调入口 · Python 网络实验平台 v1
 
+**[第二版组合实验接口和样例](experiments/README.md)** · [回放提取](../../docs/python-lab/protocols.md#从回放复测) · [开发计划](../../docs/python-lab/iteration-2.md)
+
 **协议库扩展**　[角色与服务接口](../../docs/python-lab/protocols.md) · [回调目录](protocol-catalog.json) · [独立库 Schema](protocols.schema.json) · [两份程序及直连拓扑](protocols/) · [测试手册](../../docs/python-lab/module-tests.md)。下文保留原有 D1 输入、适配器和启动说明。
 
 [后续联调入口](../../docs/python-lab/integration.md)说明跨网段预检、协议包注册、逐包 CSV 和回放对比。现有工程及 WebSocket 字段保持 v1。B 可额外使用 `POST /api/v1/plan` 检查工程，不触发源码执行。

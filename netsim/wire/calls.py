@@ -57,6 +57,16 @@ def _decoded_result(result):
                 else decode(v, k) if v is not None else None) for k, v in result.items()}
 
 
+def verify_call(protocol, role, callback, inputs, result):
+    """Check input and output types with a constant local response, never the user's code."""
+    try:
+        fixed = _decoded_result(result)
+        verifier = SimpleNamespace(**{callback: lambda *_: fixed})
+        check_protocol(verifier, protocol, role, callback, **decode(inputs))
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        raise ValueError("采集的调用输入或结果与协议接口不符") from None
+
+
 def check_record(event, digests, path):
     if event.kind not in ("PROTOCOL", "SWITCH", "RIP_RX"):
         return
@@ -76,14 +86,10 @@ def check_record(event, digests, path):
         if (row["programId"] not in digests or not inputs or inputs.get("now_ms") != event.tMs
                 or event.nodeId is None):
             raise WireError(at, "采集输入缺失或与程序版本、时间不符")
-        # Reuse the standalone contract with a constant local answer. No import,
-        # compilation or execution of Python from the recording or its project.
         try:
-            fixed = _decoded_result(result)
-            verifier = SimpleNamespace(**{callback: lambda *_: fixed})
-            check_protocol(verifier, protocol, role, callback, **decode(inputs))
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-            raise WireError(at, "采集的调用输入或结果与协议接口不符") from None
+            verify_call(protocol, role, callback, inputs, result)
+        except ValueError as exc:
+            raise WireError(at, str(exc)) from None
         if event.kind == "SWITCH":
             frame = inputs["frame"]
             if (event.portId != inputs["ingress"] or data["ingress"] != event.portId

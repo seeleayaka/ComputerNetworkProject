@@ -18,9 +18,10 @@ def require_support(project, registry):
                                 f"本次协议栈未接入 {protocol}.{role}，不能使用所选程序")
 
 
-def trial(payload):
+def trial(payload, *, programs=None):
     """A single checked callback, no synthetic device, clock or topology."""
-    programs = LocalPrograms(payload["protocols"])
+    if programs is None:
+        programs = LocalPrograms(payload["protocols"])
     case = payload["case"]
     protocol, role, callback = case["protocol"], case["role"], case["callback"]
     try:

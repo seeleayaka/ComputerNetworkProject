@@ -78,8 +78,10 @@ def model_error(error: ValidationError, *, message=False) -> WireError:
     first = error.errors(include_input=False, include_context=False, include_url=False)[0]
     loc = list(first["loc"])
     if message:
-        # Only project pointers can be returned to the editor in run.error.
-        loc = loc[3:] if loc[:3] == ["run.start", "payload", "project"] else []
+        # Only known input pointers can be returned to the editor in run.error.
+        prefix = loc[:3]
+        loc = loc[3:] if prefix in (["run.start", "payload", "project"],
+                                    ["protocol.chain", "payload", "experiment"]) else []
     if first["type"] == "extra_forbidden" and loc:
         loc.pop()  # The unknown name may itself contain private data.
     path = ""

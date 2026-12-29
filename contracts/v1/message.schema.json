@@ -212,6 +212,44 @@
       "title": "Cancelled",
       "type": "object"
     },
+    "ChainRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "$ref": "#/$defs/Experiment"
+        },
+        "trusted": {
+          "const": true,
+          "title": "Trusted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "experiment",
+        "trusted"
+      ],
+      "title": "ChainRequest",
+      "type": "object"
+    },
+    "ChainResult": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepResult"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "ChainResult",
+      "type": "object"
+    },
     "Completed": {
       "additionalProperties": false,
       "properties": {
@@ -702,6 +740,60 @@
       "title": "Envelope[Literal['run.cancelled'], RunId, Cancelled]",
       "type": "object"
     },
+    "Envelope_Literal_chain___RunId_ChainRequest_": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "const": "protocol.chain",
+          "title": "Type",
+          "type": "string"
+        },
+        "runId": {
+          "$ref": "#/$defs/RunId"
+        },
+        "payload": {
+          "$ref": "#/$defs/ChainRequest"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "runId",
+        "payload"
+      ],
+      "title": "Envelope[Literal['protocol.chain'], RunId, ChainRequest]",
+      "type": "object"
+    },
+    "Envelope_Literal_completed___RunId_ChainResult_": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "const": "protocol.chain.completed",
+          "title": "Type",
+          "type": "string"
+        },
+        "runId": {
+          "$ref": "#/$defs/RunId"
+        },
+        "payload": {
+          "$ref": "#/$defs/ChainResult"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "runId",
+        "payload"
+      ],
+      "title": "Envelope[Literal['protocol.chain.completed'], RunId, ChainResult]",
+      "type": "object"
+    },
     "Envelope_Literal_completed___RunId_Completed_": {
       "additionalProperties": false,
       "properties": {
@@ -914,6 +1006,39 @@
       "title": "EpochPatch",
       "type": "object"
     },
+    "Experiment": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "python-lab-experiment",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "protocols": {
+          "$ref": "#/$defs/ProtocolLibrary"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "protocols",
+        "steps"
+      ],
+      "title": "Experiment",
+      "type": "object"
+    },
     "Failure": {
       "additionalProperties": false,
       "properties": {
@@ -944,7 +1069,7 @@
         "path": {
           "anyOf": [
             {
-              "pattern": "^/(format|version|nodes|links|programs|protocols|flows|actions|settings)(/[A-Za-z0-9_-]+)*$",
+              "pattern": "^/(format|version|nodes|links|programs|protocols|flows|actions|settings|steps)(/[A-Za-z0-9_-]+)*$",
               "type": "string"
             },
             {
@@ -4455,6 +4580,175 @@
       "title": "Start",
       "type": "object"
     },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "case": {
+          "$ref": "#/$defs/RoleCase"
+        },
+        "instance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expect"
+        }
+      },
+      "required": [
+        "id",
+        "case"
+      ],
+      "title": "Step",
+      "type": "object"
+    },
+    "StepResult": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Id"
+        },
+        "callback": {
+          "$ref": "#/$defs/Id"
+        },
+        "programId": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "skipped",
+            "blocked"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "inputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inputs"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Result"
+        },
+        "differences": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Differences"
+        },
+        "blockedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blockedField": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "protocol",
+        "role",
+        "callback",
+        "programId",
+        "status",
+        "inputs",
+        "result",
+        "differences",
+        "blockedBy",
+        "blockedField"
+      ],
+      "title": "StepResult",
+      "type": "object"
+    },
     "Subnet": {
       "additionalProperties": false,
       "properties": {
@@ -4849,6 +5143,8 @@
   },
   "discriminator": {
     "mapping": {
+      "protocol.chain": "#/$defs/Envelope_Literal_chain___RunId_ChainRequest_",
+      "protocol.chain.completed": "#/$defs/Envelope_Literal_completed___RunId_ChainResult_",
       "protocol.completed": "#/$defs/Envelope_Literal_completed___RunId_RoleResult_",
       "protocol.test": "#/$defs/Envelope_Literal_test___RunId_RoleTest_",
       "run.accepted": "#/$defs/Envelope_Literal_accepted___RunId_Accepted_",
@@ -4877,6 +5173,12 @@
     },
     {
       "$ref": "#/$defs/Envelope_Literal_completed___RunId_RoleResult_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Literal_chain___RunId_ChainRequest_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Literal_completed___RunId_ChainResult_"
     },
     {
       "$ref": "#/$defs/Envelope_Literal_accepted___RunId_Accepted_"

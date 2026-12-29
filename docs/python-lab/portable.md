@@ -10,6 +10,8 @@
 
 ## 命令行检查
 
+第二轮集成包还可从“可直接运行程序”目录独立验证协议组合。审阅程序后运行 `.\NetworkLab.exe experiment examples/experiments/arp.experiment.json --trusted-local`。含标准库的版本可运行 `.\NetworkLab.exe experiment examples/experiments/fragments.experiment.json --library scenarios/standard.library.json --trusted-local`。查看 `源程序/contracts/v1/experiments/README.md` 了解步骤引用和改动后的对照。
+
 在资源管理器地址栏输入 `powershell` 并回车。所有版本均可使用以下命令。
 
 下面两条命令只读取数据。第二条展示双网段的实际端口、掩码和默认网关。把 direct 换成 campus 可检查四台路由器、故障时间和预排的 30 个原报。

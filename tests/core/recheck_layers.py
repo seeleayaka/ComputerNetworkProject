@@ -9,6 +9,7 @@ import sys
 from netsim.api import protocol_catalog
 from netsim.report import report
 from netsim.runner.roles import trial
+from netsim.wire import validate_message
 from netsim.wire.calls import recorded_calls
 from netsim.wire.files import read_json
 
@@ -55,6 +56,46 @@ def check_directions(command, out):
             if reply["receipts"] or reply["unseenRanges"] != [[0, 1480]]:
                 raise ValueError("回程片尚未到达时泄漏后续观测")
         checks.append(dict(drop=drop, gaps=gaps, phase=probe["phase"], rttMs=probe["rttMs"]))
+    return checks
+
+
+def check_experiments(command, out):
+    """Use the same library as the full network. Compare every resolved input and result."""
+    folder = ROOT / "contracts/v1/experiments"
+    library = ROOT / "scenarios/standard.library.json"
+    checks = {}
+    for name in ("arp", "ethernet", "ppp", "fragments", "missing", "modified"):
+        base = {"missing": "fragments", "modified": "ppp"}.get(name, name)
+        experiment = read_json(folder / f"{base}.experiment.json")
+        if name == "missing":
+            # Model the absent middle piece. It is never fed to the receiver.
+            experiment["steps"] = [s for s in experiment["steps"]
+                                   if s["id"] not in ("frame2", "decode2", "receive2")]
+            experiment["steps"][-1]["case"]["inputs"]["raw"]["$from"] = "receive1"
+        if name == "modified":
+            experiment["steps"][0]["case"]["inputs"]["payload"] = "007e7d00"
+        path, result = out / f"{name}.experiment.json", out / f"{name}.steps.json"
+        path.write_text(json.dumps(experiment, ensure_ascii=False), "utf-8")
+        args = [] if base == "arp" else ["--library", library]
+        subprocess.run([*command, "experiment", path, *args, "--trusted-local", "--output", result],
+                       check=True, timeout=45)
+        response = read_json(result, result=True)
+        validate_message(response)
+        rows = response["payload"]["steps"]
+        actions = [(s["result"] or {}).get("action") for s in rows if s["protocol"] == "ipv4"]
+        if name == "missing":
+            if (actions != ["send", "wait", "wait"] or rows[-1]["status"] != "blocked"
+                    or rows[-1]["blockedBy"] != "receive1" or rows[-1]["result"] is not None):
+                raise ValueError("缺片时不应将不完整载荷送入 UDP 解码器")
+        elif name == "modified":
+            if (rows[-1]["differences"] != ["payload"] or rows[-1]["result"]["payload"] != "007e7d00"
+                    or rows[1]["inputs"]["header"]["len"] != 32):
+                raise ValueError("载荷改变后长度和差异没有沿真实输出更新")
+        elif any(s["status"] != "completed" or s["differences"] != [] for s in rows):
+            raise ValueError(f"组合实验与固定预期不符 {name}")
+        if name == "fragments" and actions != ["send", "wait", "wait", "deliver"]:
+            raise ValueError("乱序接收没有按片覆盖区间重组")
+        checks[name] = rows
     return checks
 
 
@@ -117,6 +158,7 @@ def main():
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, "-m", "netsim"]
     data = verify(command, out)
     data["directions"] = check_directions(command, out)
+    data["experiments"] = check_experiments(command, out)
     (out / "summary.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
     print(f"复测 {sum(data['counts'].values())} 次，覆盖 {len(data['counts'])} 个回调，ARP 对照通过")
 

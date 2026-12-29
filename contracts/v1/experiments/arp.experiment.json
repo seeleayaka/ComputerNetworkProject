@@ -1,0 +1,57 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "arp-v1",
+        "protocol": "arp",
+        "name": "ARP 查询与应答",
+        "revision": 1,
+        "source": "\"\"\"一份源码，两种角色。输入来自当前 ARP 交互，与设备编号、接线和画布无关。\"\"\"\n\n\nclass Program:\n    def on_resolve(self, local_ip, target_ip, now_ms):\n        if target_ip == local_ip:\n            return {\"action\": \"skip\", \"reason\": \"跳过自身地址\"}\n        return {\"action\": \"request\", \"reason\": \"查询同一链路上的下一跳\"}\n\n    def on_reply(self, local_ip, sender_ip, sender_mac, now_ms):\n        return {\"action\": \"accept\", \"reason\": \"使用应答中的地址映射\"}\n\n    def on_request(self, local_ip, sender_ip, sender_mac, now_ms):\n        return {\"action\": \"reply\", \"reason\": \"为本地地址应答\"}\n"
+      }
+    ],
+    "roles": {
+      "arp": {
+        "initiator": "arp-v1",
+        "responder": "arp-v1"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "peer",
+      "case": {
+        "protocol": "arp",
+        "role": "initiator",
+        "callback": "on_resolve",
+        "inputs": {
+          "local_ip": "192.168.1.10",
+          "target_ip": "192.168.1.20",
+          "now_ms": 0
+        }
+      },
+      "expect": {
+        "action": "request"
+      }
+    },
+    {
+      "id": "self",
+      "case": {
+        "protocol": "arp",
+        "role": "initiator",
+        "callback": "on_resolve",
+        "inputs": {
+          "local_ip": "192.168.1.10",
+          "target_ip": "192.168.1.10",
+          "now_ms": 1
+        }
+      },
+      "expect": {
+        "action": "skip"
+      }
+    }
+  ]
+}

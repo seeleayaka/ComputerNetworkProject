@@ -22,6 +22,14 @@ def test_checked_in_schemas_and_standalone_consumers():
         schema = loads_json(generated)
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
+        if path.name == "experiment.schema.json":
+            for sample in (EXAMPLES.parent / "experiments").glob("*.experiment.json"):
+                validator.validate(loads_json(sample.read_text(encoding="utf-8")))
+            continue
+        if path.name == "reference.schema.json":
+            validator.validate({"$from": "sendIP", "field": "packets", "index": 0, "view": "ipv4Header"})
+            assert not validator.is_valid({"$from": "sendIP", "field": "packets", "index": -1})
+            continue
         if path.name == "protocols.schema.json":
             for sample in (EXAMPLES.parent / "protocols").glob("*.library.json"):
                 validator.validate(loads_json(sample.read_text(encoding="utf-8")))

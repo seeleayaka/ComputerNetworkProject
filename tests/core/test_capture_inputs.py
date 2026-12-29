@@ -8,6 +8,7 @@ import pytest
 
 from netsim.extract import extract
 from netsim.hardware import CONTRACTS
+from netsim.runner.chain import chain
 from netsim.runner.engine import simulate
 from netsim.runner.programs import load_programs
 from netsim.runner.roles import trial
@@ -48,6 +49,10 @@ def test_capture_preserves_events_and_history_and_reproduces_bridge_and_arp():
         assert case["inputs"]["now_ms"] == row["tMs"]
         library = extract(replay, seq=seq, part="library")
         result = trial(dict(protocols=library, case=case))
+        portable = extract(replay, seq=seq, part="experiment")
+        assert "trusted" not in portable and "nodes" not in portable
+        only, = chain(dict(experiment=portable))["steps"]
+        assert only["differences"] == [] and only["result"] == result["result"]
         assert result["programId"] == row["programId"]
         assert result["result"] == extract(replay, seq=seq, part="result")
         if case["callback"] == "on_resolve":

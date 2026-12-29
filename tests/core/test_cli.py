@@ -43,6 +43,20 @@ def test_check_keeps_d1_synthetic_smoke_test(invoke):
     assert b"D1 synthetic" in out and b"host, switch, router" in out
 
 
+def test_experiment_is_inert_by_default_and_writes_one_portable_result(invoke, tmp_path):
+    file = CONTRACTS / "experiments/arp.experiment.json"
+    assert invoke("experiment", file)[0] == 2
+    status, out, err = invoke("experiment", file, "--check")
+    assert status == 0 and not err and loads_json(out.decode()) == dict(valid=True, steps=["peer", "self"])
+    target = tmp_path / "result.json"
+    args = ("experiment", file, "--trusted-local", "--output", target)
+    assert invoke(*args) == (0, b"", b"")
+    result = envelope(target.read_bytes(), "protocol.chain.completed")
+    assert [s["result"]["action"] for s in result["steps"]] == ["request", "skip"]
+    assert invoke(*args)[0] == 1
+    assert envelope(target.read_bytes(), "protocol.chain.completed") == result
+
+
 def test_build_and_test_an_independent_library_without_an_entity(invoke, tmp_path):
     lab = CONTRACTS / "protocols"
     library = tmp_path / "可复用协议.json"

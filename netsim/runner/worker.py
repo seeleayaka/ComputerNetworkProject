@@ -14,11 +14,12 @@ from struct import Struct
 
 from netsim.core.topology import assemble
 from netsim.wire import LIMITS, WireError, loads_json
+from netsim.wire.experiment import ChainResult
 from netsim.wire.message import Failure, RoleResult, validate_message
 from netsim.wire.result import Completed, check_completed
 from .programs import WorkerError, load_programs, program_failure
 
-__all__ = ["WorkerError", "execute", "execute_trial"]
+__all__ = ["WorkerError", "execute", "execute_trial", "execute_chain"]
 
 # A single producer writes bytes, then their length. The parent reads only
 # after a clean exit. This avoids waiting for EOF on a Windows pipe whose
@@ -50,13 +51,16 @@ def _failure(exc: BaseException) -> WorkerError:
     return WorkerError("INTERNAL", "仿真未能完成")
 
 
-def _work(outbox, inbox, simulator, single):
+def _work(outbox, inbox, simulator, mode):
     """Spawn target. The optional simulator is a caller-supplied test function."""
     with open(os.devnull, "w", encoding="utf-8") as sink, \
             redirect_stdout(sink), redirect_stderr(sink):
         try:
             project = loads_json(bytes(inbox).decode("utf-8"))
-            if single:
+            if mode == "protocol.chain":
+                from .chain import chain
+                result = chain(project)
+            elif mode == "protocol.test":
                 from .roles import trial
                 result = trial(project)
             else:
@@ -73,7 +77,7 @@ def _work(outbox, inbox, simulator, single):
         _SIZE.pack_into(outbox, 0, len(raw))
 
 
-def _receive(outbox, single) -> dict:
+def _receive(outbox, mode) -> dict:
     size, = _SIZE.unpack_from(outbox)
     if size > min(len(outbox) - _SIZE.size, LIMITS["maxResultBytes"]):
         raise WorkerError("LIMIT", "工作进程返回的消息超过上限")
@@ -84,7 +88,9 @@ def _receive(outbox, single) -> dict:
     if reply.keys() != {"completed"}:
         raise WorkerError("INTERNAL", "工作进程返回了未知消息")
     result = reply["completed"]
-    if single:
+    if mode == "protocol.chain":
+        ChainResult.model_validate(result)
+    elif mode == "protocol.test":
         RoleResult.model_validate(result)
     else:
         check_completed(Completed.model_validate(result))
@@ -92,15 +98,19 @@ def _receive(outbox, single) -> dict:
 
 
 async def execute(project: dict, *, timeout_ms: int = LIMITS["timeoutMs"], simulator=None) -> dict:
-    return await _execute(project, timeout_ms, simulator, False)
+    return await _execute(project, timeout_ms, simulator, "run.start")
 
 
 async def execute_trial(payload: dict, *, timeout_ms: int = LIMITS["timeoutMs"]) -> dict:
     """Use the same time, input, output and cancellation limits for a protocol test."""
-    return await _execute(payload, timeout_ms, None, True)
+    return await _execute(payload, timeout_ms, None, "protocol.test")
 
 
-async def _execute(project, timeout_ms, simulator, single):
+async def execute_chain(payload: dict, *, timeout_ms: int = LIMITS["timeoutMs"]) -> dict:
+    return await _execute(payload, timeout_ms, None, "protocol.chain")
+
+
+async def _execute(project, timeout_ms, simulator, mode):
     """Return run.completed data or raise WorkerError with run.error data.
 
     Cancelling this task stops and reaps the child before CancelledError
@@ -108,8 +118,8 @@ async def _execute(project, timeout_ms, simulator, single):
     """
     deadline = asyncio.get_running_loop().time() + min(timeout_ms, LIMITS["timeoutMs"]) / 1000
     try:
-        if single:
-            validate_message(dict(v=1, type="protocol.test", runId="test", payload=project))
+        if mode in ("protocol.test", "protocol.chain"):
+            validate_message(dict(v=1, type=mode, runId="test", payload=project))
         else:
             assemble(project)
         request = _encode(project, LIMITS["maxInputBytes"])
@@ -123,7 +133,7 @@ async def _execute(project, timeout_ms, simulator, single):
     inbox = ctx.RawArray("B", len(request))
     memoryview(inbox).cast("B")[:] = request
     outbox = ctx.RawArray("B", _SIZE.size + LIMITS["maxResultBytes"])
-    process = ctx.Process(target=_work, args=(outbox, inbox, simulator, single), name="netsim-run")
+    process = ctx.Process(target=_work, args=(outbox, inbox, simulator, mode), name="netsim-run")
     try:
         process.start()
         async with asyncio.timeout_at(deadline):
@@ -131,7 +141,7 @@ async def _execute(project, timeout_ms, simulator, single):
                 await asyncio.sleep(0.01)
             if process.exitcode != 0:
                 raise WorkerError("INTERNAL", "工作进程异常退出")
-            return await asyncio.to_thread(_receive, outbox, single)
+            return await asyncio.to_thread(_receive, outbox, mode)
     except WorkerError:
         raise
     except TimeoutError:

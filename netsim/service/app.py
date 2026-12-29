@@ -15,7 +15,7 @@ from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
-from netsim.service import scenarios
+from netsim.service import experiments, scenarios
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 
 HOST = "127.0.0.1"
@@ -105,10 +105,12 @@ async def run_project(project: dict, key: str, *, provider: StackProvider | None
         return error(key, WireError(None, "本轮计算未能完成", "INTERNAL"))
 
 
-async def run_trial(payload, key):
-    from netsim.runner.worker import WorkerError, execute_trial
+async def run_trial(payload, key, *, chain=False):
+    from netsim.runner.worker import WorkerError, execute_chain, execute_trial
 
     try:
+        if chain:
+            return message("protocol.chain.completed", key, **await execute_chain(payload))
         return message("protocol.completed", key, **await execute_trial(payload))
     except WorkerError as exc:
         return message("run.error", key, **exc.payload)
@@ -143,12 +145,13 @@ async def playback(ws, state, wait, trusted_local, provider):
             obj = await pending
             pending = None
             tag, key = obj.get("type"), obj.get("runId")
-            if tag not in ("run.start", "run.cancel", "protocol.test") or not isinstance(key, str) or not 1 <= len(key) <= 128:
+            if (tag not in ("run.start", "run.cancel", "protocol.test", "protocol.chain")
+                    or not isinstance(key, str) or not 1 <= len(key) <= 128):
                 raise WireError(None, "无效的请求")
             try:
                 validate_message(obj)
             except WireError as problem:
-                if tag not in ("run.start", "protocol.test") or key in used:
+                if tag not in ("run.start", "protocol.test", "protocol.chain") or key in used:
                     raise
                 used.add(key)
                 await ws.send_json(error(key, problem))
@@ -166,13 +169,13 @@ async def playback(ws, state, wait, trusted_local, provider):
             if state.active is not None:
                 await ws.send_json(error(key, WireError(None, "已有活跃轮次", "BUSY")))
                 continue
-            if tag == "protocol.test":
+            if tag in ("protocol.test", "protocol.chain"):
                 if not trusted_local:
                     await ws.send_json(error(key, WireError(None, "样例服务不执行协议程序", "UNTRUSTED")))
                     continue
                 state.active = current = key
                 await ws.send_json(message("run.accepted", key, warnings=[]))
-                computation = asyncio.create_task(run_trial(obj["payload"], key))
+                computation = asyncio.create_task(run_trial(obj["payload"], key, chain=tag == "protocol.chain"))
                 continue
             project = obj["payload"]["project"]
             warnings = ["D1 合成样例，无源码执行"]
@@ -246,27 +249,47 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
             return project
         return JSONResponse({"detail": "场景不存在或未通过工程预检"}, 404)
 
-    @app.post("/api/v1/plan")
-    async def project_plan(request: Request):
-        """Preview a project before trust or execution. No imports, session or run."""
+    @app.get("/api/v1/experiments")
+    def experiment_index():
+        return {"v": 1, "experiments": [
+            {"id": key, "name": title, "url": "/api/v1/experiments/" + key, "steps": len(item["steps"])}
+            for key, title, item in experiments.presets()]}
+
+    @app.get("/api/v1/experiments/{name}")
+    def experiment(name: str):
+        for _, _, item in experiments.presets(name):
+            return item
+        return JSONResponse({"detail": "实验不存在或尚未安装所需协议库"}, 404)
+
+    async def inspect_json(request, operation, limit):
+        """Read-only requests never instantiate or import a submitted program."""
         media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
         if media != "application/json" or request.headers.get("content-encoding", "identity") != "identity":
             return JSONResponse({"detail": "请提交未压缩的 UTF-8 JSON 工程"}, 415)
         try:
             body = bytearray()
             async for chunk in request.stream():
-                if len(body) + len(chunk) > LIMITS["maxInputBytes"]:
-                    raise WireError(None, "工程超过 1 MiB", "LIMIT")
+                if len(body) + len(chunk) > limit:
+                    raise WireError(None, f"请求超过 {limit} 字节", "LIMIT")
                 body.extend(chunk)
             try:
-                project = loads_json(body.decode("utf-8-sig"))
+                payload = loads_json(body.decode("utf-8-sig"))
             except UnicodeDecodeError:
                 raise WireError(None, "工程须使用 UTF-8") from None
-            return JSONResponse(plan(project))
+            return JSONResponse(await asyncio.to_thread(operation, payload))
         except WireError as problem:
             return JSONResponse({"detail": dict(code=problem.code, path=problem.path,
                                                 nodeId=problem.nodeId, message=problem.message)},
                                 status_code=413 if problem.code == "LIMIT" else 422)
+
+    @app.post("/api/v1/plan")
+    async def project_plan(request: Request):
+        return await inspect_json(request, plan, LIMITS["maxInputBytes"])
+
+    @app.post("/api/v1/extract")
+    async def extract_call(request: Request):
+        return await inspect_json(request, experiments.selection,
+                                  LIMITS["maxInputBytes"] + LIMITS["maxResultBytes"] + 1024)
 
     @app.websocket("/api/v1/ws")
     async def socket(ws: WebSocket):

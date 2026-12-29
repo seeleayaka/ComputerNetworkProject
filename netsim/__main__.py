@@ -57,6 +57,40 @@ def _read_results(args) -> int:
     return 2
 
 
+def _experiment(args) -> int:
+    from netsim.service.app import run_trial
+    from netsim.wire import WireError, validate_experiment
+    from netsim.wire.files import read_json
+
+    key = "experiment-" + uuid4().hex
+    try:
+        if args.output and (args.output.exists() or args.output.is_symlink()):
+            raise FileExistsError
+        value = read_json(args.file)
+        if args.library:
+            value["protocols"] = read_json(args.library)
+        checked = validate_experiment(value)
+        if args.check:
+            result = dict(valid=True, steps=[s.id for s in checked.steps])
+        else:
+            result = asyncio.run(run_trial(dict(experiment=value, trusted=args.trusted_local), key, chain=True))
+            if result["type"] == "run.error":
+                sys.stderr.buffer.write(_json_line(result))
+                return 1
+        if args.output:
+            with args.output.open("xb") as target:
+                target.write(_json_line(result))
+        else:
+            sys.stdout.buffer.write(_json_line(result))
+        return 0
+    except WireError as problem:
+        return _failure(key, problem)
+    except FileExistsError:
+        return _failure(key, WireError(None, "输出文件已存在，请选择新文件"))
+    except OSError:
+        return _failure(key, WireError(None, "无法写入实验结果"))
+
+
 def _run(args) -> int:
     from netsim.service import app
     from netsim.wire.files import read_project
@@ -139,12 +173,21 @@ def main():
     configure_library(commands.add_parser("protocol", help="查看协议目录，组装或验证独立协议库", allow_abbrev=False))
     from netsim.extract import configure as configure_extract
     configure_extract(commands.add_parser("extract", help="从整网回放提取真实的协议调用", allow_abbrev=False))
+    experiment = commands.add_parser("experiment", help="检查或运行无设备的组合实验", allow_abbrev=False)
+    experiment.add_argument("file", type=Path, help="实验 JSON")
+    experiment.add_argument("--library", type=Path, help="本轮使用的独立协议库")
+    experiment.add_argument("--output", type=Path, help="将结果写入新文件")
+    mode = experiment.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="校验步骤和引用，不执行 Python")
+    mode.add_argument("--trusted-local", action="store_true", help="在独立进程运行已审核的本地实验")
     for command in (serve, run):
         command.add_argument("--trusted-local", action="store_true",
                              help="允许执行可信本机工程的 Python 代码，工作进程不提供安全沙箱")
         command.add_argument("--stack", choices=("probe", "protocols"),
                              help="可信运行时默认使用同网段 probe。protocols 使用本机 C 组实现")
     args = parser.parse_args()
+    if args.command == "experiment":
+        return _experiment(args)
     if args.command == "extract":
         from netsim.extract import main as extract
         return extract(args)

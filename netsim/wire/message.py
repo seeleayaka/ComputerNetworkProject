@@ -7,6 +7,7 @@ from pydantic import Field, JsonValue, PositiveInt, TypeAdapter, ValidationError
 
 from netsim.api.protocols import callbacks
 from .common import LIMITS, Id, Model, Text, Version, WireError, check_size, model_error
+from .experiment import ChainRequest, ChainResult, RoleCase, check_experiment
 from .library import ProtocolLibrary, ProtocolName, check_library
 from .project import Project, check_project, check_version
 from .result import Completed, check_completed
@@ -35,13 +36,6 @@ class Ready(Model):
 class Start(Model):
     project: Project
     trusted: Literal[True]
-
-
-class RoleCase(Model):
-    protocol: ProtocolName
-    role: Id
-    callback: Id
-    inputs: dict[Id, JsonValue]
 
 
 class RoleTest(Model):
@@ -77,7 +71,7 @@ class Cancelled(Model):
 
 
 ProjectPath = Annotated[
-    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|flows|actions|settings)(/[A-Za-z0-9_-]+)*$")
+    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|flows|actions|settings|steps)(/[A-Za-z0-9_-]+)*$")
 ]
 
 
@@ -116,6 +110,8 @@ Message = Annotated[
     | Envelope[Literal["run.start"], RunId, Start]
     | Envelope[Literal["protocol.test"], RunId, RoleTest]
     | Envelope[Literal["protocol.completed"], RunId, RoleResult]
+    | Envelope[Literal["protocol.chain"], RunId, ChainRequest]
+    | Envelope[Literal["protocol.chain.completed"], RunId, ChainResult]
     | Envelope[Literal["run.accepted"], RunId, Accepted]
     | Envelope[Literal["run.cancel"], RunId, Model]
     | Envelope[Literal["run.completed"], RunId, Completed]
@@ -130,12 +126,13 @@ def validate_message(data: dict) -> Message:
     if not isinstance(data, dict):
         raise WireError(None, "消息必须是对象")
     kind = data.get("type")
-    limit = "maxInputBytes" if kind in ("session.open", "run.start", "run.cancel", "protocol.test") else "maxResultBytes"
+    starts = ("run.start", "protocol.test", "protocol.chain")
+    limit = "maxInputBytes" if kind in (*starts, "session.open", "run.cancel") else "maxResultBytes"
     check_size(data, LIMITS[limit])
     if type(data.get("v")) is not int or data["v"] != 1:
         raise WireError(None, "消息版本不兼容", "VERSION")
     payload = data.get("payload")
-    if kind in ("run.start", "protocol.test") and isinstance(payload, dict):
+    if kind in starts and isinstance(payload, dict):
         # Literal[True] alone would also match the integer 1 in Python.
         if payload.get("trusted") is not True:
             raise WireError(None, "请先确认信任本轮程序", "UNTRUSTED")
@@ -149,6 +146,8 @@ def validate_message(data: dict) -> Message:
         check_project(message.payload.project, for_run=True)
     elif message.type == "protocol.test":
         check_trial(message.payload)
+    elif message.type == "protocol.chain":
+        check_experiment(message.payload.experiment)
     elif message.type == "run.completed":
         check_completed(message.payload)
     return message

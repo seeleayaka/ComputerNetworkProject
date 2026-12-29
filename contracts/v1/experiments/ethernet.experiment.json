@@ -1,0 +1,154 @@
+{
+  "format": "python-lab-experiment",
+  "version": 1,
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [],
+    "roles": {}
+  },
+  "steps": [
+    {
+      "id": "sendUDP",
+      "case": {
+        "protocol": "udp",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src_ip": "192.168.1.10",
+          "dst_ip": "192.168.1.20",
+          "src_port": 12001,
+          "dst_port": 5300,
+          "payload": "4e65744c6162007d7eff",
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "sendIP",
+      "case": {
+        "protocol": "ipv4",
+        "role": "send",
+        "callback": "on_send",
+        "inputs": {
+          "header": {
+            "src": "192.168.1.10",
+            "dst": "192.168.1.20",
+            "ttl": 64,
+            "protocol": 17,
+            "ident": 1,
+            "len": {
+              "$from": "sendUDP",
+              "field": "raw",
+              "view": "ipv4Length"
+            },
+            "df": false,
+            "mf": false,
+            "offset": 0,
+            "checksum": 0
+          },
+          "payload": {
+            "$from": "sendUDP",
+            "field": "raw"
+          },
+          "mtu": 1500,
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "frame1",
+      "case": {
+        "protocol": "ethernet",
+        "role": "send",
+        "callback": "on_encode",
+        "inputs": {
+          "src": "02:00:00:00:00:01",
+          "dst": "02:00:00:00:00:02",
+          "ether_type": 2048,
+          "payload": {
+            "$from": "sendIP",
+            "field": "packets",
+            "index": 0
+          },
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "send"
+      }
+    },
+    {
+      "id": "decode1",
+      "case": {
+        "protocol": "ethernet",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "raw": {
+            "$from": "frame1",
+            "field": "raw"
+          },
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "accept"
+      }
+    },
+    {
+      "id": "receive1",
+      "case": {
+        "protocol": "ipv4",
+        "role": "receive",
+        "callback": "on_receive",
+        "inputs": {
+          "header": {
+            "$from": "decode1",
+            "field": "payload",
+            "view": "ipv4Header"
+          },
+          "payload": {
+            "$from": "decode1",
+            "field": "payload",
+            "view": "ipv4Payload"
+          },
+          "pieces": [],
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "deliver"
+      }
+    },
+    {
+      "id": "receiveUDP",
+      "case": {
+        "protocol": "udp",
+        "role": "receive",
+        "callback": "on_decode",
+        "inputs": {
+          "src_ip": "192.168.1.10",
+          "dst_ip": "192.168.1.20",
+          "raw": {
+            "$from": "receive1",
+            "field": "payload"
+          },
+          "now_ms": 100
+        }
+      },
+      "expect": {
+        "action": "accept",
+        "src_port": 12001,
+        "dst_port": 5300,
+        "payload": "4e65744c6162007d7eff"
+      }
+    }
+  ]
+}

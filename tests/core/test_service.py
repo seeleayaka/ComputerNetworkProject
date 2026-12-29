@@ -97,6 +97,75 @@ def test_sample_server_rejects_even_a_trusted_role_test(local):
         assert get("/api/v1/health")["status"] == "ready"
 
 
+def test_experiment_presets_and_preview_cannot_execute(local):
+    index = get("/api/v1/experiments")
+    item = next(t for t in index["experiments"] if t["id"] == "arp")
+    experiment = get(item["url"])
+    assert "trusted" not in experiment and len(experiment["steps"]) == item["steps"]
+    with pytest.raises(HTTPError) as error:
+        get("/api/v1/experiments/unknown")
+    assert error.value.code == 404
+    with session() as ws:
+        ws.send(json.dumps(app.message("protocol.chain", "preview", experiment=experiment, trusted=True)))
+        assert read(ws)["payload"]["code"] == "UNTRUSTED"
+
+
+def test_chain_shares_socket_with_capture_and_recovers_from_invalid_graph():
+    with loopback(trusted_local=True), session() as ws:
+        experiment = get("/api/v1/experiments/arp")
+        req = app.message("protocol.chain", "invalid", experiment=experiment, trusted=True)
+        experiment["steps"][0]["case"]["inputs"]["local_ip"] = {"$from": "peer", "field": "action"}
+        ws.send(json.dumps(req))
+        problem = read(ws)
+        assert problem["type"] == "run.error" and problem["payload"]["path"] == "/steps/0/case/inputs/local_ip"
+        data = protocol_test("one")["payload"]
+        p = json.loads((app.CONTRACTS / "experiments/capture.project.json").read_bytes())
+        p["protocols"] = data["protocols"]
+        ws.send(json.dumps(app.message("run.start", "capture", project=p, trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        msg = read(ws, 20)
+        assert msg["type"] == "run.completed"
+        request = Request(app.ORIGIN + "/api/v1/extract", data=json.dumps(dict(
+            project=p, message=msg, seq=3, part="experiment")).encode(),
+            headers={"Content-Type": "application/json", "Origin": app.ORIGIN})
+        with build_opener(ProxyHandler({})).open(request, timeout=8) as response:
+            selected = json.load(response)
+        assert "trusted" not in selected
+        first = selected["steps"][0]
+        first["case"]["inputs"]["target_ip"] = first["case"]["inputs"]["local_ip"]
+        ws.send(json.dumps(app.message("protocol.chain", "retry", experiment=selected, trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        answer = read(ws, 20)
+        assert answer["type"] == "protocol.chain.completed"
+        row, = answer["payload"]["steps"]
+        assert row["result"]["action"] == "skip" and row["differences"] == ["action", "reason"]
+        assert get("/api/v1/health")["status"] == "ready"
+
+
+def test_cancel_chain_and_handle_a_program_failure_on_the_same_connection():
+    with loopback(trusted_local=True), session() as ws:
+        data = get("/api/v1/experiments/arp")
+        program = data["protocols"]["programs"][0]
+        original = program["source"]
+        program["source"] = "class Program:\n    def on_resolve(self, *args):\n        while True: pass"
+        ws.send(json.dumps(app.message("protocol.chain", "long", experiment=data, trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        assert get("/api/v1/health")["status"] == "busy"
+        ws.send(json.dumps(app.message("run.cancel", "long")))
+        assert read(ws, 10)["type"] == "run.cancelled"
+        assert get("/api/v1/health")["status"] == "ready"
+        program["source"] = "class Program:\n    def on_resolve(self, *args):\n        return 1/0"
+        ws.send(json.dumps(app.message("protocol.chain", "bad", experiment=data, trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        issue = read(ws, 20)["payload"]
+        assert issue["code"] == "PROGRAM_RUNTIME" and issue["programId"] == program["id"]
+        assert issue["line"] == 3 and "peer" in issue["message"]
+        program["source"] = original
+        ws.send(json.dumps(app.message("protocol.chain", "good", experiment=data, trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        assert read(ws, 20)["type"] == "protocol.chain.completed"
+
+
 def test_same_socket_runs_standalone_case_and_network_after_failure():
     with loopback(trusted_local=True), session() as ws:
         ws.send(json.dumps(protocol_test("denied", trusted=False)))

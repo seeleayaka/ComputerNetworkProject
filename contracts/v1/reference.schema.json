@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Id": {
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "toString",
+          "valueOf",
+          "toLocaleString",
+          "hasOwnProperty",
+          "isPrototypeOf",
+          "propertyIsEnumerable"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "$from": {
+      "$ref": "#/$defs/Id"
+    },
+    "field": {
+      "$ref": "#/$defs/Id"
+    },
+    "index": {
+      "anyOf": [
+        {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Index"
+    },
+    "view": {
+      "default": "value",
+      "enum": [
+        "value",
+        "byteLength",
+        "ipv4Length",
+        "ipv4Header",
+        "ipv4Payload",
+        "ipv4Piece"
+      ],
+      "title": "View",
+      "type": "string"
+    }
+  },
+  "required": [
+    "$from",
+    "field"
+  ],
+  "title": "Reference",
+  "type": "object"
+}
