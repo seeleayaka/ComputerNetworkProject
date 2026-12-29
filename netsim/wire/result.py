@@ -14,6 +14,7 @@ from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import DeviceRoles, Roles, check_arp_roles, overlay_roles
 from .line import check_line_call, check_line_frame
+from .services import check_disabled_drop, check_service_call
 
 
 class Packet(Model):
@@ -313,6 +314,10 @@ def check_completed(result: Completed):
         trace, data = event.traceId, event.data
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
             check_line_call(event, result, path, from_send=trace in sends)
+            sent = sends[trace].data if trace in sends else None
+            check_service_call(event, result.events, sent, queries.get(trace), path)
+        elif event.kind == "DROP":
+            check_disabled_drop(event, result.events, path)
         # Control branches share a trace with the waiting original. An ARP
         # receive/lookup can resume its data, so do not inherit through it.
         if trace in sends and trace not in terminals:

@@ -4,6 +4,7 @@ from copy import deepcopy
 from netsim.extract import extract
 from netsim.report import report
 from netsim.runner.chain import chain
+from netsim.wire import WireError, validate_message
 from netsim.wire.files import read_json
 from .recheck_roles import ROOT, require
 
@@ -164,8 +165,45 @@ def _dns(name, summary, envelope, project, calls):
                     and all(not g["unseenRanges"] for g in groups.values()), "双向分片与接收记录不一致")
 
 
+def _reject_tampering(name, envelope):
+    """Contradict one observation without executing the program or editing old evidence."""
+    def require_rejection(broken, label):
+        try:
+            validate_message(broken)
+        except WireError:
+            return
+        raise AssertionError(f"{name} 接受了矛盾的回放记录：{label}")
+
+    if name == "udp-one-off":
+        # Both roles are disabled. The selection alone no longer tells us
+        # which one ran into a disabled gate. Its local DROP still does.
+        changed = deepcopy(envelope)
+        changed["payload"]["deviceRoles"]["B"]["udp"]["send"] = None
+        validate_message(changed)
+        gate = next(e for e in changed["payload"]["events"] if e["kind"] == "PROTOCOL_OFF"
+                    and e["nodeId"] == "B" and e["data"]["protocol"] == "udp")
+        gate["data"]["role"] = "send"
+        require_rejection(changed, "关闭方向")
+    if name != "line-native":
+        return
+    for label, change in [
+        ("错误设备", lambda e: e.update(nodeId="A")),
+        ("接收字节", lambda e: e["data"]["inputs"].update(raw="00")),
+        ("目的端口", lambda e: e["data"]["outputs"].update(dst_port=9800)),
+        ("解码载荷", lambda e: e["data"]["outputs"].update(payload="deadbeef")),
+        ("内置处理拒收有效报文", lambda e: e["data"].update(
+            action="drop", outputs=dict(src_port=None, dst_port=None, payload=None))),
+    ]:
+        broken = deepcopy(envelope)
+        row = next(e for e in broken["payload"]["events"] if e["kind"] == "PROTOCOL"
+                   and e["data"]["protocol"] == "udp" and e["data"]["role"] == "receive")
+        change(row)
+        require_rejection(broken, label)
+
+
 def check(name, project, envelope):
     summary = report(envelope, project=project)
+    _reject_tampering(name, envelope)
     metrics = summary["metrics"]
     events = envelope["payload"]["events"]
     calls = [e for e in events if e["kind"] == "PROTOCOL"]
