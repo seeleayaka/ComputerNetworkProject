@@ -1,74 +1,95 @@
 {
   "built": {
-    "runId": "6394d224-5c26-43a0-b9fe-276495daf974",
+    "runId": "f2b35b7b-b17a-4869-b01f-e2141965f84e",
     "seq": 37,
     "tMs": 352,
     "kind": "DELIVER"
   },
   "edit": {
-    "runId": "d390c59f-83b4-4075-980d-c32a25121ade",
+    "runId": "dc5ba4a2-8881-48d5-abf4-6bb1ac7b4514",
     "seq": 31,
     "tMs": 1262,
     "kind": "SWITCH"
   },
   "switch-compare": {
-    "runId": "e4316bc8-0544-4b15-b0d6-55ea8928f48a",
+    "runId": "d3752e80-b5ca-4f43-9ca3-c06e0af6dbca",
     "seq": null
   },
   "reroute": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 371,
     "tMs": 6053,
     "kind": "ROUTE"
   },
   "split-topology": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 405,
     "tMs": 6474,
     "kind": "SPLIT"
   },
   "split-laptop": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 405,
     "tMs": 6474,
     "kind": "SPLIT"
   },
   "split": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 405,
     "tMs": 6474,
     "kind": "SPLIT"
   },
   "reassembled": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 442,
     "tMs": 6750,
     "kind": "REASSEMBLED"
   },
   "packets": {
-    "runId": "4baa0089-293a-4f25-bb3a-91d029f3b8a3",
+    "runId": "4ea2c83d-5470-4e3c-b59f-c11284abe641",
     "seq": 1264,
     "tMs": 17250,
     "kind": "LOST"
   },
   "missing": {
-    "runId": "bf09a0bf-bc4d-4c09-acb5-4febafe3519d",
+    "runId": "7e5d3c5c-b130-4826-a900-99c10865488e",
     "seq": 528,
     "tMs": 7726,
     "kind": "DROP"
   },
   "rip-edit": {
-    "runId": "a152e314-8d29-443c-b8df-ccbbcdc8cb71",
-    "seq": 0
+    "runId": "50e5b06a-daf6-4dc4-85ea-eed3e0c9d047",
+    "seq": null
   },
   "rip-reject": {
-    "runId": "baa3e00b-b2a2-4c46-8c42-e64e0e1fd070",
+    "runId": "74b5f341-e113-4c0a-9180-b0124c7d7d63",
     "seq": 370,
     "tMs": 6053,
     "kind": "RIP_RX"
   },
   "compare": {
-    "runId": "5864c470-89ca-4b64-8d22-d41dc624ab4f",
+    "runId": "1291d9f1-3010-4f48-9778-4510961b7a26",
     "seq": null
+  },
+  "campus-device": {
+    "runId": "cli-5984dacaafae4ab1b508ec4a8de745d9",
+    "seq": 185,
+    "tMs": 2974,
+    "cursorMs": 3000,
+    "kind": "TX"
+  },
+  "campus-fragments": {
+    "runId": "cli-5984dacaafae4ab1b508ec4a8de745d9",
+    "seq": 408,
+    "tMs": 6514,
+    "cursorMs": 6524,
+    "kind": "TX"
+  },
+  "campus-compact": {
+    "runId": "cli-5984dacaafae4ab1b508ec4a8de745d9",
+    "seq": 408,
+    "tMs": 6514,
+    "cursorMs": 6524,
+    "kind": "TX"
   }
 }
