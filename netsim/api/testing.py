@@ -8,15 +8,17 @@ from types import MappingProxyType
 from . import _fields
 from ._requests import copy_event, timer_key
 from .devices import EventKind, Port, TraceHandle
+from .protocols import check_protocol
 
 
 class RecordingContext:
     """Feed callbacks explicitly, then inspect the stack's requests in this context."""
 
-    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0):
+    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0, *, policies=None):
         _fields.identifier(node_id)
         self._node_id = node_id
         self._now_ms = _fields.integer(now_ms, "now_ms", -10_000, 120_000)
+        self._policies = dict(policies or {})
         self._ports: dict[str, Port] = {}
         for port in ports:
             if not isinstance(port, Port):
@@ -81,6 +83,13 @@ class RecordingContext:
     def emit(self, kind: EventKind, data: Mapping[str, object]) -> None:
         """Record a JSON copy of a local request, before the runner adds event metadata."""
         self.events.append((kind, copy_event(self.node_id, self._port, kind, data)))
+
+    def decide(self, protocol: str, role: str, callback: str, **inputs) -> dict | None:
+        """Exercise an extra stack role using a pre-instantiated local program."""
+        program = self._policies.get((protocol, role))
+        if program is None:
+            return None
+        return check_protocol(program, protocol, role, callback, now_ms=self.now_ms, **inputs)
 
     def start_trace(self) -> None:
         self._active = TraceHandle()

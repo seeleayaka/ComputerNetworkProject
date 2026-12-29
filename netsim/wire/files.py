@@ -4,6 +4,14 @@ from pathlib import Path
 from .common import LIMITS, WireError, loads_json
 
 
+def read_project(path: Path, library: Path | None = None) -> dict:
+    """Use only a library explicitly supplied by the CLI. Never follow JSON paths."""
+    project = read_json(path)
+    if library is not None:
+        project["protocols"] = read_json(library)
+    return project
+
+
 def read_json(path: Path, *, result=False) -> dict:
     limit = LIMITS["maxResultBytes" if result else "maxInputBytes"]
     label = "回放" if result else "工程"

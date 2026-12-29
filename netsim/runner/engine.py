@@ -1,5 +1,6 @@
 """One virtual clock, one registry, and one replay for an assembled project."""
 from collections import Counter
+from copy import deepcopy
 from dataclasses import replace
 from functools import partial
 
@@ -9,9 +10,11 @@ from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
 from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
+from netsim.wire.library import roles_of
 
 from .context import Context
 from .replay import Replay, Trace
+from .roles import require_support
 
 BUILD = "d2-lan-probe"
 PROBE_WARNING = "A 组联调版仅运行同网段以太网实验，正式路由协议栈尚未接入"
@@ -40,11 +43,17 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
     else:
         ports, warnings = assemble(project)
         build = "v1-device-registry"
+    require_support(project, registry)
     engine = _Engine(project, ports)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
         engine.stacks[key] = registry.build(node["type"], engine.contexts[key], bindings[key])
-    return engine.run(project, build, warnings)
+    result = engine.run(project, build, warnings)
+    if selected := roles_of(project):
+        # A policy may run only during warm-up. Keep its version even if no
+        # visible event after time zero invokes it again.
+        result["protocolRoles"] = deepcopy(selected)
+    return result
 
 
 class _Engine:
@@ -53,7 +62,7 @@ class _Engine:
         self.replay = Replay(self.clock, project, ports)
         self.ports = ports
         self.stacks = {}
-        self.contexts = {n["id"]: Context(self, n, ports[n["id"]])
+        self.contexts = {n["id"]: Context(self, n, ports[n["id"]], project)
                          for n in sorted(project["nodes"], key=lambda n: n["id"])}
         self.links, self.ends, self.cables = {}, {}, {}
         self._drop = project["settings"].get("dropOnce")
@@ -79,7 +88,8 @@ class _Engine:
 
     def _deliver(self, endpoint, raw, trace):
         node, port = endpoint
-        self.contexts[node]._call(trace, port, self.stacks[node].on_frame, port, raw)
+        ctx = self.contexts[node]
+        ctx._call(trace, port, ctx.receive, port, raw)
 
     def _notify(self, endpoint, up):
         node, port = endpoint

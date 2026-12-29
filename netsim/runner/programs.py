@@ -9,9 +9,11 @@ import sys
 from traceback import walk_tb
 from types import ModuleType
 
-from netsim.api import BadDecision, check_bridge, check_rip
+from netsim.api import BadDecision, check_bridge, check_protocol, check_rip
 from netsim.api.devices import _signature
+from netsim.api.protocols import callbacks
 from netsim.wire.common import MAX_SOURCE_BYTES
+from netsim.wire.library import effective_bindings
 from netsim.wire.message import Failure
 
 
@@ -31,12 +33,14 @@ class WorkerError(Exception):
 class _Source:
     index: int
     program_id: str
-    node_id: str
+    node_id: str | None
     slot: str
+    library: bool = False
 
     def error(self, code, message, line=None, column=None):
+        prefix = "/protocols" if self.library else ""
         return WorkerError(
-            code, message, path=f"/programs/{self.index}/source",
+            code, message, path=f"{prefix}/programs/{self.index}/source",
             nodeId=self.node_id, programId=self.program_id,
             line=line if line and line > 0 else None,
             column=column if column and column > 0 else None,
@@ -73,7 +77,7 @@ def program_failure(exc: BaseException) -> WorkerError | None:
     return origin.error("PROGRAM_RUNTIME", f"{origin.slot} 程序运行出错（{kind}）{context}", line)
 
 
-def _instantiate(origin: _Source, text: str):
+def _instantiate(origin: _Source, text: str, specs=None):
     if len(text.encode("utf-8")) > MAX_SOURCE_BYTES:
         raise origin.error("LIMIT", "源码超过 64 KiB")
     try:
@@ -82,16 +86,17 @@ def _instantiate(origin: _Source, text: str):
         detail = "存在语法错误"
         if exc.msg == "expected ':'" and (exc.text or "").lstrip().startswith("if "):
             detail = "在 if 条件后缺少冒号"
-        message = f"{origin.node_id} 的 {origin.slot} 程序{detail}。"
+        message = f"{origin.node_id or origin.program_id} 的 {origin.slot} 程序{detail}。"
         raise origin.error("PROGRAM_SYNTAX", message, exc.lineno, exc.offset) from None
 
     # Register a real module so decorators such as @dataclass can resolve
     # annotations. The interpreter is discarded at the end of this round.
-    name = f"_netsim_policy_{origin.node_id}_{origin.slot}"
+    name = f"_netsim_policy_{origin.node_id}_{origin.slot.replace('.', '_')}"
     module = ModuleType(name)
     module.__dict__["__netsim_source__"] = origin
     sys.modules[name] = module
     entry = "on_frame" if origin.slot == "bridge" else "on_entry"
+    count = 5
     try:
         exec(code, module.__dict__)
         cls = module.__dict__.get("Program")
@@ -100,7 +105,11 @@ def _instantiate(origin: _Source, text: str):
         instance = cls()
         if not isinstance(instance, cls):
             raise origin.error("PROGRAM_RUNTIME", "Program 必须构造本类实例")
-        _signature(getattr(instance, entry, None), f"Program.{entry}", 5)
+        for spec in specs or [{"callback": entry, "inputs": range(5)}]:
+            entry, count = spec["callback"], len(spec["inputs"])
+            if spec.get("optional") and not hasattr(instance, entry):
+                continue
+            _signature(getattr(instance, entry, None), f"Program.{entry}", count)
         return instance
     except WorkerError:
         raise
@@ -108,22 +117,56 @@ def _instantiate(origin: _Source, text: str):
         problem = program_failure(exc)
         if problem is None:
             problem = origin.error(
-                "PROGRAM_RUNTIME", f"需要无参 Program 类和接受五个参数的同步 {entry} 方法"
+                "PROGRAM_RUNTIME", f"需要无参 Program 类和接受{count}个参数的同步 {entry} 方法"
             )
         raise problem from None
 
 
 def load_programs(project: dict) -> dict:
     """Build only the bindings of a validated run, in stable device order."""
-    if (project.get("protocols") or {}).get("roles"):
-        raise WorkerError("INVALID_PROJECT", "已读取协议库，当前运行时尚未接入角色", path="/protocols/roles")
     versions = {item["id"]: (i, item) for i, item in enumerate(project.get("programs", []))}
+    extra = (project.get("protocols") or {}).get("programs", [])
+    library = {p["id"]: (i, p) for i, p in enumerate(extra)}
     result = {}
     for node in sorted(project["nodes"], key=lambda item: item["id"]):
         node_id = node["id"]
         result[node_id] = {}
-        for slot, version in node.get("bindings", {}).items():
-            index, program = versions[version]
-            origin = _Source(index, version, node_id, slot)
+        for slot, version in effective_bindings(project, node).items():
+            index, program = (library if version in library else versions)[version]
+            origin = _Source(index, version, node_id, slot, version in library)
             result[node_id][slot] = _instantiate(origin, program["source"])
     return result
+
+
+class LocalPrograms:
+    """Instantiate one role only on first use. No caller sees topology or peer state."""
+
+    def __init__(self, library, node_id=None):
+        self.roles = library["roles"]
+        self._versions = {p["id"]: (i, p["source"]) for i, p in enumerate(library["programs"])}
+        self._node = node_id
+        self._instances = {}
+
+    def invoke(self, protocol, role, callback, **inputs):
+        selected = self.roles.get(protocol, {})
+        if role not in selected:
+            return None
+        version = selected[role]
+        if version is None:
+            if (protocol, role, callback) != ("arp", "responder", "on_request"):
+                raise ValueError("仅支持关闭 ARP 应答")
+            return dict(action="ignore", reason="实验已关闭 ARP 应答")
+        key = protocol, role
+        if key not in self._instances:
+            index, text = self._versions[version]
+            origin = _Source(index, version, self._node, f"{protocol}.{role}", True)
+            self._instances[key] = origin, _instantiate(origin, text, callbacks(*key))
+        origin, program = self._instances[key]
+        if (protocol, role, callback) == ("arp", "initiator", "on_reply") and not hasattr(program, callback):
+            return None
+        try:
+            return check_protocol(program, protocol, role, callback, **inputs)
+        except BadDecision:
+            method = getattr(program, callback, None)
+            line = getattr(getattr(method, "__code__", None), "co_firstlineno", None)
+            raise origin.error("BAD_DECISION", f"{origin.slot} 的 {callback} 返回了非法动作或字段", line) from None

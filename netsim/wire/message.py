@@ -3,9 +3,11 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import Field, PositiveInt, TypeAdapter, ValidationError, field_validator
+from pydantic import Field, JsonValue, PositiveInt, TypeAdapter, ValidationError, field_validator
 
+from netsim.api.protocols import callbacks
 from .common import LIMITS, Id, Model, Text, Version, WireError, check_size, model_error
+from .library import ProtocolLibrary, ProtocolName, check_library
 from .project import Project, check_project, check_version
 from .result import Completed, check_completed
 
@@ -33,6 +35,37 @@ class Ready(Model):
 class Start(Model):
     project: Project
     trusted: Literal[True]
+
+
+class RoleCase(Model):
+    protocol: ProtocolName
+    role: Id
+    callback: Id
+    inputs: dict[Id, JsonValue]
+
+
+class RoleTest(Model):
+    protocols: ProtocolLibrary
+    case: RoleCase
+    trusted: Literal[True]
+
+
+class RoleResult(Model):
+    protocol: ProtocolName
+    role: Id
+    callback: Id
+    programId: Id | None
+    result: dict[Id, JsonValue] | None
+
+
+def check_trial(test: RoleTest):
+    check_library(test.protocols, prefix="/protocols")
+    case = test.case
+    if case.role not in test.protocols.roles.get(case.protocol, {}):
+        raise WireError("/protocols/roles", "请先选择要测试的角色程序")
+    spec = next((s for s in callbacks(case.protocol, case.role) if s["callback"] == case.callback), None)
+    if spec is None or set(spec["inputs"]) != case.inputs.keys():
+        raise WireError("/protocols/roles", "测试入口或输入字段与角色不符")
 
 
 class Accepted(Model):
@@ -81,6 +114,8 @@ Message = Annotated[
     Envelope[Literal["session.open"], None, Open]
     | Envelope[Literal["session.ready"], None, Ready]
     | Envelope[Literal["run.start"], RunId, Start]
+    | Envelope[Literal["protocol.test"], RunId, RoleTest]
+    | Envelope[Literal["protocol.completed"], RunId, RoleResult]
     | Envelope[Literal["run.accepted"], RunId, Accepted]
     | Envelope[Literal["run.cancel"], RunId, Model]
     | Envelope[Literal["run.completed"], RunId, Completed]
@@ -95,22 +130,25 @@ def validate_message(data: dict) -> Message:
     if not isinstance(data, dict):
         raise WireError(None, "消息必须是对象")
     kind = data.get("type")
-    limit = "maxInputBytes" if kind in ("session.open", "run.start", "run.cancel") else "maxResultBytes"
+    limit = "maxInputBytes" if kind in ("session.open", "run.start", "run.cancel", "protocol.test") else "maxResultBytes"
     check_size(data, LIMITS[limit])
     if type(data.get("v")) is not int or data["v"] != 1:
         raise WireError(None, "消息版本不兼容", "VERSION")
     payload = data.get("payload")
-    if kind == "run.start" and isinstance(payload, dict):
+    if kind in ("run.start", "protocol.test") and isinstance(payload, dict):
         # Literal[True] alone would also match the integer 1 in Python.
         if payload.get("trusted") is not True:
             raise WireError(None, "请先确认信任本轮程序", "UNTRUSTED")
-        check_version(payload.get("project"))
+        if kind == "run.start":
+            check_version(payload.get("project"))
     try:
         message = MESSAGE.validate_python(data)
     except ValidationError as exc:
         raise model_error(exc, message=True) from None
     if message.type == "run.start":
         check_project(message.payload.project, for_run=True)
+    elif message.type == "protocol.test":
+        check_trial(message.payload)
     elif message.type == "run.completed":
         check_completed(message.payload)
     return message

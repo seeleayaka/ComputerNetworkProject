@@ -233,6 +233,8 @@ def compare(first, second):
         for key in ("metrics", "endMs", "build", "warnings"):
             if (diff := _difference(a[key], b[key], "/" + key)) is not None:
                 break
+    if diff is None:
+        diff = _difference(a.get("protocolRoles", {}), b.get("protocolRoles", {}), "/protocolRoles")
 
     def index(payload):
         return {(p["flowId"], p["ordinal"]): p for p in payload["metrics"]["packets"]}

@@ -100,6 +100,17 @@ async def run_project(project: dict, key: str, *, provider: StackProvider | None
         return error(key, WireError(None, "本轮计算未能完成", "INTERNAL"))
 
 
+async def run_trial(payload, key):
+    from netsim.runner.worker import WorkerError, execute_trial
+
+    try:
+        return message("protocol.completed", key, **await execute_trial(payload))
+    except WorkerError as exc:
+        return message("run.error", key, **exc.payload)
+    except Exception:
+        return error(key, WireError(None, "协议测试未能完成", "INTERNAL"))
+
+
 async def _preview(project, key, wait):
     await asyncio.sleep(wait)
     return example_response(project, key)
@@ -127,12 +138,12 @@ async def playback(ws, state, wait, trusted_local, provider):
             obj = await pending
             pending = None
             tag, key = obj.get("type"), obj.get("runId")
-            if tag not in ("run.start", "run.cancel") or not isinstance(key, str) or not 1 <= len(key) <= 128:
+            if tag not in ("run.start", "run.cancel", "protocol.test") or not isinstance(key, str) or not 1 <= len(key) <= 128:
                 raise WireError(None, "无效的请求")
             try:
                 validate_message(obj)
             except WireError as problem:
-                if tag != "run.start" or key in used:
+                if tag not in ("run.start", "protocol.test") or key in used:
                     raise
                 used.add(key)
                 await ws.send_json(error(key, problem))
@@ -149,6 +160,14 @@ async def playback(ws, state, wait, trusted_local, provider):
             used.add(key)
             if state.active is not None:
                 await ws.send_json(error(key, WireError(None, "已有活跃轮次", "BUSY")))
+                continue
+            if tag == "protocol.test":
+                if not trusted_local:
+                    await ws.send_json(error(key, WireError(None, "样例服务不执行协议程序", "UNTRUSTED")))
+                    continue
+                state.active = current = key
+                await ws.send_json(message("run.accepted", key, warnings=[]))
+                computation = asyncio.create_task(run_trial(obj["payload"], key))
                 continue
             project = obj["payload"]["project"]
             warnings = ["D1 合成样例，无源码执行"]

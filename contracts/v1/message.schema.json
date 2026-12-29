@@ -218,6 +218,9 @@
         "initial": {
           "$ref": "#/$defs/Initial"
         },
+        "protocolRoles": {
+          "$ref": "#/$defs/Roles"
+        },
         "events": {
           "items": {
             "discriminator": {
@@ -583,6 +586,33 @@
       "title": "Envelope[Literal['run.completed'], RunId, Completed]",
       "type": "object"
     },
+    "Envelope_Literal_completed___RunId_RoleResult_": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "const": "protocol.completed",
+          "title": "Type",
+          "type": "string"
+        },
+        "runId": {
+          "$ref": "#/$defs/RunId"
+        },
+        "payload": {
+          "$ref": "#/$defs/RoleResult"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "runId",
+        "payload"
+      ],
+      "title": "Envelope[Literal['protocol.completed'], RunId, RoleResult]",
+      "type": "object"
+    },
     "Envelope_Literal_error___RunId_Failure_": {
       "additionalProperties": false,
       "properties": {
@@ -691,6 +721,33 @@
         "payload"
       ],
       "title": "Envelope[Literal['run.start'], RunId, Start]",
+      "type": "object"
+    },
+    "Envelope_Literal_test___RunId_RoleTest_": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": {
+          "const": "protocol.test",
+          "title": "Type",
+          "type": "string"
+        },
+        "runId": {
+          "$ref": "#/$defs/RunId"
+        },
+        "payload": {
+          "$ref": "#/$defs/RoleTest"
+        }
+      },
+      "required": [
+        "v",
+        "type",
+        "runId",
+        "payload"
+      ],
+      "title": "Envelope[Literal['protocol.test'], RunId, RoleTest]",
       "type": "object"
     },
     "EpochPatch": {
@@ -1270,6 +1327,7 @@
       "title": "IpRoles",
       "type": "object"
     },
+    "JsonValue": {},
     "Limits": {
       "additionalProperties": false,
       "properties": {
@@ -3673,6 +3731,133 @@
       "title": "Rip[Decision]",
       "type": "object"
     },
+    "RoleCase": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Id"
+        },
+        "callback": {
+          "$ref": "#/$defs/Id"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Inputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "protocol",
+        "role",
+        "callback",
+        "inputs"
+      ],
+      "title": "RoleCase",
+      "type": "object"
+    },
+    "RoleResult": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Id"
+        },
+        "callback": {
+          "$ref": "#/$defs/Id"
+        },
+        "programId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Result"
+        }
+      },
+      "required": [
+        "protocol",
+        "role",
+        "callback",
+        "programId",
+        "result"
+      ],
+      "title": "RoleResult",
+      "type": "object"
+    },
+    "RoleTest": {
+      "additionalProperties": false,
+      "properties": {
+        "protocols": {
+          "$ref": "#/$defs/ProtocolLibrary"
+        },
+        "case": {
+          "$ref": "#/$defs/RoleCase"
+        },
+        "trusted": {
+          "const": true,
+          "title": "Trusted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "protocols",
+        "case",
+        "trusted"
+      ],
+      "title": "RoleTest",
+      "type": "object"
+    },
     "Roles": {
       "additionalProperties": false,
       "properties": {
@@ -4324,6 +4509,8 @@
   },
   "discriminator": {
     "mapping": {
+      "protocol.completed": "#/$defs/Envelope_Literal_completed___RunId_RoleResult_",
+      "protocol.test": "#/$defs/Envelope_Literal_test___RunId_RoleTest_",
       "run.accepted": "#/$defs/Envelope_Literal_accepted___RunId_Accepted_",
       "run.cancel": "#/$defs/Envelope_Literal_cancel___RunId_Model_",
       "run.cancelled": "#/$defs/Envelope_Literal_cancelled___RunId_Cancelled_",
@@ -4344,6 +4531,12 @@
     },
     {
       "$ref": "#/$defs/Envelope_Literal_start___RunId_Start_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Literal_test___RunId_RoleTest_"
+    },
+    {
+      "$ref": "#/$defs/Envelope_Literal_completed___RunId_RoleResult_"
     },
     {
       "$ref": "#/$defs/Envelope_Literal_accepted___RunId_Accepted_"

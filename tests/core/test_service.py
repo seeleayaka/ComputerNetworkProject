@@ -82,8 +82,53 @@ def start(ws, run_id, filename="lan3.project.json", trusted=True):
     ws.send(json.dumps(request))
 
 
+def protocol_test(key, library="arp", trusted=True):
+    folder = app.CONTRACTS / "protocols"
+    return {"v": 1, "type": "protocol.test", "runId": key, "payload": {
+        "protocols": json.loads((folder / f"{library}.library.json").read_bytes()),
+        "case": json.loads((folder / "request.case.json").read_bytes()), "trusted": trusted,
+    }}
+
+
+def test_sample_server_rejects_even_a_trusted_role_test(local):
+    with session() as ws:
+        ws.send(json.dumps(protocol_test("preview")))
+        assert read(ws)["payload"]["code"] == "UNTRUSTED"
+        assert get("/api/v1/health")["status"] == "ready"
+
+
+def test_same_socket_runs_standalone_case_and_network_after_failure():
+    with loopback(trusted_local=True), session() as ws:
+        ws.send(json.dumps(protocol_test("denied", trusted=False)))
+        assert read(ws)["payload"]["code"] == "UNTRUSTED"
+        bad = protocol_test("bad-case")
+        del bad["payload"]["case"]["inputs"]["local_ip"]
+        ws.send(json.dumps(bad))
+        assert read(ws)["payload"]["code"] == "INVALID_PROJECT"
+        for library, expected in [("arp", "reply"), ("quiet", "ignore")]:
+            request = protocol_test(library, library)
+            ws.send(json.dumps(request))
+            assert read(ws)["type"] == "run.accepted"
+            response = read(ws, 20)
+            assert response["type"] == "protocol.completed"
+            assert response["payload"]["result"]["action"] == expected
+            assert "events" not in response["payload"]
+            p = json.loads((app.CONTRACTS / "protocols/two-host.project.json").read_bytes())
+            p["protocols"] = request["payload"]["protocols"]
+            ws.send(json.dumps(app.message("run.start", library + "-network", project=p, trusted=True)))
+            assert read(ws)["type"] == "run.accepted"
+            completed = read(ws, 20)
+            assert completed["type"] == "run.completed"
+            decision = next(e for e in completed["payload"]["events"]
+                            if e["kind"] == "PROTOCOL" and e["data"]["role"] == "responder")
+            assert decision["data"]["action"] == expected
+            assert decision["data"]["programId"] == response["payload"]["programId"]
+            assert completed["payload"]["metrics"]["delivered"] == int(expected == "reply")
+
+
 def test_static_catalog_examples_and_origin(local):
     assert get("/api/v1/health")["status"] == "ready"
+    assert get("/api/v1/protocols") == json.loads((app.CONTRACTS / "protocol-catalog.json").read_bytes())
     assert set(get("/api/v1/catalog")["devices"]) == {"host", "switch", "router"}
     assert get("/contracts/v1/examples/blank.project.json")["nodes"] == []
     with pytest.raises(HTTPError) as failure:

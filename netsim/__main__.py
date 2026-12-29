@@ -31,7 +31,7 @@ def _provider_options(args):
 def _read_results(args) -> int:
     from netsim.report import compare, packet_csv, report
     from netsim.wire import WireError
-    from netsim.wire.files import read_json
+    from netsim.wire.files import read_json, read_project
 
     try:
         first = read_json(args.result, result=True)
@@ -39,7 +39,7 @@ def _read_results(args) -> int:
             delta = compare(first, read_json(args.other, result=True))
             sys.stdout.buffer.write(_json_line(delta))
             return 0 if delta["equal"] else 1
-        project = read_json(args.project) if args.project else None
+        project = read_project(args.project, args.library) if args.project else None
         summary = report(first, project=project, seq=args.seq, link_id=args.link, route=args.route)
         if args.csv:
             data = packet_csv(summary)
@@ -59,7 +59,7 @@ def _read_results(args) -> int:
 
 def _run(args) -> int:
     from netsim.service import app
-    from netsim.wire.files import read_json
+    from netsim.wire.files import read_project
     from netsim.wire import WireError
 
     key = "cli-" + uuid4().hex
@@ -68,7 +68,7 @@ def _run(args) -> int:
             raise WireError(None, "请先审核工程源码，再显式指定 --trusted-local", "UNTRUSTED")
         if args.output and (args.output.exists() or args.output.is_symlink()):
             raise FileExistsError
-        project = read_json(args.project)
+        project = read_project(args.project, args.library)
         envelope = asyncio.run(app.run_project(project, key, **_provider_options(args)))
         data = _json_line(envelope)
         if envelope["type"] == "run.error":
@@ -97,7 +97,7 @@ class _Parser(argparse.ArgumentParser):
         if sys.argv[1:2] == ["run"]:
             from netsim.wire import WireError
 
-            usage = "用法为 run PROJECT --trusted-local [--stack protocols] [--output FILE]"
+            usage = "用法为 run PROJECT --trusted-local [--library FILE] [--stack protocols] [--output FILE]"
             _failure("cli-usage", WireError(None, usage))
             raise SystemExit(2)
         super().error(message)
@@ -125,12 +125,21 @@ def main():
     run = commands.add_parser("run", help="在独立进程中运行已审核的本机工程", allow_abbrev=False)
     run.add_argument("project", type=Path, metavar="PROJECT")
     run.add_argument("--output", type=Path, metavar="FILE", help="新建结果文件，默认输出到标准输出")
+    for command in (check, report, run):
+        command.add_argument("--library", type=Path, metavar="FILE", help="本次使用的独立协议库，不修改原工程")
+    from netsim.protocol_cli import configure as configure_library
+    configure_library(commands.add_parser("protocol", help="查看协议目录，组装或验证独立协议库", allow_abbrev=False))
     for command in (serve, run):
         command.add_argument("--trusted-local", action="store_true",
                              help="允许执行可信本机工程的 Python 代码，工作进程不提供安全沙箱")
         command.add_argument("--stack", choices=("probe", "protocols"),
                              help="可信运行时默认使用同网段 probe。protocols 使用本机 C 组实现")
     args = parser.parse_args()
+    if args.command == "protocol":
+        from netsim.protocol_cli import main as protocol
+        return protocol(args)
+    if args.command in ("check", "report") and args.library and not args.project:
+        parser.error("使用 --library 时需要指定工程")
     if args.command in ("report", "compare"):
         return _read_results(args)
     if args.command == "inspect":
@@ -140,11 +149,11 @@ def main():
         from netsim.hardware import catalog
         from netsim.service.app import example_response, sample
         from netsim.wire import WireError, validate_project
-        from netsim.wire.files import read_json
+        from netsim.wire.files import read_project
 
         if args.project is not None:
             try:
-                report = plan(read_json(args.project))
+                report = plan(read_project(args.project, args.library))
             except WireError as exc:
                 return _failure("cli-check", exc)
             sys.stdout.buffer.write(_json_line(report))

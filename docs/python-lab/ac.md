@@ -21,7 +21,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m netsim.integration --core HEAD --protocols 549d12b --package --trusted-local
 ```
 
-每次导出在 `build/integration-*/` 新建目录。`manifest.json` 记录参与的分支版本、已通过的步骤、每组计数和压缩包相对路径。失败时保留失败阶段，不能以已有压缩包判断成功。`src/` 存选定源码，`source-results/` 存工程、回放和逐包 CSV，打包模式另有 `unpacked/` 和 `exe-results/`。运行脚本具有当前用户权限。
+每次导出在 `build/integration-*/` 新建目录。`manifest.json` 记录参与的分支版本、已通过的步骤、每组计数和压缩包相对路径。失败时保留失败阶段，不能以已有压缩包判断成功。`src/` 存选定源码，`source-results/` 和 `source-roles/` 存标准对照和新增角色对照的工程、回放和逐包 CSV，打包模式另有 `unpacked/`、`exe-results/` 和 `exe-roles/`。运行脚本具有当前用户权限。
 
 默认仅检查 A+C。加 `--with-studio --studio origin/lab/studio` 要求纳入 B，缺少入口就停止。审阅前端脚本和依赖后，复测模式会按 `studio/package-lock.json` 从本机 npm 缓存离线安装依赖（如有锁文件），在 `studio` 下执行 `npm test`、`npm run build` 并检查 `dist/index.html`。实际 B 提交到位后再确认构建命令。构建成功仍需在浏览器验证从空白搭网、改程序、回退和重开。
 

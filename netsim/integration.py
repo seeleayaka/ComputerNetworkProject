@@ -135,6 +135,12 @@ def _verify(work, manifest, package):
     recheck = (*py, "tests.protocols.recheck", "--trusted-local")
     source = work / "source-results"
     run("协议对照", *recheck, "--out", source)
+    roles = (*py, "tests.core.recheck_roles", "--trusted-local")
+    role_source = work / "source-roles"
+    role_portable = None
+    with_roles = (src / "tests/core/recheck_roles.py").is_file()
+    if with_roles:
+        run("跨拓扑协议库和物理参数", *roles, "--out", role_source)
     studio = "B" in manifest["included"]
     if studio:
         npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
@@ -157,8 +163,13 @@ def _verify(work, manifest, package):
         exe = work / "unpacked" / label / "可直接运行程序/NetworkLab.exe"
         portable = work / "exe-results"
         run("解压版协议对照", *recheck, "--exe", exe, "--out", portable)
+        if with_roles:
+            role_portable = work / "exe-roles"
+            run("解压版跨拓扑协议库", *roles, "--exe", exe, "--out", role_portable)
     manifest["step"] = "工程与回放核对"
     manifest["cases"] = audit(source, portable)
+    if with_roles:
+        manifest["roleCases"] = audit(role_source, role_portable)
     manifest["passed"].append(manifest["step"])
 
 
@@ -203,7 +214,8 @@ def main(argv=None, *, root=ROOT):
         manifest.pop("step")
     finally:
         (work / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", "utf-8")
-    print("+".join(included), manifest["status"], f"共 {len(manifest.get('cases', {}))} 组对照")
+    count = len(manifest.get("cases", {})) + len(manifest.get("roleCases", {}))
+    print("+".join(included), manifest["status"], f"共 {count} 组对照")
 
 
 if __name__ == "__main__":

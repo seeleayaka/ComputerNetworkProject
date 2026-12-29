@@ -6,7 +6,7 @@ from dataclasses import asdict
 from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, transitions, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
-from netsim.wire.library import effective_bindings
+from netsim.wire.library import effective_bindings, roles_of
 
 from . import describe_node
 
@@ -38,6 +38,9 @@ def _check_ports(project, initial):
 
 def _check_events(project, result, links):
     versions = {node["id"]: effective_bindings(project, node) for node in project["nodes"]}
+    roles = roles_of(project)
+    if roles != result.get("protocolRoles", {}):
+        raise WireError("/protocols/roles", "协议角色与回放版本不符")
     expected = list(transmissions(project))
     changes = [c for c in transitions(project) if c["tMs"] >= 0]
     if len(expected) != result["metrics"]["sent"]:
@@ -49,6 +52,14 @@ def _check_events(project, result, links):
     for event in result["events"]:
         kind, node, data = event["kind"], event["nodeId"], event["data"]
         bound = versions.get(node, {})
+        if (kind == "ARP" and "arp" in roles and data["op"] == "request"
+                and data["outcome"] in ("sent", "skipped")):
+            parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None
+            action = "request" if data["outcome"] == "sent" else "skip"
+            if (not parent or parent["kind"] != "PROTOCOL" or parent["nodeId"] != node
+                    or parent["portId"] != event["portId"] or parent["traceId"] != event["traceId"]
+                    or parent["data"]["callback"] != "on_resolve" or parent["data"]["action"] != action):
+                raise WireError("/protocols/roles/arp/initiator", "ARP 请求缺少对应的发起决策", nodeId=node)
         if kind == "SWITCH" and data["programId"] != bound.get("bridge"):
             raise WireError(None, "交换程序版本与回放不符", nodeId=node)
         if kind == "RIP_RX" and any(e["programId"] != bound.get("rip") for e in data["entries"]):

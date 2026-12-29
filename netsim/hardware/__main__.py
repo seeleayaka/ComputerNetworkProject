@@ -10,12 +10,15 @@ from . import catalog, describe_node
 def configure(parser):
     parser.add_argument("item", nargs="?", help="host/switch/router/link，或工程内的设备 ID")
     parser.add_argument("--project", type=Path, help="读取工程中的设备和连线")
+    parser.add_argument("--library", type=Path, help="在本次查看中使用独立协议库")
     parser.add_argument("--replay", type=Path, help="读取同一工程的 run.completed 文件")
     parser.add_argument("--seq", type=int, help="查看这一事件结束后的状态，0 为初态，默认最后一条事件")
     return parser
 
 
 def inspect(args, parser):
+    if args.library and not args.project:
+        parser.error("--library 需要同一工程的 --project")
     if args.replay and not args.project:
         parser.error("--replay 需要同一工程的 --project")
     if args.seq is not None and not args.replay:
@@ -23,11 +26,11 @@ def inspect(args, parser):
     try:
         if args.project:
             from netsim.wire import validate_project
-            from netsim.wire.files import read_json
+            from netsim.wire.files import read_json, read_project
 
             if not args.item:
                 parser.error("请在 --project 前给出设备 ID")
-            project = read_json(args.project)
+            project = read_project(args.project, args.library)
             if args.replay:
                 from .observe import inspect_node
 

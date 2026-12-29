@@ -43,6 +43,42 @@ def test_check_keeps_d1_synthetic_smoke_test(invoke):
     assert b"D1 synthetic" in out and b"host, switch, router" in out
 
 
+def test_build_and_test_an_independent_library_without_an_entity(invoke, tmp_path):
+    lab = CONTRACTS / "protocols"
+    library = tmp_path / "可复用协议.json"
+    status, out, err = invoke("protocol", "--source", "arp.initiator", "v1", lab / "arp.py",
+                              "--source", "arp.responder", "v1", lab / "arp.py", "--output", library)
+    assert status == 0 and not err and not out
+    data = loads_json(library.read_text("utf-8"))
+    assert data["roles"]["arp"] == {"initiator": "v1", "responder": "v1"}
+    assert len(data["programs"]) == 1 and "nodes" not in data
+    request = ("protocol", "--library", library, "--test", lab / "request.case.json")
+    assert invoke(*request)[0] == 2
+    status, out, err = invoke(*request, "--trusted-local")
+    assert status == 0 and not err
+    assert envelope(out, "protocol.completed")["result"]["action"] == "reply"
+    assert invoke("protocol", "--library", library, "--output", library)[0] == 2
+    assert invoke("protocol", "--library", library, "--source",
+                  "arp.responder", "v1", lab / "arp-quiet.py")[0] == 2
+    assert loads_json(library.read_text("utf-8")) == data
+
+
+def test_sidecar_survives_check_run_inspect_report_and_rejects_wrong_pair(invoke, tmp_path):
+    lab = CONTRACTS / "protocols"
+    topology = lab / "two-host.project.json"
+    lib = lab / "quiet.library.json"
+    path = tmp_path / "quiet.json"
+    assert invoke("check", topology, "--library", lib)[0] == 0
+    assert invoke("run", topology, "--library", lib, "--trusted-local", "--output", path)[0] == 0
+    status, out, _ = invoke("inspect", "H2", "--project", topology, "--library", lib,
+                            "--replay", path, "--seq", "7")
+    assert status == 0 and loads_json(out.decode())["cursor"]["counts"]["PROTOCOL"] == 1
+    command = ("report", path, "--project", topology, "--library")
+    status, out, _ = invoke(*command, lib)
+    assert status == 0 and loads_json(out.decode())["losses"][0]["cause"]["tMs"] == 1500
+    assert invoke(*command, lab / "arp.library.json")[0] == 2
+
+
 @pytest.mark.parametrize("trusted", [False, True])
 def test_serve_defaults_to_fixtures_and_stays_on_loopback(monkeypatch, invoke, trusted):
     launched = []

@@ -12,6 +12,7 @@ from .decisions import (
     BridgeDecision, BridgeProgram, Frame, RipDecision, RipEntry, RipProgram,
     Route, check_bridge, check_rip,
 )
+from .protocols import CORE_ROLES, callbacks
 
 DeviceType = Literal["host", "switch", "router"]
 EventKind = Literal[
@@ -71,6 +72,7 @@ class DeviceContext(Protocol):
     def after(self, key: str, delay_ms: int) -> None: ...
     def cancel(self, key: str) -> None: ...
     def emit(self, kind: EventKind, data: Mapping[str, object]) -> None: ...
+    def decide(self, protocol: str, role: str, callback: str, **inputs) -> dict | None: ...
     def capture(self) -> TraceHandle: ...
     def resume(self, handle: TraceHandle) -> AbstractContextManager[None]: ...
 
@@ -154,6 +156,17 @@ class Registry:
 
     def __init__(self) -> None:
         self._factories: dict[DeviceType, DeviceFactory] = {}
+        self._supported = set(CORE_ROLES)
+
+    def support(self, protocol: str, role: str) -> None:
+        """Advertise an installed stack's integration, independently of device types."""
+        callbacks(protocol, role)
+        if (protocol, role) in self._supported:
+            raise ValueError("该角色已经接入")
+        self._supported.add((protocol, role))
+
+    def supports(self, protocol: str, role: str) -> bool:
+        return (protocol, role) in self._supported
 
     def register(self, type: DeviceType, factory: DeviceFactory) -> None:
         if type not in ("host", "switch", "router") or type in self._factories:

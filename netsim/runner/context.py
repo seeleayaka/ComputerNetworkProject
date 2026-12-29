@@ -7,15 +7,20 @@ from types import MappingProxyType
 from netsim.api import EventKind, Port, TraceHandle
 from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
+from netsim.wire.library import effective_bindings, roles_of
 
+from .programs import LocalPrograms
 from .replay import Trace
+from .roles import PendingRequest, accept_arp, decision_data
 
 
 class Context:
-    def __init__(self, engine, node, ports):
+    def __init__(self, engine, node, ports, project):
         self._engine = engine
         self._id = node["id"]
-        self._versions = node.get("bindings", {})
+        self._versions = effective_bindings(project, node)
+        self._programs = LocalPrograms(project["protocols"], self._id) if roles_of(project) else None
+        self._arp = "arp" in roles_of(project)
         self._ports = ports
         self._view = MappingProxyType(ports)
         self._timers = {}
@@ -47,11 +52,32 @@ class Context:
         try:
             if callback(*args) is not None:
                 raise TypeError("设备栈回调应返回 None")
+            self._check_pending()
         finally:
             self._active, self._ingress, self._arp_frame = previous
 
+    def _check_pending(self):
+        if self._arp_frame is not None and isinstance(self._arp_frame[1], PendingRequest):
+            raise ValueError("ARP 请求必须紧接同一出口的帧")
+
+    def decide(self, protocol, role, callback, **inputs):
+        return self._decide(self._ingress, protocol, role, callback, **inputs)
+
+    def _decide(self, port, protocol, role, callback, **inputs):
+        if self._programs is None:
+            return None
+        result = self._programs.invoke(protocol, role, callback, now_ms=self.now_ms, **inputs)
+        if result is not None:
+            data = decision_data(self._programs, protocol, role, callback, result)
+            self._active = self._engine.replay.record("PROTOCOL", self._id, port, data, self._active)
+        return result
+
+    def receive(self, port_id, raw):
+        if not self._arp or accept_arp(self, self._ports[port_id], raw):
+            return self._engine.stacks[self._id].on_frame(port_id, raw)
+
     def send(self, port_id: str, raw: bytes) -> None:
-        self._port(port_id)
+        port = self._port(port_id)
         if type(raw) is not bytes:
             raise TypeError("线上帧必须是 bytes")
         if not raw:
@@ -60,6 +86,18 @@ class Context:
         if self._arp_frame is not None and self._arp_frame[0] == port_id:
             trace = self._arp_frame[1]
             self._arp_frame = None
+            if isinstance(trace, PendingRequest):
+                trace.check(port, raw)
+                fields = trace.fields
+                choice = self._decide(port_id, "arp", "initiator", "on_resolve",
+                                      local_ip=port.ip, target_ip=fields["targetIp"])
+                if choice["action"] == "skip":
+                    fields["outcome"] = "skipped"
+                trace = self._engine.replay.record("ARP", self._id, port_id, fields, self._active)
+                self._active = replace(self._active, parent=trace.parent)
+                if choice["action"] == "skip":
+                    return
+        self._check_pending()
         self._engine.send((self._id, port_id), raw, trace)
 
     def after(self, key: str, delay_ms: int) -> None:
@@ -109,10 +147,12 @@ class Context:
             self._active = replace(self._active, parent=current.parent)
         try:
             yield
+            self._check_pending()
         finally:
             self._active, self._ingress, self._arp_frame = previous
 
     def emit(self, kind: EventKind, data: Mapping[str, object]) -> None:
+        self._check_pending()
         fields = copy_event(self._id, self._port, kind, data)
         if kind == "SWITCH":
             fields["programId"] = self._versions["bridge"]
@@ -122,6 +162,9 @@ class Context:
         elif kind == "ROUTE":
             fields["causeSeq"] = self._active.parent
         port = fields.get("portId", fields.get("ingress", self._ingress))
+        if self._arp and kind == "ARP" and fields["op"] == "request" and fields["outcome"] == "sent":
+            self._arp_frame = port, PendingRequest(fields)
+            return
         recorded = self._engine.replay.record(kind, self._id, port, fields, self._active)
         self._arp_frame = None
         if kind == "ARP" and fields["outcome"] == "sent":

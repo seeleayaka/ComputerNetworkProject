@@ -18,11 +18,13 @@ New-Item -ItemType Directory -Path $out | Out-Null
 & $py -m netsim.integration
 ```
 
-**接口先行。** 仅有协议契约提交时运行上面三项。A 的运行时接入后再跑以下命令。C 缺失时仍可跑直连和交换实验。命令失败后停止本组，保留 stderr 和退出码，勿拿上轮文件替代。
+**接口先行。** 仅有协议契约提交 `1551f3c` 时运行上面三项。A 的运行时版本可继续跑以下命令。C 缺失时仍可跑直连和交换实验。命令失败后停止本组，保留 stderr 和退出码，勿拿上轮文件替代。
 
 ```powershell
 & $py -m pytest -q tests/core
 foreach ($choice in "arp", "quiet") {
+    & $py -m netsim protocol --library "$lab/$choice.library.json" --test "$lab/request.case.json" --trusted-local
+    if ($LASTEXITCODE -ne 0) { throw "callback $choice" }
     & $py -m netsim run "$lab/two-host.project.json" --library "$lab/$choice.library.json" --trusted-local --output "$out/$choice.json"
     if ($LASTEXITCODE -ne 0) { throw "run $choice" }
     & $py -m netsim report "$out/$choice.json" --project "$lab/two-host.project.json" --library "$lab/$choice.library.json" --csv "$out/$choice.csv"
@@ -31,7 +33,7 @@ foreach ($choice in "arp", "quiet") {
 & $py -m netsim compare "$out/arp.json" "$out/quiet.json"
 ```
 
-最后一条预期 `equal=false`、退出码 1。核对 firstSeq 和首个变化字段。比较两次同配置时应为 true、退出码 0。命令行输入异常或不能读取文件属于另一类失败。
+最后一条预期 `equal=false`、退出码 1。直连样例首次差异为 seq 7，对应 `/events/6/data/action`。比较两次同配置时应为 true、退出码 0。命令行输入异常或不能读取文件属于另一类失败。
 
 ## 2. 一次只变一个条件
 
@@ -40,7 +42,7 @@ foreach ($choice in "arp", "quiet") {
 | M01 库 → Python | 空画布读取 arp.library.json，直接给 on_resolve 喂本机、下一跳和时刻。另试目标等于本机 | 正常 request，自身 skip。无需 nodeId、网线或运行中的服务器 | 程序是否错误引用设备、回调签名和输入快照 |
 | M02 文件 → 校验器 | 角色 ID 改为不存在、跨协议引用、重复版本、在库中塞设备字段。另存含异常语句的未启用版本 | 非法引用被拒绝并指出字段。只读导入不执行源码，未选版本不运行 | JSON Schema、语义校验、信任开关 |
 | M03 发起 → 应答 → 数据 | 两主机直连，冷 ARP，正常库，1000 kbit/s、50 ms、128 B IP 报 | 请求和应答各一帧，紧接一帧业务。H2 仅交付一次。理论总时长 51 + 51 + 52 = 154 ms | 先数 TX 帧，再沿 frameId 找 RX。核对两端缓存与数据帧目的 MAC |
-| M04 ARP → 定时器 | 只把 responder 改为 quiet-v1，之后再试省略、null 三种状态 | quiet 收到请求并 ignore，无应答 TX。到 1500 ms 原报以 arp_timeout 结束。省略走标准回复，null 关闭回复。三者保存重开不混淆 | 角色选择、拒答原因、发起方超时与等待队列 |
+| M04 ARP → 定时器 | 只把 responder 改为 quiet-v1，之后再试省略、null 三种状态 | quiet 收到请求并 ignore，无应答 TX。1500 ms 发生 arp_timeout，2500 ms 汇总为 LOST。省略走标准回复，null 关闭回复。三者保存重开不混淆 | 角色选择、拒答原因、发起方超时与等待队列 |
 | M05 换拓扑 → 角色复用 | 同一份 arp.library.json 分别加载至两台直连、lan3 和 C 的 direct | 直连交付 1，lan3 交付 2，direct 交付 1。交换机只转发。跨网段先查网关，路由器在另一侧发起新查询 | 若查询目的主机越过广播域，查 SUBNET.nextHop；若交换机成为应答方，查接收分派 |
 | M06 角色 → 旧栈 | 新库选 bridge.forward 或 rip.receive，移除相应旧绑定，再与旧工程对照 | 无需在每台设备写入同一份代码。全局选择生效，旧项目可重跑，未选版本不串状态 | 有效程序 ID、回放 SWITCH 与 RIP_RX、实例隔离 |
 | M07 C 的服务 → A 的分派 | 每增加一个角色，分别试未声明、已声明无选择、选中合法程序、非法输出 | 依次为明确拒绝、默认实现、采用用户决策并记录、BAD_DECISION。错误程序不回退 | registry.support 声明、ctx.decide 调用、参数单位、错误路径 |

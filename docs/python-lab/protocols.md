@@ -62,6 +62,22 @@
 - `frame` 含 src、dst、ether_type。ports 为在线端口序列，fdb 为 MAC 到端口的映射。出口在线、去重且不可回送入口。`entry` 和 `entries[]` 含 prefix、metric。route、routes 中的各项和 current 含 prefix、metric、via、port、direct。current 可以为 None。RIP 安装度量为 1–15，失效为 16，刷新和忽略用 None。见[原有严格校验](../../netsim/api/README.md)。
 - IPv4 `header` 含 src、dst、ttl、protocol、ident、len、df、mf、offset、checksum，构造前 checksum 可为 0。offset 以 8 B 为单位，len 含首部。`packets` 是完整 IP 数据报或各片的 bytes 列表，send 时非空。`pieces` 为先前收到的同组分片序列，每项含 offset、mf、payload。C 在采取动作前检查头部、MTU、分片覆盖和交付条件。
 
+## 零设备试运行
+
+下面第一条命令只读取 Python 文本并创建独立协议库，不导入程序。第二条在独立工作进程里测试一次收包决策，第三条复用同一份库跑完整拓扑。请先审阅程序。文件已存在时换新路径。
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$lab = "contracts/v1/protocols"
+& $py -m netsim protocol --source arp.initiator my-v1 "$lab/arp.py" --source arp.responder my-v1 "$lab/arp.py" --output my.library.json
+& $py -m netsim protocol --library my.library.json --test "$lab/request.case.json" --trusted-local
+& $py -m netsim run "$lab/two-host.project.json" --library my.library.json --trusted-local --output my.run.json
+```
+
+使用 `--library` 临时选择一份外部库，优先于文件中的内嵌库，原文件不变。`check`、`inspect` 和 `report` 均可使用同一个选项。用 `protocol --library my.library.json --no-arp-reply --output off.library.json` 另存关闭应答的版本。
+
+B 沿用已握手的同源 WebSocket。发送 `type=protocol.test`，payload 包含 `protocols`（完整独立库对象）、`case`（[请求用例](../../contracts/v1/protocols/request.case.json)）和 `trusted=true`。输入的 raw、payload、original 字节用不带空格的十六进制字符串。后端只在可信模式下执行。一次调用走 run.accepted → protocol.completed，复用 run.error、run.cancel、run.cancelled 和忙碌限制。返回的 payload 包含 protocol、role、callback、programId 和 result。result 是本次回调返回字典，未实现的可选回调为 null。此操作没有虚拟硬件、链路或整网交付统计，不要覆盖上次整网回放。
+
 ## 服务调用和仪表
 
 所有服务都在同一虚拟时钟运行。C 负责调用下一层、封装与接收分派，A 负责定时、端口和观测。B 按实际事件及游标绘图，禁止用预设包序号推算成功或失败。
@@ -83,6 +99,8 @@
 C 在 `register_devices(registry, settings)` 里仅为已接通的额外角色调用 `registry.support("rip", "send")` 等。处理协议时调用 `ctx.decide("rip", "send", "on_advertise", egress=..., neighbor_ip=..., routes=...)`。时间由上下文提供。返回 None 才走默认程序。程序主动返回 skip 或 drop 时执行对应动作。异常直接终止本轮，禁止默认程序补救。内核已处理的角色避免再次调用。
 
 新决策事件 `PROTOCOL.data` 含 protocol、role、callback、programId、action、reason、outputs。outputs 仅含附加输出，字节为小写十六进制字符串，packets 为字符串列表。关闭应答的 programId 为 null。原有 bridge.forward 与 rip.receive 从 SWITCH、RIP_RX.entries 读取版本和动作，不重复计数。决策说明“程序选择什么”，实际发送、到达和交付分别以 TX、RX、DELIVER 为准。用户文字按纯文本显示。记录用 runId 和 seq 定位，按 traceId 和 parentSeq 追溯。
+
+选用了协议库角色的整网回放另有 `payload.protocolRoles`，与本次运行的 `project.protocols.roles` 相同，不含源码。预热阶段的动作可以只留下初始状态，没有可见的决策事件。用版本快照核对该轮选项，勿从事件缺席推断未启用协议。
 
 示例中选择静默版本时，B 应看到 `protocol=arp, role=responder, callback=on_request, programId=quiet-v1, action=ignore`，随后没有应答帧，原发送方在等待超时后丢弃原报。点回决策之前，仪表不显示这项选择。
 

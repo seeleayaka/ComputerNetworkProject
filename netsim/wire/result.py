@@ -6,7 +6,8 @@ from typing import Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .common import LIMITS, Id, Model, Text, WireError
-from .events import Event, Frame, Initial, LinkChange, Reassembled, RouteChange
+from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
+from .library import Roles
 
 
 class Packet(Model):
@@ -32,6 +33,7 @@ class Metrics(Model):
 
 class Completed(Model):
     initial: Initial
+    protocolRoles: Roles = Field(default_factory=dict)
     events: list[Event] = Field(max_length=LIMITS["maxEvents"])
     metrics: Metrics
     endMs: int = Field(ge=0, le=120_000)
@@ -170,7 +172,12 @@ def check_completed(result: Completed):
         previous = event.tMs
         _references(event, result.initial, path)
         trace, data = event.traceId, event.data
-        if isinstance(data, Frame):
+        if isinstance(data, ProtocolDecision):
+            versions = result.protocolRoles.get(data.protocol, {})
+            if (event.nodeId is None or data.role not in versions
+                    or data.programId != versions[data.role]):
+                raise WireError(path, "协议事件与本轮角色不符")
+        elif isinstance(data, Frame):
             transport.frame(event, path)
         elif isinstance(data, LinkChange):
             transport.change(data, path)
