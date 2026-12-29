@@ -1,8 +1,18 @@
 # NetLab 计算机网络实验
 
-[播放或下载功能总览（普通话，3 分 25 秒）](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/00-overview.mp4)　·　[四套入门实验](./labs/00-starter.zip)　·　[中文字幕](./subtitles/00-overview.srt)
+[播放或下载功能总览（普通话，3 分 25 秒）](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/00-overview.mp4)　·　[四套入门实验](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/00-starter.zip)　·　[中文字幕](./subtitles/00-overview.srt)
 
 手机上可横屏观看。若预览页没有播放器，点文件页的下载按钮，用本机播放器打开。视频已嵌入中文字幕，MP4 内也写入了章节。
+
+## 跟做实验
+
+点击实验名称可直接阅读步骤和预期结果。每个压缩包都可以单独用。
+
+| 实验与操作卡 | 普通话视频 | 配套资料 | 观察重点 |
+| --- | --- | --- | --- |
+| [01　从空白搭建校园网](./labs/01-campus.md) | [06:07](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/01-campus.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/01-campus.zip) | 给 8 台设备接线。比较两种 MTU 下的改道、分片与重组。 |
+
+## 功能总览的章节
 
 | 从这里看 | 在工作台做什么 | 可以核对的结果 |
 | --- | --- | --- |
