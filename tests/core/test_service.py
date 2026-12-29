@@ -179,6 +179,29 @@ def test_scenario_index_is_read_only_and_never_substitutes_a_fixture(tmp_path, m
         assert get(endpoint)["scenarios"] == []
 
 
+def test_standard_library_needs_no_topology_and_is_not_executed_or_listed_as_a_project(tmp_path, monkeypatch):
+    monkeypatch.setattr(app.scenarios, "directory", lambda: tmp_path)
+    endpoint = "/api/v1/protocols/standard"
+    example = json.loads((app.CONTRACTS / "protocols/arp.library.json").read_bytes())
+    marker = tmp_path / "must-not-run"
+    example["programs"][0]["source"] = f"open({str(marker)!r}, 'xb').close()"
+    (tmp_path / "private.library.json").write_text(json.dumps(example), "utf-8")
+    path = tmp_path / "standard.library.json"
+    with loopback():
+        for data in (None, "{}", "not valid json", json.dumps(app.sample("lan3.project.json"))):
+            if data is not None:
+                path.write_text(data, "utf-8")
+            with pytest.raises(HTTPError) as exc:
+                get(endpoint)
+            assert exc.value.code == 404
+        path.write_text(json.dumps(example), "utf-8")
+        assert get(endpoint) == example and not marker.exists()
+        assert get("/api/v1/scenarios")["scenarios"] == []
+        with pytest.raises(HTTPError) as exc:
+            get(endpoint, Origin="https://example.invalid")
+        assert exc.value.code == 403
+
+
 def post_plan(body, content_type="application/json", origin=None):
     headers = {"Content-Type": content_type, "Origin": origin or app.ORIGIN}
     request = Request(app.ORIGIN + "/api/v1/plan", data=body, headers=headers)

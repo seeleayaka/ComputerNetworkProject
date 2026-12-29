@@ -222,6 +222,13 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     async def protocols():
         return protocol_catalog()
 
+    @app.get("/api/v1/protocols/standard")
+    def standard_programs():
+        library = scenarios.standard_library(scenarios.directory())
+        if library is None:
+            return JSONResponse({"detail": "未安装可读取的标准协议库"}, 404)
+        return library
+
     @app.get("/api/v1/scenarios")
     def scenario_index():
         entries = [{"file": name, "url": "/api/v1/scenarios/" + quote(name)}

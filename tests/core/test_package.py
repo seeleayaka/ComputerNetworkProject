@@ -105,6 +105,9 @@ def test_protocol_package_runs_without_a_web_build_and_excludes_unrelated_files(
     (fixture / "scenarios").mkdir()
     direct = fixture / "contracts/v1/examples/direct.project.json"
     (fixture / "scenarios/direct.json").write_bytes(direct.read_bytes())
+    library = fixture / "contracts/v1/protocols/arp.library.json"
+    for name in ("standard", "private"):
+        (fixture / f"scenarios/{name}.library.json").write_bytes(library.read_bytes())
     package._check_integration(fixture, mode)
     with pytest.raises(ValueError, match="studio"):
         package._check_integration(fixture, package.Bundle.INTEGRATED)
@@ -112,6 +115,8 @@ def test_protocol_package_runs_without_a_web_build_and_excludes_unrelated_files(
     runtime.mkdir()
     package._source(fixture, source, mode)
     package._runtime_assets(source, runtime, mode)
+    assert scenarios.standard_library(runtime / "scenarios") == loads_json(library.read_text("utf8"))
+    assert not (runtime / "scenarios/private.library.json").exists()
     archive = package._archive(runtime, source, mode)
     assert archive.name == "NetworkLab-Protocols.zip"
     with ZipFile(archive) as opened:

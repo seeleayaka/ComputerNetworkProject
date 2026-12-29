@@ -10,7 +10,7 @@ import sys
 from tempfile import mkdtemp
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from netsim.service.scenarios import projects
+from netsim.service.scenarios import projects, standard_library
 from netsim.wire import loads_json, validate_message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +88,12 @@ def _runtime_assets(source, folder, bundle=Bundle.CORE):
         # PyInstaller sets __file__ relative to _internal. The same package
         # lookup is used by the local worker and the source checkout.
         _copy_tree(source / "protocols", folder / "_internal/protocols", {".py", ".json"})
+        library = standard_library(source / "scenarios")
+        if library is not None:
+            destination = folder / "scenarios/standard.library.json"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(library, ensure_ascii=False, indent=2) + "\n",
+                                   encoding="utf-8", newline="\n")
         for name, project in projects(source / "scenarios"):
             destination = folder / "scenarios" / name
             destination.parent.mkdir(parents=True, exist_ok=True)
