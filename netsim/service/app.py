@@ -16,7 +16,7 @@ from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
-from netsim.service import experiments, scenarios, studies
+from netsim.service import challenges, experiments, scenarios, studies
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 from netsim.wire.study import MAX_STUDY_BYTES
 
@@ -285,6 +285,17 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
             return item
         return JSONResponse({"detail": "方案不存在或未通过场景预检"}, 404)
 
+    @app.get("/api/v1/challenges")
+    def challenge_index():
+        return [entry for entry, _ in challenges.presets(scenarios.directory())]
+
+    @app.get("/api/v1/challenges/{key}")
+    def challenge(key: str):
+        try:
+            return challenges.load(scenarios.directory(), key)
+        except WireError:
+            return JSONResponse({"detail": "挑战不存在或资源未通过预检"}, 404)
+
     async def inspect_json(request, operation, limit):
         """Read-only requests never instantiate or import a submitted program."""
         media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -325,6 +336,12 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     @app.post("/api/v1/study/evaluate")
     async def study_evaluate(request: Request):
         return await inspect_json(request, study.evaluate, study_limit + LIMITS["maxResultBytes"])
+
+    @app.post("/api/v1/challenges/{key}/check")
+    async def check_repair(key: str, request: Request):
+        def check(body):
+            return challenges.check(scenarios.directory(), key, body)
+        return await inspect_json(request, check, LIMITS["maxInputBytes"] + 1024)
 
     @app.post("/api/v1/extract")
     async def extract_call(request: Request):

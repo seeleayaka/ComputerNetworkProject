@@ -134,8 +134,10 @@ def _udp(rule, events, packets, flows, project):
             if node["id"] in receivers and "receive" not in active_roles(project, node).get("udp", {}):
                 return None, None, "范围内含未采集的内置 UDP 接收端，请开启协议输入和内置处理采集后重跑"
     action = "drop" if rule["metric"] == "udpDropped" else "accept"
-    return _count([e for e in events if e["kind"] == "PROTOCOL" and e["data"]["protocol"] == "udp"
-                   and e["data"]["role"] == "receive" and e["data"]["action"] == action])
+    matches = [e for e in events if e["kind"] == "PROTOCOL" and e["data"]["protocol"] == "udp"
+               and e["data"]["role"] == "receive" and e["data"]["action"] == action]
+    coverage = "含内置处理采集" if project["settings"].get("captureBuiltins") else "选定端点采用显式接收配置"
+    return _count(matches, f"命中 {len(matches)} 次，{coverage}")
 
 
 def measure(rule, payload, flows, project):

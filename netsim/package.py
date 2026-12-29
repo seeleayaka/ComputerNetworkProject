@@ -10,6 +10,7 @@ import sys
 from tempfile import mkdtemp
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from netsim.service.challenges import presets as challenge_presets
 from netsim.service.scenarios import projects, standard_library
 from netsim.service.studies import presets as study_presets
 from netsim.wire import loads_json, validate_message
@@ -104,6 +105,10 @@ def _runtime_assets(source, folder, bundle=Bundle.CORE):
                                    encoding="utf-8")
         for key, _, item in study_presets(source / "scenarios"):
             destination = folder / "scenarios/studies" / f"{key}.study.json"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        for entry, item in challenge_presets(source / "scenarios"):
+            destination = folder / "scenarios/challenges" / (entry["id"] + ".challenge.json")
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if bundle is Bundle.INTEGRATED:
