@@ -177,6 +177,26 @@ def test_all_catalog_metrics_resolve_and_no_sample_is_not_a_passing_assertion():
                 assert message["payload"]["events"][r["seq"] - 1]["tMs"] == r["tMs"]
 
 
+def test_unrecorded_builtin_udp_is_not_proof_that_the_receiver_accepted_nothing():
+    review = study.evaluate(dict(
+        project=scenario()["project"], index=0, message=app.sample("run.completed.json"),
+        study=single(dict(metric="udpAccepted", nodeId="A", flowId="flow-B-A", op="==", expected=0))))
+    assert review["status"] == "missing"
+    assert review["results"][0]["actual"] is None and "未采集" in review["results"][0]["note"]
+
+
+@pytest.mark.parametrize("kind,metric", [("echo", "echoReturned"), ("dns", "dnsReturned")])
+def test_application_results_are_local_to_the_requesting_host(kind, metric):
+    from netsim.study.measures import measure
+
+    flows = {"f": dict(source="H1", target="H2", traffic={"kind": kind})}
+    payload = dict(events=[], metrics=dict(packets=[dict(flowId="f", traceId="p")]))
+    def at(node):
+        return measure(dict(metric=metric, nodeId=node), payload, flows, {})[0]
+    assert at("H1") == 0  # A request was sent without a return.
+    assert at("H2") is None and at("R1") is None  # Neither sent this request.
+
+
 def post(operation, data, origin=None, media="application/json"):
     request = Request(app.ORIGIN + "/api/v1/study/" + operation,
                       data=data if isinstance(data, bytes) else json.dumps(data).encode(),

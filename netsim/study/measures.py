@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from operator import eq, ge, gt, le, lt, ne
 
 from netsim.wire import WireError
+from netsim.wire.library import active_roles
 
 
 @dataclass(frozen=True)
@@ -45,8 +46,8 @@ METRICS = {
     "arp": Metric("ARP 处理", "次", "ARP 事件数，包括查询、学习和缓存使用。", True),
     "switch": Metric("交换决策", "次", "交换机 SWITCH 事件数。", True),
     "protocolOff": Metric("协议停用", "次", "PROTOCOL_OFF 事件数。", True),
-    "udpAccepted": Metric("UDP 接受", "次", "记录中 UDP 接收角色返回 accept 的次数。", True),
-    "udpDropped": Metric("UDP 拒收", "次", "记录中 UDP 接收角色返回 drop 的次数。", True),
+    "udpAccepted": Metric("UDP 接受", "次", "UDP 接收角色返回 accept 的次数。使用内置处理时需采集内置调用。", True),
+    "udpDropped": Metric("UDP 拒收", "次", "UDP 接收角色返回 drop 的次数。使用内置处理时需采集内置调用。", True),
 }
 
 _KINDS = {
@@ -85,11 +86,12 @@ def _mean(samples, missing):
     return round(mean, 3), samples[0][1], f"取 {len(samples)} 个样本的平均值"
 
 
-def _protocol(name, events, packets, flows):
+def _protocol(name, events, packets, flows, node_id):
     dns = name.startswith("dns")
     kind = "DNS" if dns else "ECHO"
     selected = {key: p for key, p in packets.items()
-                if (flows[p["flowId"]].get("traffic") or {}).get("kind") == kind.lower()}
+                if (flows[p["flowId"]].get("traffic") or {}).get("kind") == kind.lower()
+                and (node_id is None or flows[p["flowId"]]["source"] == node_id)}
     if not selected:
         return None, None, f"选定范围内没有 {kind} 请求"
     returns = [e for e in events if e["kind"] == kind and e["data"]["phase"] == "returned"
@@ -110,7 +112,33 @@ def _protocol(name, events, packets, flows):
     return len(matches), next(iter(matches or returns), None), note
 
 
-def measure(rule, payload, flows):
+def _udp(rule, events, packets, flows, project):
+    # Hosts process requests, and DNS clients also process the response.
+    # Without a flow filter a router can additionally receive RIP over UDP.
+    receivers = set()
+    for packet in packets.values():
+        flow = flows[packet["flowId"]]
+        kind = (flow.get("traffic") or {}).get("kind")
+        if kind != "echo":
+            receivers.add(flow["target"])
+        if kind == "dns":
+            receivers.add(flow["source"])
+    if "flowId" not in rule:
+        receivers.update(n["id"] for n in project["nodes"] if n["type"] == "router")
+    if "nodeId" in rule:
+        receivers.intersection_update([rule["nodeId"]])
+    if not receivers:
+        return None, None, "此范围没有 UDP 接收端"
+    if not project["settings"].get("captureBuiltins"):
+        for node in project["nodes"]:
+            if node["id"] in receivers and "receive" not in active_roles(project, node).get("udp", {}):
+                return None, None, "范围内含未采集的内置 UDP 接收端，请开启协议输入和内置处理采集后重跑"
+    action = "drop" if rule["metric"] == "udpDropped" else "accept"
+    return _count([e for e in events if e["kind"] == "PROTOCOL" and e["data"]["protocol"] == "udp"
+                   and e["data"]["role"] == "receive" and e["data"]["action"] == action])
+
+
+def measure(rule, payload, flows, project):
     name = rule["metric"]
     packets = {p["traceId"]: p for p in payload["metrics"]["packets"]
                if ("flowId" not in rule or p["flowId"] == rule["flowId"])
@@ -121,13 +149,11 @@ def measure(rule, payload, flows):
     if name in _KINDS:
         return _count([e for e in events if e["kind"] == _KINDS[name]])
     if name.startswith(("dns", "echo")):
-        return _protocol(name, events, packets, flows)
+        return _protocol(name, events, packets, flows, rule.get("nodeId"))
     if name == "icmpReceived":
         return _count([e for e in events if e["kind"] == "ICMP" and e["data"]["phase"] == "received"])
     if name in ("udpAccepted", "udpDropped"):
-        action = "drop" if name == "udpDropped" else "accept"
-        return _count([e for e in events if e["kind"] == "PROTOCOL" and e["data"]["protocol"] == "udp"
-                       and e["data"]["role"] == "receive" and e["data"]["action"] == action])
+        return _udp(rule, events, packets, flows, project)
     if name == "maxQueueMs":
         event = max((e for e in events if e["kind"] == "TX"), default=None,
                     key=lambda e: e["data"]["queuedMs"])
@@ -177,7 +203,7 @@ def evaluate_rules(study, index, project, payload):
     rows = []
     flows = {f["id"]: f for f in project["flows"]}
     for rule in study.rules:
-        actual, event, note = measure(rule, payload, flows)
+        actual, event, note = measure(rule, payload, flows, project)
         metric, op = rule["metric"], rule["op"]
         spec = METRICS[metric]
         target = rule.get("expected")
