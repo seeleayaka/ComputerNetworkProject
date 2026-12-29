@@ -18,6 +18,8 @@
 | [06　请求已经交付，为什么客户端还没拿到地址](./labs/06-dns.md) | [04:09](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/06-dns.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/06-dns.zip) | 追踪同一份 DNS 应答。区分查到地址、名称不存在与回程中断。 |
 | [07　没有业务包时，路由器怎样学习和恢复路由](./labs/07-rip.md) | [03:18](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/07-rip.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/07-rip.zip) | 业务流为零。核对两种周期下的通告、断线和恢复时刻。 |
 | [08　从同一份校园网工程区分缺片超时与禁止分片](./labs/08-loss.md) | [03:18](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/08-loss.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/08-loss.zip) | 复用第一课的校园网，比较单次丢片、重组超时和 ICMP 差错通知。 |
+| [09　组合三层协议，改坏一帧再接回上游输出](./labs/09-ppp.md) | [02:53](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/09-ppp.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/09-ppp.zip) | 手动连接上游输出，观察 PPP 帧转义和校验失败后受阻的步骤。 |
+| [10　把一次 UDP 拒收提取成可复用的边界测试](./labs/10-boundary.md) | [03:00](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/video/10-boundary.mp4) | [下载 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/raw/refs/heads/lab/demo-videos/labs/10-boundary.zip) | 从第 2 课的回放提取一次调用，独立测试四个时间边界。 |
 
 ## 功能总览的章节
 
