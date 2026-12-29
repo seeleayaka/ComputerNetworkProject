@@ -4,6 +4,18 @@
 
 目的在于找出一个输入经过哪道接口后偏离预期。开发组自行跑完测试再交完整初版。每次保留固定提交、输入副本、完整回放、逐包 CSV 和失败断言。目录存在、构建成功或动画播放完毕均不足以证明交付。
 
+## 第二轮 · 同网对照
+
+A `bd581ed`、C `92e4e60` 在隔离的集成源码目录运行下列命令，C 的 22 项业务测试通过。两个主机以 1000 kbit/s、50 ms 单向时延直接相连。UDP、Echo、静默 Echo 均在目的主机交付，只有第二条流回到源端。该次回放里请求和应答各花 1 ms 发送与 50 ms 传播，RTT 为 102 ms。静默组的 RTT 为空。改动时延、首包 ARP 或排队后应按新事件重新计算。
+
+```powershell
+python -m pytest -q tests/protocols/test_traffic.py tests/protocols/test_traffic_network.py
+python -m netsim run contracts/v1/experiments/services.project.json --stack protocols --trusted-local --output ../services.result.json
+python -m netsim report ../services.result.json --project contracts/v1/experiments/services.project.json
+```
+
+同一次运行再用 `report --seq 26` 观察回执到达前一刻。换用其他版本时先定位实际 returned 序号再减一。A 的 `tests/core/test_flow_traffic.py` 另用短帧隔离时序、回放破坏和去程与回程故障。联调时在同一 pytest 进程收集 core 和 protocols 两个目录，确保用例没有重名。
+
 ## 角色 X 的独立检查
 
 每轮由 A 给出三个提交号与候选包，X 在独立副本中先按用户路径操作，再用代码和事件定位偏差。黑盒预期来自课设标准、使用说明、协议语义和手算，白盒检查覆盖源码分支、状态隔离与异常恢复。下表列出每一层的起点，变更涉及的路径要增加反例。

@@ -1,4 +1,4 @@
-"""Trace ownership, independent of the real C datagram codecs."""
+"""Flow trace ownership, independent of the real C datagram codecs."""
 import json
 
 import pytest
