@@ -55,7 +55,30 @@ def capacity(library, *, extra_cable=False):
                 settings=dict(periodMs=4000, coldArp=True, warmupMs=5000))
 
 
-def cases(base):
+def _line(library, switches, *, first_rate=100_000, capture=False):
+    """Isolate one limit without competing with a full mesh of periodic RIP updates."""
+    nodes, links = [], []
+    for i in range(switches + 2):
+        host = i in (0, switches + 1)
+        ports = [dict(id=f"p{j}", medium="ethernet", mtu=1500,
+                      mac=None, ip=None, bits=None, gateway=None) for j in range(1 if host else 2)]
+        row, col = divmod(i, 8)
+        current = dict(id=f"H{i}" if host else f"S{i}", type="host" if host else "switch",
+                       x=100 + 140 * (7 - col if row % 2 else col), y=100 + 130 * row, ports=ports)
+        if nodes:
+            prev = nodes[-1]
+            links.append(dict(id=f"L{i}", a=dict(nodeId=prev["id"], portId=prev["ports"][-1]["id"]),
+                              b=dict(nodeId=current["id"], portId="p0"), delayMs=1, up=True,
+                              rateKbps=first_rate if i == 1 else 100_000))
+        nodes.append(current)
+    flow = dict(id="F0", source=nodes[0]["id"], target=nodes[-1]["id"], startMs=100,
+                intervalMs=40, count=60, ipBytes=1500, ttl=64, df=False)
+    return dict(format="python-lab", version=1, nodes=nodes, links=links, flows=[flow],
+                actions=[], protocols=library,
+                settings=dict(periodMs=4000, coldArp=False, warmupMs=5000, captureInputs=capture))
+
+
+def cases(base, *, mixed=False):
     yield "capacity", base, None
     for name, rate, cut in (("in-flight", 100_000, 143), ("queue", 100, 225)):
         p = deepcopy(base)
@@ -74,16 +97,20 @@ def cases(base):
     p = deepcopy(base)
     p["flows"][-1]["startMs"] = 90_001 - 6 * 40
     yield "late", p, "/flows/7"
-    p = deepcopy(base)
-    p["settings"]["periodMs"] = 1000
-    for flow in p["flows"]:
-        flow["intervalMs"] = 12800
-    yield "replay-size", p, "大小"
-    p = deepcopy(base)
-    p["links"][1]["rateKbps"] = 1
-    p["settings"]["coldArp"] = False
-    p["flows"] = [dict(p["flows"][0], count=60)]
-    yield "time-horizon", p, "虚拟时间"
+    yield "replay-size", _line(base["protocols"], 28, capture=True), "大小"
+    yield "time-horizon", _line(base["protocols"], 1, first_rate=1), "虚拟时间"
+    if mixed:
+        # Keep the original stress cases separately. A wall timeout is still a failure.
+        p = deepcopy(base)
+        p["settings"]["periodMs"] = 1000
+        for flow in p["flows"]:
+            flow["intervalMs"] = 12800
+        yield "mixed-size", p, "大小"
+        p = deepcopy(base)
+        p["links"][1]["rateKbps"] = 1
+        p["settings"]["coldArp"] = False
+        p["flows"] = [dict(p["flows"][0], count=60)]
+        yield "mixed-horizon", p, "虚拟时间"
     yield "recovery", base, None
 
 
@@ -125,10 +152,10 @@ def execute(command, cwd, source, target, expected, env=None):
         msg = json.loads(proc.stderr)
         validate_message(msg)
         error = msg["payload"]
+        target.with_suffix(".error.json").write_bytes(proc.stderr)
         require(msg["type"] == "run.error" and error["code"] == "LIMIT"
                 and (error["path"] == expected if expected.startswith("/") else expected in error["message"]),
-                f"{source.name} 未命中指定的资源上限")
-        target.with_suffix(".error.json").write_bytes(proc.stderr)
+                f"{source.name} 预期资源上限 {expected}，实际为 {error}")
         return error
     proc.check_returncode()
     return read_json(target, result=True)
@@ -147,6 +174,7 @@ def main():
     parser.add_argument("--trusted-local", action="store_true", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--exe", type=Path)
+    parser.add_argument("--mixed", action="store_true", help="额外检查满配路由更新与超限同时发生的两组高负载场景")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -157,7 +185,7 @@ def main():
         require(read_json(exe.parent / "scenarios/standard.library.json") == library, "解压版标准库不一致")
         env = portable_env()
     rows = {}
-    for name, project, expected in cases(capacity(library)):
+    for name, project, expected in cases(capacity(library), mixed=args.mixed):
         source = out / f"{name}.project.json"
         source.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
         result = execute([sys.executable, "-m", "netsim"], ROOT, source, out / f"{name}.json", expected)

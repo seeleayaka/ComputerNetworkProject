@@ -190,7 +190,9 @@ def browser_checks(work, port):
     for suite in ("traffic", "capture", "chain"):
         subprocess.run(["node", script, "--running", "--native-port", "--" + suite],
                        cwd=work / "src", env=env, check=True, timeout=300)
-    print(f"已在本机 {port} 端口通过解压版业务、采集与组合实验的浏览器检查", flush=True)
+    builder = Path(__file__).resolve().with_name("recheck_build.mjs")
+    subprocess.run(["node", builder, "--trusted-local"], cwd=work / "src", env=env, check=True, timeout=420)
+    print(f"已在本机 {port} 端口通过解压版业务、采集、组合实验和空白建网的浏览器检查", flush=True)
 
 
 def main():
@@ -199,7 +201,7 @@ def main():
     parser.add_argument("--run", type=Path, required=True, help="含 manifest.json 的联调目录")
     parser.add_argument("--exe", type=Path, help="另行解压的同版 NetworkLab.exe")
     parser.add_argument("--port", type=int, help="另起指定端口的命令行服务，不打开浏览器")
-    parser.add_argument("--browser", action="store_true", help="用独立端口的解压版执行三组无头浏览器操作")
+    parser.add_argument("--browser", action="store_true", help="用独立端口的解压版验证业务、采集、组合实验和空白建网")
     args = parser.parse_args()
     if args.browser and not (args.port and 49152 <= args.port <= 65535):
         parser.error("--browser 需要 --port 49152 至 65535")

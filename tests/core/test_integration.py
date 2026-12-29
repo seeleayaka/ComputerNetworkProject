@@ -30,10 +30,15 @@ def test_packaged_browser_checks_only_target_an_explicit_private_test_port(tmp_p
     assert not called
     js.write_text("// --native-port", encoding="utf-8")
     browser_checks(tmp_path, 59351)
-    assert [cmd[-1] for cmd, _ in called] == ["--traffic", "--capture", "--chain"]
-    for cmd, options in called:
-        assert cmd[:4] == ["node", js, "--running", "--native-port"]
+    assert [cmd for cmd, _ in called] == [
+        ["node", js, "--running", "--native-port", "--traffic"],
+        ["node", js, "--running", "--native-port", "--capture"],
+        ["node", js, "--running", "--native-port", "--chain"],
+        ["node", Path(__file__).resolve().with_name("recheck_build.mjs"), "--trusted-local"],
+    ]
+    for _, options in called:
         assert options["env"]["STUDIO_TEST_PORT"] == "59351"
+        assert options["env"]["STUDIO_LAB_ROOT"] == str(tmp_path / "src")
         assert options["cwd"] == tmp_path / "src" and options["check"]
 
 
