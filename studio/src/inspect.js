@@ -77,7 +77,8 @@ function ports(ui, n) {
     const address = { nodeId: n.id, portId: port.id };
     const link = linkAt(p, address);
     const status = ui.live?.state.nodes[n.id].ports[port.id]?.up ?? ui.plan?.nodes[n.id]?.ports[port.id]?.up ?? link?.up;
-    return html`<button class="port ${active === port ? 'active' : ''}" title=${port.medium}
+    const state = !link ? '空闲' : status ? '接通' : '断开';
+    return html`<button class="port ${active === port ? 'active' : ''}" title="${port.medium} · ${state}" aria-pressed=${active === port}
       @click=${() => { ui.port = port.id; ui.draw(); }}>
       <i class="dot ${!link ? '' : status ? 'ok' : 'bad'}"></i>${port.id}</button>`;
   })}</div>
@@ -116,12 +117,12 @@ function nodePanel(ui, node) {
     </div>
     ${manifest?.software?.protocols ? html`<small>${manifest.software.protocols.join(' / ')}</small>` : nothing}
   </section>
+  ${ports(ui, node)}
+  ${slots[node.type] ? program(ui, node) : nothing}
   ${currentEvent(ui)}
   ${state ? html`<section><div class="section-title"><h3>当前状态</h3>
     <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, stateTables(state, node.type), 'wide')}>展开</button>
-    </div>${stateTables(state, node.type)}</section>` : nothing}
-  ${slots[node.type] ? program(ui, node) : nothing}
-  ${ports(ui, node)}`;
+    </div>${stateTables(state, node.type)}</section>` : nothing}`;
 }
 
 function linkPanel(ui, link) {
@@ -157,7 +158,7 @@ function linkPanel(ui, link) {
 function overview(ui) {
   const p = ui.data;
   return html`<section>
-    <div class="section-title"><h3>工程概览</h3><span class="tag">v1</span></div>
+    <h3>工程概览</h3>
     <div class="stats">${[['设备', p.nodes.length], ['链路', p.links.length], ['原报', p.flows.reduce((n, f) => n + f.count, 0)]].map(([name, count]) =>
       html`<div><b>${count}</b><small>${name}</small></div>`)}</div>
     ${kv('RIP 周期', p.settings.periodMs + ' ms')}
@@ -179,8 +180,8 @@ export function inspector(ui) {
   const many = ui.selected.length > 1;
   return html`<aside class="inspector ${ui.panel === 'right' ? 'visible' : ''}">
     <div class="side-heading"><h3>${icon('Settings2')}${node || link ? '属性检查' : '实验信息'}</h3>
-      ${button('X', '收起属性栏', () => ui.setPanel(''), 'mobile')}
-      ${!ui.old && !ui.draft.trusted ? html`<button class="text" @click=${() => ui.trust()}>${icon('ShieldQuestion', 14)}审阅源码</button>` : nothing}</div>
+      ${!ui.old && !ui.draft.trusted ? html`<button class="text" @click=${() => ui.trust()}>${icon('ShieldQuestion', 14)}审阅源码</button>` : nothing}
+      ${button('X', '收起属性栏', () => ui.setPanel(''))}</div>
     <div class="scroll" id="inspector">
       ${many ? html`<section><h3>已选 ${ui.selected.length} 台设备</h3>
         <p>${ui.selected.join('、')}</p>
@@ -188,7 +189,5 @@ export function inspector(ui) {
         ${!ui.old ? html`<button @click=${() => ui.deleteSelection()}>删除所选</button>` : nothing}</section>` :
         node ? nodePanel(ui, node) : link ? linkPanel(ui, link) : overview(ui)}
     </div>
-    ${!ui.old && ui.errors.length && p.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
-      ${icon('CircleAlert')}${ui.errors[0].message} · 共 ${ui.errors.length} 项</button>` : nothing}
   </aside>`;
 }

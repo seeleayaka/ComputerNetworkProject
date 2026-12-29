@@ -1,8 +1,16 @@
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextId, endpoint } from './project.js';
 
-const tools = [['devices', 'Boxes', '设备'], ['flows', 'Send', '发包'], ['clock', 'Timer', '时序']];
-const open = (ui, tab) => { ui.left = tab; ui.draw(); };
+import { lessons } from './lessons.js';
+
+const tools = [['devices', 'Network', '设备'], ['flows', 'Send', '发包'], ['clock', 'Clock3', '时序']];
+function open(ui, tab) {
+  ui.pause();
+  if (tab === 'devices' && ui.left === 'devices') ui.palette = !ui.palette;
+  ui.left = tab;
+  ui.draw();
+  document.querySelector('.left .scroll')?.scrollTo(0, 0);
+}
 
 export async function batch(ui) {
   const remaining = ui.session.budget.maxNodes - ui.data.nodes.length;
@@ -29,32 +37,55 @@ export async function batch(ui) {
   if (result) ui.add(result);
 }
 
+function experiments(ui) {
+  return html`<section class="experiments">
+    <div class="section-title"><h3>对照实验</h3>
+      <button class="text" title="全部场景" aria-label="全部场景" @click=${() => ui.examples()} ?disabled=${!!ui.session.active}>
+        全部场景${icon('ChevronRight', 13)}</button>
+    </div>
+    ${lessons.map(([id, glyph, title]) => html`<button class="row-link lesson"
+      aria-pressed=${ui.lesson === id && !ui.stale} ?disabled=${!!ui.session.active}
+      title="打开已录制的实验 · ${title}" @click=${() => ui.openLesson(id)}>
+      ${icon(glyph, 16)}${title}</button>`)}
+  </section>`;
+}
+
+const symbols = { host: 'Monitor', router: 'CirclePlus', switch: 'RectangleEllipsis' };
 function devices(ui) {
   const p = ui.data;
-  const limit = ui.session.budget;
-  return html`<section>
-    <div class="section-title"><h3>设备库</h3><button class="text" @click=${() => ui.batch()}>${icon('Plus', 14)}批量</button></div>
-    <div class="palette">
-      ${Object.entries(types).map(([type, name]) => html`<div class="device-row ${ui.tool === type ? 'active' : ''}">
-        <button class="device-type" aria-label="放置${name}" draggable="true" @dragstart=${e => {
-          e.dataTransfer.setData('application/x-lab-node', type);
-          e.dataTransfer.effectAllowed = 'copy';
-        }} @click=${() => ui.choose(type)}>
-          ${deviceIcon(type, 39)}<span>${name}<small>${{ host: 'Host', switch: 'Switch', router: 'Router' }[type]}</small></span>
-          <em>${p.nodes.filter(n => n.type === type).length}</em></button>
-        ${button('Plus', '添加' + name, () => ui.add({ [type]: 1 }))}
-      </div>`)}
-    </div>
-    <button class="full ${ui.tool === 'cable' ? 'active' : ''}" @click=${() => ui.choose('cable')}>
-      ${icon('Cable')}连接端口 <kbd>C</kbd></button>
-    <div class="usage"><span>设备 <b>${p.nodes.length}</b> / ${limit.maxNodes}</span>
-      <span>链路 <b>${p.links.length}</b> / ${limit.maxLinks}</span></div>
-  </section>
-  <section><h3>实验配置</h3>
-    ${[['flows', 'Send', '业务流', p.flows.length], ['clock', 'Timer', '定时动作', p.actions.length]].map(([id, glyph, label, count]) =>
-      html`<button class="row-link" @click=${() => open(ui, id)}>${icon(glyph)}${label}<small>${count}</small>${icon('ChevronRight', 14)}</button>`)}
-    ${p.settings.dropOnce ? html`<button class="row-link bad" @click=${() => open(ui, 'clock')}>${icon('Unplug')}已设置丢片</button>` : nothing}
-  </section>`;
+  const ordered = ['router', 'switch', 'host'].flatMap(t => p.nodes.filter(n => n.type === t));
+  return html`${experiments(ui)}
+    <section class="devices">
+      <div class="section-title"><h3>网络设备</h3>
+        ${button(ui.palette ? 'Minus' : 'Plus', ui.palette ? '收起设备库' : '展开设备库',
+          () => { ui.palette = !ui.palette; ui.draw(); })}
+      </div>
+      ${ui.palette ? html`<div class="palette">
+        ${Object.entries(types).map(([type, name]) => html`<div class="device-row ${ui.tool === type ? 'active' : ''}">
+          <button class="device-type" aria-label="放置${name}" draggable="true" title="拖入画布或点击放置${name}"
+            @dragstart=${e => {
+              e.dataTransfer.setData('application/x-lab-node', type);
+              e.dataTransfer.effectAllowed = 'copy';
+            }} @click=${() => ui.choose(type)}>
+            ${deviceIcon(type, 32)}<span>${name}</span></button>
+          ${button('Plus', '添加' + name, () => ui.add({ [type]: 1 }))}
+        </div>`)}
+        <div class="row">
+          <button class="text" @click=${() => ui.batch()}>${icon('Plus', 14)}批量</button>
+          <button class="text right" @click=${() => ui.choose('cable')}>${icon('Cable', 14)}连接端口</button>
+        </div>
+      </div>` : nothing}
+      ${ordered.map(n => html`<button class="row-link node-row" aria-label="查看设备 ${n.id}"
+        aria-pressed=${ui.selected.includes(n.id) && (ui.picked || ui.dock === 'device')}
+        title="${n.id} · ${types[n.type]}" @click=${() => {
+          ui.view = 'topology';
+          ui.panel = '';
+          ui.select(n.id);
+        }}>
+        ${icon(symbols[n.type])}<span>${n.id}</span><small>${types[n.type]}</small>
+      </button>`)}
+      ${!p.nodes.length && !ui.palette ? html`<button class="row-link" @click=${() => open(ui, 'devices')}>${icon('Plus')}添加设备</button>` : nothing}
+    </section>`;
 }
 
 function flows(ui) {
@@ -134,18 +165,20 @@ function clock(ui) {
   </section>`;
 }
 
-export function setupPanel(ui) {
-  return html`<aside class="left ${ui.panel === 'left' ? 'visible' : ''}">
-    <div class="tabs compact">
-      ${tools.map(([id, glyph, text]) => html`<button class=${ui.left === id ? 'active' : ''}
-        @click=${() => open(ui, id)}>${icon(glyph, 15)}${text}</button>`)}
-      ${button('X', '收起工具栏', () => ui.setPanel(''), 'mobile')}
-    </div>
+export function setupPanel(ui, brand, commands) {
+  return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="工程与设备">
+    ${brand}
     <div class="scroll">
-      ${ui.old ? html`<section><p class="explain">正在查看上一轮不可编辑的工程快照。</p>
+      ${ui.old ? html`<section><p class="explain">正在查看上一轮的工程快照。</p>
         <button class="full" @click=${() => ui.showDraft()}>继续编辑当前工程</button></section>` :
         ui.left === 'devices' ? devices(ui) : ui.left === 'flows' ? flows(ui) : clock(ui)}
     </div>
-    <div class="bottom"><button class="full" @click=${() => ui.help()}>${icon('CircleHelp')}操作指南 <kbd>?</kbd></button></div>
+    <div class="bottom">
+      <nav class="tabs compact" aria-label="配置实验">
+        ${tools.map(([id, glyph, text]) => html`<button aria-pressed=${ui.left === id} ?disabled=${ui.old}
+          @click=${() => open(ui, id)}>${icon(glyph, 15)}${text}</button>`)}
+      </nav>
+      ${commands}
+    </div>
   </aside>`;
 }

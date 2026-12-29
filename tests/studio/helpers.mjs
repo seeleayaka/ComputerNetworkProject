@@ -44,14 +44,15 @@ export async function withBrowser(url, test) {
       mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(obj)) });
   };
   const wait = async selector => page.locator(selector).first().waitFor({ state: 'visible' });
-  const events = () => label('事件序号').inputValue();
+  const events = async () => await label('事件序号').count()
+    ? label('事件序号').inputValue() : page.locator('.notice-bar [data-cursor]').getAttribute('data-cursor');
   const nodes = () => page.locator('[data-node]').count();
   const links = () => page.locator('[data-link]').count();
   const resize = async (width, height) => {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const overflow = await page.evaluate(() => [...document.querySelectorAll(
-      '#app, .topbar, .workspace-heading, .player, .work, .summary-bar, .tabs, .modal-body',
+      '#app, .topbar, .workspace-heading, .player, .work, .dock-bar, .timeline, .commands, .tabs, .modal-body',
     )].filter(el => el.scrollWidth > el.clientWidth + 2).map(el => [el.className, el.scrollWidth - el.clientWidth]));
     assert.deepEqual(overflow, [], '横向溢出 ' + width + 'px · ' + JSON.stringify(overflow));
   };

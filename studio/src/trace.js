@@ -1,0 +1,93 @@
+import { frameFields } from './frames.js';
+import { portAt, presets } from './project.js';
+
+const headers = new WeakMap();
+export function sentHeader(event) {
+  if (event?.kind !== 'TX') return null;
+  if (!headers.has(event)) headers.set(event, frameFields(event.data).header ?? null);
+  return headers.get(event);
+}
+
+function isPayload(tx, send) {
+  const h = sentHeader(tx);
+  return !!h && h.protocol === 17 && h.src === send.src && h.dst === send.dst && h.ident === send.packetId;
+}
+
+// Derive the highlighted path from transmissions already visible at the cursor.
+const visiblePackets = new WeakMap();
+export function packetView(run) {
+  if (!run?.state.packets.size) return null;
+  if (visiblePackets.has(run.state)) return visiblePackets.get(run.state);
+  const { packets } = run.state;
+  const packet = packets.get(run.current?.traceId) ?? [...packets.values()].at(-1);
+  const history = run.history(packet.traceId);
+  const send = history.find(e => e.kind === 'SEND');
+  const legs = new Map();
+  const hops = [];
+  let split = null, lastHeader = null;
+  for (const e of history) {
+    if (e.kind === 'TX' && isPayload(e, send.data)) {
+      legs.set(e.data.linkId, e.data);
+      lastHeader = sentHeader(e);
+    } else if (e.kind === 'SPLIT' || e.kind === 'FORWARD') {
+      lastHeader = e.data.headersOut[0];
+      if (e.kind === 'SPLIT') split = e;
+    }
+    if (['SEND', 'FORWARD', 'SPLIT', 'DROP', 'WIRE_DROP', 'ICMP', 'REASSEMBLED', 'DELIVER', 'LOST'].includes(e.kind)) {
+      hops.push(e);
+    }
+  }
+  const visible = { packet, history, send, legs, split, hops, lastHeader };
+  visiblePackets.set(run.state, visible);
+  return visible;
+}
+
+// Bookmarks are navigation targets, never a source of state, metrics or route predictions.
+const bookmarks = new WeakMap();
+export function chapters(run) {
+  if (bookmarks.has(run)) return bookmarks.get(run);
+  const items = [];
+  const split = run.events.find(e => e.kind === 'SPLIT');
+  for (const e of run.events) {
+    if (e.kind === 'LINK') {
+      const id = e.data.linkId;
+      items.push({ seq: e.seq, time: e.tMs, link: id, label: e.data.up ? '恢复' : '断开', kind: 'link' });
+    } else if (e === split) {
+      items.push({ seq: e.seq, time: e.tMs, label: 'IPv4 分片', kind: 'split' });
+    }
+  }
+  bookmarks.set(run, items);
+  return items;
+}
+
+// Pick a recorded moment when all pieces share the same segment, if one exists.
+export function splitMoment(run, split) {
+  const frames = run.traces.get(split.traceId).filter(e => e.kind === 'TX' && e.parentSeq === split.seq &&
+    e.nodeId === split.nodeId && e.portId === split.data.egress);
+  if (frames.length !== split.data.headersOut.length) return split.tMs;
+  const start = frames.at(-1).tMs, end = Math.min(...frames.map(e => e.data.arrivalMs));
+  if (end <= start) return split.tMs;
+  return start + Math.floor((end - start) / 3);
+}
+
+export function lessonMoment(run, id) {
+  const events = run.events;
+  const failure = events.find(e => e.kind === 'LINK' && !e.data.up);
+  const item = events.find(e => {
+    if (e.seq <= (failure?.seq ?? 0)) return false;
+    switch (id) {
+      case 'campus': return e.kind === 'SPLIT';
+      case 'campus-reject': return e.kind === 'DROP' && e.data.reason === 'no_route';
+      case 'mtu1500': {
+        if (e.kind !== 'FORWARD') return false;
+        const original = portAt(presets.campus, { nodeId: e.nodeId, portId: e.data.egress });
+        return original && e.data.mtu !== original.mtu;
+      }
+      case 'df': return e.kind === 'ICMP' && e.data.type === 3 && e.data.code === 4;
+      case 'missing': return e.kind === 'WIRE_DROP' && e.data.reason === 'injected';
+    }
+  });
+  if (!item) return;
+  if (item.kind === 'SPLIT') run.seekTime(splitMoment(run, item));
+  else run.seek(item.seq);
+}

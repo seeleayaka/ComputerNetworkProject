@@ -1,4 +1,7 @@
-import { html, button, select, icon, live } from './ui.js';
+import { html, button, select, icon, live, nothing } from './ui.js';
+import { primaryLink } from './lessons.js';
+import { chapters, splitMoment } from './trace.js';
+import { packetReadout, deviceReadout, seconds } from './readout.js';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { labels, summary } from './report.js';
 
@@ -72,9 +75,7 @@ function eventRows(ui, run) {
     </div>`;
 }
 
-export function timeline(ui) {
-  const run = ui.run;
-  const seq = run?.state.seq ?? 0, time = run?.state.tMs ?? 0, end = run?.result.endMs ?? 0;
+function eventLog(ui, run, seq) {
   const set = key => value => {
     ui.filter[key] = value;
     ui.logScroll = 0;
@@ -82,36 +83,13 @@ export function timeline(ui) {
     const list = document.querySelector('#event-scroll');
     if (list) list.scrollTop = 0;
   };
-  if (run) filter(ui, run);
+  filter(ui, run);
   const traceOptions = [['', '全部通信'], ...traces];
   if (ui.filter.trace && !traceOptions.some(([id]) => id === ui.filter.trace)) {
     traceOptions.push([ui.filter.trace, ui.filter.trace]);
   }
-  return html`<section class="timeline ${ui.logs && run ? 'expanded' : ''}">
-    <div class="player">
-      <div class="row playback">
-        ${button('SkipBack', '回到初态', () => ui.seek(0), '', !run)}
-        ${button('StepBack', '上一步 (←)', () => ui.seek(seq - 1), '', !run || seq === 0)}
-        ${button(ui.playing ? 'Pause' : 'Play', ui.playing ? '暂停' : '播放', () => ui.play(), 'play primary', !run)}
-        ${button('StepForward', '下一步 (→)', () => ui.seek(seq + 1), '', !run || seq === run.events.length)}
-        ${button('SkipForward', '跳到终点', () => ui.seek(end, true), '', !run)}
-      </div>
-      ${select('播放速度', ui.speed, [0.1, 0.25, 0.5, 1, 2, 4].map(v => [v, v + '×']), v => { ui.speed = +v; ui.draw(); }, 'speed')}
-      <div class="time"><b>${time}</b> / ${end} ms</div>
-      <input type="range" aria-label="回放时间" min="0" max=${end || 1} .value=${live(String(time))}
-        ?disabled=${!run} @input=${e => ui.seek(e.target.valueAsNumber, true)}
-        style="--progress: ${end ? time * 100 / end : 0}%">
-      <label class="seq">#<input aria-label="事件序号" type="number" min="0" max=${run?.events.length ?? 0}
-        .value=${live(String(seq))} ?disabled=${!run}
-        @change=${e => ui.seek(e.target.valueAsNumber || 0)}> / ${run?.events.length ?? 0}</label>
-      <button class="log-button" title="查看逐包记录和在途帧" aria-label="逐包记录" ?disabled=${!run}
-        @click=${() => ui.packets()}>${icon('Package')}<span>逐包</span></button>
-      <button class="log-button ${ui.logs && run ? 'active' : ''}" ?disabled=${!run} @click=${() => {
-        ui.logs = !ui.logs; ui.draw(); follow(ui);
-      }}>${icon('List')}<span>事件</span>${icon(ui.logs && run ? 'ChevronDown' : 'ChevronUp', 13)}</button>
-    </div>
-    ${run && ui.logs ? html`<div class="log-tools">
-      <strong>事件记录 <small>${matches.length}</small></strong>
+  return html`<div class="log-tools">
+      <strong>共 ${matches.length} 条</strong>
       ${select('筛选设备', ui.filter.node, [['', '全部设备'], ...run.project.nodes.map(n => [n.id, n.id])], set('node'))}
       ${select('筛选通信', ui.filter.trace, traceOptions, set('trace'))}
       ${select('筛选事件类型', ui.filter.kind, [['', '全部类型'], ...kinds], set('kind'))}
@@ -120,11 +98,116 @@ export function timeline(ui) {
         const e = matches.find(item => item.seq > seq) || matches[0];
         if (e) ui.seek(e.seq);
       }, '', !matches.length)}
-      ${metrics(run.state.counts)}
-    </div>${keyed(run, eventRows(ui, run))}` : html`<div class="summary-bar">
-      <span>${icon('Activity')}${run ? run.current ? '#' + run.current.seq + ' · ' + labels[run.current.kind] : '初始状态' :
-        '尚无回放记录'}</span>${metrics(run?.state.counts)}
-    </div>`}
+
+    </div>${keyed(run, eventRows(ui, run))}`;
+}
+
+function milestones(ui, run) {
+  const end = run.result.endMs;
+  const marks = chapters(run).map(item => {
+    if (item.kind !== 'link') return item;
+    const name = ui.lesson && item.link === primaryLink ? '主路' : item.link;
+    return { ...item, label: name + item.label };
+  });
+  const current = marks.findLast(item => item.seq <= run.state.seq);
+  const visible = marks.length <= 4 ? marks : marks.filter(item => item.kind === 'split' || item === current);
+  const aligned = visible.every((item, i) => item.time >= (visible[i - 1]?.time ?? 0) + end * .08 &&
+    item.time <= end * .92 && item.label.length <= 9);
+  return html`<div class="chapters ${aligned ? 'aligned' : ''}">
+    <button class="text ${!current && !run.atEnd ? 'current' : ''}" @click=${() => ui.seek(0)}>开始</button>
+    ${visible.map(mark => html`<button class="text bookmark ${current === mark && !run.atEnd ? 'current' : ''}"
+      title="${mark.label} · ${seconds(mark.time)} · #${mark.seq}" style="--at:${100 * mark.time / (end || 1)}%"
+      @click=${() => {
+        if (mark.kind === 'split' && ui.view === 'topology') {
+          ui.dock = 'packet';
+          const split = run.events[mark.seq - 1];
+          const time = splitMoment(run, split);
+          if (time !== split.tMs) return ui.seek(time, true);
+        }
+        ui.seek(mark.seq);
+      }}>${mark.label}</button>`)}
+    <button class="text ${run.atEnd ? 'current' : ''}" aria-label="跳到终点" title="跳到终点" @click=${() => ui.seek(end, true)}>结束</button>
+  </div>`;
+}
+
+function player(ui, run, seq, time, end) {
+  return html`<div class="player">
+    <div class="row playback">
+      ${button('RotateCcw', '回到初态', () => ui.seek(0))}
+      ${button('StepBack', '上一步 (←)', () => ui.seek(seq - 1), '', !seq)}
+      ${button(ui.playing ? 'Pause' : 'Play', ui.playing ? '暂停' : '播放', () => ui.play(), 'play primary')}
+      ${button('StepForward', '下一步 (→)', () => ui.seek(seq + 1), '', seq === run.events.length)}
+    </div>
+    <div class="time" title="${time} / ${end} ms">
+      <label><input aria-label="跳转到秒" type="text" inputmode="decimal" autocomplete="off"
+        title="输入秒数，按回车跳转" .value=${(time / 1000).toFixed(3)}
+        @focus=${e => e.target.select()}
+        @keydown=${e => {
+          if (e.key === 'Escape') e.target.value = (time / 1000).toFixed(3);
+          if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
+        }}
+        @change=${e => {
+          const value = e.target.value.trim();
+          e.target.value = (time / 1000).toFixed(3);
+          if (/^(?:\d+\.?\d*|\.\d+)$/.test(value)) ui.seek(Number(value) * 1000, true);
+        }}> s</label><span>/ ${seconds(end)}</span>
+    </div>
+    <div class="scrubber">
+      <div class="track" style="--progress: ${end ? time * 100 / end : 0}%">
+        <input type="range" aria-label="回放时间" aria-valuetext=${seconds(time)} min="0" max=${end || 1}
+          .value=${live(String(time))} @input=${e => ui.seek(e.target.valueAsNumber, true)}>
+      </div>
+      ${milestones(ui, run)}
+    </div>
+    ${select('播放速度', ui.speed, [0.1, 0.25, 0.5, 1, 2, 4].map(v => [v, v + '×']), v => { ui.speed = +v; ui.draw(); }, 'speed')}
+  </div>`;
+}
+
+function dockTabs(ui, run) {
+  return html`<div class="dock-bar">
+    <nav class="tabs" aria-label="回放详情">
+      ${[['packet', '数据报'], ['device', '设备详情'], ['events', '事件记录']].map(([key, title]) =>
+        html`<button aria-pressed=${ui.logs && ui.dock === key} @click=${() => ui.showDock(key)}>${title}</button>`)}
+    </nav>
+    <div class="row document-actions">
+      ${ui.view === 'topology' ? html`<button class="text" title="协议详情" aria-label="协议详情"
+        @click=${() => ui.setView('protocol')}>${icon('Layers3', 15)}<span>协议详情</span></button>` : nothing}
+      <button class="text" aria-label="实验对比" title="实验对比"
+        @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>实验对比</span></button>
+      ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '')}
+      ${button('Download', '导出整轮记录', () => ui.exportRun())}
+      ${button('Package', '逐包记录', () => ui.packets())}
+    </div>
+    <label class="seq" title="跳到事件序号">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
+      .value=${String(run.state.seq)} @change=${e => {
+        const seq = e.target.valueAsNumber || 0;
+        e.target.value = run.state.seq;
+        ui.seek(seq);
+      }}>
+      <span>/ ${run.events.length}</span></label>
+    ${metrics(run.state.counts)}
+  </div>`;
+}
+
+export function timeline(ui) {
+  const run = ui.live;
+  if (!run) return html`<footer class="draft-bar">
+    <span>设备 ${ui.data.nodes.length} / ${ui.session.budget.maxNodes}</span>
+    <span>链路 ${ui.data.links.length} / ${ui.session.budget.maxLinks}</span>
+    <button class="text" @click=${() => { ui.left = 'flows'; ui.setPanel('left'); }}>
+      ${icon('Send', 14)}业务流 ${ui.data.flows.length}</button>
+    <button class="text" @click=${() => { ui.left = 'clock'; ui.setPanel('left'); }}>
+      ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
+    ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right') : nothing}
+  </footer>`;
+  return html`<section class="timeline ${ui.logs ? 'expanded' : ''}">
+    ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
+    ${dockTabs(ui, run)}
+    ${ui.logs ? html`<div class="dock-body">
+      ${ui.dock === 'events' ? eventLog(ui, run, run.state.seq) : html`<div class="readout">
+        ${ui.dock === 'device' ? deviceReadout(ui) : packetReadout(ui)}
+      </div>`}
+    </div>` : nothing}
   </section>`;
 }
 

@@ -2,7 +2,7 @@ import { html, svg, icon, table, showDialog, nothing } from './ui.js';
 import { statuses, labels } from './report.js';
 import { metrics } from './timeline.js';
 
-const series = [['sent', '发送', '#215de6'], ['delivered', '交付', '#09866e'], ['lost', '判失', '#c63b38']];
+const series = [['sent', '发送', '#242426'], ['delivered', '交付', '#626367'], ['lost', '判失', '#ba3021']];
 
 export function packetRows(run) {
   return [...run.state.packets.values()].map(p => {
@@ -27,11 +27,11 @@ function chart(rows, now) {
   }
   return html`<div class="trend">
     <div class="row"><strong>累计原报</strong>${series.map(([, name, color]) =>
-      html`<span style="color:${color}">━ ${name}</span>`)}</div>
+      html`<span style="color:${color}"><i></i>${name}</span>`)}</div>
     <svg viewBox="0 0 790 142" role="img" aria-label="截至游标的发送、交付与判失累计曲线">
-      <path d="M20 14H760M20 65H760M20 116H760" fill="none" stroke="#d7e1ef" stroke-dasharray="4 4"/>
+      <path d="M20 14H760M20 65H760M20 116H760" fill="none" stroke="#dedee1" stroke-dasharray="4 4"/>
       ${series.map(([key, , color]) => svg`<path d=${line(key)} stroke=${color} stroke-width="2" fill="none"/>`)}
-      <g font-size="12" fill="#637895">
+      <g font-size="12" fill="#585a60">
         <text x="0" y="18">${rows.length}</text><text x="10" y="135">0 ms</text>
         <text x="760" y="135" text-anchor="end">${now} ms</text>
       </g>
@@ -43,6 +43,7 @@ export async function packets(ui) {
   const run = ui.run;
   if (!run) return;
   ui.pause();
+  ui.draw();
   const rows = packetRows(run);
   const choice = await showDialog('逐包记录 · #' + run.state.seq + ' · ' + run.state.tMs + ' ms', done => {
     const jump = (e, label) => e ? html`<button class="seq-link" title="#${e.seq} · ${labels[e.kind]}"

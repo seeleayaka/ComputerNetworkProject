@@ -11,6 +11,7 @@ import {
   Undo2, Redo2, RefreshCw, Wifi, WifiOff, Send, Layers3, Boxes, Package, Search,
   FileJson2, FileText, ChartLine, History, Lock, Link2, Zap, Hand, Focus, LayoutGrid,
   BookOpen, List, PanelBottom, Info, Move, ArrowLeftRight, CircleDot, Unplug,
+  Shuffle, Ban, Ruler, RectangleEllipsis, CirclePlus, BetweenHorizontalEnd,
 } from 'lucide';
 
 export { html, render, svg, nothing, live };
@@ -24,6 +25,7 @@ const glyphs = {
   Undo2, Redo2, RefreshCw, Wifi, WifiOff, Send, Layers3, Boxes, Package, Search,
   FileJson2, FileText, ChartLine, History, Lock, Link2, Zap, Hand, Focus, LayoutGrid,
   BookOpen, List, PanelBottom, Info, Move, ArrowLeftRight, CircleDot, Unplug,
+  Shuffle, Ban, Ruler, RectangleEllipsis, CirclePlus, BetweenHorizontalEnd,
 };
 const cache = new Map();
 export function icon(name, size = 16) {
@@ -34,7 +36,7 @@ export function icon(name, size = 16) {
     cache.set(name, unsafeSVG(shapes.join('')));
   }
   return svg`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" width=${size} height=${size}
-    stroke="currentColor" stroke-width="1.85" fill="none" stroke-linejoin="round"
+    stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"
     stroke-linecap="round">${cache.get(name)}</svg>`;
 }
 
@@ -47,7 +49,7 @@ export const field = (label, value, change, options = {}) => {
   return html`<label class="field"><span>${label}</span><span class="control">
     <input type=${type} aria-label=${label} name=${name || nothing} ?required=${required}
       min=${min ?? nothing} max=${max ?? nothing} placeholder=${placeholder}
-      .value=${live(String(value ?? ''))}
+      .value=${String(value ?? '')}
       @change=${event => {
         const input = event.target;
         if (!change) return;
@@ -56,7 +58,11 @@ export const field = (label, value, change, options = {}) => {
           input.value = value ?? '';
           return;
         }
-        change(input.value === '' ? null : type === 'number' ? input.valueAsNumber : input.value);
+        // Keep uncommitted text across redraws, and restore the model if the edit is rejected.
+        const next = input.value === '' ? null : type === 'number' ? input.valueAsNumber : input.value;
+        input.value = value ?? '';
+        change(next);
+        if (input.closest('dialog')) input.value = next ?? '';
       }} />
     ${unit ? html`<small>${unit}</small>` : nothing}
   </span></label>`;
@@ -130,22 +136,26 @@ export function detail(title, text, cls = '') {
 }
 
 export function deviceShape(type) {
-  if (type === 'host') return svg`<g stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
-    <rect x="-23" y="-18" width="46" height="32" rx="4.5" fill="white"/>
-    <rect x="-18.5" y="-13.5" width="37" height="22" rx="1" fill="currentColor" stroke="none" opacity=".15"/>
-    <path d="M-5 14 -7 20H7L5 14M-13 20H13" fill="white" stroke-linecap="round"/>
-    <path d="m-11 -7 5 4-5 4m8 0h9" stroke-linecap="round" fill="none"/></g>`;
-  if (type === 'switch') return svg`<g stroke="currentColor" stroke-width="2.1" stroke-linejoin="round">
-    <path d="M-25 -1 -16 -14 H16 L25 -1 V12 H-25Z" fill="white"/>
-    <path d="M-25 -1H25V12H-25Z" fill="currentColor" opacity=".18"/>
-    <path d="M-25 -1H25 M-10 -6 H10 L6 -9 M9 -11H-7L-11 -8" fill="none"/>
-    ${[-19, -12, -5, 2, 9, 16].map(x => svg`<rect x=${x} y="4" width="3.5" height="3" stroke-width="1" fill="currentColor"/>`)}</g>`;
-  return svg`<g stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
-    <path d="M-24 -6 V7 A24 11 0 0 0 24 7V-6Z" fill="white"/>
-    <path d="M-24 -6 V7 A24 11 0 0 0 24 7V-6Z" fill="currentColor" opacity=".14"/>
-    <ellipse cy="-6" rx="24" ry="11" fill="white"/>
-    <path d="m-13 -11 26 10m-26 0 26-10m-22 0h-4v3m22 7h4v-3M-9-1h-4v-3m22-7h4v3" fill="none" stroke-linecap="round"/>
+  if (type === 'host') return svg`<g stroke="currentColor" stroke-width="1.55" stroke-linejoin="round">
+    <path d="M-5 13 -7 23H7L5 13M-15 23H15" fill="#dedee0"/>
+    <rect x="-30" y="-23" width="60" height="37.5" rx="3.2" fill="#e7e7e8"/>
+    <path fill="#37383a" d="M-30 9V-20Q-30-23-27-23H27Q30-23 30-20V9Z"/>
+    <path stroke="#fff" fill="none" stroke-width="1.85" d="m-21-15 6 5-6 5m9-1h8"/>
+  </g>`;
+  if (type === 'switch') return svg`<g stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">
+    <path d="M-30 -2 -22 -14 H22 L30 -2V10Q30 12 28 12H-28Q-30 12-30 10Z" fill="#fff"/>
+    <path d="M-30-2H30V10Q30 12 28 12H-28Q-30 12-30 10Z" fill="#e7e7e8"/>
+    <path d="M-10-8H10M-8-10-10-8-8-6M8-10 10-8 8-6M19 3.8H25M19 6.5H25" fill="none"/>
+    ${[-25, -18.5, -12, -5.5, 1, 7.5].map(x => svg`<rect x=${x} y="2" width="4.8" height="6" stroke="none" fill="currentColor"/>`)}
+  </g>`;
+  return svg`<g stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M-30-8V7a30 13 0 0 0 60 0V-8Z" fill="#c5c5c7"/>
+    <path d="M-30-8V2a30 13 0 0 0 60 0V-8Z" fill="#ededee"/>
+    <ellipse cy="-8" rx="30" ry="13" fill="white"/>
+    <path d="M-22 6l4.5 1.8M-15.5 8.4l3.8 1.1" stroke-width="2.4"/>
+    <path d="M-18-8H18M-13-11.5-18-8-13-4.5M13-11.5 18-8 13-4.5M0-16V0M-4-13l4-3 4 3M-4-3 0 0 4-3"
+      fill="none" stroke-width="2.05" stroke-linecap="round"/>
   </g>`;
 }
-export const deviceIcon = (type, size = 36) => svg`<svg class="device-icon ${type}" viewBox="-30 -25 60 50"
+export const deviceIcon = (type, size = 36) => svg`<svg class="device-icon ${type}" viewBox="-33 -27 66 54"
   aria-hidden="true" width=${size} height=${size}>${deviceShape(type)}</svg>`;

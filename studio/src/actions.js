@@ -6,12 +6,32 @@ import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
 import { Replay } from './replay.js';
+import { lessonMoment } from './trace.js';
+import { lessonLayout, lessons, unpack } from './lessons.js';
+import recordings from '../examples/recordings.json' with { type: 'json' };
 import synthetic from '../../contracts/v1/examples/run.completed.json' with { type: 'json' };
 
 const names = {
-  lan3: '三主机交换', direct: '双网段直连', campus: '校园网改道',
-  'campus-reject': '校园网 · 拒绝备用', 'lan3-flood': '三主机 · 始终泛洪',
+  lan3: '三主机交换', direct: '双网段直连', campus: '校园网故障切换',
+  'campus-reject': '拒绝备用路由', 'lan3-flood': '三主机 · 始终泛洪',
 };
+
+export async function openLesson(ui, id) {
+  if (ui.loading || ui.session.active) return;
+  ui.pause();
+  ui.loading = true;
+  const project = ui.data;
+  try {
+    const [, , title] = lessons.find(([key]) => key === id);
+    const { project: input, message } = await unpack(recordings[id]);
+    if (project !== ui.data) return;
+    await load(ui, input, title, false, message, id);
+  } catch (error) {
+    toast('回放载入失败 · ' + error.message, true);
+  } finally {
+    ui.loading = false;
+  }
+}
 
 export async function examples(ui) {
   ui.pause();
@@ -19,16 +39,16 @@ export async function examples(ui) {
   if (ui.online && ui.session.build !== 'd1-synthetic') {
     try { files = await scenarioList(); } catch { message = '暂时无法读取场景目录，仍可使用本地预设。'; }
   }
-  const select = await showDialog('选择实验场景', done => html`<p class="muted">载入后可修改设备、连线和程序。所有场景均需主动运行。</p>
+  const select = await showDialog('选择实验场景', done => html`<p class="muted">场景可以修改。审阅源码并点击运行后才会执行 Python。</p>
     ${files.length ? html`<h3>本机服务 · ${files.length} 个工程</h3>
       <div class="scenario-list">${files.map(file => html`<button @click=${() => done({ file })}>
-        ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file}
+        ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file.replace(/\.project\.json$/, '')}
         <small>${file.file}</small></span>${icon('ChevronRight')}</button>`)}</div>` : nothing}
     <h3>离线预设</h3>
     <div class="scenes">${Object.entries(presets).map(([id, p]) => html`<button @click=${() => done({ id })}>
       ${miniGraph(p)}<strong>${names[id]}</strong><small>${id} · ${p.nodes.length} 台设备</small></button>`)}
     </div>
-    <p class="muted">${message || 'D1 样例服务仅支持三主机原始预设与约定错误样例。'}</p>`,
+    ${message ? html`<p class="muted">${message}</p>` : nothing}`,
   (done, back) => html`<button class="push" @click=${() => done({ sample: true })}>${icon('History')}D1 教学回放 · 合成</button>
     <button @click=${back}>取消</button>`, 'wide');
   if (!select) return;
@@ -42,7 +62,7 @@ export async function examples(ui) {
   }
 }
 
-export async function load(ui, p, name, importing, message = null) {
+export async function load(ui, p, name, importing, message = null, lesson = null) {
   checkDraft(p);
   const replay = message ? new Replay(p, message) : null;
   if (ui.session.active) return toast('请等待本轮结束或先取消', true);
@@ -50,10 +70,19 @@ export async function load(ui, p, name, importing, message = null) {
   const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
   if (!choice) return;
   ui.pause();
-  ui.draft.reset(p);
+  ui.draft.reset(lesson ? lessonLayout(p) : p);
   ui.draft.trusted = choice === 'trust';
   ui.name = name;
+  ui.lesson = lesson;
+  document.querySelector('.left .scroll')?.scrollTo(0, 0);
+  ui.palette = !p.nodes.length || !message;
+  ui.dock = 'packet';
+  ui.picked = false;
   ui.run = replay;
+  if (lesson) {
+    lessonMoment(replay, lesson);
+    ui.speed = 0.1;
+  }
   ui.old = false;
   ui.failure = null;
   ui.plan = null;
@@ -71,7 +100,7 @@ export async function load(ui, p, name, importing, message = null) {
   ui.filter = { node: '', trace: '', kind: '' };
   ui.changed();
   ui.fit();
-  if (replay) toast(replay.result.build === 'd1-synthetic' ? 'D1 合成回放，仅用于教学' : '已打开回放，未执行 Python');
+  if (replay && !lesson) toast(replay.result.build === 'd1-synthetic' ? 'D1 合成回放，仅用于教学' : '已打开回放，未执行 Python');
 }
 
 export async function importFile(ui, file) {
@@ -140,6 +169,7 @@ export function locate(ui, error) {
   const node = byId(p.nodes, error.nodeId) || (group === 'nodes' ? p.nodes[+index] : null);
   if (node) {
     ui.select(node.id);
+    ui.panel = 'right';
     if (child === 'ports') ui.port = node.ports[+portIndex]?.id ?? '';
     if (error.programId && error.programId === bound(p, node)?.id) editCode(ui, node.id, false, error);
   } else if (group === 'links' && p.links[+index]) ui.selectLink(p.links[+index].id);
@@ -183,7 +213,9 @@ export async function check(ui) {
 export function help(ui) {
   ui.pause();
   return detail('操作指南', html`<div class="tips">
-    <h3>一台电脑，一次计算</h3>
+    <h3>从对照实验开始</h3>
+    <p>左侧五项是已录制的校园网实验。点播放或时间轴上的断链、分片、恢复节点。点击设备查看接口和状态，双击设备打开属性。下方“事件记录”可筛选和逐条定位。</p>
+    <h3>搭建网络</h3>
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
     <p>在“发包”设置 UDP 流，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
     <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>

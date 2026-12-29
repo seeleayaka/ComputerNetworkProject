@@ -1,5 +1,7 @@
 import { html, svg, icon, deviceShape, nothing, button, showDialog, toast } from './ui.js';
-import { types, presets, byId, portAt, linkAt, connect, ends, endpoint } from './project.js';
+import { primaryLink } from './lessons.js';
+import { packetView, sentHeader } from './trace.js';
+import { types, byId, portAt, linkAt, connect, ends, endpoint } from './project.js';
 
 const position = (ui, node) => ui.drag?.positions?.get(node.id) ?? node;
 const clamp = v => Math.max(0.08, Math.min(3, v));
@@ -16,7 +18,7 @@ export function miniGraph(p) {
   return svg`<svg aria-hidden="true" viewBox=${[x - 65, y - 70, w + 130, h + 140].join(' ')}>
     ${p.links.map(l => {
       const [a, b] = ends(l).map(e => byId(p.nodes, e.nodeId));
-      return svg`<line x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y} stroke="#95abcd" stroke-width="7"/>`;
+      return svg`<line x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y} stroke="#77787b" stroke-width="7"/>`;
     })}
     ${p.nodes.map(n => svg`<g class=${n.type} transform="translate(${n.x} ${n.y}) scale(1.9)">${deviceShape(n.type)}</g>`)}
   </svg>`;
@@ -30,8 +32,15 @@ export function fit(ui) {
   if (!nodes.length) ui.camera = { x: 0, y: 0, k: 1 };
   else {
     const { x, y, w, h } = bounds(nodes);
-    const k = Math.min(1.2, clamp(Math.min((width - 60) / (w + 100), (height - 88) / (h + 94))));
-    ui.camera = { x: width / 2 - (x + w / 2) * k, y: height / 2 - (y + h / 2 + 10) * k, k };
+    const pad = width < 650 ? 96 : width < 1000 ? 120 : 194;
+    // Reserve room for host addresses and labels even when glyphs stop shrinking.
+    const upperHost = nodes.some(node => node.y === y && node.type === 'host');
+    const top = upperHost ? 74 : 58;
+    const bottom = 74;
+    const usable = Math.max(height * 0.35, height - top - bottom);
+    const k = Math.min(1.32, clamp(Math.min((width - pad) / Math.max(w, 1),
+      (height - 44) / (h + 126), usable / Math.max(1, h))));
+    ui.camera = { x: width / 2 - (x + w / 2) * k, y: (height + top - bottom) / 2 - (y + h / 2) * k, k };
   }
   ui.draw();
 }
@@ -159,63 +168,128 @@ function up(ui, e) {
   else ui.draw();
 }
 
-function edge(ui, link) {
+const size = ui => Math.min(1.4, Math.max(1, 0.82 / ui.camera.k));
+const annotation = ui => Math.min(2.15, Math.max(1, 0.93 / ui.camera.k));
+
+function edge(ui, link, trace, occupied) {
   const [a, b] = ends(link).map(e => byId(ui.data.nodes, e.nodeId));
   if (!a || !b) return nothing;
   const start = position(ui, a), end = position(ui, b);
   const on = ui.live?.state.links[link.id]?.up ?? link.up;
-  const selected = ui.link === link.id;
-  const current = ui.live?.current?.data.linkId === link.id;
-  const ppp = portAt(ui.data, link.a)?.medium === 'ppp';
+  const selected = ui.link === link.id && (!ui.live || ui.panel === 'right');
+  const tx = on && trace?.legs.get(link.id);
+  const dx = end.x - start.x, dy = end.y - start.y;
   const path = `M${start.x} ${start.y} L${end.x} ${end.y}`;
-  const length = Math.hypot(end.x - start.x, end.y - start.y);
-  const caption = !on ? '断开' : ppp ? 'PPP' : link.rateKbps + ' k';
+  const length = Math.hypot(dx, dy);
   const mx = (start.x + end.x) / 2, my = (start.y + end.y) / 2;
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI + (tx && tx.from.nodeId !== a.id ? 180 : 0);
+  const scheduled = ui.lesson && !ui.stale && link.id === primaryLink;
+  const endsMtu = ends(link).map(e => portAt(ui.data, e)?.mtu);
+  const mtu = tx ? endsMtu[tx.from.nodeId === a.id ? 0 : 1] : Math.min(...endsMtu);
+  const splitting = trace?.split && ends(link).some(e => e.nodeId === trace.split.nodeId &&
+    e.portId === trace.split.data.egress);
+  const forwarding = ui.live?.current;
+  const showExit = forwarding?.kind === 'FORWARD' && ends(link).some(end =>
+    end.nodeId === forwarding.nodeId && end.portId === forwarding.data.egress);
+  let caption = '';
+  if (!on) caption = scheduled ? '主链路断开' : '断开';
+  else if (scheduled) caption = '主链路';
+  else if (splitting) caption = 'MTU ' + trace.split.data.mtu + ' B';
+  else if (showExit) caption = 'MTU ' + forwarding.data.mtu + ' B';
+  else if (mtu < 1500 && (tx || !ui.live)) caption = 'MTU ' + mtu + ' B';
   return svg`<g data-link=${link.id} role="button" tabindex="0"
-    aria-label="链路 ${link.id}" class="wire ${on ? '' : 'off'} ${selected || current ? 'highlight' : ''}"
+    aria-label="链路 ${link.id}" class="wire ${on ? '' : 'off'} ${tx ? 'carrying' : ''} ${selected ? 'highlight' : ''}"
     @keydown=${e => { if (e.key === 'Enter') ui.selectLink(link.id); }}>
-    <title>${link.id} · ${endpoint(link.a)} ↔ ${endpoint(link.b)} · ${link.rateKbps} kbit/s · ${link.delayMs} ms</title>
+    <title>${link.id} · ${endpoint(link.a)} ↔ ${endpoint(link.b)} · ${link.rateKbps} kbit/s · ${link.delayMs} ms · MTU ${endsMtu.join(' / ')} B</title>
     <path d=${path} class="hit"/><path d=${path} class="line"/>
-    ${(!on || ui.showLabels && length > 145) ? svg`<g transform="translate(${mx} ${my})">
-      <rect x="-26" y="-10" width="52" height="20" rx="5" fill="#fff"/><text y="4">${caption}</text></g>` : nothing}
+    <g transform="translate(${mx} ${my}) scale(${annotation(ui)})">
+      ${tx && !occupied.has(link.id) && length > 81 * size(ui) ? svg`<path class="chevron" transform="rotate(${angle})" d="m-3 -5 5 5-5 5"/>` : nothing}
+      ${!on ? svg`<g class="cut"><circle r="16"/><path d="m-5-5 10 10m0-10-10 10"/></g>` : nothing}
+      ${caption && (ui.showLabels || !on) && length > 106 * annotation(ui) ?
+        svg`<text y=${!on ? 40 : scheduled ? 33 : -30}>${caption}</text>` : nothing}
+    </g>
   </g>`;
 }
 
-function frames(ui) {
+function frames(ui, trace) {
   const state = ui.live?.state;
   if (!state) return nothing;
-  return [...state.flights.values()].map(({ tMs, traceId, data: d }) => {
+  const pieces = trace?.split?.data.headersOut;
+  return [...state.flights.values()].map(event => {
+    const { tMs, traceId, data: d } = event;
     const a = position(ui, byId(ui.data.nodes, d.from.nodeId));
     const b = position(ui, byId(ui.data.nodes, d.to.nodeId));
-    const t = Math.min(1, Math.max(0, (state.tMs - tMs) / (d.arrivalMs - tMs)));
-    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-    return svg`<g transform="translate(${x} ${y - 5})" class="frame" pointer-events="none">
-      <circle fill=${state.packets.has(traceId) ? '#f28a24' : '#8a65e9'} r="7" stroke="white" stroke-width="2"/>
-      <title>${d.frameId}</title></g>`;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const distance = Math.hypot(dx, dy);
+    const fraction = Math.min(1, Math.max(0, (state.tMs - tMs) / (d.arrivalMs - tMs || 1)));
+    const h = sentHeader(event);
+    const business = state.packets.has(traceId) && h?.protocol === 17;
+    const sequence = business && pieces && trace.packet.traceId === traceId ?
+      pieces.findIndex(piece => piece.offset === h.offset && piece.ident === h.ident) + 1 : 0;
+    const factor = Math.min(size(ui), Math.max(0.45, (distance - 64 * size(ui)) / 38));
+    const margin = Math.min(0.5, (30 * size(ui) + 17 * factor) / (distance || 1));
+    const t = margin + (1 - 2 * margin) * fraction;
+    const x = a.x + dx * t, y = a.y + dy * t;
+    return svg`<g transform="translate(${x} ${y}) scale(${factor})" class="frame" pointer-events="none"
+      data-frame=${d.frameId} data-piece=${sequence || nothing}>
+      <title>${d.frameId} · ${d.from.nodeId} → ${d.to.nodeId}</title>
+      ${business ? svg`<rect x="-16.5" y="-12" width="33" height="24" rx="5"
+        fill=${['#242426', '#333436', '#545558', '#6b6c70'][sequence] || '#343537'} stroke="white" stroke-width="2.2"/>
+        <path d="M-15 -9 0 1.5 15 -9" fill="none" stroke="white" stroke-width="2.2"/>
+        ${sequence ? svg`<text y="31">${sequence}</text>` : nothing}` :
+        svg`<path d="M0-7 7 0 0 7-7 0Z" fill="white" stroke="#565659" stroke-width="1.8"/>`}
+    </g>`;
   });
 }
 
 function device(ui, n) {
   const { x, y } = position(ui, n);
-  const selected = ui.selected.includes(n.id);
-  const e = ui.live?.current;
-  const active = e?.nodeId === n.id;
+  const selected = ui.selected.includes(n.id) && (!ui.live || ui.picked || ui.dock === 'device' || ui.panel === 'right');
   const name = n.id.length > 13 ? n.id.slice(0, 12) + '…' : n.id;
   const address = n.type === 'host' && (ui.live?.state.nodes[n.id].ports[n.ports[0]?.id]?.ip ||
     ui.plan?.nodes[n.id]?.ports[n.ports[0]?.id]?.ip || n.ports[0]?.ip);
+  const above = n.type !== 'switch' && ui.data.links.some(link => {
+    const other = link.a.nodeId === n.id ? link.b : link.b.nodeId === n.id ? link.a : null;
+    const neighbor = other && byId(ui.data.nodes, other.nodeId);
+    return neighbor && position(ui, neighbor).y > y + 70;
+  });
+  const offset = 29 * size(ui) + 17 * annotation(ui);
   return svg`<g transform="translate(${x} ${y})" role="button" tabindex="0"
-    class="device ${n.type} ${selected ? 'selected' : ''} ${active ? 'active' : ''}"
+    class="device ${n.type} ${selected ? 'selected' : ''}" aria-pressed=${selected}
     aria-label="${types[n.type]} ${n.id}" data-node=${n.id}
+    @dblclick=${() => { if (ui.tool === 'pick') ui.setPanel('right'); }}
     @keydown=${ev => { if (ev.key === 'Enter') ui.tool === 'cable' ? wireNode(ui, n.id) : ui.select(n.id); }}>
     <title>${types[n.type]} · ${n.id} · ${n.ports.length} 个端口</title>
-    <rect class="node-hit" x="-39" y="-35" width="78" height="94" fill="transparent"/>
-    <rect class="plate" x="-34" y="-30" width="68" height="59" rx="14"/>
-    ${deviceShape(n.type)}
-    ${active ? svg`<circle cx="28" cy="-24" r="5" stroke="#fff" stroke-width="2" fill="#ee8625"/>` : nothing}
-    <text class="name" y="48">${name}</text>
-    ${ui.showLabels && address ? svg`<text class="ip" y="65">${address}</text>` : nothing}
-    ${active && e.portId ? svg`<text class="port-id" y="-42">${e.portId}</text>` : nothing}
+    <g transform="scale(${size(ui)})">
+      <rect class="plate" x="-41" y="-29" width="82" height="58" rx="12"/>
+      ${deviceShape(n.type)}
+    </g>
+    <g transform="translate(0 ${above ? 10 - offset : offset}) scale(${annotation(ui)})">
+      <text class="name">${name}</text>
+      ${ui.showLabels && address ? svg`<text class="ip" y=${above ? -20 : 21}>${address}</text>` : nothing}
+    </g>
   </g>`;
+}
+
+export function zoomTools(ui) {
+  const k = ui.camera.k;
+  return html`<div class="zoom">
+    ${button('Minus', '缩小', () => zoom(ui, 0.8))}
+    <button class="percent" title="还原至 100%" @click=${() => zoom(ui, 1 / k)}>${Math.round(k * 100)}%</button>
+    ${button('Plus', '放大', () => zoom(ui, 1.25))}
+    ${button('Maximize', '适应画布 (F)', () => fit(ui))}
+  </div>`;
+}
+
+function editTools(ui) {
+  return html`<div class="tools">
+    ${button('MousePointer2', '选择 (V)', () => ui.choose('pick'), ui.tool === 'pick' ? 'active' : '')}
+    ${button('Hand', '平移 (空格拖动)', () => ui.choose('pan'), ui.tool === 'pan' ? 'active' : '')}
+    ${button('Cable', '连接设备 (C)', () => ui.choose('cable'), ui.tool === 'cable' ? 'active' : '', ui.old)}
+    ${button('Trash2', '删除选中项 (Del)', () => ui.deleteSelection(), '', ui.old || !ui.link && !ui.selected.length)}
+    <i class="divider"></i>
+    ${button('Layers3', '标签', () => { ui.showLabels = !ui.showLabels; ui.draw(); }, ui.showLabels ? 'active' : '')}
+  </div>`;
 }
 
 export function canvas(ui) {
@@ -225,9 +299,10 @@ export function canvas(ui) {
   const instruction = ui.wire ? `已选 ${endpoint(ui.wire)}，选择另一台设备` :
     ui.tool === 'cable' ? '选择起点设备或空闲端口' :
       types[ui.tool] ? `点击画布放置${types[ui.tool]}` : null;
+  const trace = packetView(ui.live);
+  const occupied = new Set(Array.from(ui.live?.state.flights.values() ?? [], e => e.data.linkId));
   return html`<div class="canvas-wrap">
     <svg id="surface" aria-label="网络拓扑画布" class="tool-${ui.tool} ${ui.drag?.moved ? 'dragging' : ''}"
-      style="background-position: ${x}px ${y}px; background-size: ${Math.max(12, 20 * k)}px ${Math.max(12, 20 * k)}px"
       @wheel=${e => { e.preventDefault(); zoom(ui, e.deltaY > 0 ? 0.89 : 1.12, local(e)); }}
       @pointerdown=${e => down(ui, e)} @pointermove=${e => movePointer(ui, e)}
       @pointerup=${e => up(ui, e)} @pointercancel=${e => up(ui, e)}
@@ -237,34 +312,27 @@ export function canvas(ui) {
         if (Object.hasOwn(types, type) && !ui.old) ui.add({ [type]: 1 }, round(world(ui.camera, local(e))));
       }}>
       <g transform="translate(${x} ${y}) scale(${k})">
-        ${ui.data.links.map(l => edge(ui, l))}
+        ${ui.data.links.map(l => edge(ui, l, trace, occupied))}
         ${source && ui.pointer ? svg`<line x1=${source.x} y1=${source.y} x2=${ui.pointer.x} y2=${ui.pointer.y}
-          stroke="#2863e8" pointer-events="none" stroke-width="2" stroke-dasharray="6 4"/>` : nothing}
+          stroke="currentColor" pointer-events="none" stroke-width="2" stroke-dasharray="6 4"/>` : nothing}
         ${ui.data.nodes.map(n => device(ui, n))}
-        ${frames(ui)}
+        ${frames(ui, trace)}
       </g>
     </svg>
-    <div class="float tools">
-      ${button('MousePointer2', '选择 (V)', () => ui.choose('pick'), ui.tool === 'pick' ? 'active' : '')}
-      ${button('Hand', '平移 (空格拖动)', () => ui.choose('pan'), ui.tool === 'pan' ? 'active' : '')}
-      <i></i>
-      ${button('Cable', '连接设备 (C)', () => ui.choose('cable'), ui.tool === 'cable' ? 'active' : '', ui.old)}
-      ${button('Trash2', '删除选中项 (Del)', () => ui.deleteSelection(), '', ui.old || !ui.link && !ui.selected.length)}
-    </div>
+    ${!ui.live || ui.palette || ui.tool !== 'pick' || ui.panel === 'right' ? editTools(ui) : nothing}
     ${empty && !instruction ? html`<section class="welcome">
-      <div class="blueprint">${miniGraph(presets.lan3)}</div><h2>从一张空白画布开始</h2>
-      <p>拖入设备，自由接线，或载入可编辑的实验场景。</p>
-      <div class="row"><button class="primary" @click=${() => ui.examples()}>${icon('LayoutGrid')}选择场景</button>
-        <button @click=${() => ui.batch()}>${icon('Plus')}批量添加</button></div>
+      <svg viewBox="0 0 232 56" aria-hidden="true">
+        <path d="M50 28H181" stroke="#88898b" stroke-width="1.5" stroke-dasharray="4 4"/>
+        ${['host', 'switch', 'router'].map((type, i) => svg`<g transform="translate(${32 + i * 84} 28) scale(.81)">${deviceShape(type)}</g>`)}
+      </svg>
+      <h2>搭建网络拓扑</h2>
+      <p>拖入设备开始接线，或打开一份现有工程。</p>
+      <div class="row">
+        <button class="primary" @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
+        <button @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
+      </div>
+      <button class="text try-lesson" @click=${() => ui.openLesson('campus')}>${icon('History', 14)}查看校园网故障回放</button>
     </section>` : nothing}
-    ${instruction ? html`<div class="float hint">${instruction}${button('X', '取消操作', () => ui.choose('pick'))}</div>` : nothing}
-    <div class="float zoom">
-      ${button('Minus', '缩小', () => zoom(ui, 0.8))}
-      <button class="percent" title="还原至 100%" @click=${() => zoom(ui, 1 / k)}>${Math.round(k * 100)}%</button>
-      ${button('Plus', '放大', () => zoom(ui, 1.25))}<i></i>
-      ${button('Maximize', '适应画布 (F)', () => fit(ui))}
-    </div>
-    ${!empty ? html`<button class="float label-toggle ${ui.showLabels ? 'active' : ''}"
-      @click=${() => { ui.showLabels = !ui.showLabels; ui.draw(); }}>${icon('Layers3')}标签</button>` : nothing}
+    ${instruction ? html`<div class="hint">${instruction}${button('X', '取消操作', () => ui.choose('pick'))}</div>` : nothing}
   </div>`;
 }

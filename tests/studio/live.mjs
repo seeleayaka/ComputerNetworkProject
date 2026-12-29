@@ -104,6 +104,7 @@ async function suite(ctx) {
     await seek(6);
     const program = async body => {
       await click('交换机 S1');
+      if (await btn('编辑设备属性').isVisible()) await click('编辑设备属性');
       await click('仅修改本设备');
       await wait('#modal .cm-content');
       await page.locator('.cm-content').press('Control+a');
@@ -205,6 +206,7 @@ async function suite(ctx) {
   };
   await seek(verifyUdp(learn, false));
   await click('固定当前轮为基线');
+  await click('查看属性');
   await click('仅修改本设备');
   await wait('#modal .cm-content');
   const flood = JSON.parse(await readFile(join(root, 'studio/examples/flood.json'), 'utf8'));
@@ -259,6 +261,7 @@ async function suite(ctx) {
   assert.deepEqual(merged.data.ranges, [[0, 600], [600, 1200], [1200, 1480]]);
   const before = starts();
   await seek(route.seq);
+  await click('设备详情');
   await cleanShot('reroute');
   const routeText = async () => page.locator('[data-table=routes]').innerText();
   assert.match(await routeText(), /10.0.12.2/);
@@ -272,13 +275,14 @@ async function suite(ctx) {
   await click('下一步 (→)');
   await resize(1366, 768);
   await seek(split.seq);
+  await click('数据报');
   await cleanShot('split-topology');
   await click('协议详情');
   await page.getByText('第 2 片 · 620 B').click();
   assert.match(await page.locator('#protocol').innerText(), /BAC4/);
   await cleanShot('split-laptop');
   await resize(1600, 1000);
-  await click('事件');
+  await click('收起详情');
   await cleanShot('split');
   await seek(merged.seq);
   assert.match(await page.locator('#protocol').innerText(), /1480/);
@@ -290,7 +294,7 @@ async function suite(ctx) {
   assert.equal(await page.locator('.ranges div').count(), 2);
   await seek(merged.seq);
   await cleanShot('reassembled');
-  await click('事件');
+  await click('展开详情');
   await atEnd();
   assert.equal(await page.locator('[data-metric=delivered]').innerText(), '28');
   assert.equal(starts(), before);
@@ -319,6 +323,7 @@ async function suite(ctx) {
   await click('ppp23');
   await fill('出口 MTU', 1500);
   assert.deepEqual(counts(await run()), [30, 28, 2, 0]);
+  await click('查看属性');
   await fill('出口 MTU', 620);
   await click('发包');
   await label('DF').check();
@@ -351,6 +356,7 @@ async function suite(ctx) {
   await click('网络拓扑');
   await click('撤销 (Ctrl+Z)');
   await trust();
+  await click('查看属性');
   await label('绑定版本').selectOption('reject-v1');
   const rejected = await run();
   assert.deepEqual(counts(rejected), [30, 18, 12, 0]);
@@ -358,6 +364,7 @@ async function suite(ctx) {
   await label('比较原报').selectOption({ index: delivered.ordinal - 1 });
   await cleanShot('compare');
   await click('网络拓扑');
+  await click('查看属性');
   await label('绑定版本').selectOption('rip-v1');
   assert.deepEqual(await run(), campus);
   await click('导出整轮记录');
@@ -372,6 +379,7 @@ async function suite(ctx) {
   const host = await run();
   assert.deepEqual(counts(host), [1, 1, 0, 3]);
   assert.ok(host.events.some(e => e.kind === 'SPLIT' && e.nodeId === 'PC-A'));
+  await click('查看属性');
   await fill('出口 MTU', 1500);
   await click('路由器 R1');
   await click('lan2');
@@ -384,6 +392,7 @@ async function suite(ctx) {
   await click('下一轮丢弃第 2 片');
   assert.deepEqual(counts(await run()), [1, 0, 1, 3]);
   await click('路由器 R1');
+  await click('编辑设备属性');
   await click('lan2');
   await fill('出口 MTU', 1500);
   const missed = await run();

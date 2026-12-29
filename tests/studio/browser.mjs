@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { root, withBrowser, buildNetwork, example } from './helpers.mjs';
+import { checkAppearance } from './appearance.mjs';
 
 const url = pathToFileURL(join(root, 'studio/dist/index.html')).href;
 await withBrowser(url, async ctx => {
@@ -9,6 +10,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await nodes(), 0);
   assert.ok(await btn('运行').isDisabled());
   await shot('blank');
+  await checkAppearance(ctx);
   await upload(await example('run.completed'));
   await page.locator('.notice-bar.error').getByText(/先打开对应/).waitFor();
   await click('关闭提示');
@@ -55,6 +57,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await page.locator('#modal tbody tr').count(), 0);
   await click('关闭窗口');
   await fill('事件序号', 6);
+  await click('设备详情');
   assert.match(await page.locator('[data-table=fdb]').innerText(), /02:00:00:00:00:14/);
   await click('上一步 (←)');
   assert.equal(await events(), '5');
@@ -66,6 +69,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await events(), '34');
   await click('网络拓扑');
   await click('主机 A');
+  await click('编辑设备属性');
   await fill('出口 MTU', '900');
   await text('配置已变，需重算').waitFor();
   await click('查看旧回放');
@@ -91,6 +95,7 @@ await withBrowser(url, async ctx => {
   await page.locator('.notice-bar.error').getByText(/缺少完整消息/).waitFor();
   await click('关闭提示');
   await fill('事件序号', 31);
+  await click('事件记录');
   await page.locator('.event-row.active[data-seq="31"]').waitFor();
   await resize(390, 844);
   await shot('mobile-run');
