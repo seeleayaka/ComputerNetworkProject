@@ -35,7 +35,7 @@ function startInfo(ui) {
     <section><h3>定时动作</h3>${changes.length ? changes.map(a =>
       kv(a.linkId + (a.up ? ' 接通' : ' 断开'), seconds(a.tMs))) : html`<small>本轮没有定时动作</small>`}</section>
     <section><h3>当前事件</h3>${ui.live.current ? eventLink(ui, ui.live.current) : html`<p>初始状态</p>`}
-      <button class="text" @click=${() => ui.play()}>${icon('Play', 13)}${ui.playing ? '暂停回放' : '开始回放'}</button>
+      <button class="text" @click=${() => ui.play()}>${icon(ui.playing ? 'Pause' : 'Play', 13)}${ui.playing ? '暂停回放' : '开始回放'}</button>
     </section>`;
 }
 

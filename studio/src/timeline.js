@@ -130,7 +130,15 @@ function milestones(ui, run) {
   </div>`;
 }
 
+function finishJump(e, original) {
+  if (e.isComposing || !['Enter', 'Escape'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === 'Escape') e.target.value = original;
+  e.target.blur();
+}
+
 function player(ui, run, seq, time, end) {
+  const displayed = (time / 1000).toFixed(3);
   return html`<div class="player">
     <div class="row playback">
       ${button('RotateCcw', '回到初态', () => ui.seek(0))}
@@ -140,16 +148,13 @@ function player(ui, run, seq, time, end) {
     </div>
     <div class="time" title="${time} / ${end} ms">
       <label><input aria-label="跳转到秒" type="text" inputmode="decimal" autocomplete="off"
-        title="输入秒数，按回车跳转" .value=${(time / 1000).toFixed(3)}
+        title="输入秒数，按回车跳转" .value=${displayed}
         @focus=${e => e.target.select()}
-        @keydown=${e => {
-          if (e.key === 'Escape') e.target.value = (time / 1000).toFixed(3);
-          if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
-        }}
+        @keydown=${e => finishJump(e, displayed)}
         @change=${e => {
           const value = e.target.value.trim();
-          e.target.value = (time / 1000).toFixed(3);
-          if (/^(?:\d+\.?\d*|\.\d+)$/.test(value)) ui.seek(Number(value) * 1000, true);
+          e.target.value = displayed;
+          if (value !== displayed && /^(?:\d+\.?\d*|\.\d+)$/.test(value)) ui.seek(Number(value) * 1000, true);
         }}> s</label><span>/ ${seconds(end)}</span>
     </div>
     <div class="scrubber">
@@ -178,11 +183,12 @@ function dockTabs(ui, run) {
       ${button('Download', '导出整轮记录', () => ui.exportRun())}
       ${button('Package', '逐包记录', () => ui.packets())}
     </div>
-    <label class="seq" title="跳到事件序号">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
+    <label class="seq" title="输入事件序号，按回车跳转">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
+      @focus=${e => e.target.select()} @keydown=${e => finishJump(e, run.state.seq)}
       .value=${String(run.state.seq)} @change=${e => {
-        const seq = e.target.valueAsNumber || 0;
+        const seq = e.target.valueAsNumber;
         e.target.value = run.state.seq;
-        ui.seek(seq);
+        if (Number.isInteger(seq) && seq !== run.state.seq) ui.seek(seq);
       }}>
       <span>/ ${run.events.length}</span></label>
     ${metrics(run.state.counts)}

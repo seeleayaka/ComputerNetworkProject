@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function checkAppearance(ctx) {
-  const { page, click, label, fill, events, resize, shot, nodes, links, wait } = ctx;
+  const { page, click, label, events, resize, shot, nodes, links, wait } = ctx;
   const t = () => label('回放时间').inputValue();
   const shotAt = async name => {
     await page.mouse.move(0, 0);
@@ -24,8 +24,14 @@ export async function checkAppearance(ctx) {
   assert.equal(await page.locator('.wire.carrying[data-link="R3-R4"]').count(), 0);
   assert.match(await page.locator('.readout').innerText(), /64 → 62/);
   await shotAt('campus-fragments');
+  const time = label('跳转到秒');
+  const seq = label('事件序号');
+  await click('播放');
+  await time.focus();
+  assert.equal(await ctx.btn('播放').isVisible(), true, '输入时间时暂停播放');
+  await time.fill('3.000');
+  await time.press('Enter');
   await click('查看设备 R1');
-  await fill('跳转到秒', '3.000');
   assert.equal(await events(), '185');
   assert.equal(await t(), '3000');
   assert.equal(await cut.count(), 0);
@@ -33,6 +39,17 @@ export async function checkAppearance(ctx) {
   assert.equal(await page.locator('.wire.carrying[data-link="R1-R4"]').count(), 1);
   assert.match(await address.innerText(), /10\.0\.14\.2/);
   await shotAt('campus-device');
+  await click('播放');
+  await seq.focus();
+  assert.equal(await ctx.btn('播放').isVisible(), true, '输入序号时暂停播放');
+  const before = await events();
+  await seq.fill('408');
+  await seq.press('Escape');
+  assert.equal(await events(), before);
+  await seq.fill('408');
+  await seq.press('Enter');
+  assert.equal(await t(), '6514');
+  assert.match(await address.innerText(), /10\.0\.12\.2/);
   await click('主路断开');
   assert.equal(await cut.count(), 1);
   await click('上一步 (←)');
