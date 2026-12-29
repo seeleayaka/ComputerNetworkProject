@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv/dist/2020.js';
 import standalone from 'ajv/dist/standalone/index.js';
@@ -28,11 +28,14 @@ const common = {
   bundle: true, format: 'iife', target: 'es2022', minify: true, legalComments: 'inline',
   logLevel: 'info', outdir: 'dist',
 };
+// A Windows checkout and a source archive may use different line endings.
+const readText = async file => (await readFile(file, 'utf8')).replace(/\r\n?/g, '\n');
+const asset = async file => writeFile('dist/' + file, await readText(file));
 await Promise.all([
   build({ ...common, entryPoints: ['src/app.js', 'src/studio.css'] }),
   build({ ...common, entryPoints: ['src/codemirror.js'], globalName: 'StudioPython' }),
-  copyFile('index.html', 'dist/index.html'),
-  copyFile('mark.svg', 'dist/mark.svg'),
+  asset('index.html'),
+  asset('mark.svg'),
 ]);
 
 // Keep dependency notices in the offline bundle, including transitive modules.
@@ -42,7 +45,7 @@ for (const [dir, entry] of Object.entries(packages)) {
   if (!dir || dir.startsWith('node_modules/@esbuild/') || /\/(esbuild|playwright-core)$/.test(dir)) continue;
   const name = dir.slice('node_modules/'.length);
   const path = name === 'jsonc-parser' ? 'LICENSE.md' : name === 'require-from-string' ? 'license' : 'LICENSE';
-  const license = await readFile(dir + '/' + path, 'utf8');
+  const license = await readText(dir + '/' + path);
   notices.push('## ' + name + ' ' + entry.version, license.trim());
 }
 await writeFile('dist/THIRD_PARTY.md', notices.join('\n\n') + '\n');
