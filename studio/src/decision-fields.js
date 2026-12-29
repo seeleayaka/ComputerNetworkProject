@@ -41,13 +41,21 @@ function display(field, value) {
 
 const fieldNames = {
   name: '域名', answer_ip: '应答地址', txid: '事务 ID', local_ip: '本机地址', sender_ip: '发送方地址', sender_mac: '发送方 MAC', target_ip: '查询目标',
-  src_ip: '源地址', dst_ip: '目的地址', ingress: '入端口', egress: '出端口', ports: '可用端口',
+  src_ip: '源 IP', dst_ip: '目的 IP', ingress: '入端口', egress: '出端口', ports: '可用端口',
   mtu: '出口 MTU', now_ms: '调用时刻', original: '原报字节', raw: '输入字节', payload: '载荷',
   frame: '帧信息', header: 'IPv4 首部', pieces: '已收分片', fdb: 'MAC 地址表', route: '选定路由',
   routes: '可通告路由', entry: '通告条目', current: '当前路由', neighbor_ip: '邻居地址',
   type: '类型', code: '代码', prefix: '前缀', port: '端口', direct: '直连', via: '下一跳',
   len: '总长', ident: '标识', protocol: '协议号', offset: '偏移', checksum: '校验和', ttl: 'TTL', mf: 'MF', df: 'DF',
 };
+function inputLabel(name, parent) {
+  // The same keys describe Ethernet addresses on a frame and IPs in a
+  // datagram header (also inside a reassembly snapshot).
+  if (parent === 'header' && name === 'src') return '源 IP';
+  if (parent === 'header' && name === 'dst') return '目的 IP';
+  return fieldNames[name] || fieldInfo[name]?.label || name;
+}
+
 function inputValue(key, value, depth = 0) {
   if (value === null || value === undefined || typeof value === 'boolean') return display(key, value);
   if (typeof value === 'string' && ['payload', 'raw', 'original'].includes(key)) return octets(value, '');
@@ -60,7 +68,7 @@ function inputValue(key, value, depth = 0) {
   if (typeof value === 'object') {
     if (depth >= 3) return JSON.stringify(value);
     return html`<div class="call-struct">${Object.entries(value).map(([name, val]) =>
-      html`<span><small>${fieldNames[name] || fieldInfo[name]?.label || name}</small> ${inputValue(name, val, depth + 1)}</span>`)}</div>`;
+      html`<span><small>${inputLabel(name, key)}</small> ${inputValue(name, val, depth + 1)}</span>`)}</div>`;
   }
   if (key === 'ether_type' && Number.isInteger(value)) return display(key, value);
   if (key === 'mtu') return value + ' B';
@@ -71,7 +79,7 @@ function inputValue(key, value, depth = 0) {
 export function inputRows(inputs) {
   if (!inputs) return html`<p class="muted">未采集输入。请在“时序”开启记录后重新运行。</p>`;
   return html`<div class="call-fields">${Object.entries(inputs).map(([k, value]) =>
-    kv(fieldNames[k] || fieldInfo[k]?.label || k, html`<span data-input=${k}>${inputValue(k, value)}</span>`))}</div>`;
+    kv(inputLabel(k), html`<span data-input=${k}>${inputValue(k, value)}</span>`))}</div>`;
 }
 
 export function outputRows(fields, result) {

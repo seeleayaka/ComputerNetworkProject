@@ -41,6 +41,15 @@ export async function peerSuite(ctx, { until, starts }) {
       await step(rows.length - 1);
       assert.ok((await page.locator('.step-result').innerText()).includes(title));
       const last = rows.at(-1);
+      if (last.protocol === 'ipv4') {
+        const header = await page.locator('.step-result [data-input=header]').innerText();
+        assert.match(header,/源 IP\s+192\.0\.2\.1/);
+        assert.match(header,/目的 IP\s+198\.51\.100\.2/);
+        assert.doesNotMatch(header,/MAC/);
+      }
+      if (last.protocol === 'ethernet') {
+        assert.match(await page.locator('.step-result .output-rows').innerText(), /源 MAC.*目的 MAC/s);
+      }
       for (const field of ['input','result']) assert.deepEqual(
         JSON.parse(await page.locator('[data-actual-' + field + ']').textContent()),
         field === 'input' ? last.inputs : last.result);

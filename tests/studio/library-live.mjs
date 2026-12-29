@@ -339,6 +339,9 @@ export async function librarySuite(ctx, live) {
     assert.ok(expectedReason.trim() && reason.trim());
     assert.deepEqual(returned, output, c.protocol + '.' + c.callback);
     if (c.protocol === 'ipv4' && c.role === 'forward') {
+      const header = await page.locator('.trial-result [data-input=header]').textContent();
+      assert.match(header, /源 IP.*目的 IP/s);
+      assert.doesNotMatch(header, /MAC/);
       await page.mouse.move(0, 0);
       await shot('lab-ipv4');
       evidence['lab-ipv4'] = { runId: requests(ctx).at(-1).runId, callback: c.callback, action: actual.result.action };

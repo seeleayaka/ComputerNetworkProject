@@ -50,6 +50,12 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
     const event = data.events.find(e => e.data.builtin && e.data.protocol === protocol);
     await observe(key, event);
     assert.match(await detail.innerText(), /内置处理/);
+    if (protocol === 'ipv4') {
+      const header = await detail.locator('[data-input=header]').innerText();
+      assert.match(header,/源 IP.*目的 IP/s);
+      assert.doesNotMatch(header,/MAC/);
+    }
+    if (protocol === 'ethernet') assert.match(await detail.locator('.call-fields').innerText(),/源 MAC.*目的 MAC/s);
     assert.equal(await detail.locator('[data-input]').count(), Object.keys(event.data.inputs).length);
     assert.equal(await detail.locator('.capture-tools button').count(), 0);
   }
