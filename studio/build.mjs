@@ -1,0 +1,36 @@
+import { build } from 'esbuild';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import Ajv from 'ajv/dist/2020.js';
+import standalone from 'ajv/dist/standalone/index.js';
+
+process.chdir(fileURLToPath(new URL('.', import.meta.url)));
+await Promise.all(['build', 'dist'].map(dir => mkdir(dir, { recursive: true })));
+
+// Precompile the shared v1 schemas so the browser does not need eval or a CDN.
+for (const name of ['project', 'message']) {
+  const raw = await readFile(`../contracts/v1/${name}.schema.json`, 'utf8');
+  const schema = JSON.parse(raw, (key, value) => {
+    // Ajv derives the mapping from literal tags, rather than OpenAPI's mapping table.
+    if (key === 'discriminator') return { propertyName: value.propertyName };
+    return value;
+  });
+  const ajv = new Ajv({
+    discriminator: true, strictTypes: false, ownProperties: true,
+    code: { source: true }, inlineRefs: false,
+  });
+  const check = ajv.compile(schema);
+  await writeFile(`build/${name}.cjs`, standalone(ajv, check));
+}
+
+const common = {
+  absWorkingDir: process.cwd(),
+  bundle: true, format: 'iife', target: 'es2022', minify: true, legalComments: 'inline',
+  logLevel: 'info', outdir: 'dist',
+};
+await Promise.all([
+  build({ ...common, entryPoints: ['src/app.js', 'src/studio.css'] }),
+  build({ ...common, entryPoints: ['src/codemirror.js'], globalName: 'StudioPython' }),
+  copyFile('index.html', 'dist/index.html'),
+  copyFile('mark.svg', 'dist/mark.svg'),
+]);

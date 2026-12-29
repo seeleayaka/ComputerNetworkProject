@@ -1,0 +1,168 @@
+import { bytes, checkDraft, checkMessage, envelope, Issue, limits, parseJSON } from './contract.js';
+import { problems } from './project.js';
+import { Replay } from './replay.js';
+
+export const SERVICE = 'http://127.0.0.1:8792';
+
+async function request(url, init, fetcher = fetch) {
+  const response = await fetcher(url, {
+    mode: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(6000), ...init,
+  });
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new Issue(detail?.message || (typeof detail === 'string' ? detail : '本机服务暂不可用'),
+      detail?.path || '', detail?.nodeId);
+  }
+  return response;
+}
+
+export async function previewPlan(project) {
+  const response = await request('/api/v1/plan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(project),
+  });
+  return response.json();
+}
+
+export async function scenarioList() {
+  const data = await (await request('/api/v1/scenarios')).json();
+  if (data.v !== 1 || !Array.isArray(data.scenarios)) throw new Issue('场景列表版本不兼容');
+  return data.scenarios.filter(item => typeof item?.file === 'string' && typeof item.url === 'string');
+}
+
+export async function readScenario(url) {
+  const path = new URL(url, SERVICE);
+  if (path.origin !== SERVICE || !path.pathname.startsWith('/api/v1/scenarios/')) throw new Issue('场景地址无效');
+  const response = await request(path.pathname);
+  return checkDraft(parseJSON(await response.text()));
+}
+
+export class Session {
+  constructor(notify, fetcher = fetch, open = url => new WebSocket(url)) {
+    this.notify = notify;
+    this.fetch = fetcher;
+    this.open = open;
+    this.generation = 0;
+    this.budget = limits;
+    this.status = 'offline';
+    this.active = null;
+    this.build = '';
+  }
+
+  async connect() {
+    if (this.status !== 'offline') return;
+    const generation = ++this.generation;
+    const present = () => this.generation === generation;
+    this.status = 'connecting';
+    this.notify('connecting');
+    const get = async name => (await request('/api/v1/' + name, {}, this.fetch)).json();
+    try {
+      const [health, catalog] = await Promise.all([get('health'), get('catalog')]);
+      if (health.v !== 1 || !['ready', 'busy'].includes(health.status)) throw new Issue('本机服务版本不兼容');
+      this.catalog = catalog;
+      const { token } = await get('session');
+      if (!present()) return;
+      if (!token || typeof token !== 'string') throw new Issue('本机会话未就绪');
+      const socket = this.socket = this.open('ws://127.0.0.1:8792/api/v1/ws');
+      this.timer = setTimeout(() => this.disconnect('本机服务握手超时'), 6000);
+      socket.onopen = () => {
+        if (present()) this.send(envelope('session.open', null, { token }));
+      };
+      socket.onclose = socket.onerror = () => { if (present()) this.disconnect('本机服务已断开'); };
+      socket.onmessage = event => {
+        if (!present()) return;
+        try {
+          if (typeof event.data !== 'string') throw new Issue('需要文本消息');
+          this.receive(parseJSON(event.data, this.budget.maxResultBytes));
+        } catch (error) {
+          this.disconnect(error.message);
+        }
+      };
+    } catch (error) {
+      if (present()) this.disconnect(error instanceof Issue ? error.message : '未连接本机服务');
+    }
+  }
+
+  disconnect(message) {
+    const active = this.active;
+    this.generation++;
+    clearTimeout(this.timer);
+    this.status = 'offline';
+    this.active = null;
+    this.socket?.close();
+    this.socket = null;
+    this.notify('offline', { message: active ? '本轮状态未知 · ' + message : message, active });
+  }
+
+  send(message) {
+    try {
+      this.socket.send(JSON.stringify(message));
+    } catch {
+      this.disconnect('消息未能发出');
+    }
+  }
+
+  start(project, trusted) {
+    if (this.status !== 'ready' || this.active) throw new Issue('本机服务未就绪或已有运行中的实验');
+    if (trusted !== true) throw new Issue('请先审阅并信任本轮源码');
+    checkDraft(project);
+    const [issue] = problems(project, this.budget);
+    if (issue) throw issue;
+    const runId = crypto.randomUUID();
+    const frozen = structuredClone(project);
+    const frame = envelope('run.start', runId, { project: frozen, trusted: true });
+    if (bytes(JSON.stringify(frame)) > this.budget.maxInputBytes) throw new Issue('提交消息超过服务上限');
+    this.active = { runId, project: frozen, phase: 'waiting', warnings: [] };
+    this.timer = setTimeout(() => this.disconnect('响应超时，请重新连接'), this.budget.timeoutMs + 12000);
+    this.send(frame);
+    if (this.active) this.notify('waiting');
+  }
+
+  cancel() {
+    if (!this.active || this.active.phase === 'cancelling') return;
+    this.active.phase = 'cancelling';
+    this.send(envelope('run.cancel', this.active.runId, {}));
+    if (this.active) this.notify('cancelling');
+  }
+
+  receive(msg) {
+    if (this.status === 'connecting') {
+      checkMessage(msg);
+      if (msg.type !== 'session.ready') throw new Issue('会话握手失败');
+      clearTimeout(this.timer);
+      this.status = 'ready';
+      this.build = msg.payload.build;
+      this.budget = msg.payload.limits;
+      this.notify('ready');
+      return;
+    }
+    const active = this.active;
+    if (!active || msg?.runId !== active.runId) return;
+    if (msg.type === 'run.accepted') {
+      checkMessage(msg);
+      if (active.phase === 'waiting') active.phase = 'computing';
+      active.warnings = msg.payload.warnings;
+      this.notify(active.phase);
+      return;
+    }
+    if (!['run.completed', 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
+    let replay;
+    try {
+      if (msg.type === 'run.completed') {
+        replay = new Replay(active.project, msg);
+        if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
+      } else {
+        checkMessage(msg);
+      }
+    } catch (error) {
+      clearTimeout(this.timer);
+      this.active = null;
+      this.notify('error', { error, active });
+      return;
+    }
+    clearTimeout(this.timer);
+    this.active = null;
+    if (replay) this.notify('completed', { replay });
+    else if (msg.type === 'run.error') this.notify('error', { error: msg.payload, active });
+    else this.notify('cancelled');
+  }
+}

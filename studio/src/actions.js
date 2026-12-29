@@ -1,0 +1,194 @@
+import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
+import { presets, byId, bound } from './project.js';
+import { Issue, checkDraft, parseJSON, limits } from './contract.js';
+import { review, editCode } from './editor.js';
+import { miniGraph } from './canvas.js';
+import { previewPlan, scenarioList, readScenario } from './transport.js';
+import { packetsCSV } from './report.js';
+import { Replay } from './replay.js';
+import synthetic from '../../contracts/v1/examples/run.completed.json' with { type: 'json' };
+
+const names = {
+  lan3: '三主机交换', direct: '双网段直连', campus: '校园网改道',
+  'campus-reject': '校园网 · 拒绝备用', 'lan3-flood': '三主机 · 始终泛洪',
+};
+
+export async function examples(ui) {
+  ui.pause();
+  let files = [], message = '';
+  if (ui.online && ui.session.build !== 'd1-synthetic') {
+    try { files = await scenarioList(); } catch { message = '暂时无法读取场景目录，仍可使用本地预设。'; }
+  }
+  const select = await showDialog('选择实验场景', done => html`<p class="muted">载入后可修改设备、连线和程序。所有场景均需主动运行。</p>
+    ${files.length ? html`<h3>本机服务 · ${files.length} 个工程</h3>
+      <div class="scenario-list">${files.map(file => html`<button @click=${() => done({ file })}>
+        ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file}
+        <small>${file.file}</small></span>${icon('ChevronRight')}</button>`)}</div>` : nothing}
+    <h3>离线预设</h3>
+    <div class="scenes">${Object.entries(presets).map(([id, p]) => html`<button @click=${() => done({ id })}>
+      ${miniGraph(p)}<strong>${names[id]}</strong><small>${id} · ${p.nodes.length} 台设备</small></button>`)}
+    </div>
+    <p class="muted">${message || 'D1 样例服务仅支持三主机原始预设与约定错误样例。'}</p>`,
+  (done, back) => html`<button class="push" @click=${() => done({ sample: true })}>${icon('History')}D1 教学回放 · 合成</button>
+    <button @click=${back}>取消</button>`, 'wide');
+  if (!select) return;
+  if (select.sample) return ui.sample();
+  try {
+    const project = select.file ? await readScenario(select.file.url) : presets[select.id];
+    const id = select.file ? select.file.file.replace(/\.project\.json$/, '') : select.id;
+    await load(ui, project, names[id] || id, !!select.file);
+  } catch (err) {
+    toast('未载入场景，已保留草稿 · ' + err.message, true);
+  }
+}
+
+export async function load(ui, p, name, importing, message = null) {
+  checkDraft(p);
+  const replay = message ? new Replay(p, message) : null;
+  if (ui.session.active) return toast('请等待本轮结束或先取消', true);
+  if (ui.draft.dirty && !await confirmAction('替换未保存的草稿？', '未保存的修改将丢失。可先取消并保存工程。', '替换草稿', true)) return;
+  const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
+  if (!choice) return;
+  ui.pause();
+  ui.draft.reset(p);
+  ui.draft.trusted = choice === 'trust';
+  ui.name = name;
+  ui.run = replay;
+  ui.old = false;
+  ui.failure = null;
+  ui.plan = null;
+  ui.tool = 'pick';
+  ui.wire = null;
+  ui.drag = null;
+  ui.logs = true;
+  ui.panel = '';
+  ui.left = 'devices';
+  ui.view = 'topology';
+  ui.selected = [];
+  ui.link = null;
+  ui.port = '';
+  ui.logScroll = ui.fragment = 0;
+  ui.filter = { node: '', trace: '', kind: '' };
+  ui.changed();
+  ui.fit();
+  if (replay) toast(replay.result.build === 'd1-synthetic' ? 'D1 合成回放，仅用于教学' : '已打开回放，未执行 Python');
+}
+
+export async function importFile(ui, file) {
+  if (!file) return;
+  ui.pause();
+  try {
+    const max = limits.maxResultBytes + limits.maxInputBytes + 4096;
+    if (file.size > max) throw new Issue('文件过大');
+    const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
+    const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
+    if (input.format === 'python-lab-replay' && input.version === 1) {
+      await load(ui, input.project, name, true, input.message);
+    } else if (input.type === 'run.completed') {
+      await load(ui, ui.draft.data, name, true, input);
+    } else {
+      await load(ui, input, name, true);
+    }
+  } catch (e) {
+    ui.error(e);
+  }
+}
+
+export const sample = ui => load(ui, presets.lan3, '三主机 · 教学回放', false, synthetic);
+export function save(ui) {
+  try {
+    checkDraft(ui.draft.data);
+    download(ui.name + '.project.json', ui.draft.data);
+    ui.draft.saved = JSON.stringify(ui.draft.data);
+    ui.draft.update();
+    ui.draw();
+    toast('已导出工程，包括布局、参数和 Python 版本');
+  } catch (err) { ui.error(err); }
+}
+
+export function exportsDialog(ui) {
+  ui.pause();
+  const run = ui.run;
+  if (!run) return;
+  const name = ui.name + '-' + run.runId;
+  const options = [
+    ['工程与回放', '可重新导入，含本轮源码、版本和完整事件', 'replay.json',
+      { format: 'python-lab-replay', version: 1, project: run.project, message: run.message }],
+    ['本轮输入', '运行时冻结的 v1 工程', 'project.json', run.project],
+    ['原始事件', '供 python -m netsim report 或 compare 复核', 'result.json', run.message],
+    ['逐包 CSV', '每个原报一行，时间单位为 ms', 'packets.csv', '\uFEFF' + packetsCSV(run.result)],
+  ];
+  return showDialog('导出整轮记录', done => html`<p class="mono">${run.runId}</p>
+    <p class="muted">${run.result.build} · 包含终点数据，与当前游标无关。</p>
+    <div class="scenario-list">${options.map(([title, hint, ext, body]) => html`<button @click=${() => {
+      download(name + '.' + ext, body, ext.endsWith('csv') ? 'text/csv' : 'application/json');
+      done();
+    }}>${icon('Download')}<span>${title}<small>${hint}</small></span></button>`)}</div>`);
+}
+
+export function locate(ui, error) {
+  ui.showDraft();
+  const [, group, index, child, portIndex] = (error.path || '').split('/');
+  const p = ui.draft.data;
+  const node = byId(p.nodes, error.nodeId) || (group === 'nodes' ? p.nodes[+index] : null);
+  if (node) {
+    ui.select(node.id);
+    if (child === 'ports') ui.port = node.ports[+portIndex]?.id ?? '';
+    if (error.programId && error.programId === bound(p, node)?.id) editCode(ui, node.id, false, error);
+  } else if (group === 'links' && p.links[+index]) ui.selectLink(p.links[+index].id);
+  else {
+    ui.left = group === 'flows' ? 'flows' : ['settings', 'actions'].includes(group) ? 'clock' : 'devices';
+    ui.setPanel('left');
+  }
+  ui.draw();
+}
+
+export async function check(ui) {
+  ui.pause();
+  if (ui.errors.length) {
+    const issue = await showDialog('工程检查 · ' + ui.errors.length + ' 项待修正', done => html`
+      <div class="scenario-list">${ui.errors.map(e => html`<button @click=${() => done(e)}>
+        ${icon('CircleAlert')}<span>${e.message}<small>${e.path}</small></span>${icon('ChevronRight')}</button>`)}</div>`);
+    if (issue) locate(ui, issue);
+    return;
+  }
+  if (!ui.online || ui.session.build === 'd1-synthetic') {
+    return detail('本地检查通过', '已检查 v1 结构、预算、绑定与接线。完整地址装配需要连接支持预检的本机服务。此次未执行 Python。');
+  }
+  const key = ui.draft.key;
+  try {
+    const plan = await previewPlan(ui.draft.data);
+    if (key !== ui.draft.key) return toast('工程已修改，请重新检查');
+    ui.plan = plan;
+    ui.draw();
+    const ports = Object.entries(plan.nodes).flatMap(([id, n]) => Object.entries(n.ports).map(([port, d]) =>
+      [id, port, d.ip == null ? null : d.ip + '/' + d.bits, d.mac, d.gateway, d.mtu, d.linkId, d.up ? '通' : '断']));
+    return detail('工程预检通过', html`<p>${Object.keys(plan.nodes).length} 台设备 · ${Object.keys(plan.links).length} 条链路 ·
+      ${plan.packets.length} 份原报 · 观察到至少 ${plan.minEndMs} ms</p>
+      <p class="muted">以下是零点前的装配结果。预检未执行程序，未改动工程。</p>
+      ${plan.warnings.map(w => html`<p class="warning">${w}</p>`)}
+      ${table(['设备', '端口', 'IPv4', 'MAC', '网关', 'MTU', '链路', '状态'], ports)}
+      ${plan.changes.length ? table(['时刻 ms', '链路', '状态', '代际'],
+        plan.changes.map(a => [a.tMs, a.linkId, a.up ? '接通' : '断开', a.epoch])) : nothing}`, 'wide');
+  } catch (e) { if (key === ui.draft.key) ui.error(e); }
+}
+
+export function help(ui) {
+  ui.pause();
+  return detail('操作指南', html`<div class="tips">
+    <h3>一台电脑，一次计算</h3>
+    <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
+    <p>在“发包”设置 UDP 流，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
+    <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
+    <h3>追踪原报</h3>
+    <p>计算完成后用左右键逐条移动，或拖动到某毫秒的最后一条事件。事件序号栏可直接跳转。下方筛选只改变列表。</p>
+    <p>打开协议详情，选择 SPLIT 查看偏移和校验和。可指定下一轮丢片，重跑后核对 WIRE_DROP 和重组超时。局部丢弃和最终判失时刻不同。</p>
+    <p>固定基线后只改一个参数再运行。“实验对比”按流和原报序号对齐，显示两轮完整结果。回放或对比不会重新执行 Python。</p>
+    <h3>快捷键</h3>
+    ${table(['按键', '操作'], [['V / C / F', '选择 / 接线 / 适应画布'], ['Delete / Esc', '删除所选 / 取消操作'],
+      ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存工程'], ['空格 / ← / →', '播放暂停 / 前后单步']])}
+    <h3>本机连接</h3><p>${ui.online ? ui.session.build : '当前离线，可编辑、保存和查看教学回放。'}</p>
+    <p class="muted">完整计算需集成 A、C，在集成目录启动已审核的本机服务，通过 http://127.0.0.1:8792/ 访问。</p>
+    <pre>python -m netsim serve --trusted-local --stack protocols</pre>
+  </div>`, 'wide');
+}

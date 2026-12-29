@@ -1,0 +1,286 @@
+import { checkDraft, checkMessage, Issue } from './contract.js';
+import { byId, ends, same, keyOf, problems } from './project.js';
+
+export function upperBound(items, tMs) {
+  let a = 0, b = items.length;
+  while (a < b) {
+    const mid = (a + b) >>> 1;
+    if (items[mid].tMs <= tMs) a = mid + 1;
+    else b = mid;
+  }
+  return a;
+}
+
+function requireAt(condition, message, e) {
+  if (!condition) throw new Issue(e ? `事件 #${e.seq} · ${message}` : message);
+}
+
+function assertKeys(dict, items, label) {
+  requireAt(Object.keys(dict).length === items.length && items.every(x => Object.hasOwn(dict, x.id)),
+    `${label}与提交工程不符`);
+}
+
+function checkTables(node, key, rows, e) {
+  if (key === 'reassembly') {
+    for (const row of rows) requireAt(row.ranges.every(([a, b]) => a < b), '重组范围无效', e);
+  } else {
+    for (const row of rows) requireAt(Object.hasOwn(node.ports, row.portId), '表项端口不存在', e);
+  }
+}
+
+// A complete schema check precedes this pass. Only existing, whitelisted
+// pointers can be replaced. Validation finishes before a run is published.
+function verify(project, result) {
+  const { initial, events, endMs, metrics } = result;
+  assertKeys(initial.nodes, project.nodes, '设备');
+  assertKeys(initial.links, project.links, '链路');
+  const states = structuredClone(initial.links);
+  const links = new Map(project.links.map(l => [l.id, l]));
+  const nodes = new Map(project.nodes.map(n => [n.id, n]));
+  const frames = new Map(), busy = new Map(), sends = new Map(), done = new Map();
+  const traces = new Map();
+  for (const n of project.nodes) {
+    const node = initial.nodes[n.id];
+    assertKeys(node.ports, n.ports, n.id + ' 的端口');
+    for (const port of n.ports) {
+      const resolved = node.ports[port.id];
+      requireAt(['medium', 'mtu', 'ip', 'mac', 'bits', 'gateway'].every(key =>
+        port[key] == null || String(resolved[key]).toLowerCase() === String(port[key]).toLowerCase()),
+      `${n.id} · ${port.id} 配置不符`);
+    }
+    for (const table of ['fdb', 'arp', 'routes', 'reassembly']) checkTables(node, table, node[table]);
+  }
+  for (const link of project.links) {
+    for (const end of ends(link)) {
+      requireAt(initial.nodes[end.nodeId].ports[end.portId].up === states[link.id].up, '初态链路与端口不符');
+    }
+  }
+
+  const plan = project.flows.flatMap(flow => Array.from({ length: flow.count }, (_, index) =>
+    ({ flow, ordinal: index + 1, tMs: flow.startMs + index * flow.intervalMs })))
+    .sort((a, b) => a.tMs - b.tMs || (a.flow.id < b.flow.id ? -1 : a.flow.id > b.flow.id ? 1 : 0));
+  let last = 0, fragments = 0, delivered = 0;
+  for (const [index, e] of events.entries()) {
+    const { kind, seq, tMs, data: d, nodeId, portId, traceId: trace, parentSeq } = e;
+    const expect = (ok, message) => requireAt(ok, message, e);
+    expect(seq === index + 1 && last <= tMs && tMs <= endMs, '事件序号或时间无效');
+    last = tMs;
+    expect(parentSeq === null || parentSeq < seq, '原因不是更早的事件');
+    const node = nodes.get(nodeId);
+    const hasPort = id => !!node && Object.hasOwn(initial.nodes[nodeId].ports, id);
+    expect(nodeId === null || node, '引用了未知设备');
+    expect(portId === null || hasPort(portId), '引用了未知端口');
+    const patch = d.patch ?? [];
+    if (kind !== 'LINK') {
+      for (const { path, value } of patch) {
+        const [, group, key, field] = path.split('/');
+        expect(node && group === 'nodes' && key === nodeId &&
+          ['arp', 'routes', 'fdb', 'reassembly'].includes(field), '无效的协议表补丁 ' + path);
+        checkTables(initial.nodes[key], field, value, e);
+      }
+    }
+    if (kind === 'LINK') {
+      const link = links.get(d.linkId);
+      const state = states[d.linkId];
+      expect(link && d.epoch === state.epoch + 1 && state.up !== d.up, '链路或代际无效');
+      const updates = new Map(patch.map(item => [item.path, item.value]));
+      expect(patch.length === 4 && updates.get(`/links/${link.id}/up`) === d.up &&
+        updates.get(`/links/${link.id}/epoch`) === d.epoch && ends(link).every(end =>
+          updates.get(`/nodes/${end.nodeId}/ports/${end.portId}/up`) === d.up), '链路补丁不完整');
+      states[d.linkId] = { epoch: d.epoch, up: d.up };
+    } else if (['TX', 'RX', 'WIRE_DROP'].includes(kind)) {
+      const link = links.get(d.linkId);
+      const state = states[d.linkId];
+      expect(link && !same(d.from, d.to) &&
+        [d.from, d.to].every(end => ends(link).some(item => same(item, end)) &&
+          initial.nodes[end.nodeId].ports[end.portId].medium === d.medium), '帧端点或介质不符');
+      expect(d.epoch <= state.epoch && (kind === 'WIRE_DROP' || (state.up && d.epoch === state.epoch)), '链路断开或帧已过期');
+      const actor = { nodeId, portId };
+      const tx = frames.get(d.frameId);
+      if (kind === 'TX') {
+        const key = [link.id, d.epoch, nodeId].join('/');
+        expect(same(actor, d.from) && !frames.has(d.frameId) && d.frameHex.length === 2 * d.frameBytes &&
+          d.arrivalMs === tMs + d.txMs + d.delayMs && (busy.get(key) ?? 0) <= tMs, '发送帧或发送时间无效');
+        busy.set(key, tMs + d.txMs);
+        frames.set(d.frameId, e);
+      } else {
+        if (tx) {
+          expect(parentSeq === tx.seq && tx.traceId === trace && tx.data.arrivalMs === tMs &&
+            same(actor, d.to) && same(tx.data.from, d.from) && same(tx.data.to, d.to) &&
+            ['medium', 'linkId', 'epoch', 'frameBytes'].every(k => tx.data[k] === d[k]), '收帧与发送记录不符');
+        } else {
+          expect(kind === 'WIRE_DROP' && !frames.has(d.frameId) && d.reason !== 'injected' &&
+            (same(actor, d.from) || same(actor, d.to)), '帧未发送或已处理');
+        }
+        frames.set(d.frameId, null);
+      }
+    } else if (kind === 'SEND') {
+      const entry = plan[sends.size];
+      expect(!sends.has(trace) && d.packetId === sends.size + 1 && entry?.flow.id === d.flowId &&
+        entry.ordinal === d.ordinal && entry.tMs === tMs && entry.flow.source === nodeId &&
+        ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与发包计划不符');
+      sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
+    } else if (kind === 'SWITCH') {
+      expect(node?.bindings.bridge === d.programId && [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
+    } else if (kind === 'RIP_RX') {
+      expect(node && d.entries.every(entry => entry.programId === node.bindings.rip), 'RIP 程序与绑定不符');
+    } else if (kind === 'ROUTE') {
+      expect((d.causeSeq === null || d.causeSeq < seq) &&
+        [d.before, d.after].every(row => !row || hasPort(row.portId)), '路由原因或端口无效');
+    } else if (kind === 'SPLIT' || kind === 'FORWARD') {
+      expect(hasPort(d.egress) && hasPort(d.ingress), '转发端口不存在');
+      if (kind === 'SPLIT') {
+        expect(sends.has(trace) && d.headersOut.length > 1, '分片缺少原报或输出');
+        sends.get(trace).fragments += d.headersOut.length;
+        fragments += d.headersOut.length;
+      }
+    } else if (kind === 'REASSEMBLED') {
+      const related = d.relatedSeq ?? [];
+      expect(sends.has(trace) && new Set(related).size === related.length &&
+        related.every(id => id < seq && events[id - 1].traceId === trace && events[id - 1].nodeId === nodeId),
+      '重组事件归属无效');
+    } else if (kind === 'DELIVER' || kind === 'LOST') {
+      const sent = sends.get(trace);
+      expect(sent && !done.has(trace), '原报不存在或重复终结');
+      if (kind === 'DELIVER') {
+        expect(sent.target === nodeId && sent.event.data.dst === d.dst && sent.event.data.ipBytes === d.ipBytes, '交付目标或长度不符');
+        delivered++;
+      }
+      done.set(trace, e);
+    }
+    if (!traces.has(trace)) traces.set(trace, []);
+    traces.get(trace).push(e);
+  }
+  for (const tx of frames.values()) if (tx) requireAt(tx.data.arrivalMs > endMs, '到期帧未处理', tx);
+  requireAt(sends.size === plan.length && sends.size === done.size && sends.size === metrics.sent &&
+    metrics.packets.length === sends.size && metrics.delivered === delivered &&
+    metrics.lost === sends.size - delivered && metrics.fragments === fragments, '整轮统计与事件不一致');
+  let i = 0;
+  for (const [trace, { event, fragments: count }] of sends) {
+    const p = metrics.packets[i++], terminal = done.get(trace);
+    requireAt(p.traceId === trace && p.flowId === event.data.flowId && p.ordinal === event.data.ordinal &&
+      p.sentMs === event.tMs && p.doneMs === terminal.tMs && p.fragments === count &&
+      p.status === (terminal.kind === 'LOST' ? 'lost' : 'delivered') &&
+      p.reason === (terminal.data.reason ?? null) && p.path[0] === event.nodeId &&
+      p.path.every(id => nodes.has(id)) && (p.status !== 'delivered' || p.path.at(-1) === terminal.nodeId),
+    '逐包统计与事件不一致', event);
+  }
+  return traces;
+}
+
+function start(initial) {
+  return { ...structuredClone(initial), seq: 0, tMs: 0, flights: new Map(), packets: new Map(),
+    counts: { sent: 0, delivered: 0, lost: 0, pending: 0, fragments: 0 } };
+}
+
+// Tables and event objects are immutable. Copy the mutable containers only.
+function copy(s) {
+  return {
+    ...s, counts: { ...s.counts }, flights: new Map(s.flights), packets: new Map(s.packets),
+    nodes: { ...s.nodes }, links: { ...s.links },
+  };
+}
+
+function apply(s, e) {
+  const { data: d, kind, traceId, tMs, seq } = e;
+  s.seq = seq;
+  s.tMs = tMs;
+  for (const { path, value } of d.patch ?? []) {
+    const [, group, id, key, portId] = path.split('/');
+    const prev = s[group][id];
+    if (key === 'ports') {
+      const ports = { ...prev.ports, [portId]: { ...prev.ports[portId], up: value } };
+      s.nodes[id] = { ...prev, ports };
+    } else {
+      s[group][id] = { ...prev, [key]: value };
+    }
+  }
+  if (kind === 'TX') s.flights.set(d.frameId, e);
+  if (kind === 'RX' || kind === 'WIRE_DROP') s.flights.delete(d.frameId);
+  if (kind === 'LINK') {
+    for (const [id, tx] of s.flights) {
+      if (tx.data.linkId === d.linkId && tx.data.epoch < d.epoch) s.flights.delete(id);
+    }
+  }
+  const packet = s.packets.get(traceId);
+  if (kind === 'SEND') {
+    s.counts.sent++;
+    s.counts.pending++;
+    s.packets.set(traceId, { traceId, flowId: d.flowId, ordinal: d.ordinal, sentMs: tMs, seq,
+      doneMs: null, status: 'pending', reason: null, fragments: 0 });
+  } else if (kind === 'SPLIT') {
+    s.counts.fragments += d.headersOut.length;
+    s.packets.set(traceId, { ...packet, fragments: packet.fragments + d.headersOut.length });
+  } else if (kind === 'DELIVER' || kind === 'LOST') {
+    const status = kind === 'DELIVER' ? 'delivered' : 'lost';
+    s.counts.pending--;
+    s.counts[status]++;
+    s.packets.set(traceId, { ...packet, doneMs: tMs, status, reason: d.reason ?? null });
+  }
+}
+
+export class Replay {
+  constructor(project, message) {
+    checkDraft(project);
+    const [issue] = problems(project);
+    if (issue) throw issue;
+    checkMessage(message);
+    requireAt(message.type === 'run.completed', '需要已完成的 v1 回放');
+    this.project = structuredClone(project);
+    this.key = keyOf(project);
+    this.message = message;
+    this.runId = message.runId;
+    this.result = message.payload;
+    this.events = this.result.events;
+    this.traces = verify(this.project, this.result);
+    this.snapshots = new Map([[0, start(this.result.initial)]]);
+    this.state = copy(this.snapshots.get(0));
+  }
+
+  get current() { return this.events[this.state.seq - 1] ?? null; }
+  get atEnd() { return this.state.seq === this.events.length && this.state.tMs === this.result.endMs; }
+
+  seek(seq, time = null) {
+    const index = Math.max(0, Math.min(this.events.length, Math.floor(seq)));
+    let base = this.state;
+    if (base.seq > index || index - base.seq > 256) {
+      let point = index - index % 256;
+      while (!this.snapshots.has(point)) point -= 256;
+      if (base.seq > index || base.seq < point) base = this.snapshots.get(point);
+    }
+    const state = copy(base);
+    for (let i = state.seq; i < index; i++) {
+      apply(state, this.events[i]);
+      if (state.seq % 256 === 0 && state.flights.size < 512 && !this.snapshots.has(state.seq)) {
+        this.snapshots.set(state.seq, copy(state));
+      }
+    }
+    state.tMs = time ?? this.events[index - 1]?.tMs ?? 0;
+    this.state = state;
+    return state;
+  }
+
+  seekTime(time) {
+    const ms = Math.min(this.result.endMs, Math.max(0, Math.round(time)));
+    return this.seek(upperBound(this.events, ms), ms);
+  }
+
+  history(traceId) {
+    const list = this.traces.get(traceId) || [];
+    const visible = [];
+    for (const event of list) {
+      if (event.seq > this.state.seq) break;
+      visible.push(event);
+    }
+    return visible;
+  }
+
+  causes(event) {
+    const chain = [];
+    while (event?.parentSeq && event.seq <= this.state.seq) {
+      event = this.events[event.parentSeq - 1];
+      chain.push(event);
+    }
+    return chain;
+  }
+}
