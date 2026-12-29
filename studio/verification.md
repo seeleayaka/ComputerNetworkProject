@@ -1,5 +1,34 @@
 # 工作台操作图与复测记录
 
+## M16、M17 工程对照与回放核验
+
+2026-12-29 在 Windows x64 上按提交组合 A `552c2fb`、B `4cce656`、C `2435814`。使用 CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。[完整浏览器输出](evidence/m16-m17/browser.md)和[两端运行编号、逐包记录、前端文件摘要](evidence/m16-m17/results.json)对应本次组装。A 的自动清单不运行浏览器，浏览器检查另行执行。
+
+| 验证内容 | 实测结果 |
+| --- | --- |
+| 空白页、五种预设和示例回放 | A 的场景脚本在源码页、解压版页面分别通过。两主机无分片时不提供丢片操作。打开示例需主动选择，取消保留原稿。 |
+| 单变量编辑 | 5 类工程、10 对回放、10 次应用和撤销及自定义工程通过。另验多目标、未保存提示、回退、过期配置、320 px 窄屏和跨工程确认。 |
+| 实连 | 源码和解压版各执行 19 轮、核对 12 组。两端的整轮统计、事件数及所选原报一致，标准 15 轮的完整结果分别与 CLI 核对。另各跑 3 轮保护性测试。 |
+| 既有功能 | 前端 46 项，内核与协议 538 项及 66 个子测试通过。正常回放和逐包 CSV 25/25，角色和信任 4/4。源码与解压版共 14,942 条事件一致，另从 EXE 导出 25 份 CSV 逐字节核对。 |
+| X-01、X-02、X-06 | 旧定时动作没有自动绑定 L2。手动重选后判失，去掉动作后 284 ms 交付。换拓扑、移动节点、连续撤销、重做和导出旧轮名称一致。取消重开同一或其他录制时游标仍在第 16 条。 |
+| X-03、X-04、X-05 | 两端各预检 25 份回放、280 份原报。错误前缀、自动 IP、迟到响应及虚构路径均未覆盖有效结果。坏路径定位到 `/payload/metrics/packets/2/path/1`。对象键重排不报差异，真实静默决策仍定位在第 7 条。 |
+
+**自建双向工程**　[修改前](evidence/m16-m17/custom-before.project.json)和[修改后](evidence/m16-m17/custom-after.project.json)仅 `/flows/reply/ttl` 从 48 改至 1。正向 `request` 仍交付，反向 `reply` 由交付变为 `ttl_expired`。
+
+**扩展校园网**　[修改前](evidence/m16-m17/h2-before.project.json)和[修改后](evidence/m16-m17/h2-after.project.json)仅差 `/settings/dropOnce`。H2 到 PC-B 经 R2、R3、R4。R1–R4 断开前、期间、恢复后分别交付 10、12、8 份。选中分片事件后，在 R2 的 ppp23 出口丢弃第 11 份原报的第 2 片，只有这份原报重组超时。
+
+**复测**　在 A 端按 `docs/python-lab/studio.md` 用上述提交组装。进入生成的 `src` 执行下列命令。须已审阅本机程序并准备好 Python 环境、Edge 和前端依赖。若 8792 已占用，按照 [README](README.md#开发自测) 指定独立端口或使用已核验同版服务的 `--running` 选项。
+
+```powershell
+node tests/core/recheck_scenarios.mjs ..
+node tests/core/recheck_scenarios.mjs .. --page "../unpacked/NetworkLab-Integration/可直接运行程序/_internal/studio/dist/index.html"
+npm.cmd --prefix studio run test:browser
+node tests/studio/live.mjs --contrasts
+node tests/studio/live.mjs --guards
+```
+
+这里只记录 B 自测。其他浏览器内核、另一台电脑的断网启动和角色 X 的独立复验未纳入本次结果。
+
 ## 协议库与整网联调
 
 2026-12-29，A `9baed74`，B `2d6dc73`，C `2435814`。运行环境为 Windows x64、CPython 3.12.16、Node.js 22.15.0、Edge 159.0.4402.78。仅变更 `studio/` 和 `tests/studio/`。[截图索引、实际运行编号和五个原报](evidence/library.json)与 [A 的联调清单](evidence/library-manifest.json)分开保存。清单中 `browserStatus` 是 A 的自动脚本状态，浏览器操作由 B 另跑。
