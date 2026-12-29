@@ -75,7 +75,7 @@ function forward(ui, event) {
 function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
-    case 'PROTOCOL': return decisionDetail(ui, e);
+    case 'PROTOCOL_OFF': case 'PROTOCOL': return decisionDetail(ui, e);
     case 'TX': case 'RX': case 'WIRE_DROP': return frame(ui, e);
     case 'FORWARD': case 'SPLIT': return forward(ui, e);
     case 'SUBNET':

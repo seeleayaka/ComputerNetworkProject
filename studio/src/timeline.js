@@ -171,8 +171,9 @@ function player(ui, run, seq, time, end) {
 
 function dockTabs(ui, run) {
   const tabs = [['packet', '数据报'], ['device', '设备详情'], ['events', '事件记录']];
-  if (run.project.protocols) tabs.splice(1, 0, ['decision', '协议决策']);
-  return html`<div class="dock-bar ${run.project.protocols ? 'has-decisions' : ''}">
+  const showDecisions = run.project.protocols || run.result.deviceRoles || run.result.captureBuiltins;
+  if (showDecisions) tabs.splice(1, 0, ['decision', '协议决策']);
+  return html`<div class="dock-bar ${showDecisions ? 'has-decisions' : ''}">
     <nav class="tabs" aria-label="回放详情">
       ${tabs.map(([key, title]) =>
         html`<button aria-pressed=${ui.logs && ui.dock === key} @click=${() => ui.showDock(key)}>${title}</button>`)}

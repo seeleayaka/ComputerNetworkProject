@@ -1,5 +1,6 @@
 import materials from '../build/materials.json' with { type: 'json' };
 import { checkLibrary, Issue } from './contract.js';
+import { slotRole, sourceFor, supportsRole } from './roles.js';
 
 export const { catalog, cases, instruments, standard, programmable, direct, samples } = materials;
 export const titles = {
@@ -17,11 +18,10 @@ export const specFor = ({ protocol, role, callback }) =>
   catalog.protocols[protocol]?.[role]?.find(s => s.callback === callback);
 export const exampleFor = (protocol, role, callback) => cases.find(({ case: c }) =>
   c.protocol === protocol && c.role === role && c.callback === callback).case;
-export const slotRole = { bridge: 'forward', rip: 'receive' };
+export { slotRole };
 export const globalId = (p, slot) => selectedId(p.protocols, slot, slotRole[slot]);
 export function effectiveId(p, n, slot) {
-  const id = globalId(p, slot);
-  return id === undefined ? n?.bindings?.[slot] : id;
+  return sourceFor(p, n, slot, slotRole[slot]).id;
 }
 
 export function sameRoles(left = {}, right = {}) {
@@ -34,10 +34,10 @@ export function choose(p, protocol, role, id) {
   const lib = p.protocols ??= newLibrary();
   const roles = lib.roles[protocol] ??= {};
   if (protocol === 'arp') {
-    if (role === 'responder' && id !== undefined && !roles.initiator) {
+    if (role === 'responder' && id === null && !roles.initiator) {
       throw new Issue('请先为 ARP 发起端选择程序，再设置应答端', '/protocols/roles/arp/initiator');
     }
-    if (role === 'initiator' && id === undefined && Object.hasOwn(roles, 'responder')) {
+    if (role === 'initiator' && id === undefined && roles.responder === null) {
       throw new Issue('请先将应答端改回标准处理', '/protocols/roles/arp/responder');
     }
   }
@@ -126,19 +126,25 @@ function validOutputs(values, fields) {
   });
 }
 
-export function isResult(test, payload, id) {
+export function isResult(test, payload, id, builtin = false) {
   const spec = specFor(test), result = payload.result;
   if (!spec || payload.protocol !== test.protocol || payload.role !== test.role ||
       payload.callback !== test.callback || payload.programId !== id) return false;
   if (result === null) return spec.optional === true;
   return validOutputs(result, spec.outputs) && (!spec.actions || spec.actions.includes(result.action)) &&
-    (id !== null || result.action === 'ignore');
+    (id !== null || builtin || result.action === 'ignore');
 }
 
-export function validDecision(roles, data) {
+export function validDecision(project, node, data) {
   const spec = specFor(data);
-  if (!spec || roles?.[data.protocol]?.[data.role] !== data.programId || !data.reason.trim() ||
+  if (!spec || !supportsRole(node, data.protocol, data.role) || !data.reason.trim() ||
       !spec.actions?.includes(data.action) || data.patch?.length) return false;
-  if (data.programId === null && (data.callback !== 'on_request' || data.action !== 'ignore')) return false;
+  const { id, origin } = sourceFor(project, node, data.protocol, data.role);
+  if (origin === '本机' && id === null) return false;
+  if (data.builtin) {
+    if (!project.settings.captureBuiltins || data.programId !== null || !data.inputs ||
+        slotRole[data.protocol] === data.role || (id !== undefined && data.callback !== 'on_reply')) return false;
+  } else if (id !== data.programId ||
+      (id === null && (data.callback !== 'on_request' || data.action !== 'ignore'))) return false;
   return validOutputs(data.outputs, spec.outputs.filter(k => k !== 'action' && k !== 'reason'));
 }

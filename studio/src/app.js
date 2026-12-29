@@ -11,7 +11,7 @@ import { protocol } from './protocol.js';
 import { packets } from './packets.js';
 import { timeline, follow } from './timeline.js';
 import { review } from './editor.js';
-import { labState, libraryPanel, libraryWorkspace, openLibrary } from './library-view.js';
+import { labState, libraryPanel, libraryWorkspace, openLibrary, openDeviceTrial } from './library-view.js';
 import { trialLibrary } from './capture.js';
 import { chainError, exportChain } from './chain-view.js';
 import * as actions from './actions.js';
@@ -577,6 +577,7 @@ class Studio {
 
   batch() { return batch(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
+  testRole(node, result) { openDeviceTrial(this, node, result); }
   switchTopology() { return actions.switchTopology(this); }
   openRecording(key) { return actions.openRecording(this, key); }
   fit() { fit(this); }

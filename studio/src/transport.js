@@ -184,6 +184,12 @@ export class Session {
     checkDraft(project);
     const [issue] = problems(project, this.budget);
     if (issue) throw issue;
+    for (const [i, node] of project.nodes.entries()) {
+      for (const { protocol, role } of roleEntries(node.protocolRoles)) {
+        if (!this.supports(protocol, role)) throw new Issue('本机服务未确认支持该设备角色',
+          `/nodes/${i}/protocolRoles/${protocol}/${role}`, node.id);
+      }
+    }
     if (project.protocols) {
       if (!this.trials) throw new Issue('当前服务未提供兼容的协议目录，请连接新版服务');
       for (const { protocol, role } of roleEntries(project.protocols.roles)) {

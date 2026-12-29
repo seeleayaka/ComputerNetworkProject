@@ -1,6 +1,6 @@
 import { html, icon, showDialog, toast, nothing } from './ui.js';
 import { users, localBound, slots, byId, saveVersion, templates } from './project.js';
-import { roleEntries, roleTitle, effectiveId, selectedId, addVersion } from './library.js';
+import { roleEntries, roleTitle, effectiveId, addVersion } from './library.js';
 import { bytes } from './contract.js';
 
 export const versionName = v => v ? `${v.name} · v${v.revision}` : '未绑定';
@@ -11,6 +11,7 @@ const allPrograms = p => [...(p.protocols?.programs || []), ...(p.programs || []
 
 export function reviewContent(p, previous) {
   const roles = roleEntries(p.protocols?.roles);
+  const local = p.nodes.flatMap(n => roleEntries(n.protocolRoles).map(r => ({ ...r, node: n.id })));
   const versions = allPrograms(p), originals = allPrograms(previous);
   return html`<div class="notice warning">${icon('ShieldQuestion', 20)}
     <div>Python 程序可使用本机权限。请核对源码、角色和设备绑定。确认后仍需手动运行。</div>
@@ -20,15 +21,19 @@ export function reviewContent(p, previous) {
       html`<span>${roleTitle(protocol, role)} → <code>${id ?? '关闭'}</code></span>`)}
       ${!roles.length ? '未启用全局版本' : nothing}</div>
     ${!Object.hasOwn(p.protocols.roles.arp || {}, 'responder') ? html`<small>ARP 应答端使用标准处理</small>` : nothing}` : nothing}
+  ${local.length ? html`<h3>本机选择 · 优先于全局</h3>
+    <div class="review-grid">${local.map(r => html`<span>${r.node} · ${roleTitle(r.protocol, r.role)} →
+      <code>${r.id ?? '已关闭'}</code></span>`)}</div>` : nothing}
   <h3>设备绑定</h3>
   <div class="review-grid">${p.nodes.filter(n => slots[n.type]).map(n =>
-    html`<span>${n.id} · ${slots[n.type]} → <code>${effectiveId(p, n, slots[n.type]) || '未绑定'}</code></span>`)}
+    html`<span>${n.id} · ${slots[n.type]} → <code>${effectiveId(p, n, slots[n.type]) === null ? '已关闭' : effectiveId(p, n, slots[n.type]) || '未绑定'}</code></span>`)}
     ${p.nodes.every(n => !slots[n.type]) ? '没有单机绑定' : nothing}</div>
   <h3>Python 源码 · ${versions.length} 个版本</h3>
   ${versions.length === 0 ? html`<p class="muted">当前工程没有附带 Python 源码。</p>` : nothing}
   ${versions.map((v, i) => {
     const old = byId(originals, v.id);
-    const used = roles.filter(r => r.id === v.id).map(r => roleTitle(r.protocol, r.role)).join('、');
+    const used = [...roles, ...local].filter(r => r.id === v.id)
+      .map(r => (r.node || '全局') + ' · ' + roleTitle(r.protocol, r.role)).join('、');
     const changed = old && ['name', 'source', 'protocol', 'slot', 'revision'].some(key => old[key] !== v[key]);
     return html`<details class="source" ?open=${i === 0 || changed}>
       <summary>${versionName(v)} · ${v.id} <span class="tag">${!old ? '新增' : changed ? '内容有变化' : '与原版本一致'}</span></summary>
@@ -101,14 +106,13 @@ export async function editCode(ui, id, shared = false, error = null) {
 }
 
 export function editLibraryCode(ui, protocol, role, version, error = null) {
-  const canEnable = protocol !== 'arp' || role !== 'responder' || !!selectedId(ui.data.protocols, 'arp', 'initiator');
   return editSource(ui, {
     title: roleTitle(protocol, role) + ' · 复制编辑', version, initial: version.source, error,
     options: html`<div class="row wrap library-save">
       <label>版本名称 <input name="version" .value=${version.name} autocomplete="off"></label>
-      <label class="toggle"><input name="enable" type="checkbox" ?checked=${canEnable} ?disabled=${!canEnable}>
+      <label class="toggle"><input name="enable" type="checkbox" checked>
         保存后用于${roleTitle(protocol, role)}</label>
-      ${canEnable ? nothing : html`<small>启用前请先选择发起端。</small>`}</div>`,
+      <small>取消勾选可以只保存版本，随后到设备属性中单独选用。</small></div>`,
     commit(modal, source) {
       const name = modal.querySelector('[name=version]').value;
       const enable = modal.querySelector('[name=enable]').checked;

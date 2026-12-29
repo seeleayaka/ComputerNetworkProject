@@ -175,7 +175,8 @@ function arpDecision(e, project, result, fromSend) {
     requireEvent(!fromSend && !project.settings.coldArp && project.settings.warmupMs > 0, e, 'ARP 调用缺少本机收帧');
     requireEvent(!events.slice(0, e.seq - 1).some(item => item.kind === 'RX' && sameCall(item, e)),
       e, 'ARP 调用与可见收帧脱离');
-    if (e.parentSeq === null && !result.protocolRoles?.ethernet?.receive) return;
+    if (e.parentSeq === null && !result.captureBuiltins && !result.protocolRoles?.ethernet?.receive &&
+        result.deviceRoles?.[e.nodeId]?.ethernet?.receive === undefined) return;
     const decoded = events[e.parentSeq - 1];
     requireEvent(sameCall(decoded, e) && decoded.parentSeq === null && decoded.kind === 'PROTOCOL' &&
       decoded.data.protocol === 'ethernet' && decoded.data.callback === 'on_decode' && decoded.data.action === 'accept',

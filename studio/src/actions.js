@@ -2,6 +2,7 @@ import { html, icon, detail, showDialog, download, table, confirmAction, toast, 
 import { presets, byId, bound } from './project.js';
 import { Issue, checkDraft, parseJSON, limits } from './contract.js';
 import { review, editCode } from './editor.js';
+import { configureRoles } from './role-view.js';
 import { samples, direct as twoHosts, programmable } from './library.js';
 import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
@@ -252,7 +253,8 @@ export function locate(ui, error, test) {
     ui.select(node.id);
     ui.panel = 'right';
     if (child === 'ports') ui.port = node.ports[+portIndex]?.id ?? '';
-    if (error.programId && error.programId === bound(p, node)?.id) editCode(ui, node.id, false, error);
+    if (child === 'protocolRoles') configureRoles(ui, node, portIndex);
+    else if (error.programId && error.programId === bound(p, node)?.id) editCode(ui, node.id, false, error);
   } else if (group === 'links' && p.links[+index]) ui.selectLink(p.links[+index].id);
   else {
     ui.left = group === 'flows' ? 'flows' : ['settings', 'actions'].includes(group) ? 'clock' : 'devices';

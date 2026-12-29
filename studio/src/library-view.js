@@ -2,7 +2,7 @@ import { html, icon, button, select, nothing, live, toast, download, confirmActi
 import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
 import { signature, outputRows, namedField, fieldComparison } from './decision-fields.js';
-import { captureAt, trialLibrary } from './capture.js';
+import { captureAt, trialLibrary, singleRole } from './capture.js';
 import { openChain, chainView, fromCapture } from './chain-view.js';
 import {
   catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
@@ -23,6 +23,16 @@ export function labState(protocol = 'arp', role, callback, captured) {
   const inputs = structuredClone(captured ?? exampleFor(protocol, role, callback).inputs);
   return { protocol, role, callback, inputs, fields: Object.fromEntries(
     Object.entries(inputs).map(([key, value]) => [key, textValue(value)])), result: null };
+}
+
+export function openDeviceTrial(ui, node, { protocol, role, v, effective }) {
+  if (blocked(ui) || effective.id === null) return;
+  const version = v || program(standard, selectedId(standard, protocol, role));
+  if (!version) return ui.error(new Issue('当前角色没有可用的试验版本'));
+  const origin = !v ? '内置处理 · 另用标准模板试验' : v.slot ? '旧设备绑定 · 独立试验副本' : effective.origin + '选择';
+  const device = { nodeId: node.id, origin, protocols: singleRole(protocol, role, version) };
+  ui.lab = { ...labState(protocol, role), device, original: true };
+  openLibrary(ui);
 }
 
 export function openCaptured(ui, event, entry) {
@@ -146,7 +156,7 @@ async function templateDialog(ui, version) {
 }
 
 function sourcePane(ui) {
-  const { protocol, role, record, original } = ui.lab;
+  const { protocol, role, record, original, device } = ui.lab;
   const lib = trialLibrary(ui), templates = standardFor(ui);
   const id = selectedId(lib, protocol, role);
   const active = program(lib, id);
@@ -159,7 +169,7 @@ function sourcePane(ui) {
   const legacy = slotRole[protocol] === role;
   const options = [['@default', legacy ? '沿用设备绑定' : '标准处理']];
   if (record) options.unshift(['@recorded', '原调用 · ' + record.programId]);
-  if (isResponder) options.push(['@off', '关闭应答']);
+  if (isResponder && !missing) options.push(['@off', '关闭应答']);
   for (const v of entries) options.push([v.id, versionName(v) + ' · ' + v.id]);
   const busy = blocked(ui);
   const update = key => {
@@ -184,16 +194,18 @@ function sourcePane(ui) {
       <small>${note}</small>
     </div>
     <div class="role-controls">
+      ${device ? html`<span>试验副本 · <code>${id}</code></span>
+        <button ?disabled=${busy} @click=${() => openLibrary(ui, protocol, role)}>返回全局配置</button>` : html`
       <label>角色版本</label>
-      ${select('角色版本', original ? '@recorded' : id === null ? '@off' : id ?? '@default', options, update, '', busy || (missing && !record))}
+      ${select('角色版本', original ? '@recorded' : id === null ? '@off' : id ?? '@default', options, update, '', busy)}
       ${active ? html`<button ?disabled=${busy} @click=${() => templateDialog(ui, template)}>查看模板</button>` :
-        html`<button ?disabled=${busy || missing} @click=${enable}>启用模板</button>`}
+        html`<button ?disabled=${busy} @click=${enable}>启用模板</button>`}
       <button ?disabled=${busy} @click=${() => editLibraryCode(ui, protocol, role, view)}>
-        ${icon('Copy', 15)}复制编辑</button>
+        ${icon('Copy', 15)}复制编辑</button>`}
     </div>
-    ${missing ? html`<p class="role-hint">先选择发起端的程序，再设置应答端。
+    ${missing && !original ? html`<p class="role-hint">应答程序可单独选择。若需关闭全局应答，请先配置发起端。
       <button class="text" @click=${() => openLibrary(ui, 'arp', 'initiator')}>选择发起端</button></p>` : nothing}
-    ${legacy ? html`<p class="role-hint">${active ? '全局版本优先，单机绑定已保留。' : '当前使用各设备的单机绑定。'}</p>` : nothing}
+    ${legacy && !original ? html`<p class="role-hint">本机选择优先。继承时${active ? '先用全局版本，单机绑定已保留。' : '使用各设备的单机绑定。'}</p>` : nothing}
     <div class="source-meta">${icon('Code2')}<strong>${view.id}</strong>
       <span>${active ? '只读版本' : id === null ? '已关闭 · 仅预览模板' : '只读模板'}</span>
       <span class="right">Python · ${bytes(view.source)} B</span></div>
@@ -220,7 +232,7 @@ async function trial(ui) {
     if (await review(project, { programs: [] }) === 'trust' && ui.lab === lab) {
       lab.reviewed = true;
       ui.draw();
-      toast('已审阅原调用源码，点击试运行执行一次');
+      toast('已审阅试验副本，点击试运行执行一次');
     }
     return;
   }
@@ -269,7 +281,13 @@ function trialPane(ui) {
   const { protocol, role, callback, result } = lab;
   const spec = specFor(lab), busy = blocked(ui);
   const id = selectedId(trialLibrary(ui), protocol, role);
-  const reset = cb => { ui.lab = labState(protocol, role, cb); ui.failure = null; ui.draw(); };
+  const reset = cb => {
+    const next = labState(protocol, role, cb);
+    if (lab.device) Object.assign(next, { original: true, device: lab.device, reviewed: lab.reviewed });
+    ui.lab = next;
+    ui.failure = null;
+    ui.draw();
+  };
   const options = catalog.protocols[protocol][role].map(s => [s.callback, s.callback]);
   const hint = !session.trials ? '连接支持协议库的本机服务后可试运行。' :
     id === undefined ? '先启用模板或选择一个版本。' :
@@ -278,6 +296,8 @@ function trialPane(ui) {
     <div class="trial-title"><h3>独立试运行</h3>
       ${button('RotateCcw', '恢复示例输入', () => reset(callback), 'right', busy)}</div>
     ${lab.record ? origin(ui, lab.record) : nothing}
+    ${lab.device ? html`<div class="trial-origin"><strong>${lab.device.nodeId} · ${lab.device.origin}</strong>
+      <small>${id} · 使用可编辑的示例输入，单独审阅，不改变整网选择。</small></div>` : nothing}
     <div class="trial-form">
       <label class="trial-input"><span>测试回调</span>
         ${select('测试回调', callback, options, reset, 'mono', busy)}</label>

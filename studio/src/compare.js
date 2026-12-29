@@ -6,6 +6,8 @@ import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
 import { sentHeader, switchInput } from './trace.js';
 import { echoStatus, direction } from './traffic.js';
+import { sourceFor } from './roles.js';
+import { sourceText } from './role-view.js';
 
 function show(value) {
   if (value === undefined) return '—';
@@ -24,6 +26,12 @@ const headline = (run, name) => html`<div class="comparison-head"><h3>${name}
   <span class="tag">${run.result.build}</span></h3><small>${run.runId}</small></div>`;
 
 function inputValue(p, path, value) {
+  const local = path.match(/^\/nodes\/([^/]+)\/protocolRoles\/([^/]+)\/([^/]+)$/);
+  if (local) {
+    const [, nodeId, protocol, role] = local;
+    const actual = sourceFor(p, byId(p.nodes, nodeId), protocol, role);
+    return (value === undefined ? '继承 · ' : '') + sourceText(actual);
+  }
   const role = path.startsWith('/protocols/roles/');
   if (path === '/protocols/roles/arp/responder') {
     if (value === null) return '关闭应答（null）';
@@ -167,8 +175,8 @@ export function compare(ui) {
     const changed = packets.find(({ pair: [l, r] }) => !l || !r || echo(a, l) !== echo(b, r) || l.status !== r.status || l.fragments !== r.fragments ||
       l.reason !== r.reason || l.path.join('/') !== r.path.join('/')) ||
       packets.find(({ pair: [l, r] }) => outputs(a, l) !== outputs(b, r));
-    const rip = !data.cross && paths.some(path => /\/(bindings\/rip$|roles\/rip\/)/.test(path)) && ripDifference(a, b);
-    const arp = paths.some(path => path.endsWith('/bits') || path.startsWith('/protocols/roles/arp/'));
+    const rip = !data.cross && paths.some(path => /\/(bindings\/rip$|roles\/rip\/|protocolRoles\/rip\/)/.test(path)) && ripDifference(a, b);
+    const arp = paths.some(path => path.endsWith('/bits') || path.includes('/protocolRoles/arp/') || path.startsWith('/protocols/roles/arp/'));
     Object.assign(data, { b, packets, rip, arp, first: firstDifference(a, b), key: (changed || packets[0])?.key });
   }
   const { b, packets, delta, first } = data;

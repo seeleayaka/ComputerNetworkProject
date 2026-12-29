@@ -27,7 +27,7 @@ export function checkCapture(project, result) {
   }
 }
 
-function parts(e, row) {
+export function parts(e, row) {
   const { programId, inputs, reason, action } = row;
   let { protocol, role, callback } = row;
   let result;
@@ -51,15 +51,15 @@ export function checkRecord(e, digests) {
       if (!ok) throw new Issue('事件 #' + e.seq + ' · ' + message, path + '/inputs');
     };
     const i = row.inputs;
-    if (!digests || row.programId === null) {
+    if (!digests || (row.programId === null && !row.builtin)) {
       expect(i == null && row.decisionMetric == null, '未采集或停用的程序不能附加输入');
       continue;
     }
     const data = parts(e, row);
     const spec = specFor(data);
-    expect(e.nodeId && i && i.now_ms === e.tMs && Object.hasOwn(digests, data.programId) &&
+    expect(e.nodeId && i && i.now_ms === e.tMs && (row.builtin || Object.hasOwn(digests, data.programId)) &&
       spec && spec.inputs.length === Object.keys(i).length && spec.inputs.every(k => Object.hasOwn(i, k)) &&
-      isResult(data, data, data.programId), '采集输入、时刻、程序或返回值不符');
+      isResult(data, data, data.programId, row.builtin), '采集输入、时刻、程序或返回值不符');
     if (rip) {
       expect(Object.hasOwn(row, 'decisionMetric') && e.portId === i.ingress && d.neighborIp === i.neighbor_ip &&
         equalJSON(i.entry, { prefix: row.prefix, metric: row.advertised }) && row.candidate === Math.min(16, row.advertised + 1),
@@ -80,16 +80,17 @@ export function captureAt(run, event, entry) {
   const rip = event.kind === 'RIP_RX';
   if (rip ? !Number.isInteger(entry) : entry !== undefined) throw new Issue('请明确选择 RIP 条目');
   const row = rip ? event.data.entries[entry] : event.data;
-  if (!row?.inputs || !row.programId) throw new Issue('这条记录没有可复测的输入');
+  if (!row?.inputs || !row.programId || row.builtin) throw new Issue('这条记录没有可复测的程序');
   const { protocol, role, callback, inputs, result, programId } = parts(event, row);
-  const roles = { [role]: programId };
-  if (protocol === 'arp' && role === 'responder') roles.initiator = run.project.protocols.roles.arp.initiator;
-  const programs = versions(run.project).filter(v => Object.values(roles).includes(v.id))
-    .map(({ id, name, source, revision }) => ({ id, name, source, revision, protocol }));
-  const protocols = checkLibrary({ format: 'python-lab-protocols', version: 1, programs, roles: { [protocol]: roles } });
+  const protocols = singleRole(protocol, role, versions(run.project).find(v => v.id === programId));
   const { seq, tMs, nodeId, traceId, portId } = event;
   return structuredClone({ seq, tMs, nodeId, portId, traceId, entry, runId: run.runId, programId, protocols,
     case: { protocol, role, callback, inputs }, result });
 }
 
-export const trialLibrary = ui => ui.lab.original ? ui.lab.record.protocols : ui.draft.data.protocols;
+export function singleRole(protocol, role, { id, name, source, revision }) {
+  const programs = [{ id, name, source, revision, protocol }];
+  return checkLibrary({ format: 'python-lab-protocols', version: 1, programs, roles: { [protocol]: { [role]: id } } });
+}
+
+export const trialLibrary = ui => ui.lab.original ? (ui.lab.device || ui.lab.record).protocols : ui.draft.data.protocols;

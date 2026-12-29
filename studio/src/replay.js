@@ -6,6 +6,7 @@ import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
 import { captureEvidence, echoEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
+import { overrides } from './roles.js';
 
 export function upperBound(items, tMs) {
   let a = 0, b = items.length;
@@ -136,6 +137,12 @@ function verify(project, result) {
   const { initial, events, endMs, metrics } = result;
   checkCapture(project, result);
   requireAt(sameRoles(project.protocols?.roles, result.protocolRoles), '协议角色与本轮工程不符');
+  if (!equalJSON(overrides(project), result.deviceRoles ?? {})) {
+    throw new Issue('本机协议选择与本轮工程不符', '/payload/deviceRoles');
+  }
+  if (!!project.settings.captureBuiltins !== !!result.captureBuiltins) {
+    throw new Issue('内置处理记录设置与本轮工程不符', '/payload/captureBuiltins');
+  }
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
   checkActions(project, result);
@@ -245,13 +252,16 @@ function verify(project, result) {
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
     } else if (kind === 'ECHO') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'echo', '缺少对应的回显业务');
+    } else if (kind === 'PROTOCOL_OFF') {
+      expect(node && node.protocolRoles?.[d.protocol]?.[d.role] === null && !d.patch?.length,
+        '角色未在本机关闭，或关闭事件修改了协议表');
     } else if (kind === 'PROTOCOL') {
-      expect(node && validDecision(result.protocolRoles, d), '协议决策与本轮角色、版本或回调不符');
+      expect(node && validDecision(project, node, d), '协议决策与本轮角色、版本或回调不符');
     } else if (kind === 'SWITCH') {
       expect(node?.type === 'switch' && effectiveId(project, node, 'bridge') === d.programId &&
         [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
     } else if (kind === 'RIP_RX') {
-      expect(node?.type === 'router' && d.entries.every(entry =>
+      expect(node?.type === 'router' && effectiveId(project, node, 'rip') != null && d.entries.every(entry =>
         entry.programId === effectiveId(project, node, 'rip')), 'RIP 程序与绑定不符');
     } else if (kind === 'ROUTE') {
       expect((d.causeSeq === null || d.causeSeq < seq) &&
@@ -280,7 +290,7 @@ function verify(project, result) {
       }
       done.set(trace, e);
     }
-    if (isDecision(e)) checkRecord(e, result.sourceDigests);
+    if (isDecision(e) && e.kind !== 'PROTOCOL_OFF') checkRecord(e, result.sourceDigests);
     if (!traces.has(trace)) traces.set(trace, []);
     traces.get(trace).push(e);
   }
@@ -417,7 +427,7 @@ function apply(s, e) {
   }
 }
 
-export const isDecision = e => ['PROTOCOL', 'SWITCH', 'RIP_RX'].includes(e.kind);
+export const isDecision = e => ['PROTOCOL', 'PROTOCOL_OFF', 'SWITCH', 'RIP_RX'].includes(e.kind);
 
 export class Replay {
   constructor(project, message) {

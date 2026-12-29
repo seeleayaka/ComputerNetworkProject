@@ -7,7 +7,7 @@ import { openCaptured } from './library-view.js';
 const jump = (ui, e, title) => html`<button class="text jump" @click=${() => ui.seek(e.seq)}>
   #${e.seq} · ${title}</button>`;
 
-function decisionVersion(e) {
+export function decisionVersion(e) {
   if (e.kind === 'SWITCH') return { protocol: 'bridge', role: 'forward', callback: 'on_frame', programId: e.data.programId };
   if (e.kind === 'RIP_RX') return { protocol: 'rip', role: 'receive', callback: 'on_entry', programId: e.data.entries[0]?.programId };
   return e.data;
@@ -18,14 +18,15 @@ function versionInfo(run, e) {
   const v = program(run.project.protocols, programId) || run.project.programs?.find(p => p.id === programId);
   return html`<div class="decision-meta">
     ${kv('角色', protocol + '.' + role)}
-    ${kv('回调', callback)}
-    ${kv('程序', programId === null ? '关闭应答' : programId)}
+    ${callback ? kv('回调', callback) : nothing}
+    ${kv('程序', e.kind === 'PROTOCOL_OFF' ? '本机已关闭' : e.data.builtin ? '内置处理' : programId === null ? '全局关闭应答' : programId)}
     ${v ? html`<details><summary>本轮源码 · v${v.revision}</summary><pre>${v.source}</pre></details>` : nothing}
   </div>`;
 }
 
 function returned(e) {
   const d = e.data;
+  if (e.kind === 'PROTOCOL_OFF') return html`<p class="bad">已关闭，未执行</p>`;
   if (e.kind === 'RIP_RX') return table(['前缀', '候选 (跳)', '动作', '理由'],
     d.entries.map(r => [r.prefix, r.candidate, r.action, r.reason]));
   if (e.kind === 'SWITCH') return outputRows(['learn', 'outputs', 'reason'], d);
@@ -35,6 +36,8 @@ function returned(e) {
 export function captureTools(ui, e) {
   const run = ui.live;
   if (!run || !e || e.seq > run.state.seq) return nothing;
+  if (e.kind === 'PROTOCOL_OFF') return nothing;
+  if (e.data.builtin) return html`<small>内置处理没有可提取的 Python 程序。</small>`;
   if (!run.result.sourceDigests) return html`<small>在“时序”开启“记录协议输入”后重新运行，可复测此类调用。</small>`;
   if (run.unverified) return html`<small>请连接服务重新核验此回放。</small>`;
   const rip = e.kind === 'RIP_RX';

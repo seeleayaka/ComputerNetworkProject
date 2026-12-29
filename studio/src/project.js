@@ -4,7 +4,8 @@ import direct from '../examples/direct.project.json' with { type: 'json' };
 import campus from '../examples/campus.project.json' with { type: 'json' };
 import flood from '../examples/flood.json' with { type: 'json' };
 import { Issue, checkDraft, limits } from './contract.js';
-import { globalId, program } from './library.js';
+import { globalId, program, effectiveId } from './library.js';
+import { overrides } from './roles.js';
 
 export const presets = { lan3, direct, campus };
 export const types = { host: '主机', switch: '交换机', router: '路由器' };
@@ -19,11 +20,11 @@ export const linkAt = (p, end) => p.links.find(link => ends(link).some(e => same
 export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings || {}).includes(id));
 export const localBound = (p, node) => byId(p.programs, node.bindings?.[slots[node.type]]);
 export function bound(p, node) {
-  const id = globalId(p, slots[node.type]);
-  return id === undefined ? localBound(p, node) : program(p.protocols, id);
+  const id = effectiveId(p, node, slots[node.type]);
+  return program(p.protocols, id) || byId(p.programs, id);
 }
 export const keyOf = p => JSON.stringify({ ...p, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
-export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols,
+export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols, overrides(p),
   p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
 const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || [])];
 
@@ -275,7 +276,7 @@ export function problems(p, budget = limits) {
     const slot = slots[n.type];
     const path = '/nodes/' + i;
     const legacy = n.bindings?.[slot];
-    if ((slot && (legacy || !globalId(p, slot)) && localBound(p, n)?.slot !== slot) ||
+    if ((slot && (legacy || effectiveId(p, n, slot) === undefined) && localBound(p, n)?.slot !== slot) ||
         Object.keys(n.bindings || {}).some(k => k !== slot)) {
       issue(`${n.id} · ${slot || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
     }

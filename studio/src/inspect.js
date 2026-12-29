@@ -2,6 +2,7 @@ import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothi
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
+import { roleButton } from './role-view.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
 
@@ -24,6 +25,7 @@ export function stateTables(state, type) {
 
 function program(ui, node) {
   const p = ui.data, slot = slots[node.type], v = localBound(p, node);
+  if (node.protocolRoles?.[slot]?.[slotRole[slot]] !== undefined) return nothing;
   const active = bound(p, node);
   if (active?.protocol) return html`<section>
     <div class="section-title"><h3>${icon('Code2')}全局程序</h3><code>${slot}.${slotRole[slot]}</code></div>
@@ -125,6 +127,7 @@ function nodePanel(ui, node) {
       ${button('X', '取消选择', () => ui.clear())}
     </div>
     ${manifest?.software?.protocols ? html`<small>${manifest.software.protocols.join(' / ')}</small>` : nothing}
+    ${roleButton(ui, node)}
   </section>
   ${ports(ui, node)}
   ${slots[node.type] ? program(ui, node) : nothing}

@@ -4,7 +4,7 @@ import { phaseNames, service } from './traffic.js';
 
 export const statuses = { delivered: '已交付', pending: '待决', lost: '已判失' };
 export const labels = {
-  PROTOCOL: '程序决策',
+  PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
   SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
@@ -14,7 +14,8 @@ export const labels = {
 
 export function summary({ kind, data: d }) {
   switch (kind) {
-    case 'PROTOCOL': return `${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
+    case 'PROTOCOL_OFF': return `${d.protocol}.${d.role} · 已关闭，未执行`;
+    case 'PROTOCOL': return `${d.builtin ? '内置 · ' : ''}${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
     case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes} B · TTL ${d.ttl} · ${service(d.traffic)}`;
     case 'ECHO': return `${phaseNames[d.phase]} · ID ${d.identifier} · 序号 ${d.sequence} · ${d.payloadBytes} B`;
     case 'SUBNET': return `${d.localNet} / ${d.targetNet} · 下一跳 ${d.nextHop ?? '未记录'}`;
@@ -132,6 +133,10 @@ export function differences(a, b) {
   const rows = [];
   function walk(left, right, path) {
     if (left === right) return;
+    if (path.includes('/protocolRoles') && (left === undefined || right === undefined) &&
+        (left || right) && typeof (left || right) === 'object') {
+      return walk(left ?? {}, right ?? {}, path);
+    }
     if (left && right && typeof left === 'object' && typeof right === 'object') {
       const keyed = Array.isArray(left) && [...left, ...right].every(v => v?.id);
       const index = arr => Object.fromEntries(arr.map(v => [v.id, v]));

@@ -2,6 +2,7 @@ import { visit } from 'jsonc-parser';
 import validProject from '../build/project.cjs';
 import validMessage from '../build/message.cjs';
 import validLibrary from '../build/protocols.cjs';
+import { capabilities, supportsRole } from './roles.js';
 
 export const limits = {
   maxNodes: 32, maxLinks: 48, maxPackets: 60, maxEvents: 50000,
@@ -72,6 +73,9 @@ export function checkLibrary(library, reserved = [], prefix = '') {
   if (!validLibrary(library)) schemaError(validLibrary, '协议库');
   const used = new Set(reserved.map(v => v.id));
   const versions = new Map();
+  if (library.roles.arp && !library.roles.arp.responder && !library.roles.arp.initiator) {
+    throw new Issue('关闭全局 ARP 应答前请先设置发起端', prefix + '/roles/arp/responder');
+  }
   library.programs.forEach(({ id, source, protocol }, i) => {
     const base = `${prefix}/programs/${i}`;
     if (used.has(id) || versions.has(id)) throw new Issue(`程序版本 ${id} 重复`, base + '/id');
@@ -96,6 +100,24 @@ export function checkDraft(p) {
   p.nodes.forEach((node, i) => unique(node.ports, `/nodes/${i}/ports`));
   p.programs?.forEach(({ source }, i) => checkSource(source, `/programs/${i}/source`));
   if (p.protocols) checkLibrary(p.protocols, p.programs, '/protocols');
+  if (p.settings.captureBuiltins && !p.settings.captureInputs) {
+    throw new Issue('记录内置处理需要同时记录协议输入', '/settings/captureBuiltins');
+  }
+  const versions = new Map(p.protocols?.programs.map(v => [v.id, v.protocol]));
+  p.nodes.forEach((node, i) => {
+    for (const [protocol, group] of Object.entries(node.protocolRoles ?? {})) {
+      if (!Object.keys(group).length && !Object.hasOwn(capabilities[node.type], protocol)) {
+        throw new Issue(node.id + ' 不支持此协议', `/nodes/${i}/protocolRoles/${protocol}`, node.id);
+      }
+      for (const [role, id] of Object.entries(group)) {
+        const path = `/nodes/${i}/protocolRoles/${protocol}/${role}`;
+        if (!supportsRole(node, protocol, role)) throw new Issue(node.id + ' 不支持此协议角色', path, node.id);
+        if (id !== null && versions.get(id) !== protocol) {
+          throw new Issue(node.id + ' 引用的版本 ' + id + ' 不在对应协议库中，请先调整本机选择', path, node.id);
+        }
+      }
+    }
+  });
   p.flows.forEach(({ id, traffic, ipBytes }, i) => {
     if (traffic?.payload !== undefined && traffic.payload.length !== (ipBytes - 28) * 2) {
       throw new Issue(`${id} · UDP 载荷应为 ${ipBytes - 28} B（IP 总长 − 28），请调整载荷或清空后再改总长`,
