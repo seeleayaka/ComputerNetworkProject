@@ -3,6 +3,7 @@
 @import "./timeline.css";
 @import "./details.css";
 @import "./library.css";
+@import "./chain.css";
 
 @layer base {
 :root {

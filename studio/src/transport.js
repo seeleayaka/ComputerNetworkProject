@@ -2,6 +2,7 @@ import { bytes, checkDraft, checkLibrary, checkMessage, envelope, Issue, limits,
 import { problems } from './project.js';
 import { Replay } from './replay.js';
 import { verifySources } from './capture.js';
+import { checkExperiment, verifySteps } from './experiment.js';
 import { catalog, checkTrial, isResult, roleEntries, selectedId } from './library.js';
 
 export const SERVICE = 'http://127.0.0.1:8792';
@@ -36,6 +37,27 @@ export async function readScenario(url) {
   if (path.origin !== SERVICE || !path.pathname.startsWith('/api/v1/scenarios/')) throw new Issue('场景地址无效');
   const response = await request(path.pathname);
   return checkDraft(parseJSON(await response.text()));
+}
+
+export async function experimentList() {
+  const data = await (await request('/api/v1/experiments')).json();
+  if (data.v !== 1 || !Array.isArray(data.experiments)) throw new Issue('组合实验目录版本不兼容');
+  return data.experiments.filter(item => typeof item?.name === 'string' && /^[a-z][a-z0-9_-]*$/i.test(item.id) &&
+    item.url === '/api/v1/experiments/' + item.id);
+}
+
+export async function readExperiment(id) {
+  const response = await request('/api/v1/experiments/' + encodeURIComponent(id));
+  return checkExperiment(parseJSON(await response.text()));
+}
+
+export async function extractExperiment(run, { seq, entry }) {
+  if (run.unverified || seq > run.state.seq) throw new Issue('请选择已核验且游标可见的调用');
+  const response = await request('/api/v1/extract', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ project: run.project, message: run.message, seq, entry, part: 'experiment' }),
+  });
+  return checkExperiment(parseJSON(await response.text()));
 }
 
 export class Session {
@@ -172,6 +194,12 @@ export class Session {
     this.submit('protocol.test', { protocols, case: test, trusted: true });
   }
 
+  chain(experiment, trusted) {
+    this.requireReady(trusted);
+    if (!this.trials) throw new Issue('需要连接支持组合实验的服务');
+    this.submit('protocol.chain', { experiment: checkExperiment(experiment), trusted: true });
+  }
+
   submit(type, payload) {
     const runId = crypto.randomUUID();
     const frozen = structuredClone(payload);
@@ -211,8 +239,8 @@ export class Session {
       this.notify(active.phase);
       return;
     }
-    const trial = active.type === 'protocol.test';
-    const completed = trial ? 'protocol.completed' : 'run.completed';
+    const completed = { 'protocol.test': 'protocol.completed', 'protocol.chain': 'protocol.chain.completed',
+      'run.start': 'run.completed' }[active.type];
     if (![completed, 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
     // Invalid frames must close this generation, just like invalid JSON.
     let replay;
@@ -221,6 +249,7 @@ export class Session {
       if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
     } else {
       checkMessage(msg);
+      if (msg.type === 'protocol.chain.completed') verifySteps(active.experiment, msg.payload.steps);
       if (msg.type === 'protocol.completed') {
         const { protocol, role } = active.case;
         const id = selectedId(active.protocols, protocol, role);
@@ -230,6 +259,7 @@ export class Session {
     clearTimeout(this.timer);
     this.active = null;
     if (replay) this.notify('completed', { replay });
+    else if (msg.type === 'protocol.chain.completed') this.notify('chained', { active, steps: msg.payload.steps });
     else if (msg.type === 'protocol.completed') this.notify('tested', { active, result: msg.payload });
     else if (msg.type === 'run.error') this.notify('error', { error: msg.payload, active });
     else this.notify('cancelled', { active });

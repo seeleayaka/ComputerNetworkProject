@@ -3,6 +3,7 @@ import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
 import { signature, outputRows, namedField, fieldComparison } from './decision-fields.js';
 import { captureAt, trialLibrary } from './capture.js';
+import { openChain, chainView, fromCapture } from './chain-view.js';
 import {
   catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
   roleNames, roleEntries, roleTitle, specFor, exampleFor,
@@ -36,6 +37,7 @@ export function openCaptured(ui, event, entry) {
 }
 
 export function openLibrary(ui, protocol, role, callback) {
+  ui.chainOpen = false;
   if (ui.old) ui.showDraft();
   if (protocol) ui.lab = labState(protocol, role, callback);
   ui.setView('library');
@@ -68,6 +70,7 @@ export async function replaceLibrary(ui, lib) {
   ui.edit(q => { q.protocols = structuredClone(lib); }, () => {
     ui.draft.trusted = false;
     ui.lab = labState(first);
+    ui.chainOpen = false;
     ui.panel = '';
     ui.view = 'library';
     toast('已载入 ' + lib.programs.length + ' 个版本，未执行 Python');
@@ -90,11 +93,12 @@ export function libraryPanel(ui, brand, commands) {
   return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="协议与示例">
     ${brand}
     <div class="scroll">
-      <section class="devices"><div class="section-title"><h3>协议</h3></div>
+      <section class="devices"><div class="section-title"><h3>${ui.chainOpen ? '工程协议库' : '协议'}</h3></div>
+        ${ui.chainOpen ? html`<p class="muted">选择协议可回到独立测试。组合实验使用单独的程序副本。</p>` : nothing}
         ${Object.entries(titles).map(([id, title]) => {
           const total = Object.keys(catalog.protocols[id]).length;
           const count = Object.values(lib?.roles[id] || {}).filter(Boolean).length;
-          return html`<button class="row-link node-row" aria-pressed=${ui.lab.protocol === id}
+          return html`<button class="row-link node-row" aria-pressed=${!ui.chainOpen && ui.lab.protocol === id}
             ?disabled=${busy} aria-label=${title} @click=${() => openLibrary(ui, id)}>
             ${icon(glyphs[id])}<span>${title}</span><small title="已选程序 / 角色数">${count} / ${total}</small>
           </button>`;
@@ -120,8 +124,10 @@ function libraryHeader(ui) {
     ${button('PanelLeft', '协议与配置', () => ui.toggleSidebar())}
     <button class="back" aria-label="网络拓扑" @click=${() => ui.setView('topology')}>
       ${icon('ArrowLeft')}<span>网络拓扑</span></button>
-    <i class="divider"></i><h1>协议库${ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
+    <i class="divider"></i><h1>${ui.chainOpen ? '组合实验' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
+      ${ui.chainOpen ? tool('Code2', '独立测试', () => openLibrary(ui), blocked(ui)) :
+        tool('Layers3', '组合实验', () => openChain(ui), blocked(ui))}
       ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}
       ${tool('Download', '导出协议库', () => exportLibrary(ui))}
       <i class="divider"></i>
@@ -253,6 +259,7 @@ function origin(ui, record) {
     <details><summary>原始输入与定位</summary><small>${record.runId} · ${record.traceId} · ${record.portId}</small>
       <pre>${JSON.stringify(inputs, null, 2)}</pre></details>
     <button class="text" ?disabled=${blocked(ui)} @click=${restore}>恢复采集输入</button>
+    <button class="text" ?disabled=${blocked(ui)} @click=${() => fromCapture(ui, record)}>提取为组合实验</button>
     <small>独立测试会新建实例。选择其他版本会同步修改工程角色。</small>
   </div>`;
 }
@@ -295,6 +302,6 @@ function trialPane(ui) {
 
 export function libraryWorkspace(ui, notice) {
   return html`<main class="lab">${libraryHeader(ui)}${notice}
-    <div class="lab-body">${sourcePane(ui)}${trialPane(ui)}</div>
+    ${ui.chainOpen ? chainView(ui) : html`<div class="lab-body">${sourcePane(ui)}${trialPane(ui)}</div>`}
   </main>`;
 }

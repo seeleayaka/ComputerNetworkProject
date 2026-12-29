@@ -44,7 +44,7 @@ const errors = {
   pattern: '字段格式无效', enum: '选值无效', not: '保留标识符', minLength: '不能为空',
   discriminator: '无法识别的消息或事件类型',
 };
-function schemaError(check, prefix) {
+export function schemaError(check, prefix) {
   const { keyword, instancePath, params } = check.errors[0];
   const bound = { minimum: '最小值', exclusiveMinimum: '必须大于', maximum: '最大值',
     maxItems: '数量上限', maxLength: '长度上限' }[keyword];

@@ -87,6 +87,10 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--chain')) {
+    const { chainSuite } = await import('./chain-live.mjs');
+    return chainSuite(ctx, { run, seek, until });
+  }
   if (process.argv.includes('--capture')) {
     const { captureSuite } = await import('./capture-live.mjs');
     return captureSuite(ctx, { run, seek, until });
@@ -447,7 +451,7 @@ if (existing) {
     await until(async () => {
       if (proc.exitCode !== null) throw new Error('请核对 Python 环境和集成目录');
       return available();
-    }, 10000);
+    }, 45000);
     await withBrowser(url, suite, isolated);
   } finally {
     proc.stdin.end('q');

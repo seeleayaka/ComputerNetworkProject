@@ -9,6 +9,7 @@ import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
 import { Replay, verifyAssembly } from './replay.js';
 import { verifySources } from './capture.js';
+import { installChain } from './chain-view.js';
 import { lessonMoment } from './trace.js';
 import { lessonLayout, lessons, unpack } from './lessons.js';
 import recordings from '../examples/recordings.json' with { type: 'json' };
@@ -184,7 +185,9 @@ export async function importFile(ui, file) {
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
     if (!current()) return;
     const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
-    if (input?.format === 'python-lab-protocols') {
+    if (input?.format === 'python-lab-experiment') {
+      await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
+    } else if (input?.format === 'python-lab-protocols') {
       await replaceLibrary(ui, input);
     } else if (input?.format === 'python-lab-replay') {
       if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');

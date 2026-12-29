@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 
 // An assembled checkout uses its own contracts. An isolated B checkout may still
 // contain the old D1 schemas. Read the reviewed commits without switching branches.
-const core = 'b1e89654aef0a8dabcd420372f725827630cb7d9';
+const core = '224639011dfde9f648ef70b1edbd7548f96235d3';
 const stack = '26c53be0ea0d08eb059d6b0988403cf3bf83de1e';
 const root = resolve(process.env.STUDIO_LAB_ROOT || '..');
 const current = existsSync(join(root, 'contracts/v1/protocol-catalog.json'));
@@ -41,6 +41,12 @@ export async function materials() {
     quiet: { project: { ...direct, protocols: quiet }, message: await example('quiet.replay') },
   };
   const services = await shared('experiments/services.project');
-  const library = { catalog, cases, instruments, standard, programmable, direct, samples, services };
+  const experiments = {};
+  for (const id of ['arp', 'ethernet', 'ppp', 'fragments']) {
+    const experiment = await shared('experiments/' + id + '.experiment');
+    if (!experiment.protocols.programs.length) experiment.protocols = standard;
+    experiments[id] = experiment;
+  }
+  const library = { catalog, cases, instruments, standard, programmable, direct, samples, services, experiments };
   await writeFile('build/materials.json', JSON.stringify(library) + '\n');
 }

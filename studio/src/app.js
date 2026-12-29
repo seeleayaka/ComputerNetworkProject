@@ -13,6 +13,7 @@ import { timeline, follow } from './timeline.js';
 import { review } from './editor.js';
 import { labState, libraryPanel, libraryWorkspace, openLibrary } from './library-view.js';
 import { trialLibrary } from './capture.js';
+import { chainError, exportChain } from './chain-view.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -226,6 +227,12 @@ class Studio {
       this.errors = problems(this.draft.data, this.session.budget);
       if (this.session.build !== 'd1-synthetic') this.failure = null;
       if (this.session.build !== 'd1-synthetic') void this.session.discover();
+    } else if (type === 'chained') {
+      this.chain.result = { steps: data.steps, input: data.active.experiment, runId: data.active.runId };
+      this.chain.error = null;
+      this.draw();
+      document.querySelector('.step-result')?.scrollTo(0, 0);
+      return;
     } else if (type === 'tested') {
       const { active, result } = data;
       if (JSON.stringify(trialLibrary(this)) === JSON.stringify(active.protocols) &&
@@ -237,6 +244,7 @@ class Studio {
       } else toast('试运行期间配置已变化，请重新试运行');
       return;
     } else if (type === 'error') {
+      if (data.active.type === 'protocol.chain') return chainError(this, data.error);
       this.error(data.error);
       const trial = data.active.type === 'protocol.test';
       if (!modal.open && data.error.path && (trial ?
@@ -598,7 +606,7 @@ root.addEventListener('focusin', e => {
   }
 });
 window.addEventListener('beforeunload', e => {
-  if (ui.draft.dirty || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
+  if (ui.draft.dirty || ui.chain?.dirty || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('pagehide', () => {
   ui.pause();
@@ -613,6 +621,10 @@ document.addEventListener('keydown', e => {
   const command = e.ctrlKey || e.metaKey;
   if (command && ['z', 'y', 's'].includes(key)) {
     e.preventDefault();
+    if (ui.view === 'library' && ui.chainOpen) {
+      if (key === 's') exportChain(ui);
+      return;
+    }
     if (key === 's') actions.save(ui);
     else if (ui.session.active?.type !== 'protocol.test') ui.undo(key === 'y' || e.shiftKey);
     return;
