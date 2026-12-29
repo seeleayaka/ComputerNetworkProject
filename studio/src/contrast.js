@@ -2,6 +2,7 @@ import { byId, endpoint, ends, keyOf, linkAt, portAt, presets, same } from './pr
 import flood from '../examples/flood.json' with { type: 'json' };
 import { catalog, choose, globalId, program, roleEntries, roleTitle, samples, selectedId, slotRole } from './library.js';
 import { dropCondition } from './report.js';
+import { setRole, sourceFor } from './roles.js';
 
 // Look for connected ports on either side of a device. This describes possible
 // inputs only. Routing, forwarding and delivery are exclusively replay data.
@@ -127,12 +128,26 @@ function strategyChanges(p, nodes, slot) {
   return options;
 }
 
+function deviceChanges(p) {
+  return p.nodes.flatMap(n => roleEntries(n.protocolRoles).flatMap(({ protocol, role, id }) => {
+    const inherited = sourceFor(p, n, protocol, role, true);
+    const name = value => value === null ? '已关闭' : value === undefined ?
+      '继承 · ' + (inherited.id ?? inherited.origin) : version(program(p.protocols, value));
+    const targets = alternatives(p.protocols, protocol, role, id).map(v => v.id);
+    if (id !== null) targets.push(null);
+    if (inherited.origin !== '设备绑定' || inherited.id) targets.push(undefined);
+    return targets.map(value => change(n.id + ' · ' + roleTitle(protocol, role), name(id), name(value),
+      (q, undo) => setRole(byId(q.nodes, n.id), protocol, role, undo ? id : value), true));
+  }));
+}
+
 function actionsFor(p) {
   const { traffic, switches, gateways, exits, ppp, switched } = network(p);
   const groups = [], missing = [];
   const add = (key, icon, title, options) => {
     if (options.length) groups.push({ key, icon, title, options });
   };
+  add('device-role', 'Layers3', '更改本机角色', deviceChanges(p));
   if (!traffic.length) return { groups, missing, connected: false };
   const reply = enabled => enabled ? '应答' : '静默';
   add('echo-reply', 'ArrowLeftRight', '切换 Echo 应答', traffic.filter(t => t.flow.traffic?.kind === 'echo')

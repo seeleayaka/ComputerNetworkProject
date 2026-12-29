@@ -7,6 +7,24 @@ import { Replay } from '../../studio/src/replay.js';
 import { singleRole } from '../../studio/src/capture.js';
 import { differences } from '../../studio/src/report.js';
 import { checkDraft } from '../../studio/src/contract.js';
+import { contrasts } from '../../studio/src/contrast.js';
+
+test('本机对照可关闭、恢复继承或换用另一版本，不改变同协议的其他设备', () => {
+  const p = structuredClone({ ...presets.lan3, protocols: standard });
+  const id = p.protocols.roles.udp.receive;
+  p.protocols.programs.push({ ...byId(p.protocols.programs, id), id: 'alternative' });
+  setRole(byId(p.nodes, 'B'), 'udp', 'receive', id);
+  const options = contrasts(p).groups.find(g => g.key === 'device-role').options;
+  assert.equal(options.length,3);
+  for (const choice of options) {
+    const q = structuredClone(p);
+    choice.set(q);
+    assert.deepEqual(differences(p, q).map(d => d[0]), ['/nodes/B/protocolRoles/udp/receive']);
+    assert.equal(sourceFor(q,byId(q.nodes,'C'),'udp','receive').id,id);
+    choice.set(q,true);
+    assert.deepEqual(q,p);
+  }
+});
 
 test('本机只覆盖单设备单角色，来源、快照、撤销、重命名及删除一致', () => {
   const d = new Draft({ ...presets.lan3, protocols: standard });

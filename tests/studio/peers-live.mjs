@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root } from './helpers.mjs';
 import { layers, signalBits } from '../../studio/src/layers.js';
+import { Replay } from '../../studio/src/replay.js';
 import materials from '../../studio/build/materials.json' with { type: 'json' };
 
 export async function peerSuite(ctx, { until, starts }) {
@@ -181,7 +182,14 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   const decoded = wave.events.find(e => e.data.protocol === 'line' && e.data.role === 'receive');
   assert.equal(coded.data.outputs.raw,decoded.data.inputs.raw);
   assert.equal(coded.data.inputs.payload,decoded.data.outputs.payload);
-  await saved('line');
+  const physical = await saved('line');
+  for (const key of ['send', 'receive']) {
+    const changed = structuredClone(physical.message);
+    const { data } = changed.payload.events.find(e => e.data.protocol === 'line' && e.data.role === key);
+    const values = key === 'send' ? data.outputs : data.inputs;
+    values.raw = (values.raw[0] === '0' ? '1' : '0') + values.raw.slice(1);
+    assert.throws(() => new Replay(match,changed), /电平/);
+  }
   await meter('line',decoded);
   await page.locator('.signal svg').waitFor();
   assert.equal(await page.locator('.signal svg').getAttribute('aria-label'), '电平样值 ' + signalBits(decoded.data.inputs.raw,0,32));
@@ -190,7 +198,9 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   const mismatch = structuredClone(match);
   delete mismatch.protocols.roles.line.receive;
   await load(mismatch);
-  assert.equal((await run()).metrics.delivered,0);
+  const unpaired = await run();
+  assert.equal(unpaired.metrics.delivered,0);
+  assert.ok(unpaired.events.some(e => e.data.reason === 'line_decode_mismatch'));
   match.nodes[1].protocolRoles = {line:{receive:null}};
   await load(match);
   const stop = await run();

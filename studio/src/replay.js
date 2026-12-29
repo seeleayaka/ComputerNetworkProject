@@ -4,7 +4,7 @@ import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
-import { captureEvidence, echoEvidence, dnsEvidence, splitEvidence } from './evidence.js';
+import { captureEvidence, echoEvidence, dnsEvidence, lineEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 import { overrides } from './roles.js';
 
@@ -258,6 +258,7 @@ function verify(project, result) {
       expect(node && node.protocolRoles?.[d.protocol]?.[d.role] === null && !d.patch?.length,
         '角色未在本机关闭，或关闭事件修改了协议表');
     } else if (kind === 'PROTOCOL') {
+      if (d.protocol === 'dns') expect(sends.get(trace)?.event.data.traffic?.kind === 'dns', 'DNS 调用缺少对应业务');
       expect(node && validDecision(project, node, d), '协议决策与本轮角色、版本或回调不符');
     } else if (kind === 'SWITCH') {
       expect(node?.type === 'switch' && effectiveId(project, node, 'bridge') === d.programId &&
@@ -293,6 +294,7 @@ function verify(project, result) {
       done.set(trace, e);
     }
     if (isDecision(e) && e.kind !== 'PROTOCOL_OFF') checkRecord(e, result.sourceDigests);
+    if (kind === 'TX' || kind === 'RX' || d.protocol === 'line') lineEvidence(e, result, sends.has(trace));
     if (!traces.has(trace)) traces.set(trace, []);
     traces.get(trace).push(e);
   }
@@ -307,7 +309,7 @@ function verify(project, result) {
       checkEcho(traces.get(trace), event, target, terminal);
       echoEvidence(traces.get(trace), events, event);
     } else if (event.data.traffic?.kind === 'dns') {
-      dnsEvidence(traces.get(trace), events, event, target, terminal);
+      dnsEvidence(traces.get(trace), result, event, target, terminal);
     }
     requireAt(p.traceId === trace && p.flowId === event.data.flowId && p.ordinal === event.data.ordinal &&
       p.sentMs === event.tMs && p.doneMs === terminal.tMs && p.fragments === count &&

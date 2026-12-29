@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { Replay } from '../../studio/src/replay.js';
 import { checkDraft } from '../../studio/src/contract.js';
 import { dnsMessage } from '../../studio/src/evidence.js';
 import { dnsStatus, direction } from '../../studio/src/traffic.js';
@@ -9,6 +11,32 @@ import { setRole, sourceFor } from '../../studio/src/roles.js';
 
 const dns = { kind:'dns', name:'lab.test', answerIp:'192.0.2.7' };
 const options = { skip: !catalog.protocols.dns };
+
+const fixture = new URL('../core/fixtures/dns-wire.json', import.meta.url);
+test('DNS 无采集回放仍须核对真实查询、应答、交付和到达记录', { skip: options.skip || !existsSync(fixture) }, () => {
+  const {project, envelope} = JSON.parse(readFileSync(fixture));
+  const run = new Replay(project,envelope);
+  const history = run.events.filter(e => e.kind === 'DNS');
+  assert.deepEqual(history.map(e => e.data.phase), ['query','received','reply','returned']);
+  for (const e of history) {
+    run.seek(e.seq);
+    const status = dnsStatus(run.history(e.traceId));
+    assert.equal(status.phase,e.data.phase);
+    assert.equal(status.rttMs,e.data.phase === 'returned' ? e.tMs : null);
+  }
+  for (const [phase,key,value] of [
+    ['query','name','wrong.test'],['query','txid',2],['query','address','192.0.2.7'],
+    ['received','raw','00'],['received','phase','returned'],['reply','phase','ignored'],
+    ['returned','address',null],['returned','raw','00'],
+  ]) {
+    const changed = structuredClone(envelope);
+    changed.payload.events.find(e => e.kind === 'DNS' && e.data.phase === phase).data[key] = value;
+    assert.throws(() => new Replay(project,changed));
+  }
+  const missing = structuredClone(envelope);
+  missing.payload.events.pop();
+  assert.throws(() => new Replay(project,missing),/DNS/);
+});
 test('DNS 业务的 IP 长度、消息字节与回程地址随输入改变', options, () => {
   const p = structuredClone(direct);
   setFlow(p,0,'traffic',dns);

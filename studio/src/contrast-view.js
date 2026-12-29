@@ -108,7 +108,7 @@ export function experiments(ui) {
       <button class="text" ?disabled=${busy} @click=${() => restore(ui, edit)}>
         ${icon('RotateCcw', 14)}${applied ? '返回基线' : '还原本项'}</button>
     </div>` : nothing}
-    ${!connected ? html`<p class="rail-note">连接主机并配置业务流后，可选择对照。</p>` :
+    ${!connected && !groups.length ? html`<p class="rail-note">连接主机并配置业务流后，可选择对照。</p>` :
       groups.filter(group => !applied || edit.group !== group.key).map(group => html`<button class="row-link contrast" data-contrast=${group.key}
           ?disabled=${busy || applied} title=${applied ? '先返回基线，再试另一项' : group.title}
           @click=${() => preview(ui, group)}>

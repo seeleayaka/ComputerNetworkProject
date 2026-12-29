@@ -122,6 +122,25 @@ function echoBody(e, events, sent, reply, previous) {
   return body.slice(16);
 }
 
+function trackReply(pending, event, events, send, protocol) {
+  const { kind, data, nodeId } = event, sent = send.data;
+  if (nodeId !== send.nodeId) return pending;
+  if (kind === 'RX' && data.medium === 'ethernet') {
+    const raw = events[event.parentSeq - 1].data.frameHex.toLowerCase();
+    if (raw.length < 92 || raw.slice(24, 30) !== '080045') return pending;
+    const h = ipv4Header(raw.slice(28, 68));
+    if (h.protocol === protocol && h.src === sent.dst && h.dst === sent.src && h.ident === sent.packetId &&
+        !h.mf && !h.offset && raw.slice(68, 72) === (protocol === 1 ? '0000' : '0035')) return event;
+  }
+  if (kind === 'REASSEMBLED' && data.ident === sent.packetId) return event;
+  if (pending && pending.seq === event.parentSeq && pending.tMs === event.tMs) {
+    if (kind === 'PROTOCOL') return ['drop', 'ignore'].includes(data.action) ? null : event;
+    if (kind === 'PROTOCOL_OFF') return event;
+    if (kind === 'DROP') return null;
+  }
+  return pending;
+}
+
 // A complete reply at the source must lead to either an actual return or a
 // local rejection. An incomplete group or an in-flight loss needs neither.
 export function echoEvidence(history, events, send) {
@@ -146,19 +165,8 @@ export function echoEvidence(history, events, send) {
     if (e.kind === 'REASSEMBLED') {
       // Verify the referenced bytes even when the stack explicitly drops them.
       echoBody(e, events, sent, reply, start);
-      if (reply && e.nodeId === send.nodeId) pending = e;
-    } else if (reply && e.nodeId === send.nodeId) {
-      if (e.kind === 'RX' && e.data.medium === 'ethernet') {
-        const raw = events[e.parentSeq - 1].data.frameHex.toLowerCase();
-        if (raw.length < 92 || raw.slice(24, 30) !== '080045') continue;
-        const h = ipv4Header(raw.slice(28, 68));
-        if (h.protocol === 1 && h.src === sent.dst && h.dst === sent.src && h.ident === sent.packetId &&
-            !h.mf && !h.offset && raw.slice(68, 72) === '0000') pending = e;
-      } else if (pending && pending.seq === e.parentSeq && pending.tMs === e.tMs) {
-        if (e.kind === 'PROTOCOL') pending = ['drop', 'ignore'].includes(e.data.action) ? null : e;
-        else if (e.kind === 'DROP' || e.kind === 'PROTOCOL_OFF') pending = null;
-      }
     }
+    if (reply) pending = trackReply(pending, e, events, send, 1);
   }
   if (pending) requireEvent(false, pending, '完整应答到达后缺少接收或明确丢弃结果');
 }
@@ -187,44 +195,97 @@ function dnsDatagram(e, events, sent, response, start) {
   const pseudo = ipv4Hex(sent.src) + ipv4Hex(sent.dst) + '0011' + numberHex(length, 4);
   requireEvent(ports.every((port, i) => byte(body, 2 * i, 2) === port) &&
     byte(body, 4, 2) === length && body.slice(16) === expected &&
-    (byte(body, 6, 2) === 0 || checksum(pseudo + body) === 'FFFF'), e, 'DNS 与真实 UDP 端口、长度、校验或消息不符');
+    (byte(body, 6, 2) !== 0 && checksum(pseudo + body) === 'FFFF'), e, 'DNS 与真实 UDP 端口、长度、校验或消息不符');
 }
 
-export function dnsEvidence(history, events, send, target, terminal) {
+function dnsDecision(e, sent, phase, previous, messages, events, start, source) {
+  const d = e.data, { name, answerIp } = sent.traffic, txid = sent.packetId;
+  const send = d.action === 'send';
+  let valid, inputs, outputs;
+  if (d.callback === 'on_query') {
+    inputs = { name, txid };
+    outputs = { raw: send ? messages.query : null };
+    valid = phase === 'send' && previous.seq === e.parentSeq && sameCall(previous, e);
+  } else if (d.callback === 'on_request') {
+    inputs = { raw: messages.query, answer_ip: answerIp };
+    outputs = { raw: send ? messages.reply : null };
+    valid = phase === 'received' && previous.seq === e.parentSeq && sameCall(previous, e);
+  } else {
+    inputs = { raw: messages.reply, name, txid };
+    outputs = { address: d.action === 'accept' ? answerIp : null };
+    valid = phase === 'reply' && e.nodeId === source &&
+      ['ignore', answerIp === null ? 'not_found' : 'accept'].includes(d.action);
+    if (valid) dnsDatagram(e, events, sent, true, start);
+  }
+  requireEvent(valid && equalJSON(d.outputs, outputs) && (!d.inputs ||
+    equalJSON(d.inputs, { ...inputs, now_ms: e.tMs })), e, 'DNS 程序的输入或返回值与实际事务不符');
+}
+
+function dnsCause(e, result, callback) {
+  const role = callback === 'on_request' ? 'responder' : 'initiator';
+  const local = result.deviceRoles?.[e.nodeId]?.dns?.[role];
+  const version = local === undefined ? result.protocolRoles?.dns?.[role] : local;
+  const parent = result.events[e.parentSeq - 1];
+  requireEvent(version !== null && sameCall(parent, e), e, 'DNS 角色已关闭或缺少本机来源');
+  const call = parent.kind === 'PROTOCOL' && parent.data.protocol === 'dns';
+  if (version === undefined && !result.captureBuiltins) {
+    requireEvent(!call, e, 'DNS 内置处理来源不符');
+    return { cause: parent };
+  }
+  requireEvent(call && parent.data.callback === callback, e, 'DNS 缺少对应的程序调用');
+  const cause = result.events[parent.parentSeq - 1];
+  requireEvent(sameCall(cause, e), e, 'DNS 调用与本端记录时刻、端口不符');
+  return { cause, action: parent.data.action };
+}
+
+export function dnsEvidence(history, result, send, target, terminal) {
+  const { events } = result;
+  let pending, responsePhase = 'reply';
   const sent = send.data, versions = { query: dnsMessage(sent, false), reply: dnsMessage(sent, true) };
   let previous = send, phase = 'send', start = send.seq;
   for (const e of history) {
     const d = e.data, opposite = phase === 'reply' || phase === 'returned';
-    if (e.kind === 'REASSEMBLED') dnsDatagram(e, events, sent, opposite, start);
-    if (e.kind === 'SPLIT') headers(e, sent, opposite, 17);
+    if (phase === 'reply') pending = trackReply(pending, e, events, send, 17);
+    if (e.kind === 'PROTOCOL' && d.protocol === 'dns') {
+      dnsDecision(e, sent, phase, previous, versions, events, start, send.nodeId);
+    }
+    if (e.kind === 'REASSEMBLED') {
+      requireEvent(phase === 'query' || phase === 'reply', e, 'DNS 重组缺少对应的查询或应答');
+      dnsDatagram(e, events, sent, opposite, start);
+    }
+    if (e.kind === 'SPLIT' || e.kind === 'FORWARD') headers(e, sent, opposite, 17);
     if (e.kind !== 'DNS' && e.kind !== 'DELIVER') continue;
     const next = e.kind === 'DELIVER' ? 'deliver' : d.phase;
     const valid = { send: ['query'], query: ['received'], received: ['deliver'],
-      deliver: ['reply', 'ignored'], reply: ['returned'] };
+      deliver: [responsePhase], reply: ['returned'] };
     const source = next === 'query' || next === 'returned';
     requireEvent(valid[phase]?.includes(next) && e.nodeId === (source ? send.nodeId : target) && !d.patch?.length,
       e, 'DNS 阶段、端点或顺序不符');
     if (next === 'received' || next === 'returned') {
       dnsDatagram(e, events, sent, opposite, start);
-    } else {
-      requireEvent(sameCall(previous, e), e, 'DNS 调用的设备、时间或端口不符');
-      let parent = events[e.parentSeq - 1];
-      while (parent?.kind === 'PROTOCOL' && parent.data.protocol === 'dns' && sameCall(parent, e)) {
-        parent = events[parent.parentSeq - 1];
+      if (next === 'returned') {
+        const { action } = dnsCause(e, result, 'on_response');
+        requireEvent(action !== 'ignore', e, '已忽略的 DNS 应答不能记为返回');
+        pending = null;
       }
-      requireEvent(parent === previous, e, 'DNS 与触发记录不符');
+    } else if (next === 'query' || next === 'deliver') {
+      const { cause, action } = dnsCause(e, result, next === 'query' ? 'on_query' : 'on_request');
+      requireEvent(cause === previous && action !== 'drop', e, 'DNS 与触发记录不符');
+      if (action === 'ignore') responsePhase = 'ignored';
+    } else {
+      requireEvent(previous.seq === e.parentSeq && sameCall(previous, e), e, 'DNS 应答与本机交付记录不符');
     }
     if (next !== 'deliver') {
       const response = next === 'reply' || next === 'returned';
       requireEvent(d.name === sent.traffic.name && d.txid === sent.packetId &&
         d.address === (response ? sent.traffic.answerIp : null) &&
-        d.raw.toLowerCase() === (response ? versions.reply : versions.query), e, 'DNS 事务、名称、地址或字节不符');
+        d.raw === (response ? versions.reply : versions.query), e, 'DNS 事务、名称、地址或字节不符');
     }
     if (next === 'query' || next === 'reply') start = e.seq;
     previous = e;
     phase = next;
   }
-  requireEvent((terminal.kind === 'LOST' ? ['send','query'] : ['reply','returned','ignored']).includes(phase),
+  requireEvent(!pending && (terminal.kind === 'LOST' ? ['send','query'] : ['reply','returned','ignored']).includes(phase),
     terminal, 'DNS 缺少查询、交付或应答阶段');
 }
 
@@ -316,6 +377,61 @@ function routes(e, events) {
   if (next?.kind === 'ROUTE' && next.parentSeq === parent && next.nodeId === e.nodeId &&
       next.traceId === e.traceId && next.tMs === e.tMs) {
     requireEvent(false, next, 'RIP 实际更新多于决策，忽略条目不能安装路由');
+  }
+}
+
+function isLine(e, role) {
+  return (e?.kind === 'PROTOCOL' || e?.kind === 'PROTOCOL_OFF') &&
+    e.data.protocol === 'line' && e.data.role === role;
+}
+
+// Encode may precede TX by the queue delay. Decode and an immediate local
+// rejection, if present, must stay in the RX call at this port and time.
+export function lineEvidence(e, result, fromSend) {
+  const { events } = result, d = e.data;
+  const parent = ev => events[ev.parentSeq - 1];
+  const required = role => result.captureBuiltins ||
+    Object.hasOwn(result.deviceRoles?.[e.nodeId]?.line || {}, role) ||
+    Object.hasOwn(result.protocolRoles?.line || {}, role);
+  const reject = (cause, reason) => {
+    const next = events[cause.seq];
+    requireEvent(next?.kind === 'DROP' && sameCall(next, cause) && next.parentSeq === cause.seq &&
+      next.data.reason === reason, cause, '物理层拒绝后缺少对应的本端丢弃记录');
+  };
+  if (e.kind === 'TX') {
+    const encode = parent(e);
+    if (!isLine(encode, 'send')) {
+      requireEvent(!required('send'), e, '缺少物理层编码记录');
+      return;
+    }
+    const { action, inputs, outputs } = encode.data;
+    const frame = d.frameHex.toLowerCase(), raw = outputs?.raw;
+    requireEvent(encode.kind === 'PROTOCOL' && action === 'send' && encode.nodeId === e.nodeId &&
+      encode.portId === e.portId && encode.traceId === e.traceId && (!inputs || inputs.payload === frame) &&
+      typeof raw === 'string' && [frame.length, frame.length * 2].includes(raw.length) &&
+      /^[0-9a-f]+$/.test(raw), e, '物理层编码与发送帧或端口不符');
+  } else if (e.kind === 'RX') {
+    const tx = parent(e), encode = parent(tx), next = events[e.seq];
+    const frame = tx.data.frameHex.toLowerCase();
+    const raw = isLine(encode, 'send') ? encode.data.outputs.raw : frame;
+    if (required('receive')) {
+      requireEvent(isLine(next, 'receive') && sameCall(next, e) && next.parentSeq === e.seq,
+        e, '到达帧缺少对应的物理层接收');
+      if (next.kind === 'PROTOCOL_OFF') return;
+      requireEvent(!next.data.inputs || next.data.inputs.raw === raw, next, '物理层收发电平不一致');
+      if (next.data.action !== 'drop' && next.data.outputs.payload !== frame) reject(next, 'line_decode_mismatch');
+    } else if (frame !== raw) reject(e, 'line_decode_mismatch');
+  } else if (d.protocol === 'line' && ['PROTOCOL','PROTOCOL_OFF'].includes(e.kind)) {
+    const send = d.role === 'send';
+    if (!send) {
+      const rx = parent(e);
+      requireEvent(rx ? rx.kind === 'RX' && sameCall(e, rx) && rx.seq === e.seq - 1 : !fromSend,
+        e, '物理层解码与实际到达帧不符');
+    }
+    if (e.kind === 'PROTOCOL_OFF') reject(e, 'disabled_line_' + d.role);
+    else if (d.action === 'drop') reject(e, send ? 'line_encode_drop' : 'line_decode_drop');
+    else if (d.builtin) requireEvent(d.inputs[send ? 'payload' : 'raw'] === d.outputs[send ? 'raw' : 'payload'],
+      e, '内置不归零码改变了比特');
   }
 }
 
