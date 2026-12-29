@@ -82,7 +82,7 @@ node tests/core/recheck_scenarios.mjs "$run"
 
 ## 1. 页面与目录
 
-在仓库根目录新增 `studio/`，保留原有 `workbench/` 和 `src/`。参考 [旧工作台](../../workbench/index.html) 的 SVG 分层、[画布](../../workbench/canvas.js) 的拖放缩放和 [交互控制](../../workbench/ui.js) 的选择与单步操作。新页面独立加载资源，Python 是唯一的仿真计算来源。不要沿用旧版 `load()` 的本地 JS 仿真回退，也不要用 `visiblePath()` 推算实际转发路径。
+新版工作台位于 `studio/`。SVG 分层、拖放缩放和单步操作参考[旧原型](architecture.md#3-从已有项目迁移)的 `workbench/index.html`、`workbench/canvas.js` 和 `workbench/ui.js`。新页面独立加载资源，由 Python 计算仿真结果，转发路径直接读取事件。旧版的本地 JS 仿真入口不随交付包发布。
 
 | 区域 | 用户操作与反馈 |
 | --- | --- |

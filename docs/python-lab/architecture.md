@@ -57,14 +57,16 @@ A 的核心依赖 API，C 的协议也依赖 API，二者由 runner 组合。B �
 
 ## 3. 从已有项目迁移
 
+下表列出 [Git 仓库中的旧原型](https://github.com/seeleayaka/ComputerNetworkProject/tree/209db1732bb29d2ba80be30fb245b88bab9a9385)。表内路径相对该版本仓库根目录。Windows 交付包仅保留新平台的运行文件和源码，离线实验无需旧原型。
+
 | 现有资产 | 继续利用什么 | 需要改动的边界 |
 | --- | --- | --- |
-| [kernel.js](../../src/kernel.js) | Clock、Device、Port、Link，多方向队列和断链代际 | 新内核只接收线上字节。PPP 封装移到设备端；内核不以报文种类决定实验结果 |
-| [network.js](../../workbench/network.js) | 地址分配、端口合法性和二层环校验 | 以设备描述和工厂注册代替逐个类型分支。保留 P0 的三种标准设备 |
-| [lan.js](../../src/lan.js) 和 [rip.js](../../src/rip.js) | MAC 学习、ARP 等待、路由通告与改变原因 | 把交换出口选择、RIP 候选筛选拆成按实例绑定的独立程序 |
-| [wire.js](../../src/wire.js)、[ipv4.js](../../src/ipv4.js)、[ppp.js](../../src/ppp.js) | 测试向量、字节序和边界条件 | C 用 Python 重写并交叉核对。旧 JSON 记录只参与测试 |
-| [model.js](../../workbench/model.js)、[示例](../../workbench/examples/campus.json) | 预热、故障、发包、时间游标和对照条件 | A 和 C 显式记录每个接口和两端 MTU。首期人工转换标准工程，不承诺自动导入任意旧版 JSON |
-| [canvas.js](../../workbench/canvas.js) 和 [inspect.js](../../workbench/inspect.js) | 图元、布局、字段说明和操作入口 | B 将可复用的绘制部分适配到 studio，去除全局 Campus 依赖、旧模拟入口与默认实验假设 |
+| `src/kernel.js` | Clock、Device、Port、Link，多方向队列和断链代际 | 新内核传输线上字节，设备负责 PPP 封装 |
+| `workbench/network.js` | 地址分配、端口合法性和二层环校验 | 以设备描述和工厂注册代替逐个类型分支。保留 P0 的三种标准设备 |
+| `src/lan.js` 和 `src/rip.js` | MAC 学习、ARP 等待、路由通告与改变原因 | 交换出口选择和 RIP 接收策略由独立协议程序决定 |
+| `src/wire.js`、`src/ipv4.js`、`src/ppp.js` | 测试向量、字节序和边界条件 | C 用 Python 重写并交叉核对。旧 JSON 记录只参与测试 |
+| `workbench/model.js`、`workbench/examples/campus.json` | 预热、故障、发包、时间游标和对照条件 | A 和 C 显式记录每个接口和两端 MTU。标准工程已人工转换 |
+| `workbench/canvas.js` 和 `workbench/inspect.js` | 图元、布局、字段说明和操作入口 | B 将可复用的绘制部分适配到 studio，去除全局 Campus 依赖和默认拓扑假设 |
 
 旧工作台和新平台分目录运行。旧版继续按其 README 复测，Python 后端失败时新页面显示错误，不能静默退回 JS 计算。`demo/rip-animation` 仅可作设计参考，首周不整体合并该分支。
 

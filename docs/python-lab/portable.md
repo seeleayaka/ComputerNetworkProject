@@ -6,7 +6,7 @@
 
 **带网页的集成包**可以双击 `NetworkLab.exe`。确认信任本机协议包后输入 `Y` 并回车，直接回车则退出。服务就绪后自动打开 [本机工作台](http://127.0.0.1:8792/)，也可以复制窗口显示的地址。启动时不执行工程。逐一审阅程序后再在网页内确认运行。保留控制台窗口，完成后按 Ctrl+C 停止服务。如有端口占用提示，请先确认占用者，程序不会跳转到已有服务。
 
-**当前范围**。NetworkLab-Core 提供同网段实验、跨网段装配预检、回放和统计工具。NetworkLab-Protocols 另含 C 的本机协议和场景，可用命令行或 WebSocket 运行校园网。NetworkLab-Integration 还包含工作台网页。联调包仅供开发复测。
+**选择版本**　教学包解压后的 `NetworkLab-Integration` 目录包含工作台网页、标准协议库和实验场景。若看到“先读我.md”，建议从其中的改道实验开始。单独构建的 NetworkLab-Core 提供同网段实验、跨网段装配预检、回放和统计工具。NetworkLab-Protocols 还提供标准协议和场景，可用命令行或 WebSocket 运行校园网。
 
 ## 命令行检查
 
@@ -43,7 +43,7 @@
 
 预期 3 报成功、2 报分别触发 TTL 耗尽和 DF 超限，共生成 3 片。源码版执行同样命令时将程序名换为 `python -m netsim`，将 `examples/protocols` 换为 `contracts/v1/protocols`。
 
-下面使用含 C 的协议联调包或集成联调包。先单独调用 Python 应答程序，再把同一份库装入两主机工程。两轮只改变应答方的程序选择。
+下面使用带标准协议和场景的版本。先单独调用 Python 应答程序，再把同一份库装入两主机工程。两轮只改变应答方的程序选择。
 
 ```powershell
 $lab = "examples/protocols"
