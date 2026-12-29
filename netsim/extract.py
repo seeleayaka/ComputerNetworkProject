@@ -12,13 +12,11 @@ from netsim.wire.files import read_json, read_project
 
 
 def _library(project, case, version):
-    # A captured case is topology-free. Project only the chosen program and
-    # prerequisites, translating a legacy slot without altering its source.
+    # A captured case is topology-free. Project only the actual local version,
+    # translating a legacy slot without altering its source.
     protocol, role = case["protocol"], case["role"]
     roles = {role: version}
     current = project.get("protocols") or {}
-    if protocol == "arp" and role == "responder":
-        roles["initiator"] = current["roles"]["arp"]["initiator"]
     programs = []
     for item in [*current.get("programs", []), *project.get("programs", [])]:
         if item["id"] in roles.values():
@@ -51,7 +49,7 @@ def _pair(data, project):
 
 def _rows(event):
     for i, (protocol, role, method, row, result) in enumerate(recorded_calls(event["kind"], event["data"])):
-        if not row.get("inputs"):
+        if row.get("builtin") or not row.get("inputs"):
             continue
         origin = {key: event[key] for key in ("seq", "tMs", "traceId", "nodeId", "portId")}
         origin["programId"] = row["programId"]

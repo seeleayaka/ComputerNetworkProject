@@ -165,8 +165,21 @@ class WireDrop(Frame):
     reason: Text
 
 
+class ProtocolOff(Data):
+    protocol: ProtocolName
+    role: Literal["initiator", "responder", "send", "forward", "receive"]
+
+    @model_validator(mode="after")
+    def check_stop(self):
+        callbacks(self.protocol, self.role)
+        if self.patch:
+            raise ValueError("关闭协议不能更新设备状态")
+        return self
+
+
 class ProtocolDecision(Data):
     inputs: dict[Id, JsonValue] | None = None
+    builtin: bool = False
     protocol: ProtocolName
     role: Literal["initiator", "responder", "send", "forward", "receive"]
     callback: Id
@@ -183,7 +196,11 @@ class ProtocolDecision(Data):
                 or self.outputs.keys() != set(spec["outputs"]) - {"action", "reason"}
                 or not self.reason.strip() or self.patch):
             raise ValueError("协议角色、回调或动作不匹配")
-        if self.programId is None and (self.callback, self.action) != ("on_request", "ignore"):
+        if self.builtin:
+            if (self.programId is not None or not self.inputs
+                    or (self.protocol, self.role) in (("bridge", "forward"), ("rip", "receive"))):
+                raise ValueError("内置处理应记录真实输入，不使用程序版本")
+        elif self.programId is None and (self.callback, self.action) != ("on_request", "ignore"):
             raise ValueError("仅关闭 ARP 应答可省略程序版本")
         return self
 
@@ -303,6 +320,7 @@ class Record[Kind, Payload](Model):
 Event = Annotated[
     Record[Literal["LINK"], LinkChange]
     | Record[Literal["PROTOCOL"], ProtocolDecision]
+    | Record[Literal["PROTOCOL_OFF"], ProtocolOff]
     | Record[Literal["SEND"], Send]
     | Record[Literal["SUBNET"], Subnet]
     | Record[Literal["TX"], Transmission]

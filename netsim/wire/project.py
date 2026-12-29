@@ -8,7 +8,7 @@ from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, IPv4, Mac, Model, Text, Version, WireError,
     check_size, model_error,
 )
-from .library import ProtocolLibrary, check_library
+from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
 
 Medium = Literal["ethernet", "ppp"]
 Slot = Literal["bridge", "rip"]
@@ -37,6 +37,7 @@ class Node(Model):
     y: FiniteFloat
     ports: list[Port]
     bindings: dict[Slot, Id] = Field(default_factory=dict)
+    protocolRoles: DeviceRoles = Field(default_factory=dict)
 
 
 class Endpoint(Model):
@@ -110,6 +111,7 @@ class Settings(TypedDict):
     warmupMs: Annotated[int, Field(ge=0, le=10_000)]
     dropOnce: NotRequired[DropOnce]
     captureInputs: NotRequired[bool]
+    captureBuiltins: NotRequired[bool]
 
 
 class Project(Model):
@@ -133,10 +135,24 @@ def _index(items, path):
     return index
 
 
+def _check_selections(node, path, versions):
+    capabilities = DEVICE_ROLES[node.type]
+    for protocol, choices in node.protocolRoles.items():
+        base = f"{path}/protocolRoles/{protocol}"
+        if protocol not in capabilities and not choices:
+            raise WireError(base, "本设备不支持该协议", nodeId=node.id)
+        for role, version in choices.items():
+            if role not in capabilities.get(protocol, ()):
+                raise WireError(f"{base}/{role}", "本设备不支持该协议角色", nodeId=node.id)
+            if version is not None and versions.get(version) != protocol:
+                raise WireError(f"{base}/{role}", "本机所选程序不存在或协议不匹配", nodeId=node.id)
+
+
 def _check_node(node: Node, path, programs, macs, ips, roles):
     slot = {"switch": "bridge", "router": "rip"}.get(node.type)
     role = {"bridge": "forward", "rip": "receive"}.get(slot)
-    if slot and slot not in node.bindings and role not in roles.get(slot, {}):
+    if (slot and slot not in node.bindings and role not in roles.get(slot, {})
+            and role not in node.protocolRoles.get(slot, {})):
         raise WireError(f"{path}/bindings/{slot}", "请先绑定程序", nodeId=node.id)
     for name, ref in node.bindings.items():
         if name != slot or ref not in programs or programs[ref].slot != slot:
@@ -170,6 +186,11 @@ def check_project(project: Project, *, for_run: bool):
     if project.protocols is not None:
         check_library(project.protocols, prefix="/protocols", reserved=programs)
         roles = project.protocols.roles
+    versions = {p.id: p.protocol for p in project.protocols.programs} if project.protocols else {}
+    for i, node in enumerate(project.nodes):
+        _check_selections(node, f"/nodes/{i}", versions)
+    if project.settings.get("captureBuiltins") and not project.settings.get("captureInputs"):
+        raise WireError("/settings/captureBuiltins", "记录内置处理需要同时记录协议输入")
     flows = _index(project.flows, "/flows")
     ports = {n.id: _index(n.ports, f"/nodes/{i}/ports") for i, n in enumerate(project.nodes)}
     for i, program in enumerate(project.programs):

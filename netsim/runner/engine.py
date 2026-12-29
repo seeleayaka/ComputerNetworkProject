@@ -12,7 +12,7 @@ from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 from netsim.wire.calls import source_digests
-from netsim.wire.library import roles_of
+from netsim.wire.library import device_roles, roles_of
 
 from .context import Context
 from .replay import Replay, Trace
@@ -55,10 +55,16 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
         key = node["id"]
         ctx = engine.contexts[key]
         options = {"observe": ctx.observe_binding} if ctx.capture_inputs else {}
+        if ctx.disabled_slot:
+            options["disabled_slot"] = ctx.disabled_slot
         engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
     if project["settings"].get("captureInputs"):
         result["sourceDigests"] = source_digests(project)
+    if project["settings"].get("captureBuiltins"):
+        result["captureBuiltins"] = True
+    if local := device_roles(project):
+        result["deviceRoles"] = local
     if selected := roles_of(project):
         # A policy may run only during warm-up. Keep its version even if no
         # visible event after time zero invokes it again.

@@ -7,7 +7,7 @@ from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, tran
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
 from netsim.wire.calls import source_digests
-from netsim.wire.library import effective_bindings, roles_of
+from netsim.wire.library import DEVICE_ROLES, active_roles, device_roles, effective_bindings, roles_of
 
 from . import describe_node
 
@@ -42,6 +42,13 @@ def _check_events(project, result, links):
     roles = roles_of(project)
     if roles != result.get("protocolRoles", {}):
         raise WireError("/protocols/roles", "协议角色与回放版本不符")
+    if device_roles(project) != result.get("deviceRoles", {}):
+        raise WireError("/payload/deviceRoles", "本机协议选择与回放版本不符")
+    native = project["settings"].get("captureBuiltins", False)
+    if native != result.get("captureBuiltins", False):
+        raise WireError("/settings/captureBuiltins", "内置处理采集设置与回放不符")
+    selected = {n["id"]: active_roles(project, n) for n in project["nodes"]}
+    supported = {n["id"]: DEVICE_ROLES[n["type"]] for n in project["nodes"]}
     expected = list(transmissions(project))
     schedule = list(transitions(project))
     changes = [c for c in schedule if c["tMs"] >= 0]
@@ -59,13 +66,19 @@ def _check_events(project, result, links):
     for event in result["events"]:
         kind, node, data = event["kind"], event["nodeId"], event["data"]
         bound = versions.get(node, {})
+        # Legacy registries can advertise extra global codecs. Enforce the
+        # physical device matrix for device-specific choices and observations.
+        if ((native or node in result.get("deviceRoles", {})) and kind in ("PROTOCOL", "PROTOCOL_OFF")
+                and data["role"] not in supported.get(node, {}).get(data["protocol"], ())):
+            raise WireError(f"/payload/events/{event['seq'] - 1}", "设备不支持记录中的协议角色", nodeId=node)
         if (kind == "PROTOCOL" and data["protocol"] == "arp" and data.get("inputs")
                 and data["callback"] in ("on_reply", "on_request")
                 and (project["settings"]["coldArp"] or project["settings"]["warmupMs"] == 0)):
             parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None
             if not parent or (parent["kind"] == "PROTOCOL" and parent["parentSeq"] is None):
                 raise WireError(f"/payload/events/{event['seq'] - 1}", "冷启动的 ARP 采集缺少本机收帧")
-        if (kind == "ARP" and "arp" in roles and data["op"] == "request"
+        if (kind == "ARP" and (native or "initiator" in selected.get(node, {}).get("arp", {}))
+                and data["op"] == "request"
                 and data["outcome"] in ("sent", "skipped")):
             parent = result["events"][event["parentSeq"] - 1] if event["parentSeq"] else None
             action = "request" if data["outcome"] == "sent" else "skip"

@@ -17,7 +17,8 @@
     "packets": {"label": "待发送 IP 数据报", "view": "packet-list", "unit": "B"}
   },
   "events": {
-    "PROTOCOL": {"label": "程序决策", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs", "inputs"]},
+    "PROTOCOL": {"label": "协议输入输出", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs", "inputs", "builtin"]},
+    "PROTOCOL_OFF": {"label": "本机角色已关闭", "view": "indicator", "fields": ["protocol", "role"]},
     "LINK": {"label": "链路通断", "view": "indicator", "fields": ["linkId", "up", "epoch"]},
     "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "epoch"]},
     "RX": {"label": "对端收到帧", "view": "port-lights", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "epoch"]},

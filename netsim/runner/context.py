@@ -7,7 +7,8 @@ from types import MappingProxyType
 from netsim.api import EventKind, Port, TraceHandle
 from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
-from netsim.wire.library import effective_bindings, roles_of
+from netsim.wire.calls import verify_call
+from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
 
 from .programs import LocalPrograms
 from .replay import Trace
@@ -19,8 +20,15 @@ class Context:
         self._engine = engine
         self._id = node["id"]
         self._versions = effective_bindings(project, node)
-        self._programs = LocalPrograms(project["protocols"], self._id) if roles_of(project) else None
-        self._arp = "arp" in roles_of(project)
+        self._roles = active_roles(project, node)
+        self._supported = DEVICE_ROLES[node["type"]]
+        self._disabled = {(p, r) for p, choices in node.get("protocolRoles", {}).items()
+                          for r, version in choices.items() if version is None}
+        self.disabled_slot = next((p for p, r in self._disabled
+                                   if (p, r) in (("rip", "receive"), ("bridge", "forward"))), None)
+        library = project.get("protocols")
+        self._programs = LocalPrograms(dict(library, roles=self._roles), self._id) if library and self._roles else None
+        self._arp = "arp" in self._roles
         self._ports = ports
         self._view = MappingProxyType(ports)
         self._timers = {}
@@ -29,6 +37,7 @@ class Context:
         self._ingress = None
         self._arp_frame = None
         self.capture_inputs = project["settings"].get("captureInputs", False)
+        self.capture_builtins = project["settings"].get("captureBuiltins", False)
         self._calls = []
 
     @property
@@ -91,11 +100,38 @@ class Context:
         """A stack with programmable Ethernet dispatches ARP after decoding."""
         self._arp = False
 
+    def allow_protocol(self, protocol, role, *, port_id=None):
+        if role not in self._supported.get(protocol, ()):
+            raise ValueError("设备不支持该协议角色")
+        if (protocol, role) not in self._disabled:
+            return True
+        port = self._ingress if port_id is None else self._port(port_id).id
+        self._record_service("PROTOCOL_OFF", port, dict(protocol=protocol, role=role))
+        return False
+
+    def observe_builtin(self, protocol, role, callback, *, inputs, result, port_id=None):
+        if not self.capture_builtins:
+            return
+        if (role not in self._supported.get(protocol, ()) or (protocol, role) in self._disabled
+                or (protocol, role) in (("bridge", "forward"), ("rip", "receive"))
+                or (role in self._roles.get(protocol, {}) and callback != "on_reply")):
+            raise ValueError("该角色未使用内置处理")
+        port = self._ingress if port_id is None else self._port(port_id).id
+        fields = output(dict(inputs, now_ms=self.now_ms))
+        actual = output(result)
+        verify_call(protocol, role, callback, fields, actual)
+        data = dict(protocol=protocol, role=role, callback=callback, programId=None,
+                    builtin=True, inputs=fields, action=actual.pop("action"),
+                    reason=actual.pop("reason"), outputs=actual)
+        self._record_service("PROTOCOL", port, data)
+
     def decide(self, protocol, role, callback, *, port_id=None, validate=None, **inputs):
         port = self._ingress if port_id is None else self._port(port_id).id
         return self._decide(port, protocol, role, callback, validate=validate, **inputs)
 
     def _decide(self, port, protocol, role, callback, *, validate=None, **inputs):
+        if (protocol, role) in self._disabled:
+            raise ValueError("已关闭的协议角色不能执行")
         if self._programs is None:
             return None
         result = self._programs.invoke(protocol, role, callback, validate=validate, now_ms=self.now_ms, **inputs)
@@ -103,16 +139,19 @@ class Context:
             data = decision_data(self._programs, protocol, role, callback, result)
             if self.capture_inputs and data["programId"] is not None:
                 data["inputs"] = output(dict(**inputs, now_ms=self.now_ms))
-            if (protocol == "ethernet" and role == "send" and self._arp_frame is not None
-                    and self._arp_frame[0] == port and isinstance(self._arp_frame[1], Trace)):
-                # Keep the ARP control trace through encoding. A queued data
-                # fragment must retain its own split and packet identity.
-                encoded = self._engine.replay.record("PROTOCOL", self._id, port, data, self._arp_frame[1])
-                self._arp_frame = port, encoded
-                self._active = replace(self._active, parent=encoded.parent)
-            else:
-                self._active = self._engine.replay.record("PROTOCOL", self._id, port, data, self._active)
+            self._record_service("PROTOCOL", port, data)
         return result
+
+    def _record_service(self, kind, port, data):
+        if (data["protocol"] == "ethernet" and data["role"] == "send" and self._arp_frame is not None
+                and self._arp_frame[0] == port and isinstance(self._arp_frame[1], Trace)):
+            # Keep the ARP control trace through encoding. A queued data
+            # fragment must retain its own split and packet identity.
+            encoded = self._engine.replay.record(kind, self._id, port, data, self._arp_frame[1])
+            self._arp_frame = port, encoded
+            self._active = replace(self._active, parent=encoded.parent)
+        else:
+            self._active = self._engine.replay.record(kind, self._id, port, data, self._active)
 
     def receive(self, port_id, raw):
         if not self._arp or accept_arp(self, self._ports[port_id], raw):
@@ -208,7 +247,8 @@ class Context:
         elif kind == "ROUTE":
             fields["causeSeq"] = self._active.parent
         port = fields.get("portId", fields.get("ingress", self._ingress))
-        if self._arp and kind == "ARP" and fields["op"] == "request" and fields["outcome"] == "sent":
+        if (self._arp and kind == "ARP" and fields["op"] == "request" and fields["outcome"] == "sent"
+                and "initiator" in self._roles.get("arp", {})):
             self._arp_frame = port, PendingRequest(fields)
             return
         recorded = self._engine.replay.record(kind, self._id, port, fields, self._active)

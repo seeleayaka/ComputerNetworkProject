@@ -69,7 +69,14 @@ class DeviceContext(Protocol):
     def ports(self) -> Mapping[str, Port]: ...
     @property
     def traffic(self) -> Mapping[str, str | int | bool] | None: ...
+    @property
+    def capture_builtins(self) -> bool: ...
 
+    def allow_protocol(self, protocol: str, role: str, *, port_id: str | None = None) -> bool:
+        """Check one actual service request, recording an explicit local stop."""
+        ...
+    def observe_builtin(self, protocol: str, role: str, callback: str, *,
+                        inputs: Mapping, result: Mapping, port_id: str | None = None) -> None: ...
     def send(self, port_id: str, raw: bytes) -> None: ...
     def after(self, key: str, delay_ms: int) -> None: ...
     def cancel(self, key: str) -> None: ...
@@ -146,7 +153,7 @@ def _signature(callback: object, name: str, count: int) -> None:
         raise TypeError(f"{name} 应接受 {count} 个位置参数") from exc
 
 
-def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings, observe=None) -> Bindings:
+def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings, observe=None, disabled_slot=None) -> Bindings:
     if kind == "host" and len(ctx.ports) != 1:
         raise ValueError("主机必须有且仅有一个端口")
     for name, port in ctx.ports.items():
@@ -155,6 +162,10 @@ def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings, observe=None
         if (kind != "host" and port.gateway is not None) or (kind == "switch" and port.ip is not None):
             raise ValueError("设备端口地址不适用")
     slot = {"switch": "bridge", "router": "rip"}.get(kind)
+    if disabled_slot is not None:
+        if slot != disabled_slot or bindings:
+            raise ValueError("关闭的协议槽与设备或实际绑定不符")
+        return MappingProxyType({})
     if set(bindings) != ({slot} if slot else set()):
         raise ValueError(f"{kind} 的程序槽与 v1 不符")
     if slot is None:
@@ -176,6 +187,17 @@ class Registry:
         self._factories: dict[DeviceType, DeviceFactory] = {}
         self._supported = set(CORE_ROLES)
         self._traffic: set[str] = set()
+        self._device_roles = False
+
+    def support_device_roles(self) -> None:
+        """Opt in to per-device gates and native service observations together."""
+        if self._device_roles:
+            raise ValueError("设备协议选择已注册")
+        self._device_roles = True
+
+    @property
+    def supports_device_roles(self) -> bool:
+        return self._device_roles
 
     def support_traffic(self, kind: str) -> None:
         """Opt in explicitly so an older stack cannot silently send legacy UDP."""
@@ -202,10 +224,13 @@ class Registry:
         _signature(factory, "factory", 2)
         self._factories[type] = factory
 
-    def build(self, type: DeviceType, ctx: DeviceContext, bindings: Bindings, *, observe=None) -> DeviceStack:
+    def build(self, type: DeviceType, ctx: DeviceContext, bindings: Bindings, *,
+              observe=None, disabled_slot=None) -> DeviceStack:
         if type not in self._factories:
             raise ValueError("尚未注册该设备类型")
-        stack = self._factories[type](ctx, _bind(type, ctx, bindings, observe))
+        if disabled_slot is not None and not self.supports_device_roles:
+            raise ValueError("当前协议栈不支持停用本机协议")
+        stack = self._factories[type](ctx, _bind(type, ctx, bindings, observe, disabled_slot))
         for name, count in (
             ("on_start", 0), ("on_link", 2), ("on_frame", 2), ("on_timer", 1), ("on_send", 7)
         ):

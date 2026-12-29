@@ -11,6 +11,14 @@ from .programs import LocalPrograms
 
 
 def require_support(project, registry):
+    for i, node in enumerate(project["nodes"]):
+        for protocol, choices in node.get("protocolRoles", {}).items():
+            for role in choices:
+                if not registry.supports_device_roles or not registry.supports(protocol, role):
+                    raise WireError(f"/nodes/{i}/protocolRoles/{protocol}/{role}",
+                                    "当前协议栈尚未接入设备协议选择，请更新本机协议包", nodeId=node["id"])
+    if project["settings"].get("captureBuiltins") and not registry.supports_device_roles:
+        raise WireError("/settings/captureBuiltins", "当前协议栈不支持内置处理记录，请更新本机协议包")
     for protocol, roles in roles_of(project).items():
         for role in roles:
             if (protocol, role) not in CORE_ROLES and not registry.supports(protocol, role):

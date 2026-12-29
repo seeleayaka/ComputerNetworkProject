@@ -259,6 +259,10 @@ def compare(first, second):
                 break
     if diff is None:
         diff = _difference(a.get("protocolRoles", {}), b.get("protocolRoles", {}), "/protocolRoles")
+    if diff is None:
+        diff = _difference(a.get("deviceRoles", {}), b.get("deviceRoles", {}), "/deviceRoles")
+    if diff is None:
+        diff = _difference(a.get("captureBuiltins", False), b.get("captureBuiltins", False), "/captureBuiltins")
 
     def index(payload):
         return {(p["flowId"], p["ordinal"]): p for p in payload["metrics"]["packets"]}

@@ -19,7 +19,7 @@ class ProtocolProgram(Model):
     source: str = Field(pattern=r"^[^\r]*$", max_length=MAX_SOURCE_BYTES)
 
 
-class ArpRoles(TypedDict):
+class ArpRoles(TypedDict, total=False):
     initiator: Id
     # Absent delegates to the standard stack. Explicit null disables responses.
     responder: NotRequired[Id | None]
@@ -49,6 +49,53 @@ class Roles(TypedDict, total=False):
     ipv4: IpRoles
 
 
+# A device can *disable* any of its services. The reusable protocol library
+# has no such device configuration, and keeps its original ARP null meaning.
+class DeviceArp(TypedDict, total=False):
+    initiator: Id | None
+    responder: Id | None
+
+
+class DeviceBridge(TypedDict, total=False):
+    forward: Id | None
+
+
+class DevicePair(TypedDict, total=False):
+    send: Id | None
+    receive: Id | None
+
+
+class DeviceIp(DevicePair, total=False):
+    forward: Id | None
+
+
+class DeviceRoles(TypedDict, total=False):
+    arp: DeviceArp
+    bridge: DeviceBridge
+    rip: DevicePair
+    ethernet: DevicePair
+    ppp: DevicePair
+    udp: DevicePair
+    icmp: DevicePair
+    ipv4: DeviceIp
+
+
+_PAIR = ("send", "receive")
+_LAN = {"ethernet": _PAIR, "arp": ("initiator", "responder"), "udp": _PAIR}
+DEVICE_ROLES = {
+    "host": {**_LAN, "ipv4": _PAIR, "icmp": ("receive",)},
+    "switch": {"ethernet": _PAIR, "bridge": ("forward",)},
+    "router": {**_LAN, "ipv4": ("send", "forward", "receive"),
+               "icmp": _PAIR, "ppp": _PAIR, "rip": _PAIR},
+}
+
+
+def check_arp_roles(roles, prefix):
+    arp = roles.get("arp")
+    if arp is not None and "initiator" not in arp and not arp.get("responder"):
+        raise WireError(prefix + "/arp", "ARP 需选择发起程序或应答程序")
+
+
 class ProtocolLibrary(Model):
     format: Literal["python-lab-protocols"]
     version: Version
@@ -57,6 +104,7 @@ class ProtocolLibrary(Model):
 
 
 def check_library(library, *, prefix="", reserved=()):
+    check_arp_roles(library.roles, prefix + "/roles")
     versions = {}
     for i, program in enumerate(library.programs):
         path = f"{prefix}/programs/{i}"
@@ -90,10 +138,37 @@ def roles_of(project):
     return (project.get("protocols") or {}).get("roles", {})
 
 
+def device_roles(project):
+    """Canonical sparse snapshot. Absence inherits, an explicit null stops."""
+    snapshot = {}
+    for node in project["nodes"]:
+        overrides = {p: dict(roles) for p, roles in node.get("protocolRoles", {}).items() if roles}
+        if overrides:
+            snapshot[node["id"]] = overrides
+    return snapshot
+
+
+def overlay_roles(defaults, overrides):
+    """Keep the experiment defaults immutable even for devices of the same type."""
+    merged = {p: dict(roles) for p, roles in defaults.items()}
+    for protocol, roles in overrides.items():
+        if roles:
+            merged.setdefault(protocol, {}).update(roles)
+    return merged
+
+
+def active_roles(project, node):
+    return overlay_roles(roles_of(project), node.get("protocolRoles", {}))
+
+
 def effective_bindings(project, node):
     selected = dict(node.get("bindings", {}))
     if mapping := _LEGACY.get(node.get("type")):
         protocol, role = mapping
-        if version := roles_of(project).get(protocol, {}).get(role):
-            selected[protocol] = version
+        choices = active_roles(project, node).get(protocol, {})
+        if role in choices:
+            if choices[role] is None:
+                selected.pop(protocol, None)
+            else:
+                selected[protocol] = choices[role]
     return selected

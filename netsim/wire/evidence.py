@@ -46,7 +46,8 @@ def check_arp_input(event, result, path, *, from_send):
     rx, _ = _local_rx(event, events)
     if rx is not None:
         raw = ethernet(rx, events)
-    elif (event.parentSeq is None and not from_send
+    elif (event.parentSeq is None and not from_send and not result.captureBuiltins
+          and "receive" not in result.deviceRoles.get(event.nodeId, {}).get("ethernet", {})
           and not result.protocolRoles.get("ethernet", {}).get("receive")):
         # With no programmable Ethernet decoder a preheat crossing can
         # start at the ARP callback. The sender is outside the visible log.
@@ -228,6 +229,8 @@ class EchoState:
         elif self.pending and event.parentSeq == self.pending and event.tMs == events[self.pending - 1].tMs:
             if event.kind == "PROTOCOL":
                 self.pending = None if event.data.action in ("drop", "ignore") else event.seq
+            elif event.kind == "PROTOCOL_OFF":
+                self.pending = event.seq
             elif event.kind == "DROP":
                 self.pending = None
 

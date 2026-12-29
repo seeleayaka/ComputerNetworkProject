@@ -79,11 +79,12 @@ def check_record(event, digests, path):
     for index, (protocol, role, callback, row, result) in enumerate(recorded_calls(event.kind, data)):
         at = path + "/data" + (f"/entries/{index}" if event.kind == "RIP_RX" else "")
         inputs = row.get("inputs")
-        if row["programId"] is None:
+        builtin = row.get("builtin", False)
+        if row["programId"] is None and not builtin:
             if inputs is not None:
                 raise WireError(at, "停用的应答角色没有程序调用")
             continue
-        if (row["programId"] not in digests or not inputs or inputs.get("now_ms") != event.tMs
+        if ((not builtin and row["programId"] not in digests) or not inputs or inputs.get("now_ms") != event.tMs
                 or event.nodeId is None):
             raise WireError(at, "采集输入缺失或与程序版本、时间不符")
         try:

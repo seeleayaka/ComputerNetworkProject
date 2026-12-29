@@ -18,9 +18,6 @@
           ]
         }
       },
-      "required": [
-        "initiator"
-      ],
       "title": "ArpRoles",
       "type": "object"
     },

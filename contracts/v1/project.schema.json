@@ -43,9 +43,6 @@
           ]
         }
       },
-      "required": [
-        "initiator"
-      ],
       "title": "ArpRoles",
       "type": "object"
     },
@@ -60,6 +57,145 @@
         "forward"
       ],
       "title": "BridgeRoles",
+      "type": "object"
+    },
+    "DeviceArp": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceArp",
+      "type": "object"
+    },
+    "DeviceBridge": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceBridge",
+      "type": "object"
+    },
+    "DeviceIp": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceIp",
+      "type": "object"
+    },
+    "DevicePair": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DevicePair",
+      "type": "object"
+    },
+    "DeviceRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "arp": {
+          "$ref": "#/$defs/DeviceArp"
+        },
+        "bridge": {
+          "$ref": "#/$defs/DeviceBridge"
+        },
+        "rip": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ppp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "udp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "icmp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/DeviceIp"
+        }
+      },
+      "title": "DeviceRoles",
       "type": "object"
     },
     "DropOnce": {
@@ -338,6 +474,9 @@
           },
           "title": "Bindings",
           "type": "object"
+        },
+        "protocolRoles": {
+          "$ref": "#/$defs/DeviceRoles"
         }
       },
       "required": [
@@ -609,6 +748,10 @@
         },
         "captureInputs": {
           "title": "Captureinputs",
+          "type": "boolean"
+        },
+        "captureBuiltins": {
+          "title": "Capturebuiltins",
           "type": "boolean"
         }
       },

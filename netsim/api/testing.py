@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -14,11 +15,15 @@ from .protocols import check_protocol
 class RecordingContext:
     """Feed callbacks explicitly, then inspect the stack's requests in this context."""
 
-    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0, *, policies=None, traffic=None):
+    def __init__(self, node_id: str, ports: Iterable[Port], now_ms: int = 0, *, policies=None, traffic=None,
+                 disabled=(), capture_builtins=False):
         _fields.identifier(node_id)
         self._node_id = node_id
         self._now_ms = _fields.integer(now_ms, "now_ms", -10_000, 120_000)
         self._policies = dict(policies or {})
+        self.disabled = frozenset(disabled)
+        self.capture_builtins = capture_builtins
+        self.observations = []
         self._traffic = None if traffic is None else MappingProxyType(dict(traffic))
         self._ports: dict[str, Port] = {}
         for port in ports:
@@ -92,9 +97,27 @@ class RecordingContext:
     def use_explicit_arp(self) -> None:
         """The manual context never intercepts ARP frames."""
 
+    def allow_protocol(self, protocol, role, *, port_id=None):
+        if port_id is not None:
+            self._port(port_id)
+        if (protocol, role) not in self.disabled:
+            return True
+        self.events.append(("PROTOCOL_OFF", dict(protocol=protocol, role=role)))
+        return False
+
+    def observe_builtin(self, protocol, role, callback, *, inputs, result, port_id=None):
+        if port_id is not None:
+            self._port(port_id)
+        if self.capture_builtins:
+            self.observations.append(deepcopy(dict(protocol=protocol, role=role, callback=callback,
+                                                   inputs=dict(inputs, now_ms=self.now_ms),
+                                                   result=dict(result), portId=port_id)))
+
     def decide(self, protocol: str, role: str, callback: str, *,
                port_id=None, validate=None, **inputs) -> dict | None:
         """Exercise an extra stack role using a pre-instantiated local program."""
+        if (protocol, role) in self.disabled:
+            raise ValueError("停用的角色不能执行")
         if port_id is not None:
             self._port(port_id)
         program = self._policies.get((protocol, role))

@@ -125,7 +125,7 @@ def test_source_cannot_require_an_entity(key, value):
 def test_unknown_roles_wrong_protocol_and_duplicate_ids_are_rejected():
     profile = read()
     for roles in ({"arp": {"initiator": "nope"}}, {"rip": {"receive": "arp-v1"}},
-                  {"arp": {"responder": "quiet-v1"}}, {"arp": {"initiator": "arp-v1", "host": "H1"}},
+                  {"arp": {"responder": None}}, {"arp": {}}, {"arp": {"initiator": "arp-v1", "host": "H1"}},
                   {"unknown": {}}, {"icmp": {"typo": "arp-v1"}}):
         with pytest.raises(WireError):
             validate_library(dict(profile, roles=roles))

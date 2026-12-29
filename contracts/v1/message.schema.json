@@ -154,9 +154,6 @@
           ]
         }
       },
-      "required": [
-        "initiator"
-      ],
       "title": "ArpRoles",
       "type": "object"
     },
@@ -259,6 +256,21 @@
         "protocolRoles": {
           "$ref": "#/$defs/Roles"
         },
+        "deviceRoles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DeviceRoles"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Deviceroles",
+          "type": "object"
+        },
+        "captureBuiltins": {
+          "default": false,
+          "title": "Capturebuiltins",
+          "type": "boolean"
+        },
         "sourceDigests": {
           "anyOf": [
             {
@@ -291,6 +303,7 @@
                 "LINK": "#/$defs/Record_Literal__LINK___LinkChange_",
                 "LOST": "#/$defs/Record_Literal__DROP____LOST___Reason_",
                 "PROTOCOL": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_",
+                "PROTOCOL_OFF": "#/$defs/Record_Literal__PROTOCOL_OFF___ProtocolOff_",
                 "REASSEMBLED": "#/$defs/Record_Literal__REASSEMBLED___Reassembled_",
                 "RIP_RX": "#/$defs/Record_Literal__RIP_RX___Rip_Decision__",
                 "RIP_TX": "#/$defs/Record_Literal__RIP_TX___Rip_Advertisement__",
@@ -311,6 +324,9 @@
               },
               {
                 "$ref": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__PROTOCOL_OFF___ProtocolOff_"
               },
               {
                 "$ref": "#/$defs/Record_Literal__SEND___Send_"
@@ -519,6 +535,145 @@
         "ipBytes"
       ],
       "title": "Deliver",
+      "type": "object"
+    },
+    "DeviceArp": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceArp",
+      "type": "object"
+    },
+    "DeviceBridge": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceBridge",
+      "type": "object"
+    },
+    "DeviceIp": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceIp",
+      "type": "object"
+    },
+    "DevicePair": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DevicePair",
+      "type": "object"
+    },
+    "DeviceRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "arp": {
+          "$ref": "#/$defs/DeviceArp"
+        },
+        "bridge": {
+          "$ref": "#/$defs/DeviceBridge"
+        },
+        "rip": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ppp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "udp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "icmp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/DeviceIp"
+        }
+      },
+      "title": "DeviceRoles",
       "type": "object"
     },
     "DropOnce": {
@@ -1890,6 +2045,9 @@
           },
           "title": "Bindings",
           "type": "object"
+        },
+        "protocolRoles": {
+          "$ref": "#/$defs/DeviceRoles"
         }
       },
       "required": [
@@ -2367,6 +2525,11 @@
           "default": null,
           "title": "Inputs"
         },
+        "builtin": {
+          "default": false,
+          "title": "Builtin",
+          "type": "boolean"
+        },
         "protocol": {
           "enum": [
             "arp",
@@ -2495,6 +2658,68 @@
         "roles"
       ],
       "title": "ProtocolLibrary",
+      "type": "object"
+    },
+    "ProtocolOff": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FdbPatch"
+              },
+              {
+                "$ref": "#/$defs/ArpPatch"
+              },
+              {
+                "$ref": "#/$defs/RoutePatch"
+              },
+              {
+                "$ref": "#/$defs/ReassemblyPatch"
+              },
+              {
+                "$ref": "#/$defs/UpPatch"
+              },
+              {
+                "$ref": "#/$defs/EpochPatch"
+              }
+            ]
+          },
+          "title": "Patch",
+          "type": "array"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "initiator",
+            "responder",
+            "send",
+            "forward",
+            "receive"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol",
+        "role"
+      ],
+      "title": "ProtocolOff",
       "type": "object"
     },
     "ProtocolProgram": {
@@ -3235,6 +3460,76 @@
         "data"
       ],
       "title": "Record[Literal['LINK'], LinkChange]",
+      "type": "object"
+    },
+    "Record_Literal__PROTOCOL_OFF___ProtocolOff_": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "exclusiveMinimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "tMs": {
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "PROTOCOL_OFF",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "$ref": "#/$defs/Text"
+        },
+        "parentSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentseq"
+        },
+        "data": {
+          "$ref": "#/$defs/ProtocolOff"
+        }
+      },
+      "required": [
+        "seq",
+        "tMs",
+        "kind",
+        "nodeId",
+        "portId",
+        "traceId",
+        "parentSeq",
+        "data"
+      ],
+      "title": "Record[Literal['PROTOCOL_OFF'], ProtocolOff]",
       "type": "object"
     },
     "Record_Literal__PROTOCOL___ProtocolDecision_": {
@@ -4550,6 +4845,10 @@
         },
         "captureInputs": {
           "title": "Captureinputs",
+          "type": "boolean"
+        },
+        "captureBuiltins": {
+          "title": "Capturebuiltins",
           "type": "boolean"
         }
       },

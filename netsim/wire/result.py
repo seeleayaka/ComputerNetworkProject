@@ -11,7 +11,7 @@ from .evidence import (EchoState, RouteHistory, check_arp_input, check_arp_send,
                        check_headers, check_routes, check_split)
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
-from .library import Roles
+from .library import DeviceRoles, Roles, check_arp_roles, overlay_roles
 
 
 class Packet(Model):
@@ -38,6 +38,8 @@ class Metrics(Model):
 class Completed(Model):
     initial: Initial
     protocolRoles: Roles = Field(default_factory=dict)
+    deviceRoles: dict[Id, DeviceRoles] = Field(default_factory=dict)
+    captureBuiltins: bool = False
     sourceDigests: dict[Id, Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] | None = None
     events: list[Event] = Field(max_length=LIMITS["maxEvents"])
     metrics: Metrics
@@ -236,7 +238,55 @@ def _check_loss_endpoint(packet, done, events, control, index):
         cause = events[cause.parentSeq - 1]
 
 
+def _role_choices(result):
+    check_arp_roles(result.protocolRoles, "/payload/protocolRoles")
+    if result.captureBuiltins and result.sourceDigests is None:
+        raise WireError("/payload/captureBuiltins", "内置采集缺少输入记录标记")
+    chosen = {}
+    for node, choices in result.deviceRoles.items():
+        path = "/payload/deviceRoles/" + node
+        if node not in result.initial.nodes or not choices or not all(choices.values()):
+            raise WireError(path, "回放中的设备不存在或本机协议选择为空")
+        if result.sourceDigests is not None and any(
+            version is not None and version not in result.sourceDigests
+            for roles in choices.values() for version in roles.values()
+        ):
+            raise WireError(path, "本机协议版本缺少源码摘要")
+        chosen[node] = overlay_roles(result.protocolRoles, choices)
+    return chosen
+
+
+def _check_selection(event, result, selections, path):
+    node, data = event.nodeId, event.data
+    if node is None:
+        raise WireError(path, "协议事件缺少设备")
+    local = result.deviceRoles.get(node, {})
+    active = selections.get(node, result.protocolRoles)
+    if event.kind in ("SWITCH", "RIP_RX"):
+        protocol, role = ("bridge", "forward") if event.kind == "SWITCH" else ("rip", "receive")
+        choices = active.get(protocol, {})
+        rows = (data,) if event.kind == "SWITCH" else data.entries
+        if role in choices and (choices[role] is None or any(row.programId != choices[role] for row in rows)):
+            raise WireError(path, "交换或路由程序与设备的有效版本不符")
+        return
+    overrides = local.get(data.protocol, {})
+    disabled = data.role in overrides and overrides[data.role] is None
+    if event.kind == "PROTOCOL_OFF":
+        if not disabled:
+            raise WireError(path, "协议关闭记录与本机选择不符")
+        return
+    versions = active.get(data.protocol, {})
+    if disabled:
+        raise WireError(path, "本机已关闭的角色不得运行")
+    if data.builtin:
+        if not result.captureBuiltins or (data.role in versions and data.callback != "on_reply"):
+            raise WireError(path, "内置处理与本轮协议角色或采集配置不符")
+    elif data.role not in versions or data.programId != versions[data.role]:
+        raise WireError(path, "协议事件与本轮角色不符")
+
+
 def check_completed(result: Completed):
+    selections = _role_choices(result)
     sends, terminals = {}, {}
     arrivals, echoes = {}, {}
     control = set()
@@ -256,6 +306,8 @@ def check_completed(result: Completed):
         if event.kind == "ROUTE" or event.data.patch:
             routes.apply(event, path)
         check_record(event, result.sourceDigests, path)
+        if event.kind in ("PROTOCOL", "PROTOCOL_OFF", "SWITCH", "RIP_RX"):
+            _check_selection(event, result, selections, path)
         trace, data = event.traceId, event.data
         # Control branches share a trace with the waiting original. An ARP
         # receive/lookup can resume its data, so do not inherit through it.
@@ -268,10 +320,6 @@ def check_completed(result: Completed):
             check_arp_input(event, result, path, from_send=trace in sends)
             if data.callback == "on_encode" and data.protocol == "ethernet":
                 check_arp_send(event, result.events, path)
-            versions = result.protocolRoles.get(data.protocol, {})
-            if (event.nodeId is None or data.role not in versions
-                    or data.programId != versions[data.role]):
-                raise WireError(path, "协议事件与本轮角色不符")
         elif isinstance(data, Frame):
             parent_ms = result.events[event.parentSeq - 1].tMs if event.parentSeq else None
             transport.frame(event, path, parent_ms)
