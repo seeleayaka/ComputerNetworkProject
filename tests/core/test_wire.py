@@ -22,6 +22,12 @@ def test_checked_in_schemas_and_standalone_consumers():
         schema = loads_json(generated)
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
+        if path.name == "study.schema.json":
+            study = example("lan3.study")
+            validator.validate(study)
+            assert not validator.is_valid(dict(study, rules=[]))
+            assert not validator.is_valid(dict(study, rules=[{"metric": "sent", "op": "=="}]))
+            continue
         if path.name == "experiment.schema.json":
             for sample in (EXAMPLES.parent / "experiments").glob("*.experiment.json"):
                 validator.validate(loads_json(sample.read_text(encoding="utf-8")))

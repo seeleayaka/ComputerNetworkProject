@@ -11,7 +11,7 @@ from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
 from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
-from netsim.wire.calls import source_digests
+from netsim.wire.calls import input_digest, source_digests
 from netsim.wire.library import device_roles, roles_of
 
 from .context import Context
@@ -59,6 +59,7 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
             options["disabled_slot"] = ctx.disabled_slot
         engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
+    result["inputDigest"] = input_digest(project)
     if project["settings"].get("captureInputs"):
         result["sourceDigests"] = source_digests(project)
     if project["settings"].get("captureBuiltins"):

@@ -1,12 +1,35 @@
 """Lossless callback records. This module never loads a project program."""
 from collections.abc import Mapping
 from hashlib import sha256
+import json
 import re
 from types import SimpleNamespace
 
 from netsim.api.protocols import check_protocol
 
 from .common import WireError
+
+
+def input_digest(project):
+    """Bind a replay to its simulation inputs, independent of canvas layout.
+
+    Observation switches only add evidence. Array order is irrelevant for
+    objects resolved by ID, but is significant for simultaneous link actions.
+    """
+    from .project import Project
+
+    data = Project.model_validate(project).model_dump()
+    for key in ("captureInputs", "captureBuiltins"):
+        data["settings"].pop(key, None)
+    for key in ("nodes", "links", "flows", "programs"):
+        data[key].sort(key=lambda row: row["id"])
+    for node in data["nodes"]:
+        del node["x"], node["y"]
+        node["ports"].sort(key=lambda row: row["id"])
+    if data["protocols"]:
+        data["protocols"]["programs"].sort(key=lambda row: row["id"])
+    encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def source_digests(project):

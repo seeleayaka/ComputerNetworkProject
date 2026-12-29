@@ -40,6 +40,7 @@ class Metrics(Model):
 
 class Completed(Model):
     initial: Initial
+    inputDigest: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
     protocolRoles: Roles = Field(default_factory=dict)
     deviceRoles: dict[Id, DeviceRoles] = Field(default_factory=dict)
     captureBuiltins: bool = False

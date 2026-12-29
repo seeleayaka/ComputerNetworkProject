@@ -1,0 +1,14 @@
+{
+  "format": "python-lab-study",
+  "version": 1,
+  "name": "链路时延与原报交付",
+  "sweep": {
+    "variable": "link.LA.delayMs",
+    "values": [10, 25, 50]
+  },
+  "rules": [
+    {"metric": "delivered", "op": "==", "expected": 2},
+    {"metric": "lost", "op": "==", "expected": 0},
+    {"metric": "meanDelayMs", "op": "observe", "flowId": "flow-A-B"}
+  ]
+}

@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Criterion": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/Id"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "op": {
+          "enum": [
+            "==",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Threshold"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/Threshold"
+              },
+              "maxItems": 12,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "title": "Expected"
+        }
+      },
+      "required": [
+        "metric",
+        "op",
+        "expected"
+      ],
+      "title": "Criterion",
+      "type": "object"
+    },
+    "Id": {
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "toString",
+          "valueOf",
+          "toLocaleString",
+          "hasOwnProperty",
+          "isPrototypeOf",
+          "propertyIsEnumerable"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "type": "string"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/Id"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "op": {
+          "const": "observe",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "op"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "Sweep": {
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Variable",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 12,
+          "minItems": 2,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "variable",
+        "values"
+      ],
+      "title": "Sweep",
+      "type": "object"
+    },
+    "Threshold": {
+      "maximum": 1000000000000,
+      "minimum": -1000000000000,
+      "type": "number"
+    },
+    "Version": {
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "python-lab-study",
+      "title": "Format",
+      "type": "string"
+    },
+    "version": {
+      "$ref": "#/$defs/Version"
+    },
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "Name",
+      "type": "string"
+    },
+    "sweep": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sweep"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rules": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "!=": "#/$defs/Criterion",
+            "<": "#/$defs/Criterion",
+            "<=": "#/$defs/Criterion",
+            "==": "#/$defs/Criterion",
+            ">": "#/$defs/Criterion",
+            ">=": "#/$defs/Criterion",
+            "observe": "#/$defs/Observation"
+          },
+          "propertyName": "op"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Observation"
+          },
+          {
+            "$ref": "#/$defs/Criterion"
+          }
+        ]
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "name",
+    "sweep",
+    "rules"
+  ],
+  "title": "Study",
+  "type": "object"
+}

@@ -10,6 +10,7 @@ from .library import ProtocolLibrary
 from .experiment import Experiment, Reference
 from .message import MESSAGE
 from .project import Project
+from .study import Study
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 
@@ -17,7 +18,8 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 def schemas():
     for name, model in (("project", Project.model_json_schema), ("message", MESSAGE.json_schema),
                         ("protocols", ProtocolLibrary.model_json_schema),
-                        ("experiment", Experiment.model_json_schema), ("reference", Reference.model_json_schema)):
+                        ("experiment", Experiment.model_json_schema), ("reference", Reference.model_json_schema),
+                        ("study", Study.model_json_schema)):
         schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model()}
         yield CONTRACTS / f"{name}.schema.json", json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
 
