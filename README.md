@@ -1,6 +1,10 @@
 # 校园网链路故障恢复与 IPv4 分片仿真
 
-## Python 可编程网络实验平台 · D2 交换实验
+## Python 可编程网络实验平台 · A 组内核联调
+
+**[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
+
+在 A 的 `lab/core` 分支，`python -m netsim check PROJECT` 无需执行脚本即可检查三类设备、地址分配、单向 MTU 和定时故障。`report` 和 `compare` 可从已有回放查看逐包 CSV、时段统计和首处差异。真实跨网段协议实验需接入 C 的设备栈，网页由 B 提供。
 
 **[接口总览与启动命令](contracts/v1/README.md)** · [B 读取回放样例](contracts/v1/examples/README.md) · [C 接入 Python 回调](netsim/api/README.md)
 

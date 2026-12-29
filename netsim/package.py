@@ -1,4 +1,5 @@
-"""Build and smoke-test the Windows D2 onedir application from a source checkout."""
+"""Assemble separate Windows runtime and source directories. No Git operations."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -6,36 +7,100 @@ import shutil
 import subprocess
 import sys
 from tempfile import mkdtemp
+from zipfile import ZIP_DEFLATED, ZipFile
 
-from netsim.hardware import CONTRACTS
 from netsim.wire import loads_json, validate_message
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "NetworkLab-D2"
+NAME = "NetworkLab"
+_BACKEND = {".py", ".json", ".md"}
+_WEB = {".html", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+        ".json", ".svg", ".png", ".ico", ".webp", ".woff", ".woff2", ".md"}
 
 
-def _copy_examples(target):
-    examples = CONTRACTS / "examples"
-    project = loads_json((examples / "lan3.project.json").read_text("utf-8"))
+def _copy_tree(source, target, suffixes):
+    """Stage only distributable files. Skip caches, local settings and links."""
+    if not source.is_dir() or source.is_symlink() or source.is_junction():
+        raise ValueError(f"缺少独立的源码目录 {source.name}")
+    for folder, dirs, files in source.walk():
+        dirs[:] = [name for name in dirs
+                   if not name.startswith(".") and name not in {"__pycache__", "node_modules", "dist", "build"}
+                   and not (folder / name).is_symlink() and not (folder / name).is_junction()]
+        for name in files:
+            path = folder / name
+            if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in suffixes:
+                continue
+            destination = target / path.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, destination)
+
+
+def _check_integration(root):
+    required = ("protocols/__init__.py", "studio/dist/index.html")
+    missing = [name for name in required if not (root / name).is_file()]
+    if not any((root / "scenarios").rglob("*.json")):
+        missing.append("scenarios/*.json")
+    if missing:
+        raise ValueError("集成联调包还缺少 " + "、".join(missing))
+
+
+def _source(root, target, integrated):
+    for directory in ("netsim", "contracts/v1", "tests/core", "docs/python-lab"):
+        _copy_tree(root / directory, target / directory, _BACKEND)
+    shutil.copyfile(root / "requirements-dev.lock", target / "requirements-dev.lock")
+    shutil.copyfile(root / "docs/python-lab/source.md", target / "环境及配置说明.md")
+    if integrated:
+        for directory in ("protocols", "scenarios", "studio"):
+            _copy_tree(root / directory, target / directory, _WEB if directory == "studio" else _BACKEND)
+        for directory in ("tests/protocols", "tests/studio"):
+            if (root / directory).is_dir():
+                _copy_tree(root / directory, target / directory, _WEB | _BACKEND)
+
+
+def _runtime_assets(source, folder, integrated):
+    examples = source / "contracts/v1/examples"
+    target = folder / "examples"
     target.mkdir()
-    shutil.copyfile(examples / "lan3.project.json", target / "learn.json")
+    for filename, label in (("lan3", "learn"), ("direct", "direct"), ("campus", "campus")):
+        shutil.copyfile(examples / f"{filename}.project.json", target / f"{label}.json")
+    project = loads_json((target / "learn.json").read_text("utf-8"))
     project["programs"][0]["source"] = (examples / "bridge-flood.py").read_text("utf-8")
     (target / "flood.json").write_text(
         json.dumps(project, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
+    shutil.copyfile(source / "docs/python-lab/portable.md", folder / "环境及配置说明.md")
+    if integrated:
+        # PyInstaller sets __file__ relative to _internal. The same package
+        # lookup is used by the local worker and the source checkout.
+        _copy_tree(source / "protocols", folder / "_internal/protocols", {".py", ".json"})
+        _copy_tree(source / "scenarios", folder / "scenarios", {".json"})
+        _copy_tree(ROOT / "studio/dist", folder / "_internal/studio/dist", _WEB)
+        _check_integration_assets(folder)
 
 
-def _smoke(app):
+def _check_integration_assets(folder):
+    if not ((folder / "_internal/protocols/__init__.py").is_file()
+            and (folder / "_internal/studio/dist/index.html").is_file()
+            and any((folder / "scenarios").rglob("*.json"))):
+        raise ValueError("集成静态资源不完整")
+
+
+def _smoke(app, scratch):
     def run(*args):
-        return subprocess.run([str(app), *args], cwd=app.parent, capture_output=True,
-                              check=True, timeout=45).stdout
+        proc = subprocess.run([str(app), *args], cwd=app.parent, capture_output=True,
+                              check=True, timeout=45)
+        return proc.stdout.decode("utf-8")
 
     run("check")
+    for name, count in (("direct", 1), ("campus", 30)):
+        preview = loads_json(run("check", f"examples/{name}.json"))
+        if len(preview["packets"]) != count or preview["warnings"]:
+            raise RuntimeError("跨网段装配预检不符")
     results = []
-    for name in ("learn", "flood", "learn"):
-        # Only run the reviewed examples copied from this checkout.
+    for index, name in enumerate(("learn", "flood", "learn")):
+        # Only run the reviewed LAN examples copied from this checkout.
         raw = run("run", f"examples/{name}.json", "--trusted-local")
-        envelope = loads_json(raw.decode("utf-8"))
+        envelope = loads_json(raw)
         validate_message(envelope)
         payload = envelope["payload"]
         if envelope["type"] != "run.completed" or payload["build"] != "d2-lan-probe":
@@ -47,36 +112,70 @@ def _smoke(app):
                     for e in events)
         if count != (2 if name == "flood" else 0) or payload["metrics"]["delivered"] != 2:
             raise RuntimeError("学习和泛洪的收帧或交付计数不符")
-        results.append(payload)
-    if results[0] != results[2]:
+        path = scratch / f"run-{index}.json"
+        path.write_text(raw, encoding="utf-8")
+        results.append(path)
+    if not loads_json(run("compare", results[0], results[2]))["equal"]:
         raise RuntimeError("两轮标准工程的回放不一致")
-    card = loads_json(run("inspect", "S1", "--project", "examples/learn.json").decode("utf-8"))
-    if card["id"] != "S1" or card["state"] is not None:
-        raise RuntimeError("设备查看器未正确读取未运行的工程")
+    card = loads_json(run("inspect", "S1", "--project", "examples/learn.json",
+                          "--replay", results[0], "--seq", "6"))
+    if card["state"]["fdb"][0]["portId"] != "p2":
+        raise RuntimeError("设备检查器没有还原首条 MAC 表记录")
+    csv_file = scratch / "packets.csv"
+    summary = loads_json(run("report", results[0], "--project", "examples/learn.json", "--csv", csv_file))
+    if summary["metrics"]["delivered"] != 2 or len(csv_file.read_text("utf-8").splitlines()) != 3:
+        raise RuntimeError("逐包报告不一致")
+
+
+def _archive(folder, source, integrated):
+    label = "NetworkLab-Integration" if integrated else "NetworkLab-Core"
+    archive = folder.parent / f"{label}.zip"
+    with ZipFile(archive, "x", ZIP_DEFLATED) as bundle:
+        for directory, name in ((source, "源程序"), (folder, "可直接运行程序")):
+            for path in sorted(directory.rglob("*")):
+                relative = path.relative_to(directory)
+                # Freezer analysis can import staged modules after the source
+                # copy has already been filtered. Recheck at archive time.
+                if (not path.is_file() or path.is_symlink()
+                        or path.suffix.lower() in {".pyc", ".pyo", ".log"}
+                        or any(p in {"__pycache__", ".venv", ".git", "node_modules"} for p in relative.parts)):
+                    continue
+                bundle.write(path, f"{label}/{name}/{relative.as_posix()}")
+    return archive
 
 
 def main():
+    parser = argparse.ArgumentParser(description="打包 Windows x64 课设联调版", allow_abbrev=False)
+    parser.add_argument("--integrated", action="store_true", help="同时携带已审核的前端构建、协议包和场景")
+    args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12):
         raise SystemExit("请在 Windows 的 Python 3.12 开发环境中打包")
+    if args.integrated:
+        try:
+            _check_integration(ROOT)
+        except ValueError as exc:
+            parser.error(str(exc))
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     destination = Path(mkdtemp(prefix="portable-", dir=dist))
-    work = ROOT / "build" / "pyinstaller-d2"
+    work = ROOT / "build" / "pyinstaller-core"
     work.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(work / "config"), PYTHONUTF8="1")
+    source = destination / "源程序"
+    _source(ROOT, source, args.integrated)
+    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(work / "config"), PYTHONUTF8="1",
+               PYTHONDONTWRITEBYTECODE="1")
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--log-level", "WARN", "--onedir",
         "--name", NAME, "--specpath", str(work), "--workpath", str(work / "cache"),
-        "--distpath", str(destination), "--add-data", f"{CONTRACTS}:contracts/v1",
+        "--distpath", str(destination), "--add-data", f"{source / 'contracts/v1'}:contracts/v1",
         "--collect-submodules", "uvicorn", "--hidden-import", "websockets.server",
         "--hidden-import", "websockets.frames", "netsim/__main__.py",
-    ], cwd=ROOT, env=env, check=True)
+    ], cwd=source, env=env, check=True)
     folder = destination / NAME
-    _copy_examples(folder / "examples")
-    shutil.copyfile(ROOT / "docs/python-lab/portable.md", folder / "使用说明.md")
-    _smoke(folder / f"{NAME}.exe")
-    archive = shutil.make_archive(str(folder), "zip", root_dir=destination, base_dir=NAME)
-    print(f"已通过学习、泛洪、再学习三轮计算和设备查看检查。压缩包位于 {archive}")
+    _runtime_assets(source, folder, args.integrated)
+    _smoke(folder / f"{NAME}.exe", Path(mkdtemp(prefix="smoke-", dir=work)))
+    archive = _archive(folder, source, args.integrated)
+    print(f"已核对装配、三轮同网段计算、设备回放与逐包报告。压缩包位于 {archive}")
 
 
 if __name__ == "__main__":

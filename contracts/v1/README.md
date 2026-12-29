@@ -1,5 +1,7 @@
 # D1 联调入口 · Python 网络实验平台 v1
 
+[后续联调入口](../../docs/python-lab/integration.md)说明跨网段预检、协议包注册、逐包 CSV 和回放对比。现有工程及 WebSocket 字段保持 v1。B 可额外使用 `POST /api/v1/plan` 检查工程，不触发源码执行。
+
 A、B、C 从设计基线 `db0efed` 分出 `lab/core`、`lab/studio`、`lab/protocols`。本页及同目录是三路共用接口，后续集成目标仍为 `feature/rogersherlock`。先查看 [协作约定](../../AGENTS.md)，仅修改自己分工范围内的文件。
 
 D1 提供设备描述、Python 类型与回调校验、工程及消息校验、可回放的教学样例和本机样例服务。所有 D1 演示结果标有 `d1-synthetic`。不要用这些数据证明协议已实现或已通过验收。
