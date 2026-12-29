@@ -4,7 +4,7 @@
 
 ## B 本轮先做什么
 
-复测版本为 A `4ddfa82`、B `aa99946`、C `b9ca881`。保留已经通过的自由搭网、编辑器、故障回放和双轮对比。**优先解决协议库导入和审阅，再接独立编程与仪表。** B 只改 `studio/` 与 `tests/studio/`。
+复测版本为 A `118c961`、B `aa99946`、C `2435814`。保留已经通过的自由搭网、编辑器、故障回放和双轮对比。**优先解决协议库导入和审阅，再接独立编程与仪表。** B 只改 `studio/` 与 `tests/studio/`。新版标准库的 IPv4 程序 ID 为 `std-ipv4-v2`，旧工程的 `std-ipv4` 也能运行。始终从工程的角色选择解析 ID。
 
 | 顺序 | 动手位置与复现方式 | 完成条件 |
 | --- | --- | --- |
@@ -15,12 +15,12 @@
 
 ### 如何复跑与交回结果
 
-在 B 的独立克隆记录待测提交号，执行 `git fetch origin lab/core lab/protocols` 和 `git worktree add --detach ../netlab-b-check origin/lab/core`，已有 A 检查目录可直接复用。确保该目录能读取 B 的提交与 C 的 `b9ca881`。按[源码说明](source.md)准备 Python 3.12，另需 Node 22 或更高版本。B 目录按锁文件安装过依赖后，组合构建复用同一 npm 缓存。以下在该 A 工作目录执行，只运行已审阅的提交。
+在 B 的独立克隆记录待测提交号，执行 `git fetch origin lab/core lab/protocols` 和 `git worktree add --detach ../netlab-b-check origin/lab/core`，已有 A 检查目录可直接复用。确保该目录能读取 B 的提交与 C 的 `2435814`。按[源码说明](source.md)准备 Python 3.12，另需 Node 22 或更高版本。B 目录按锁文件安装过依赖后，组合构建复用同一 npm 缓存。以下在该 A 工作目录执行，只运行已审阅的提交。
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
 $b = "aa99946"  # 修复后换成待测的 B 提交号
-& $py -m netsim.integration --core HEAD --protocols b9ca881 --studio $b --with-studio --verify --trusted-local
+& $py -m netsim.integration --core HEAD --protocols 2435814 --studio $b --with-studio --verify --trusted-local
 ```
 
 当前 A 的 `--with-studio` 会在核对工程与回放后自动运行前端复核。旧 B 会在这一步以非零退出码结束。打开本轮 `manifest.json` 查 `studioReplay.failures`。若 `recordingsStatus` 为 `verified`，保留该目录即可快速复测，无需重新运行 Python。第二个路径应指向已审阅、已构建的新版组合源码根目录，其中含 `studio/` 和 `contracts/`。省略第二个路径则复查原版本。
