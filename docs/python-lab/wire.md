@@ -50,9 +50,16 @@ A 维护本契约和后续 `contracts/v1/` 样例，B、C、E 共同验证。首
 
 ## 2. 本机服务与消息
 
-D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，专供合成样例。新增 `GET /api/v1/catalog` 返回三种设备及独立链路的描述。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。实际运行和程序执行由后续工作进程接入。
+D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，默认只回放合成样例。`GET /api/v1/catalog` 返回三种设备及独立链路的描述。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。受信任的本机模式在每轮新建的子进程中运行设备程序。
 
 单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板为同源只读静态资源。服务不提供远程文件执行地址。
+
+**D3 可选预检**。B 可在用户点击检查时向同源 `POST /api/v1/plan` 提交完整的 v1 工程本身，使用 `application/json` 和 UTF-8。上限 1 MiB。无需信任标记，不执行代码，不占用计算名额。命令行 `python -m netsim check PROJECT` 返回相同的成功对象。旧版客户端继续直接使用 WebSocket 即可。
+
+- 成功 HTTP 200。返回 `nodes`、`links`、`networks`、`packets`、`startMs`、`minEndMs`、`changes` 和 `warnings`。不返回源码、协议表、预测路由或交付结果。语法和运行错误仍在受信任运行时定位。
+- `nodes[id]` 含 type、bindings 和按端口 ID 索引的 ports，记录解析后的地址、MTU、介质、linkId 与零点前的 up。未接线时 linkId 为空。`links[id]` 含 a、b、rateKbps、delayMs、configuredUp 和零点前的 initial（up、epoch）。`networks[]` 只列三层端口所属的地址域及前缀，接口用 nodeId、portId 定位。链路当前断开时仍参与地址规划。
+- `packets[]` 按预定注入顺序给出 packetId、tMs、flowId、ordinal、source、target、ipBytes、ttl、df。`changes[]` 按生效次序给出 tMs、linkId、up、epoch，含负时间，跳过重复状态。minEndMs 是最短观察截止时刻。更长的排队会延长运行。
+- 不支持的媒体类型为 HTTP 415。工程错误为 422，超限为 413，后两者的 `detail` 含 code、message、nodeId、path。草稿尚未连好或绑好程序时可保存，预检仍按运行要求检查。
 
 `/api/v1/ws` 使用文本 WebSocket。消息统一为 `{v, type, runId, payload}`，v 固定 1；会话消息的 runId 为空，运行消息使用前端为每轮生成的唯一字符串。握手检查 Host、Origin 和路径，连接后 5 秒内校验首条消息。首周服务同时只接收一轮计算。
 

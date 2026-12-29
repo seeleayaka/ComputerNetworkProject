@@ -4,6 +4,8 @@
 
 [D2 对照实验](../../../docs/python-lab/d2.md)另提供 [bridge-flood.py](bridge-flood.py)。检查源码后，可将它放入三主机工程副本的 bridge 槽，观察 C 的 IPv4 收帧数变化。该文件是程序输入，D1 的静态回放仍原样保留。
 
+**D3 和 D4 装配输入**。用 [direct.project.json](direct.project.json) 检查双网段与一台路由器，用 [campus.project.json](campus.project.json) 检查四台路由器、PPP 双向 MTU、预热和故障时序。两份工程包含可编辑的 bridge 和 rip 接口示例。内核可直接检查地址与排程，运行需要 C 注册的完整设备栈。未附预编的路由结果。
+
 | 用途 | 读取顺序 | 期望 |
 | --- | --- | --- |
 | 新建 | [blank.project.json](blank.project.json) | 可以保存，运行时提示先添加设备 |

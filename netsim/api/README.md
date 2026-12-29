@@ -2,6 +2,8 @@
 
 适用 CPython 3.12。C 的协议代码只依赖标准库和 `netsim.api`。D1 提供设备工厂、回调与策略校验、手动测试环境。D2 由 A 的 [runner](../../docs/python-lab/d2.md) 接通排队、程序加载和事件记录。仅导入 `netsim.api` 不会读取或执行工程源码。
 
+**C 接入命令行**。在 C 的 `protocols/__init__.py` 中提供顶层函数 `register_devices(registry, settings)`，按[注册示例](../../docs/python-lab/d2.md#4-c-注册自有设备)逐种注册，返回 None。使用 `python -m netsim run contracts/v1/examples/direct.project.json --trusted-local --stack protocols` 或 `python -m netsim serve --trusted-local --stack protocols`。该入口只加载同一工作目录中与 netsim 并列的本机协议包，且只在每轮新进程中导入。项目 JSON 不能传模块名。缺包、导入或注册失败会报错，不切换到联调栈。省略 `--stack` 时沿用原来的样例或同网段联调模式。
+
 ## 先跑一个离线用例
 
 在仓库根目录运行。第一个命令只用标准库，第二个命令还核对共享样例及回放。

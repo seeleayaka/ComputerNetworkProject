@@ -8,8 +8,9 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from netsim.hardware import CONTRACTS, catalog
+from netsim.core.plan import plan
 from netsim.core.topology import assemble
+from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
@@ -194,6 +195,28 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     @app.get("/api/v1/catalog")
     async def device_catalog():
         return catalog()
+
+    @app.post("/api/v1/plan")
+    async def project_plan(request: Request):
+        """Preview a project before trust or execution. No imports, session or run."""
+        media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media != "application/json" or request.headers.get("content-encoding", "identity") != "identity":
+            return JSONResponse({"detail": "请提交未压缩的 UTF-8 JSON 工程"}, 415)
+        try:
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > LIMITS["maxInputBytes"]:
+                    raise WireError(None, "工程超过 1 MiB", "LIMIT")
+                body.extend(chunk)
+            try:
+                project = loads_json(body.decode("utf-8-sig"))
+            except UnicodeDecodeError:
+                raise WireError(None, "工程须使用 UTF-8") from None
+            return JSONResponse(plan(project))
+        except WireError as problem:
+            return JSONResponse({"detail": dict(code=problem.code, path=problem.path,
+                                                nodeId=problem.nodeId, message=problem.message)},
+                                status_code=413 if problem.code == "LIMIT" else 422)
 
     @app.websocket("/api/v1/ws")
     async def socket(ws: WebSocket):

@@ -20,6 +20,14 @@ def _failure(key, problem) -> int:
     return 1
 
 
+def _provider_options(args):
+    if args.stack == "protocols":
+        from netsim.runner.provider import local_provider
+
+        return {"provider": local_provider()}
+    return {}
+
+
 def _run(args) -> int:
     from netsim.service import app
     from netsim.wire.files import read_json
@@ -32,7 +40,7 @@ def _run(args) -> int:
         if args.output and (args.output.exists() or args.output.is_symlink()):
             raise FileExistsError
         project = read_json(args.project)
-        envelope = asyncio.run(app.run_project(project, key))
+        envelope = asyncio.run(app.run_project(project, key, **_provider_options(args)))
         data = _json_line(envelope)
         if envelope["type"] == "run.error":
             sys.stderr.buffer.write(data)
@@ -60,7 +68,7 @@ class _Parser(argparse.ArgumentParser):
         if sys.argv[1:2] == ["run"]:
             from netsim.wire import WireError
 
-            usage = "用法为 run PROJECT --trusted-local [--output FILE]"
+            usage = "用法为 run PROJECT --trusted-local [--stack protocols] [--output FILE]"
             _failure("cli-usage", WireError(None, usage))
             raise SystemExit(2)
         super().error(message)
@@ -81,6 +89,8 @@ def main():
     for command in (serve, run):
         command.add_argument("--trusted-local", action="store_true",
                              help="允许执行可信本机工程的 Python 代码，工作进程不提供安全沙箱")
+        command.add_argument("--stack", choices=("probe", "protocols"),
+                             help="可信运行时默认使用同网段 probe。protocols 使用本机 C 组实现")
     args = parser.parse_args()
     if args.command == "inspect":
         return inspect(args, viewer)
@@ -111,9 +121,14 @@ def main():
     elif args.command == "serve":
         import uvicorn
         from netsim.service.app import HOST, PORT, create_app
-        from netsim.wire import LIMITS
+        from netsim.wire import LIMITS, WireError
 
-        server = create_app(trusted_local=True) if args.trusted_local else create_app()
+        if args.stack and not args.trusted_local:
+            parser.error("指定协议栈须显式传入 --trusted-local")
+        try:
+            server = create_app(trusted_local=args.trusted_local, **_provider_options(args))
+        except WireError as exc:
+            parser.error(exc.message)
         uvicorn.run(server, host=HOST, port=PORT, workers=1, proxy_headers=False,
                     ws_max_size=LIMITS["maxInputBytes"], access_log=False)
     else:

@@ -92,6 +92,47 @@ def test_static_catalog_examples_and_origin(local):
         connection("https://example.invalid")
 
 
+def post_plan(body, content_type="application/json", origin=None):
+    headers = {"Content-Type": content_type, "Origin": origin or app.ORIGIN}
+    request = Request(app.ORIGIN + "/api/v1/plan", data=body, headers=headers)
+    with build_opener(ProxyHandler({})).open(request, timeout=8) as response:
+        assert "no-store" in response.headers["Cache-Control"]
+        return json.load(response)
+
+
+def test_preflight_without_session_trust_or_execution(local):
+    project = app.sample("campus.project.json")
+    project["programs"][0]["source"] = "this is deliberately invalid Python!"
+    expected = app.plan(project)
+    raw = json.dumps(project).encode()
+    result = post_plan((raw[i:i + 512] for i in range(0, len(raw), 512)), "application/json; charset=utf-8")
+    assert result == expected
+    assert len(result["packets"]) == 30
+    assert "deliberately" not in json.dumps(result)
+    assert get("/api/v1/health")["status"] == "ready"
+    with pytest.raises(HTTPError) as cross_site:
+        post_plan(raw, origin="https://example.invalid")
+    assert cross_site.value.code == 403
+    with pytest.raises(HTTPError) as wrong_media:
+        post_plan(raw, content_type="text/plain")
+    assert wrong_media.value.code == 415
+
+
+def test_preflight_checks_chunked_size_before_decode_and_provides_field_path(local):
+    for body, status, path in (
+        ([b" " * 65536] * 16 + [b" "], 413, None),
+        (bytes([255]), 422, None),
+        (b'{"a":0,"a":1}', 422, None),
+        (json.dumps(app.sample("invalid-port.project.json")).encode(), 422, "/links/1/a/portId"),
+    ):
+        with pytest.raises(HTTPError) as bad:
+            post_plan(body)
+        assert bad.value.code == status
+        problem = json.load(bad.value)["detail"]
+        assert problem["path"] == path
+        assert set(problem) == {"code", "message", "nodeId", "path"}
+
+
 def test_token_is_one_time_and_invalid_frames_close(local):
     hello = app.message("session.open", token=get("/api/v1/session")["token"])
     with connection(app.ORIGIN) as ws:
