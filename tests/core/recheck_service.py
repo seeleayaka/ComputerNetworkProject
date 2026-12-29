@@ -209,7 +209,7 @@ def main():
     parser.add_argument("--run", type=Path, required=True, help="含 manifest.json 的联调目录")
     parser.add_argument("--exe", type=Path, help="另行解压的同版 NetworkLab.exe")
     parser.add_argument("--port", type=int, help="另起指定端口的命令行服务，不打开浏览器")
-    parser.add_argument("--browser", action="store_true", help="用独立端口的解压版验证业务、采集、组合实验和空白建网")
+    parser.add_argument("--browser", action="store_true", help="核对脱机图表，在独立端口验证业务、采集、组合实验和空白建网")
     args = parser.parse_args()
     if args.browser and not (args.port and 49152 <= args.port <= 65535):
         parser.error("--browser 需要 --port 49152 至 65535")
@@ -218,6 +218,11 @@ def main():
     require(manifest.get("recordingsStatus") == "verified" and "B" in manifest["included"],
             "需要已完成回放核对的三方联调结果")
     exe = args.exe.resolve() if args.exe else work / "unpacked/NetworkLab-Integration/可直接运行程序/NetworkLab.exe"
+    if args.browser and "five-layers" in manifest.get("deviceCases", {}):
+        checker = Path(__file__).resolve().with_name("recheck_instruments.mjs")
+        page = exe.parent / "_internal/studio/dist/index.html"
+        print("脱机核对五层仪表、波形、时延和拓扑", flush=True)
+        subprocess.run(["node", checker, work, page], check=True, timeout=300)
     with desktop(exe, work, args.port):
         if args.browser:
             browser_checks(work, args.port)

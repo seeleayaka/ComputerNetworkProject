@@ -24,6 +24,8 @@
 
 `tests.core.recheck_service --browser` 另在独立端口操作页面，检查不同设备独立选版本、同层七例和整网波形、DNS 往返、时间游标、完整记录与空白建网。
 
+有 `five-layers` 时，浏览器检查先打开解压版的脱机页面。也可直接运行 `node tests/core/recheck_instruments.mjs "$run"` 复核构建页面。按实际输入字节找到 DNS → UDP → IPv4 → 以太帧 → 线路样值，跳过中间的 ARP 帧。检查同一业务的五层输入、输出、应答和游标回退，不得改动工程或发送运行消息。在 `instrument-shots` 查看九张实测图。检查图表元素颜色和截图里连续的彩色笔画，避免把 Windows 字体平滑的单个边缘像素当作曲线。
+
 ## 第二轮 · 同网对照
 
 在包含 C `26c53be` 的集成副本审阅标准库后运行 `python -m tests.core.recheck_layers --trusted-local --out ../layers`，结果目录必须是新的。使用同一协议库跑整网和逐次独立调用，检查覆盖协议目录全部入口，逐项比较实际返回、版本，再修改一次 ARP 输入做对照。当前混合场景实测 8 种协议、17 个回调、830 次调用输出一致。次数由真实输入决定。加 `--exe` 可检查解压版导出和复测流程。集成脚本会比较两份 summary.json。
