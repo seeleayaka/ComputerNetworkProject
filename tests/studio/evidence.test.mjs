@@ -5,6 +5,16 @@ import { unpack } from '../../studio/src/lessons.js';
 import { Replay } from '../../studio/src/replay.js';
 import { captureEvidence } from '../../studio/src/evidence.js';
 
+test('无预热时发送口的首帧不可凭空增加排队时间', async () => {
+  const { project, message } = await unpack(recordings.campus);
+  const tx = message.payload.events.find(e => e.kind === 'TX' && e.parentSeq);
+  assert.ok(tx);
+  for (const duration of [tx.tMs + 1,tx.tMs + 5000]) {
+    tx.data.queuedMs = duration;
+    assert.throws(() => new Replay(project,message),/排队/);
+  }
+});
+
 test('ROUTE 按初态逐前缀核对整表，顺序可变，其他前缀不能被覆盖、删除或复制', async () => {
   const { project, message } = await unpack(recordings.campus);
   const events = message.payload.events;

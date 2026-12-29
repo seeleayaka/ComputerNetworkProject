@@ -54,12 +54,17 @@ function checkRouteUpdate(table, e) {
 
 function checkActions(project, { initial, events }) {
   const links = new Map(project.links.map(l => [l.id, { up: l.up, epoch: 0 }]));
+  const starts = new Map(project.links.map(l => [l.id, -project.settings.warmupMs]));
   const changes = events.filter(e => e.kind === 'LINK');
   const actions = [...project.actions].sort((a, b) => a.tMs - b.tMs);
   for (const action of actions) {
     if (action.tMs >= 0) break;
     const link = links.get(action.linkId);
-    if (link.up !== action.up) { link.up = action.up; link.epoch++; }
+    if (link.up !== action.up) {
+      link.up = action.up;
+      link.epoch++;
+      starts.set(action.linkId, action.tMs);
+    }
   }
   for (const [id, { up, epoch }] of links) {
     requireAt(initial.links[id].up === up && initial.links[id].epoch === epoch, '链路初态与预热计划不符');
@@ -75,6 +80,7 @@ function checkActions(project, { initial, events }) {
       '链路事件与工程计划不符', e);
   }
   requireAt(changes.length === pos, '回放中存在工程未配置的通断动作');
+  return starts;
 }
 
 function checkInjection(project, result, traces) {
@@ -145,7 +151,7 @@ function verify(project, result) {
   }
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
-  checkActions(project, result);
+  const starts = checkActions(project, result);
   const states = structuredClone(initial.links);
   const links = new Map(project.links.map(l => [l.id, l]));
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
@@ -213,6 +219,7 @@ function verify(project, result) {
         updates.get(`/links/${link.id}/epoch`) === d.epoch && ends(link).every(end =>
           updates.get(`/nodes/${end.nodeId}/ports/${end.portId}/up`) === d.up), '链路补丁不完整');
       states[d.linkId] = { epoch: d.epoch, up: d.up };
+      starts.set(d.linkId, tMs);
     } else if (['TX', 'RX', 'WIRE_DROP'].includes(kind)) {
       const link = links.get(d.linkId);
       const state = states[d.linkId];
@@ -223,12 +230,19 @@ function verify(project, result) {
       const actor = { nodeId, portId };
       const tx = frames.get(d.frameId);
       if (kind === 'TX') {
-        const key = [link.id, d.epoch, nodeId].join('/');
+        const key = [link.id, d.epoch, nodeId, portId].join('/');
+        const ready = tMs - d.queuedMs, start = starts.get(link.id), prior = busy.get(key);
+        expect(ready >= start && (!parentSeq || ready >= events[parentSeq - 1].tMs), '排队早于链路起点或父事件');
+        if (prior) {
+          expect(ready >= prior.ready && Math.max(ready, prior.free) === tMs, '发送口排队顺序或等待时间不符');
+        } else {
+          expect(start < 0 || !d.queuedMs, '冷启动或重连后首帧不能继承排队时间');
+        }
         expect(d.txMs === Math.ceil(8 * d.frameBytes / link.rateKbps) && d.delayMs === link.delayMs,
           '帧时序与链路参数不符');
         expect(same(actor, d.from) && !frames.has(d.frameId) && d.frameHex.length === 2 * d.frameBytes &&
-          d.arrivalMs === tMs + d.txMs + d.delayMs && (busy.get(key) ?? 0) <= tMs, '发送帧或发送时间无效');
-        busy.set(key, tMs + d.txMs);
+          d.arrivalMs === tMs + d.txMs + d.delayMs, '发送帧或发送时间无效');
+        busy.set(key, { ready, free: tMs + d.txMs });
         frames.set(d.frameId, e);
       } else {
         if (tx) {

@@ -25,13 +25,18 @@ export function echoStatus(history, complete = false) {
 }
 
 export const dnsNames = { query: '发起查询', received: '服务端收到查询', reply: '发出应答',
-  returned: '客户端收到应答', ignored: '服务端忽略', pending: '尚未查询', lost: '查询判失' };
+  returned: '客户端收到应答', ignored: '服务端忽略', client_ignored: '客户端忽略应答',
+  pending: '尚未查询', lost: '查询判失' };
 
 export function dnsStatus(history, complete = false) {
   const sent = history.find(e => e.kind === 'SEND');
   if (sent?.data.traffic?.kind !== 'dns') return null;
   const events = history.filter(e => e.kind === 'DNS'), last = events.at(-1);
-  const phase = history.some(e => e.kind === 'LOST') ? 'lost' : last?.data.phase ?? 'pending';
+  const ignored = last?.data.phase === 'reply' && history.some(e => e.kind === 'PROTOCOL' &&
+    e.nodeId === sent.nodeId && e.seq > last.seq && e.data.protocol === 'dns' &&
+    e.data.callback === 'on_response' && e.data.action === 'ignore');
+  const phase = history.some(e => e.kind === 'LOST') ? 'lost' :
+    ignored ? 'client_ignored' : last?.data.phase ?? 'pending';
   const rttMs = phase === 'returned' ? last.tMs - sent.tMs : null;
   const label = phase === 'returned' ? last.data.address ?? '名称不存在' :
     complete && phase === 'reply' ? '未收到应答' : dnsNames[phase];

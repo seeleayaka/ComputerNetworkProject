@@ -2,8 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Draft, setFlow } from '../../studio/src/project.js';
 import { contrasts } from '../../studio/src/contrast.js';
-import { echoStatus, checkEcho, direction } from '../../studio/src/traffic.js';
+import { echoStatus, dnsStatus, checkEcho, direction } from '../../studio/src/traffic.js';
 import materials from '../../studio/build/materials.json' with { type: 'json' };
+
+test('DNS 按游标区分客户端忽略、服务端忽略和应答未返回，不生成 RTT', () => {
+  const sent = {seq:1,nodeId:'PC',kind:'SEND',data:{traffic:{kind:'dns'}}};
+  const reply = {seq:2,kind:'DNS',data:{phase:'reply'}};
+  const ignore = {seq:3,nodeId:'PC',kind:'PROTOCOL',data:{protocol:'dns',callback:'on_response',action:'ignore'}};
+  const history = [sent,reply,ignore];
+  assert.equal(dnsStatus(history.slice(0,2)).label,'发出应答');
+  assert.equal(dnsStatus(history.slice(0,2),true).label,'未收到应答');
+  assert.equal(dnsStatus(history).phase,'client_ignored');
+  assert.equal(dnsStatus(history,true).text,'客户端忽略应答 · RTT —');
+  assert.equal(dnsStatus([sent,{kind:'DNS',data:{phase:'ignored'}}],true).label,'服务端忽略');
+});
 
 test('每流可选业务，旧 UDP 无新增字段，载荷与总长、端口范围分别校验', () => {
   const draft = new Draft(materials.services);
