@@ -1,50 +1,13 @@
-import { html, button, icon, nothing, kv, table } from './ui.js';
+import { html, icon, nothing, kv, table } from './ui.js';
 import { labels, summary, displayHex, checksum, statuses, dropCondition } from './report.js';
 import { endpoint } from './project.js';
+import { byte, frameFields, receipts } from './frames.js';
 
 const hex = n => n.toString(16).padStart(4, '0').toUpperCase();
 const phase = { generated: '生成', received: '收到', undeliverable: '无回送路径' };
-const byte = (h, at, n = 1) => parseInt(h.slice(2 * at, 2 * (at + n)), 16);
-const ip = (h, at) => [0, 1, 2, 3].map(i => byte(h, at + i)).join('.');
-const mac = h => h.match(/../g)?.join(':') || '未记录';
+
 const seqButton = (ui, seq, name = '') => seq ?
   html`<button class="seq-link" @click=${() => ui.seek(seq)}>#${seq} ${name}</button>` : '未记录';
-
-// Read only bytes actually recorded by a TX event. No packet is generated here.
-export function frameFields(d) {
-  const raw = d.frameHex?.toLowerCase();
-  if (!raw) return {};
-  let payload = '', fields = [];
-  if (d.medium === 'ethernet' && raw.length >= 28) {
-    const tag = raw.slice(24, 28);
-    fields = [['源 MAC', mac(raw.slice(12, 24))], ['目的 MAC', mac(raw.slice(0, 12))],
-      ['类型', tag + (tag === '0800' ? ' · IPv4' : tag === '0806' ? ' · ARP' : '')]];
-    if (tag === '0800') payload = raw.slice(28);
-  }
-  if (d.medium === 'ppp' && raw.startsWith('7e') && raw.endsWith('7e')) {
-    const bytes = raw.slice(2, -2).match(/../g) ?? [];
-    let body = '';
-    for (let i = 0; i < bytes.length; i++) {
-      const next = bytes[i];
-      if (next === '7d') {
-        if (++i === bytes.length) return {};
-        body += (parseInt(bytes[i], 16) ^ 32).toString(16).padStart(2, '0');
-      } else body += next;
-    }
-    if (body.startsWith('ff030021')) {
-      fields = [['地址 / 控制', 'FF 03'], ['协议', '0021 · IPv4'], ['FCS（线上顺序）', displayHex(body.slice(-4))]];
-      payload = body.slice(8, -4);
-    }
-  }
-  if (!payload.startsWith('45') || payload.length < 40) return { fields };
-  const h = payload.slice(0, 40);
-  const flags = byte(h, 6, 2);
-  return { fields, header: {
-    hex: h, src: ip(h, 12), dst: ip(h, 16), ttl: byte(h, 8), protocol: byte(h, 9),
-    ident: byte(h, 4, 2), len: byte(h, 2, 2), df: !!(flags & 0x4000), mf: !!(flags & 0x2000),
-    offset: flags & 8191, checksum: byte(h, 10, 2),
-  } };
-}
 
 function header(h, title) {
   const sum = checksum(h.hex);
@@ -90,7 +53,7 @@ function forward(ui, event) {
   return html`<h3>${split ? '分片与出口' : '逐跳转发'}</h3>
     ${kv('匹配前缀', d.route.prefix)}${kv('下一跳', d.route.direct ? '直连' : d.route.via)}
     ${kv('入站 → 出站', d.ingress + ' → ' + d.egress)}${kv('出口 MTU', d.mtu + ' B')}
-    ${split ? html`<div class="fragments">
+    ${split ? html`<div class="fragment-picker">
       ${d.headersOut.map((h, i) => html`<button style="flex:${h.len}" class=${i === idx ? 'active' : ''}
         @click=${() => { ui.fragment = i; ui.draw(); }}>第 ${i + 1} 片 · ${h.len} B</button>`)}
     </div>
@@ -147,6 +110,27 @@ function details(ui, e) {
   }
 }
 
+function fragmentReport(ui, e) {
+  const data = receipts(ui.run, e.traceId);
+  if (!data) return nothing;
+  const { pieces, gaps, length, joined } = data;
+  const interval = ([left, right]) => `[${left}, ${right})`;
+  const timeout = ui.run.history(e.traceId).find(item => item.kind === 'DROP' && item.data.reason === 'reassembly_timeout');
+  return html`<section class="receipts">
+    <div class="section-title"><h3>目的网卡收片</h3><span class="tag">${pieces.length} 帧 · 载荷 ${length} B</span></div>
+    <div class="ranges" aria-label="接收载荷区间">
+      ${pieces.map(({ range: [left, right] }) => html`<div title=${interval([left, right])}
+        style="left:${100 * left / length}%;width:${100 * (right - left) / length}%"></div>`)}
+    </div>
+    ${kv('尚未观察到的载荷区间', gaps.map(interval).join('、') || '无')}
+    ${kv('协议栈重组', joined ? seqButton(ui, joined.seq, '已完成') :
+      timeout ? seqButton(ui, timeout.seq, '已超时') : '尚未记录结果')}
+    ${pieces.length ? table(['收帧', '发送', '到达 ms', '偏移', 'MF', '区间 B'], pieces.map(p =>
+      [seqButton(ui, p.seq), seqButton(ui, p.txSeq), p.tMs, p.offset, Number(p.mf), interval(p.range)])) : nothing}
+    <small>范围由实际到达目的网卡的帧计算。收齐、重组、交付分别以对应事件为准。</small>
+  </section>`;
+}
+
 function traceChain(ui, e) {
   const chain = ui.run.history(e.traceId);
   const packet = ui.run.state.packets.get(e.traceId);
@@ -181,6 +165,7 @@ export function protocol(ui) {
       <p class="muted">${e.nodeId || e.data.linkId || '未记录'} ${e.portId} · ${e.traceId}</p>
       ${details(ui, e)}
     </section>
+    ${fragmentReport(ui, e)}
     ${traceChain(ui, e)}
     <section><details><summary>原始事件与状态补丁</summary><pre>${JSON.stringify(e, null, 2)}</pre></details></section>
   </div>`;

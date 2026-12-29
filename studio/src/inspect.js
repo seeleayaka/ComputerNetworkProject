@@ -1,4 +1,4 @@
-import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothing, detail } from './ui.js';
+import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
 import { types, slots, bound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { attach } from './canvas.js';

@@ -8,6 +8,7 @@ import { inspector } from './inspect.js';
 import { canvas, fit } from './canvas.js';
 import { compare } from './compare.js';
 import { protocol } from './protocol.js';
+import { packets } from './packets.js';
 import { timeline, follow } from './timeline.js';
 import { review } from './editor.js';
 import * as actions from './actions.js';
@@ -147,21 +148,25 @@ class Studio {
     } else if (type === 'cancelled') {
       toast('本轮已取消，保留上次成功回放');
     } else if (type === 'completed') {
-      this.pause();
-      this.run = data.replay;
-      this.old = false;
-      this.failure = null;
-      this.fragment = this.logScroll = 0;
-      this.filter = { node: '', trace: '', kind: '' };
-      this.logs = true;
-      this.view = 'topology';
-      this.panel = '';
-      this.draw();
-      this.fit();
-      follow(this);
-      toast(`${this.run.result.build === 'd1-synthetic' ? '教学回放' : '计算完成'} · ${this.run.events.length} 条事件，已停在初态`);
+      return this.openReplay(data.replay, '计算完成');
     }
     this.draw();
+  }
+
+  openReplay(run, action) {
+    this.pause();
+    this.run = run;
+    this.old = false;
+    this.failure = null;
+    this.fragment = this.logScroll = 0;
+    this.filter = { node: '', trace: '', kind: '' };
+    this.logs = true;
+    this.view = 'topology';
+    this.panel = '';
+    this.draw();
+    this.fit();
+    follow(this);
+    toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件，已停在初态`);
   }
 
   async start() {
@@ -420,6 +425,7 @@ class Studio {
   check() { return actions.check(this); }
   examples() { return actions.examples(this); }
   sample() { return actions.sample(this); }
+  packets() { return packets(this); }
   help() { return actions.help(this); }
 }
 
@@ -432,6 +438,12 @@ picker.onchange = () => {
   actions.importFile(ui, file);
 };
 window.addEventListener('resize', () => { if (!ui.drag) ui.fit(); });
+root.addEventListener('focusin', e => {
+  if (ui.playing && e.target.matches('input,textarea,select')) {
+    ui.pause();
+    ui.draw();
+  }
+});
 window.addEventListener('beforeunload', e => {
   if (ui.draft.dirty || modal.querySelector('.editor')) { e.preventDefault(); e.returnValue = true; }
 });

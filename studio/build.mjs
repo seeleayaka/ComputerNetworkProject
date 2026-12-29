@@ -34,3 +34,15 @@ await Promise.all([
   copyFile('index.html', 'dist/index.html'),
   copyFile('mark.svg', 'dist/mark.svg'),
 ]);
+
+// Keep dependency notices in the offline bundle, including transitive modules.
+const packages = JSON.parse(await readFile('package-lock.json', 'utf8')).packages;
+const notices = ['# 前端依赖许可'];
+for (const [dir, entry] of Object.entries(packages)) {
+  if (!dir || dir.startsWith('node_modules/@esbuild/') || /\/(esbuild|playwright-core)$/.test(dir)) continue;
+  const name = dir.slice('node_modules/'.length);
+  const path = name === 'jsonc-parser' ? 'LICENSE.md' : name === 'require-from-string' ? 'license' : 'LICENSE';
+  const license = await readFile(dir + '/' + path, 'utf8');
+  notices.push('## ' + name + ' ' + entry.version, license.trim());
+}
+await writeFile('dist/THIRD_PARTY.md', notices.join('\n\n') + '\n');

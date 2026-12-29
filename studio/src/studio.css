@@ -175,6 +175,7 @@ dialog > footer { border-top: 1px solid var(--line); justify-content: flex-end; 
 dialog.code-dialog { width: min(920px, 94vw); height: min(760px, 91dvh); }
 .code-dialog .modal-body { display: flex; flex: 1; flex-direction: column; gap: 9px; min-height: 0; }
 .code-dialog footer { justify-content: space-between; }
+.code-dialog :is([role=alert], [role=status]):empty { display: none; }
 .editor { flex: 1; min-height: 120px; overflow: hidden; border: 1px solid #cedbeb; border-radius: 8px; }
 .editor textarea, .editor .cm-editor { height: 100%; width: 100%; font-size: 14px; }
 .editor textarea, .editor .cm-scroller { font-family: var(--mono); line-height: 1.65; }

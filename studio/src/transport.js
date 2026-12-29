@@ -145,19 +145,13 @@ export class Session {
       return;
     }
     if (!['run.completed', 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
+    // Invalid frames must close this generation, just like invalid JSON.
     let replay;
-    try {
-      if (msg.type === 'run.completed') {
-        replay = new Replay(active.project, msg);
-        if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
-      } else {
-        checkMessage(msg);
-      }
-    } catch (error) {
-      clearTimeout(this.timer);
-      this.active = null;
-      this.notify('error', { error, active });
-      return;
+    if (msg.type === 'run.completed') {
+      replay = new Replay(active.project, msg);
+      if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
+    } else {
+      checkMessage(msg);
     }
     clearTimeout(this.timer);
     this.active = null;

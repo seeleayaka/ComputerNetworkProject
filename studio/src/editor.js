@@ -60,7 +60,7 @@ async function enhance(parent, input, source, offset, changed) {
     if (parent.isConnected) {
       parent.querySelector('.cm-editor')?.remove();
       input.hidden = false;
-      toast('已切换至纯文本编辑器，保存和行号定位仍可使用');
+      parent.closest('dialog').querySelector('[role=status]').textContent = '已切换至纯文本编辑器，保存和行号定位仍可使用';
     }
   }
 }
@@ -78,15 +78,21 @@ export async function editCode(ui, id, shared = false, error = null) {
   const modal = document.querySelector('#modal');
   if (modal.open) return;
   ui.pause();
+  const warn = message => {
+    const notice = modal.querySelector('[role=alert]');
+    notice.textContent = message;
+    notice.scrollIntoView({ block: 'nearest' });
+  };
   const save = done => {
     const ids = [...modal.querySelectorAll('input[type=checkbox]:checked')].map(el => el.value);
-    if (!ids.length) return toast('请选择需要更新的设备', true);
+    if (!ids.length) return warn('请选择需要更新的设备');
+    if (bytes(source) > 65536) return warn('源码超过 64 KiB，请精简后再保存');
     if (source === initial && version && !shared && !error) return done(null);
     try {
       ui.draft.edit(p => saveVersion(p, id, source, ids));
       done('saved');
     } catch (err) {
-      toast(err.message + ' ' + (err.path || ''), true);
+      warn(err.message + ' ' + (err.path || ''));
     }
   };
   const cancel = done => {
@@ -100,6 +106,8 @@ export async function editCode(ui, id, shared = false, error = null) {
       <div class="row wrap"><span>保存后切换</span>${refs.map(n =>
         html`<label class="toggle"><input type="checkbox" checked .value=${n.id} ?disabled=${!shared}>${n.id}</label>`)}</div>
       ${error ? html`<div class="notice error">${error.message} · 第 ${error.line ?? '—'} 行，第 ${error.column ?? '—'} 列</div>` : nothing}
+      <div class="bad" role="alert"></div>
+      <div class="muted" role="status"></div>
       <div class="editor"><textarea aria-label="Python 源码" spellcheck="false" .value=${initial}></textarea></div>`,
     (done, back) => html`<span class="byte-count muted">${bytes(initial)} / 65536 B</span>
       <div class="row actions"><button @click=${back}>取消</button>
@@ -115,6 +123,7 @@ export async function editCode(ui, id, shared = false, error = null) {
   const input = modal.querySelector('textarea');
   const changed = value => {
     source = value;
+    modal.querySelector('[role=alert]').textContent = '';
     const count = modal.querySelector('.byte-count');
     count.textContent = `${bytes(value)} / 65536 B`;
     count.classList.toggle('bad', bytes(value) > 65536);

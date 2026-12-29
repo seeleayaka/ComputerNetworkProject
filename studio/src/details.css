@@ -66,8 +66,18 @@
 .ip-grid span { background: #f6f9fe; padding: 6px; color: #637793; font-size: 12px; }
 .ip-grid b { color: var(--ink); display: block; font: 600 13px var(--mono); }
 .hex { font-size: 12px; line-height: 1.75; color: #24488a; margin: 8px 0; }
-.details .fragments { display: flex; gap: 5px; margin: 14px 0; }
-.details .fragments button { white-space: normal; min-height: 40px; font-size: 12px; }
+.ranges { position: relative; height: 15px; border-radius: 5px; background: #e7edf5; overflow: hidden; margin: 12px 0; }
+.ranges div { position: absolute; top: 0; bottom: 0; background: #1ca590; border-right: 1px solid white; }
+.details .fragment-picker { display: flex; gap: 5px; margin: 14px 0; }
+.details .fragment-picker button { white-space: normal; min-height: 40px; font-size: 12px; }
+dialog.packet-dialog { width: min(1160px, 95vw); }
+.packet-dialog .metrics { margin: 10px 0; flex-wrap: wrap; }
+.packet-dialog .table-wrap { max-height: 36dvh; }
+.packet-dialog th { position: sticky; top: 0; }
+.packet-dialog .tags { padding-top: 6px; }
+.trend { background: #f8fbff; padding: 10px 14px; margin: 12px 0; border-radius: 8px; }
+.trend .row { gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.trend svg { max-height: 140px; width: 100%; display: block; }
 .pair > div { min-width: 0; padding: 12px 14px; border-radius: 8px; background: #f6f9fd; overflow-wrap: anywhere; }
 .pair > div + div { background: #f0f9f7; }
 .pair .metrics { margin: 9px 0 0; gap: 6px; flex-wrap: wrap; }
@@ -157,6 +167,9 @@
   dialog > footer, dialog > header { padding: 12px; }
 }
 @media (max-width: 500px) {
+  .player .log-button { padding: 3px 5px; }
+  .player .log-button .icon { display: inline-block; }
+  .player .log-button .icon + span + .icon { display: none; }
   .topbar .scenes-button .icon:last-child { display: none; }
   .workspace-heading { height: 45px; justify-content: space-between; }
   .workspace-heading .tabs { gap: 6px; }

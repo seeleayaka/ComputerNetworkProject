@@ -1,5 +1,6 @@
 import { checkDraft, checkMessage, Issue } from './contract.js';
-import { byId, ends, same, keyOf, problems } from './project.js';
+import { ends, same, keyOf, problems } from './project.js';
+import { frameFields } from './frames.js';
 
 export function upperBound(items, tMs) {
   let a = 0, b = items.length;
@@ -28,12 +29,57 @@ function checkTables(node, key, rows, e) {
   }
 }
 
+function checkActions(project, { initial, events }) {
+  const links = new Map(project.links.map(l => [l.id, { up: l.up, epoch: 0 }]));
+  const changes = events.filter(e => e.kind === 'LINK');
+  const actions = [...project.actions].sort((a, b) => a.tMs - b.tMs);
+  for (const action of actions) {
+    if (action.tMs >= 0) break;
+    const link = links.get(action.linkId);
+    if (link.up !== action.up) { link.up = action.up; link.epoch++; }
+  }
+  for (const [id, { up, epoch }] of links) {
+    requireAt(initial.links[id].up === up && initial.links[id].epoch === epoch, '链路初态与预热计划不符');
+  }
+  let pos = 0;
+  for (const action of actions) {
+    if (action.tMs < 0) continue;
+    const link = links.get(action.linkId);
+    if (link.up === action.up) continue;
+    link.up = action.up;
+    const e = changes[pos++];
+    requireAt(e && e.tMs === action.tMs && e.data.linkId === action.linkId && e.data.up === action.up,
+      '链路事件与工程计划不符', e);
+  }
+  requireAt(changes.length === pos, '回放中存在工程未配置的通断动作');
+}
+
+function checkInjection(project, result, traces) {
+  const spec = project.settings.dropOnce;
+  const dropped = result.events.filter(e => e.kind === 'WIRE_DROP' && e.data.reason === 'injected');
+  const missed = result.warnings.some(w => w.includes('dropOnce') && w.includes('未命中'));
+  if (!dropped.length && !!spec === missed) return;
+  if (spec && !missed && dropped.length === 1) {
+    const tx = result.events[dropped[0].parentSeq - 1];
+    const trace = traces.get(tx.traceId);
+    const send = trace.find(e => e.kind === 'SEND')?.data;
+    const header = frameFields(tx.data).header;
+    const split = trace.findLast(e => e.seq < tx.seq && e.kind === 'SPLIT' &&
+      e.nodeId === tx.nodeId && e.data.egress === tx.portId);
+    const expected = split?.data.headersOut[spec.fragmentIndex - 1];
+    if (send?.flowId === spec.flowId && send.ordinal === spec.ordinal && tx.nodeId === spec.nodeId &&
+        tx.portId === spec.portId && expected && expected.hex.toLowerCase() === header?.hex) return;
+  }
+  throw new Issue('丢片记录与工程指定的原报、出口或片序不符', '/settings/dropOnce');
+}
+
 // A complete schema check precedes this pass. Only existing, whitelisted
 // pointers can be replaced. Validation finishes before a run is published.
 function verify(project, result) {
   const { initial, events, endMs, metrics } = result;
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
+  checkActions(project, result);
   const states = structuredClone(initial.links);
   const links = new Map(project.links.map(l => [l.id, l]));
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
@@ -59,6 +105,9 @@ function verify(project, result) {
   const plan = project.flows.flatMap(flow => Array.from({ length: flow.count }, (_, index) =>
     ({ flow, ordinal: index + 1, tMs: flow.startMs + index * flow.intervalMs })))
     .sort((a, b) => a.tMs - b.tMs || (a.flow.id < b.flow.id ? -1 : a.flow.id > b.flow.id ? 1 : 0));
+  const lastAction = project.actions.reduce((t, a) => Math.max(t, a.tMs), 0);
+  requireAt(endMs >= Math.max(lastAction, plan.at(-1)?.tMs ?? 0) + Math.max(2500, project.settings.periodMs + 500),
+    '回放未达到工程的最短观察窗口');
   let last = 0, fragments = 0, delivered = 0;
   for (const [index, e] of events.entries()) {
     const { kind, seq, tMs, data: d, nodeId, portId, traceId: trace, parentSeq } = e;
@@ -99,6 +148,8 @@ function verify(project, result) {
       const tx = frames.get(d.frameId);
       if (kind === 'TX') {
         const key = [link.id, d.epoch, nodeId].join('/');
+        expect(d.txMs === Math.ceil(8 * d.frameBytes / link.rateKbps) && d.delayMs === link.delayMs,
+          '帧时序与链路参数不符');
         expect(same(actor, d.from) && !frames.has(d.frameId) && d.frameHex.length === 2 * d.frameBytes &&
           d.arrivalMs === tMs + d.txMs + d.delayMs && (busy.get(key) ?? 0) <= tMs, '发送帧或发送时间无效');
         busy.set(key, tMs + d.txMs);
@@ -120,6 +171,8 @@ function verify(project, result) {
         entry.ordinal === d.ordinal && entry.tMs === tMs && entry.flow.source === nodeId &&
         ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与发包计划不符');
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
+      const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
+      expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
     } else if (kind === 'SWITCH') {
       expect(node?.bindings.bridge === d.programId && [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
     } else if (kind === 'RIP_RX') {
@@ -165,6 +218,7 @@ function verify(project, result) {
       p.path.every(id => nodes.has(id)) && (p.status !== 'delivered' || p.path.at(-1) === terminal.nodeId),
     '逐包统计与事件不一致', event);
   }
+  checkInjection(project, result, traces);
   return traces;
 }
 

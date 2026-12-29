@@ -82,7 +82,10 @@ test('断链跨代时移除在途帧，撤销时恢复；补丁不可污染初�
     if (e.parentSeq > tx.seq) e.parentSeq++;
   }
   events.splice(tx.seq, 0, cut);
-  const replay = new Replay(presets.lan3, msg);
+  assert.throws(() => new Replay(presets.lan3, msg), /通断动作/);
+  const project = structuredClone(presets.lan3);
+  project.actions.push({ linkId, up: false, tMs: cut.tMs });
+  const replay = new Replay(project, msg);
   assert.equal(replay.seek(cut.seq).flights.has(tx.data.frameId), false);
   assert.equal(replay.state.nodes.C.ports.eth0.up, false);
   assert.equal(replay.seek(cut.seq - 1).flights.has(tx.data.frameId), true);
@@ -175,6 +178,12 @@ test('P0-11 重连新令牌，不自动发送，旧连接消息无效，脚本�
   const bad = example('run.completed');
   bad.payload.events[5].data.patch[0].path = '/nodes/S1/__proto__';
   s.reply({ ...bad, runId: session.active.runId });
-  assert.match(notifications.at(-1).detail.error.message, /#6/);
+  assert.equal(notifications.at(-1).tag, 'offline');
+  assert.match(notifications.at(-1).detail.message, /状态未知.*#6/);
+  assert.equal(session.status, 'offline');
   assert.equal(session.active, null);
+  const again = await connect();
+  s.reply({ ...example('run.completed'), runId: bad.runId });
+  assert.equal(again.sent.length, 1);
+  assert.equal(notifications.at(-1).tag, 'ready');
 });

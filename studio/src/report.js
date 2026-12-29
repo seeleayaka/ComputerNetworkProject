@@ -56,7 +56,7 @@ export function checksum(hex) {
 export function packetsCSV(result) {
   const keys = ['traceId', 'flowId', 'ordinal', 'sentMs', 'doneMs', 'status', 'reason', 'fragments', 'path'];
   const field = data => {
-    const value = Array.isArray(data) ? data.join(' > ') : String(data ?? '');
+    const value = Array.isArray(data) ? data.join(' -> ') : String(data ?? '');
     const safe = /^[\s\uFEFF]*[+=@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
     return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
   };

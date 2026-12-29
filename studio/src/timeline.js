@@ -104,6 +104,8 @@ export function timeline(ui) {
       <label class="seq">#<input aria-label="事件序号" type="number" min="0" max=${run?.events.length ?? 0}
         .value=${live(String(seq))} ?disabled=${!run}
         @change=${e => ui.seek(e.target.valueAsNumber || 0)}> / ${run?.events.length ?? 0}</label>
+      <button class="log-button" title="查看逐包记录和在途帧" aria-label="逐包记录" ?disabled=${!run}
+        @click=${() => ui.packets()}>${icon('Package')}<span>逐包</span></button>
       <button class="log-button ${ui.logs && run ? 'active' : ''}" ?disabled=${!run} @click=${() => {
         ui.logs = !ui.logs; ui.draw(); follow(ui);
       }}>${icon('List')}<span>事件</span>${icon(ui.logs && run ? 'ChevronDown' : 'ChevronUp', 13)}</button>

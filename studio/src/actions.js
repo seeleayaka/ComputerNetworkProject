@@ -82,10 +82,17 @@ export async function importFile(ui, file) {
     if (file.size > max) throw new Issue('文件过大');
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
     const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
-    if (input.format === 'python-lab-replay' && input.version === 1) {
+    if (input?.format === 'python-lab-replay') {
+      if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');
       await load(ui, input.project, name, true, input.message);
-    } else if (input.type === 'run.completed') {
-      await load(ui, ui.draft.data, name, true, input);
+    } else if (input?.type === 'run.completed') {
+      if (ui.session.active) throw new Issue('请等待本轮结束或先取消');
+      if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含工程，请先打开对应的 .project.json 文件');
+      const replay = new Replay(ui.draft.data, input);
+      const ok = await confirmAction('将原始事件与当前工程配对？', html`
+        <p>已核对设备、报文计划和事件引用。原始事件不含 Python 源码，无法确认是否来自同一份程序。</p>
+        <p>请确认工程「${ui.name}」对应运行 <code>${replay.runId}</code>。配对保留草稿和审阅状态，不会执行程序。</p>`, '确认配对');
+      if (ok) ui.openReplay(replay, '已配对原始事件');
     } else {
       await load(ui, input, name, true);
     }
