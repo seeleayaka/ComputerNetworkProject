@@ -1,7 +1,8 @@
 import { html, icon, button, select, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
 import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
-import { editLibraryCode, versionName } from './editor.js';
-import { signature, outputRows, namedField } from './decision-fields.js';
+import { editLibraryCode, versionName, review } from './editor.js';
+import { signature, outputRows, namedField, fieldComparison } from './decision-fields.js';
+import { captureAt, trialLibrary } from './capture.js';
 import {
   catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
   roleNames, roleEntries, roleTitle, specFor, exampleFor,
@@ -14,13 +15,24 @@ const blocked = ui => !!ui.session.active;
 const octets = ['original', 'payload', 'raw'];
 const textValue = v => typeof v === 'string' ? v : JSON.stringify(v);
 
-export function labState(protocol = 'arp', role, callback) {
+export function labState(protocol = 'arp', role, callback, captured) {
   const group = catalog.protocols[protocol];
   role ??= Object.keys(group)[0];
   callback ??= group[role][0].callback;
-  const { inputs } = exampleFor(protocol, role, callback);
+  const inputs = structuredClone(captured ?? exampleFor(protocol, role, callback).inputs);
   return { protocol, role, callback, inputs, fields: Object.fromEntries(
     Object.entries(inputs).map(([key, value]) => [key, textValue(value)])), result: null };
+}
+
+export function openCaptured(ui, event, entry) {
+  if (blocked(ui)) return;
+  ui.pause();
+  try {
+    const record = captureAt(ui.live, event, entry);
+    const { protocol, role, callback, inputs } = record.case;
+    ui.lab = { ...labState(protocol, role, callback, inputs), record, original: true };
+    openLibrary(ui);
+  } catch (error) { ui.error(error); }
 }
 
 export function openLibrary(ui, protocol, role, callback) {
@@ -34,7 +46,7 @@ export function openLibrary(ui, protocol, role, callback) {
 
 export function locateLibrary(ui, error, test) {
   const [, , group, index, child] = error.path.split('/');
-  const lib = ui.draft.data.protocols;
+  const lib = test ? trialLibrary(ui) : ui.draft.data.protocols;
   const version = program(lib, error.programId) || (group === 'programs' && lib?.programs[+index]);
   const ref = version && roleEntries(lib.roles).find(r => r.id === version.id);
   const protocol = version?.protocol || (group === 'roles' && Object.hasOwn(titles, index) ? index : ui.lab.protocol);
@@ -128,23 +140,32 @@ async function templateDialog(ui, version) {
 }
 
 function sourcePane(ui) {
-  const { protocol, role } = ui.lab;
-  const lib = ui.data.protocols, templates = standardFor(ui);
+  const { protocol, role, record, original } = ui.lab;
+  const lib = trialLibrary(ui), templates = standardFor(ui);
   const id = selectedId(lib, protocol, role);
   const active = program(lib, id);
   const source = program(templates, selectedId(templates, protocol, role)) ? templates : standard;
   const template = program(source, selectedId(source, protocol, role));
   const view = active || template;
-  const entries = (lib?.programs || []).filter(v => v.protocol === protocol);
+  const entries = (ui.data.protocols?.programs || []).filter(v => v.protocol === protocol);
   const isResponder = protocol === 'arp' && role === 'responder';
   const missing = isResponder && !selectedId(lib, 'arp', 'initiator');
   const legacy = slotRole[protocol] === role;
   const options = [['@default', legacy ? '沿用设备绑定' : '标准处理']];
+  if (record) options.unshift(['@recorded', '原调用 · ' + record.programId]);
   if (isResponder) options.push(['@off', '关闭应答']);
   for (const v of entries) options.push([v.id, versionName(v) + ' · ' + v.id]);
   const busy = blocked(ui);
-  const update = key => ui.edit(p => choose(p, protocol, role,
-    key === '@default' ? undefined : key === '@off' ? null : key));
+  const update = key => {
+    if (key === '@recorded') {
+      ui.lab.original = true;
+      ui.lab.result = null;
+      ui.lab.reviewed = false;
+      return ui.draw();
+    }
+    ui.edit(p => choose(p, protocol, role, key === '@default' ? undefined : key === '@off' ? null : key),
+      () => { ui.lab.original = false; ui.lab.result = null; });
+  };
   const enable = () => ui.edit(p => useTemplate(p, source, protocol, role));
   const note = ui.session.supports(protocol, role) ? '支持整网运行' : ui.session.trials ? '仅支持独立试运行' :
     ui.online ? ui.session.protocolIssue || '等待协议目录' : '离线编辑';
@@ -158,7 +179,7 @@ function sourcePane(ui) {
     </div>
     <div class="role-controls">
       <label>角色版本</label>
-      ${select('角色版本', id === null ? '@off' : id ?? '@default', options, update, '', busy || missing)}
+      ${select('角色版本', original ? '@recorded' : id === null ? '@off' : id ?? '@default', options, update, '', busy || (missing && !record))}
       ${active ? html`<button ?disabled=${busy} @click=${() => templateDialog(ui, template)}>查看模板</button>` :
         html`<button ?disabled=${busy || missing} @click=${enable}>启用模板</button>`}
       <button ?disabled=${busy} @click=${() => editLibraryCode(ui, protocol, role, view)}>
@@ -186,10 +207,20 @@ export function trialInput(lab) {
   return { protocol, role, callback, inputs };
 }
 
-function trial(ui) {
-  if (!ui.draft.trusted) return ui.trust();
+async function trial(ui) {
+  const lab = ui.lab;
+  if (lab.original && !lab.reviewed) {
+    const project = { ...ui.draft.data, nodes: [], programs: [], protocols: trialLibrary(ui) };
+    if (await review(project, { programs: [] }) === 'trust' && ui.lab === lab) {
+      lab.reviewed = true;
+      ui.draw();
+      toast('已审阅原调用源码，点击试运行执行一次');
+    }
+    return;
+  }
+  if (!lab.original && !ui.draft.trusted) return ui.trust();
   ui.failure = ui.lab.result = null;
-  try { ui.session.trial(ui.data.protocols, trialInput(ui.lab), true); }
+  try { ui.session.trial(trialLibrary(ui), trialInput(ui.lab), true); }
   catch (e) { ui.error(e); }
 }
 
@@ -210,18 +241,36 @@ function inputField(ui, key) {
   </label>`;
 }
 
+function origin(ui, record) {
+  const { protocol, role, callback, inputs } = record.case;
+  const restore = () => {
+    Object.assign(ui.lab, labState(protocol, role, callback, inputs));
+    ui.draw();
+  };
+  return html`<div class="trial-origin">
+    <strong>整网 #${record.seq}${record.entry === undefined ? '' : ' · 条目 ' + record.entry} · ${record.tMs} ms</strong>
+    <small>${record.nodeId} · ${protocol}.${role} · ${record.programId}</small>
+    <details><summary>原始输入与定位</summary><small>${record.runId} · ${record.traceId} · ${record.portId}</small>
+      <pre>${JSON.stringify(inputs, null, 2)}</pre></details>
+    <button class="text" ?disabled=${blocked(ui)} @click=${restore}>恢复采集输入</button>
+    <small>独立测试会新建实例。选择其他版本会同步修改工程角色。</small>
+  </div>`;
+}
+
 function trialPane(ui) {
   const { lab, session } = ui;
   const { protocol, role, callback, result } = lab;
   const spec = specFor(lab), busy = blocked(ui);
-  const id = selectedId(ui.data.protocols, protocol, role);
+  const id = selectedId(trialLibrary(ui), protocol, role);
   const reset = cb => { ui.lab = labState(protocol, role, cb); ui.failure = null; ui.draw(); };
   const options = catalog.protocols[protocol][role].map(s => [s.callback, s.callback]);
   const hint = !session.trials ? '连接支持协议库的本机服务后可试运行。' :
-    id === undefined ? '先启用模板或选择一个版本。' : !ui.draft.trusted ? '首次运行前请审阅源码。' : '';
+    id === undefined ? '先启用模板或选择一个版本。' :
+      !(lab.original ? lab.reviewed : ui.draft.trusted) ? '首次运行前请审阅源码。' : '';
   return html`<section class="trial-pane" aria-label="独立试运行">
     <div class="trial-title"><h3>独立试运行</h3>
       ${button('RotateCcw', '恢复示例输入', () => reset(callback), 'right', busy)}</div>
+    ${lab.record ? origin(ui, lab.record) : nothing}
     <div class="trial-form">
       <label class="trial-input"><span>测试回调</span>
         ${select('测试回调', callback, options, reset, 'mono', busy)}</label>
@@ -235,6 +284,7 @@ function trialPane(ui) {
           ${icon('Play', 13)}试运行</button>`}
       ${hint ? html`<small>${hint}</small>` : nothing}
     </div>
+    ${lab.record ? fieldComparison(lab.record.result, result?.result) : nothing}
     ${result ? html`<div class="trial-result" role="status">
       <div class="section-title"><h3>回调结果</h3><small title=${lab.runId}>${lab.runId.slice(0, 8)}</small></div>
       <p class="muted">${result.callback} · ${result.programId ?? '关闭应答'}</p>

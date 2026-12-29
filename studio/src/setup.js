@@ -148,6 +148,8 @@ function clock(ui) {
     ${field('RIP 周期', s.periodMs, set('periodMs'), { min: 1000, max: 4000, unit: 'ms', required: true })}
     ${field('预热时长', s.warmupMs, set('warmupMs'), { min: 0, max: 10000, unit: 'ms', required: true })}
     ${toggle('冷启动 ARP', s.coldArp, set('coldArp'))}
+    ${toggle('记录协议输入', !!s.captureInputs, set('captureInputs'))}
+    <small>运行后可从协议决策带入独立测试。回放上限 16 MiB。</small>
     ${!s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></section>
   <section><div class="section-title"><h3>定时动作</h3>${button('Plus', '添加定时动作', add, 'soft')}</div>

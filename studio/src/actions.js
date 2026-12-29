@@ -8,6 +8,7 @@ import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
 import { Replay, verifyAssembly } from './replay.js';
+import { verifySources } from './capture.js';
 import { lessonMoment } from './trace.js';
 import { lessonLayout, lessons, unpack } from './lessons.js';
 import recordings from '../examples/recordings.json' with { type: 'json' };
@@ -109,6 +110,7 @@ export async function examples(ui) {
 
 async function importedReplay(ui, project, message) {
   const replay = new Replay(project, message);
+  await verifySources(replay.project, replay.result);
   const plan = ui.online ? await previewPlan(project) : null;
   replay.unverified = !verifyAssembly(replay, plan);
   return replay;

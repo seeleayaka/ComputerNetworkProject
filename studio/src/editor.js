@@ -113,6 +113,7 @@ export function editLibraryCode(ui, protocol, role, version, error = null) {
       const name = modal.querySelector('[name=version]').value;
       const enable = modal.querySelector('[name=enable]').checked;
       ui.draft.edit(p => addVersion(p, protocol, role, { ...version, name, source }, enable));
+      if (enable) ui.lab.original = false;
       return true;
     },
   });

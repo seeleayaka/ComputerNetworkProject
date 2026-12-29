@@ -12,6 +12,7 @@ import { packets } from './packets.js';
 import { timeline, follow } from './timeline.js';
 import { review } from './editor.js';
 import { labState, libraryPanel, libraryWorkspace, openLibrary } from './library-view.js';
+import { trialLibrary } from './capture.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -227,7 +228,7 @@ class Studio {
       if (this.session.build !== 'd1-synthetic') void this.session.discover();
     } else if (type === 'tested') {
       const { active, result } = data;
-      if (JSON.stringify(this.draft.data.protocols) === JSON.stringify(active.protocols) &&
+      if (JSON.stringify(trialLibrary(this)) === JSON.stringify(active.protocols) &&
           ['protocol', 'role', 'callback'].every(k => this.lab[k] === active.case[k])) {
         this.lab.result = result;
         this.lab.runId = active.runId;
@@ -239,7 +240,7 @@ class Studio {
       this.error(data.error);
       const trial = data.active.type === 'protocol.test';
       if (!modal.open && data.error.path && (trial ?
-          JSON.stringify(this.draft.data.protocols) === JSON.stringify(data.active.protocols) :
+          JSON.stringify(trialLibrary(this)) === JSON.stringify(data.active.protocols) :
           JSON.stringify(this.draft.data) === JSON.stringify(data.active.project))) {
         actions.locate(this, data.error, data.active.case);
       }

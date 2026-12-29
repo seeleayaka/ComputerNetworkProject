@@ -87,6 +87,10 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--capture')) {
+    const { captureSuite } = await import('./capture-live.mjs');
+    return captureSuite(ctx, { run, seek, until });
+  }
   if (process.argv.includes('--traffic')) {
     const { trafficSuite } = await import('./traffic-live.mjs');
     return trafficSuite(ctx, { starts, run, atEnd, seek, open });

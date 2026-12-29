@@ -3,6 +3,7 @@ import { ends, same, keyOf, problems } from './project.js';
 import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
+import { checkCapture, checkRecord } from './capture.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 
 export function upperBound(items, tMs) {
@@ -115,6 +116,7 @@ function checkLossEndpoint(packet, terminal, events, control, index) {
 // pointers can be replaced. Validation finishes before a run is published.
 function verify(project, result) {
   const { initial, events, endMs, metrics } = result;
+  checkCapture(project, result);
   requireAt(sameRoles(project.protocols?.roles, result.protocolRoles), '协议角色与本轮工程不符');
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
@@ -253,6 +255,7 @@ function verify(project, result) {
       }
       done.set(trace, e);
     }
+    if (isDecision(e)) checkRecord(e, result.sourceDigests);
     if (!traces.has(trace)) traces.set(trace, []);
     traces.get(trace).push(e);
   }

@@ -1,5 +1,6 @@
 import { html, kv, table, nothing } from './ui.js';
 import { instruments } from './library.js';
+import { equalJSON } from './report.js';
 
 const fieldInfo = instruments.callbackFields;
 
@@ -46,4 +47,21 @@ export function signature(spec) {
     ${spec.actions ? html`<span>可选动作</span><code>${spec.actions.join(' / ')}</code>` : nothing}
     ${spec.optional ? html`<span>可选回调</span><span>未实现时沿用标准处理</span>` : nothing}
   </div>`;
+}
+
+export function fieldComparison(expected, result, reference = '原返回') {
+  const show = value => {
+    if (value === undefined) return '—';
+    const raw = JSON.stringify(value);
+    return raw.length < 52 ? raw : html`<details><summary>展开 ${raw.length} 字符</summary>
+      <pre>${JSON.stringify(value, null, 2)}</pre></details>`;
+  };
+  return html`<div class="field-diff">${table(['字段', reference, '本次返回'],
+    [...new Set([...Object.keys(expected ?? {}), ...Object.keys(result ?? {})])].map(key => {
+      const compare = result && Object.hasOwn(expected ?? {}, key);
+      const changed = compare && !equalJSON(expected[key], result[key]);
+      return [html`<strong class=${changed ? 'bad' : ''}>${key}</strong>
+        ${compare ? html`<small>${changed ? '不同' : '一致'}</small>` : nothing}`,
+        show(expected?.[key]), show(result?.[key])];
+    }))}</div>`;
 }

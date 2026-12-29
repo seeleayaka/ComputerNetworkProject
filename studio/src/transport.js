@@ -1,6 +1,7 @@
 import { bytes, checkDraft, checkLibrary, checkMessage, envelope, Issue, limits, parseJSON } from './contract.js';
 import { problems } from './project.js';
 import { Replay } from './replay.js';
+import { verifySources } from './capture.js';
 import { catalog, checkTrial, isResult, roleEntries, selectedId } from './library.js';
 
 export const SERVICE = 'http://127.0.0.1:8792';
@@ -70,13 +71,20 @@ export class Session {
         if (present()) this.send(envelope('session.open', null, { token }));
       };
       socket.onclose = socket.onerror = () => { if (present()) this.disconnect('本机服务已断开'); };
-      socket.onmessage = event => {
+      socket.onmessage = async event => {
         if (!present()) return;
         try {
           if (typeof event.data !== 'string') throw new Issue('需要文本消息');
-          this.receive(parseJSON(event.data, this.budget.maxResultBytes));
+          const message = parseJSON(event.data, this.budget.maxResultBytes);
+          const active = this.active;
+          if (active?.type === 'run.start' && active.runId === message?.runId &&
+              message.type === 'run.completed' && message.payload?.sourceDigests) {
+            await verifySources(active.project, message.payload);
+            if (!present() || this.active !== active) return;
+          }
+          this.receive(message);
         } catch (error) {
-          this.disconnect(error.message);
+          if (present()) this.disconnect(error.message);
         }
       };
     } catch (error) {

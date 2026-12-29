@@ -2,6 +2,7 @@ import { html, kv, table, button, nothing } from './ui.js';
 import { roleTitle, program, specFor } from './library.js';
 import { outputRows } from './decision-fields.js';
 import { labels, summary } from './report.js';
+import { openCaptured } from './library-view.js';
 
 const jump = (ui, e, title) => html`<button class="text jump" @click=${() => ui.seek(e.seq)}>
   #${e.seq} · ${title}</button>`;
@@ -31,10 +32,24 @@ function returned(e) {
   return outputRows(specFor(d).outputs, { ...d.outputs, action: d.action, reason: d.reason });
 }
 
+export function captureTools(ui, e) {
+  const run = ui.live;
+  if (!run || !e || e.seq > run.state.seq) return nothing;
+  if (!run.result.sourceDigests) return html`<small>在“时序”开启“记录协议输入”后重新运行，可复测此类调用。</small>`;
+  if (run.unverified) return html`<small>请连接服务重新核验此回放。</small>`;
+  const rip = e.kind === 'RIP_RX';
+  const rows = rip ? e.data.entries : [e.data];
+  return html`<div class="capture-tools">${rows.map((row, i) =>
+    row.programId && row.inputs ? html`<button ?disabled=${!!ui.session.active}
+      @click=${() => openCaptured(ui, e, rip ? i : undefined)}>
+      ${rip ? '#' + i + ' · ' + row.prefix + ' ' : ''}带入独立测试</button>` :
+      html`<small>此项没有实际程序调用</small>`)}</div>`;
+}
+
 export function decisionDetail(ui, e) {
   const { protocol, role } = decisionVersion(e);
   return html`<h3>${roleTitle(protocol, role)}</h3>
-    ${versionInfo(ui.run, e)}${returned(e)}`;
+    ${versionInfo(ui.run, e)}${returned(e)}${captureTools(ui, e)}`;
 }
 
 function observed(ui, run, e) {
@@ -77,7 +92,7 @@ export function decisionReadout(ui) {
   <section class="returned">
     <div class="readout-title"><strong>返回值</strong>
       ${e ? html`<small>${e.kind} · #${e.seq}</small>` : nothing}</div>
-    ${e ? returned(e) : html`<p class="muted">可单步回放或跳到下一条决策。</p>`}
+    ${e ? html`${returned(e)}${captureTools(ui, e)}` : html`<p class="muted">可单步回放或跳到下一条决策。</p>`}
   </section>
   ${observed(ui, run, e)}`;
 }

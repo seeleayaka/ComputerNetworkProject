@@ -2,7 +2,7 @@ import { html, icon, nothing, kv, table } from './ui.js';
 import { labels, summary, displayHex, checksum, statuses, dropCondition } from './report.js';
 import { endpoint } from './project.js';
 import { byte, frameFields, receipts } from './frames.js';
-import { decisionDetail } from './instruments.js';
+import { captureTools, decisionDetail } from './instruments.js';
 import { echoStatus, phaseNames, service } from './traffic.js';
 import { arpTimeline, icmpReport, routeChart, subnetBits, switchDiff, timeBar } from './measurements.js';
 
@@ -87,6 +87,7 @@ function details(ui, e) {
         ${kv('命令 / 版本', byte(d.payloadHex, 0) + ' / ' + byte(d.payloadHex, 1))}
         ${table(rx ? ['前缀', '通告', '候选', '动作', '理由', '程序'] : ['前缀', '度量'],
           d.entries.map(r => rx ? [r.prefix, r.advertised, r.candidate, r.action, r.reason, r.programId] : [r.prefix, r.metric]))}
+        ${rx ? captureTools(ui, e) : nothing}
         <pre class="hex">${displayHex(d.payloadHex)}</pre>`;
     }
     case 'ROUTE': return html`<h3>路由表变化 · ${d.prefix}</h3>
@@ -98,7 +99,7 @@ function details(ui, e) {
       ${kv('源 MAC', d.srcMac)}${kv('目的 MAC', d.dstMac)}${kv('入端口', d.ingress)}
       ${kv('学习', d.learn ? '是' : '否')}
       ${kv('出端口', d.outputs.join('、') || '无')}
-      ${kv('理由', d.reason)}${switchDiff(ui.run, e)}`;
+      ${kv('理由', d.reason)}${switchDiff(ui.run, e)}${captureTools(ui, e)}`;
     case 'ARP': return arpTimeline(ui, e);
     case 'SEND': return html`${kv('流 / 序号', d.flowId + ' / ' + d.ordinal)}${kv('源 → 目的', d.src + ' → ' + d.dst)}
       ${kv('业务', service(d.traffic))}
