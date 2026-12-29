@@ -1,6 +1,6 @@
 # 可编程虚拟网络实验平台
 
-**[第二版开发规划与当前进展](iteration-2.md)** · 从独立 Python 回调到组合实验，再到自建网络和课题二复现。
+**[使用与反馈](handoff.md)** · [第二版规划](iteration-2.md) · [三方联调与交付](integration.md) · [独立复核](x-feedback.md)
 
 [协议编程接口](protocols.md) · [多模块联调](module-tests.md) · [工作台](studio.md) · [工程与消息](wire.md) · [运行时](runtime.md)
 
@@ -8,7 +8,7 @@
 
 在一台 Windows 电脑上打开一个网页。学生可以在空画布上先编写和测试 Python 协议，也可以先搭网。运行时选择协议版本、流量和故障，观察一个协议决策怎样改变实际线上帧、下一跳和交付结果。标准程序可以阅读、复制和改写。只运行经用户审阅的本地代码。
 
-已验证的 A+C 版本支持全部 16 个角色。标准库可通过本机 `GET /api/v1/protocols/standard` 读取。先看[跨层实验的五个原报](module-tests.md)，新版工作台的接口对接见[页面复测步骤](studio.md)。
+完整工作台支持 8 种协议的 16 个角色、17 个 Python 回调。标准库可通过本机 `GET /api/v1/protocols/standard` 读取。试试[无设备组合实验和三前缀工程](../../contracts/v1/experiments/README.md)，再看[从空白画布重建两种网络](module-tests.md#分层与整网复核)。只检出一个开发分支时，请先按[联调说明](integration.md)装配三方版本。
 
 ## 从空画布到整网回放
 

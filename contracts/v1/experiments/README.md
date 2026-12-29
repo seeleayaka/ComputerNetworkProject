@@ -2,6 +2,10 @@
 
 [开发规划](../../../docs/python-lab/iteration-2.md) · [回调目录](../protocol-catalog.json) · [实验格式](../experiment.schema.json) · [引用格式](../reference.schema.json) · [消息格式](../message.schema.json)
 
+文件名以 `.experiment.json` 结尾的样例可直接在“组合实验”中打开。`.project.json` 是整网工程，从“导入工程或回放”打开。两种文件都可以从同一个工作台导入。
+
+**从三条路由回到一次调用。** [三前缀工程](three-prefix.project.json)带有一份可读的 RIP 接收程序。它按前缀选择度量，设备本身不绑定脚本。在集成版审阅并运行后，查看 West 从 East 收到的三条 `172.20.20.0/24`、`172.20.21.0/24`、`172.20.22.0/24`。度量应依次为 15、9、6。可任选一条带入独立测试，再提取为组合实验。只换回标准 RIP 接收程序时，三个度量都应是 2。选择事件时以实际前缀和端口定位，加载其他可编程角色后事件序号会变化。
+
 ## 运行与保存
 
 实验文件只含 `format: "python-lab-experiment"`、`version: 1`、独立协议库 `protocols` 和按执行顺序排列的 `steps`。协议库采用 [v1 的独立结构](../protocols.schema.json)。无需节点、端口接线和工程模板。文件不接受 trusted 字段。查看和检查都不执行 Python，只有明确审核过的库才适合用 `--trusted-local` 运行。

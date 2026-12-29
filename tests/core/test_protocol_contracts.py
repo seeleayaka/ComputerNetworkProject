@@ -12,7 +12,7 @@ from netsim.api.protocols import callbacks
 from netsim.hardware import CONTRACTS
 from netsim.report import compare, report
 from netsim.runner import probe_frames
-from netsim.runner.roles import _decode, output
+from netsim.runner.roles import _decode, output, trial
 from netsim.wire import WireError, validate_library, validate_project
 from netsim.wire.__main__ import examples
 from netsim.wire.events import Event, ProtocolDecision
@@ -67,6 +67,22 @@ def test_repeated_rip_input_rechecks_types_and_invokes_program_each_time():
         with pytest.raises(ValueError):
             check_protocol(policy, "rip", "receive", "on_entry", **(values | bad))
     assert policy.calls == 2
+
+
+def test_three_prefix_project_can_supply_its_rip_receiver_without_devices():
+    project = json.loads((CONTRACTS / "experiments/three-prefix.project.json").read_bytes())
+    validate_project(project)
+    assert all(not node.get("bindings") for node in project["nodes"])
+    library = project["protocols"]
+    assert library["roles"] == {"rip": {"receive": "weighted"}}
+    for network, metric in [(20, 15), (21, 9), (22, 6)]:
+        route = dict(prefix=f"172.20.{network}.0/24", metric=1)
+        inputs = dict(ingress="ppp12", neighbor_ip="10.0.12.2", entry=route, current=None, now_ms=9)
+        case = dict(protocol="rip", role="receive", callback="on_entry", inputs=inputs)
+        result = trial(dict(protocols=library, case=case))["result"]
+        assert (result["action"], result["metric"]) == ("install", metric)
+        route["metric"] = 16
+        assert trial(dict(protocols=library, case=case))["result"]["action"] == "ignore"
 
 
 def test_independent_arp_source_and_three_callbacks():

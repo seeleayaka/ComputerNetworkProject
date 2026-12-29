@@ -1,0 +1,295 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "West",
+      "type": "router",
+      "x": 300,
+      "y": 300,
+      "ports": [
+        {
+          "id": "ppp12",
+          "medium": "ppp",
+          "ip": "10.0.12.1",
+          "bits": 30,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        },
+        {
+          "id": "lan10",
+          "medium": "ethernet",
+          "ip": "172.20.10.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "East",
+      "type": "router",
+      "x": 380,
+      "y": 100,
+      "ports": [
+        {
+          "id": "ppp12",
+          "medium": "ppp",
+          "ip": "10.0.12.2",
+          "bits": 30,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        },
+        {
+          "id": "lan20",
+          "medium": "ethernet",
+          "ip": "172.20.20.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        },
+        {
+          "id": "lan21",
+          "medium": "ethernet",
+          "ip": "172.20.21.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        },
+        {
+          "id": "lan22",
+          "medium": "ethernet",
+          "ip": "172.20.22.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "H10",
+      "type": "host",
+      "x": 60,
+      "y": 180,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "ip": "172.20.10.10",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.20.10.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "H20",
+      "type": "host",
+      "x": 870,
+      "y": 180,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "ip": "172.20.20.10",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.20.20.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "H21",
+      "type": "host",
+      "x": 870,
+      "y": 330,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "ip": "172.20.21.10",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.20.21.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "H22",
+      "type": "host",
+      "x": 870,
+      "y": 480,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "ip": "172.20.22.10",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.20.22.1"
+        }
+      ],
+      "bindings": {}
+    }
+  ],
+  "links": [
+    {
+      "id": "wan",
+      "a": {
+        "nodeId": "West",
+        "portId": "ppp12"
+      },
+      "b": {
+        "nodeId": "East",
+        "portId": "ppp12"
+      },
+      "delayMs": 7,
+      "rateKbps": 512,
+      "up": true
+    },
+    {
+      "id": "toH10",
+      "a": {
+        "nodeId": "H10",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "West",
+        "portId": "lan10"
+      },
+      "delayMs": 3,
+      "rateKbps": 1000,
+      "up": true
+    },
+    {
+      "id": "toH20",
+      "a": {
+        "nodeId": "H20",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "East",
+        "portId": "lan20"
+      },
+      "delayMs": 3,
+      "rateKbps": 1000,
+      "up": true
+    },
+    {
+      "id": "toH21",
+      "a": {
+        "nodeId": "H21",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "East",
+        "portId": "lan21"
+      },
+      "delayMs": 3,
+      "rateKbps": 1000,
+      "up": true
+    },
+    {
+      "id": "toH22",
+      "a": {
+        "nodeId": "H22",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "East",
+        "portId": "lan22"
+      },
+      "delayMs": 3,
+      "rateKbps": 1000,
+      "up": true
+    }
+  ],
+  "settings": {
+    "coldArp": true,
+    "warmupMs": 0,
+    "periodMs": 1000,
+    "captureInputs": true
+  },
+  "programs": [],
+  "actions": [],
+  "flows": [
+    {
+      "id": "flowH20",
+      "source": "H10",
+      "target": "H20",
+      "startMs": 250,
+      "intervalMs": 1000,
+      "count": 1,
+      "ipBytes": 64,
+      "ttl": 64,
+      "df": false,
+      "traffic": {
+        "kind": "echo",
+        "reply": true
+      }
+    },
+    {
+      "id": "flowH21",
+      "source": "H10",
+      "target": "H21",
+      "startMs": 750,
+      "intervalMs": 1000,
+      "count": 1,
+      "ipBytes": 64,
+      "ttl": 64,
+      "df": false,
+      "traffic": {
+        "kind": "echo",
+        "reply": true
+      }
+    },
+    {
+      "id": "flowH22",
+      "source": "H10",
+      "target": "H22",
+      "startMs": 1250,
+      "intervalMs": 1000,
+      "count": 1,
+      "ipBytes": 64,
+      "ttl": 64,
+      "df": false,
+      "traffic": {
+        "kind": "echo",
+        "reply": true
+      }
+    }
+  ],
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "weighted",
+        "protocol": "rip",
+        "name": "按目的网段设置度量",
+        "revision": 1,
+        "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        if entry['metric'] >= 15 or (current and current['direct']):\n            return dict(action='ignore', metric=None, reason='不引入不可达或直连前缀')\n        value = {'172.20.20.0/24': 15, '172.20.21.0/24': 9, '172.20.22.0/24': 6}.get(entry['prefix'], 2)\n        if current and current['metric'] == value and value == entry['metric'] + 1:\n            return dict(action='refresh', metric=None, reason='延续同一邻居')\n        return dict(action='install', metric=value, reason='本实验按站点设置度量')\n"
+      }
+    ],
+    "roles": {
+      "rip": {
+        "receive": "weighted"
+      }
+    }
+  }
+}
