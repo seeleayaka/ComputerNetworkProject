@@ -90,7 +90,9 @@ def check(name, m, ordinal):
     if name == "programmable":
         from netsim.api import protocol_catalog
         catalog = protocol_catalog()["protocols"]
-        expected_hooks = {(p, r, h["callback"]) for p, roles in payload["protocolRoles"].items()
+        standard = read(ROOT / "scenarios/standard.library.json")["roles"]
+        require(payload["protocolRoles"] == standard, "回放中的角色与标准库不符")
+        expected_hooks = {(p, r, h["callback"]) for p, roles in standard.items()
                           for r in roles for h in catalog[p][r]}
         seen = {(e["data"]["protocol"], e["data"]["role"], e["data"]["callback"])
                 for e in events if e["kind"] == "PROTOCOL"}

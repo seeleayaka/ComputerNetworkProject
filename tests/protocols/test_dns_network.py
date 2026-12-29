@@ -9,7 +9,9 @@ if not hasattr(Registry, "support_dns"):
     pytest.skip("requires A's DNS runner", allow_module_level=True)
 
 from netsim.api.testing import RecordingContext
+from netsim.extract import extract
 from netsim.hardware import CONTRACTS
+from netsim.runner.chain import chain
 from netsim.runner.programs import WorkerError
 from protocols import wire
 from protocols.dns import Question
@@ -85,6 +87,25 @@ def test_lost_response_fragment_keeps_query_delivery_and_next_transaction():
     assert not events(r, "REASSEMBLED")
     assert any(e["nodeId"] == "H1" and e["data"]["reason"] == "reassembly_timeout"
                for e in events(r, "DROP"))
+
+
+def test_dns_request_and_answer_cross_the_mtu_independently():
+    p = dns_project()
+    for device in ("R1", "R2"):
+        next(port for port in node(p, device)["ports"] if port["id"] == "wan")["mtu"] = 68
+    # The 16-byte A record moves the answer's boundary from name length 22 to 6.
+    p["flows"] = [
+        dict(p["flows"][0], id=f"query{i}", startMs=300 + i * 700, ipBytes=46 + n,
+             traffic=dict(kind="dns", name="a" * n, answerIp="192.0.2.7"))
+        for i, n in enumerate((1, 6, 7, 22, 23, 63))
+    ]
+    r = run(p)
+    assert r["metrics"]["delivered"] == len(p["flows"])
+    for i, flow in enumerate(p["flows"], 1):
+        assert phases(r, i) == ["query", "received", "reply", "returned"]
+        expected = [host for host, size in (("H2", flow["ipBytes"]), ("H1", flow["ipBytes"] + 16))
+                    if size > 68]
+        assert [e["nodeId"] for e in events(r, "REASSEMBLED") if e["traceId"] == f"packet-{i}"] == expected
 
 
 def test_dns_and_udp_share_arp_but_keep_independent_transactions():
@@ -216,7 +237,15 @@ def test_dns_template_and_native_services_use_the_same_wire():
     programmed = run(p)
     assert native["metrics"] == programmed["metrics"] and frames(native) == frames(programmed)
     assert [e["data"] for e in events(native, "DNS")] == [e["data"] for e in events(programmed, "DNS")]
-    assert all(e["data"]["programId"] and not e["data"].get("builtin") for e in hooks(programmed, "dns"))
+    message = dict(v=1, type="run.completed", runId="lookup", payload=programmed)
+    for event in hooks(programmed, "dns"):
+        data = event["data"]
+        assert data["programId"] and not data.get("builtin")
+        solo = extract(message, p, seq=event["seq"], part="experiment")
+        step, = chain(dict(experiment=solo, trusted=True))["steps"]
+        assert step["inputs"] == data["inputs"]
+        assert step["result"] == dict(data["outputs"], action=data["action"], reason=data["reason"])
+        assert step["differences"] == []
 
 
 def test_only_a_matching_answer_can_complete_a_live_transaction():

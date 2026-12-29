@@ -329,14 +329,25 @@ def test_portable_programs_are_reproducible_and_need_no_device_binding():
 
 
 VECTORS = json.loads((EXAMPLES / "callback-cases.json").read_bytes())["cases"]
-# The five-layer catalog also has separate, self-contained line and DNS lessons.
-STANDARD_VECTORS = [v for v in VECTORS if v["case"]["protocol"] not in ("dns", "line")]
+# Derive coverage from the portable library. Independent lessons bring their own programs.
+STANDARD_ROLES = standard_library()["roles"]
+STANDARD_VECTORS = [v for v in VECTORS
+                    if v["case"]["role"] in STANDARD_ROLES.get(v["case"]["protocol"], {})]
+
+
+def test_standalone_cases_cover_each_standard_callback_once():
+    catalog = protocol_catalog()["protocols"]
+    expected = {(p, r, h["callback"]) for p, roles in STANDARD_ROLES.items()
+                for r in roles for h in catalog[p][r]}
+    actual = {(c["protocol"], c["role"], c["callback"]) for c in
+              (v["case"] for v in STANDARD_VECTORS)}
+    assert len(STANDARD_VECTORS) == len(expected) == 17
+    assert actual == expected
 
 
 @pytest.mark.parametrize("vector", STANDARD_VECTORS,
                          ids=lambda v: v["case"]["protocol"] + "-" + v["case"]["callback"])
 def test_portable_template_against_real_standalone_callback_case(vector):
-    assert len(STANDARD_VECTORS) == 17
     request = dict(protocols=standard_library(), case=vector["case"], trusted=True)
     validate_message(dict(v=1, type="protocol.test", runId="reference", payload=request))
     response = trial(request)
