@@ -102,18 +102,25 @@ class DeviceFactory(Protocol):
 class _Bridge:
     ctx: DeviceContext
     program: BridgeProgram
+    observe: Callable | None = None
 
     def on_frame(self, ingress: str, frame: Frame, ports: tuple[str, ...],
                  fdb: Mapping[str, str], now_ms: int) -> BridgeDecision:
         if set(ports) != {p.id for p in self.ctx.ports.values() if p.up}:
             raise ValueError("ports 应与本机在线口一致")
-        return check_bridge(self.program, ingress, frame, ports, fdb, now_ms)
+        decision = check_bridge(self.program, ingress, frame, ports, fdb, now_ms)
+        if self.observe:
+            # check_bridge presents an ordered port tuple even when the factory did not.
+            self.observe("bridge", dict(ingress=ingress, frame=frame, ports=sorted(ports),
+                                        fdb=fdb, now_ms=now_ms), decision)
+        return decision
 
 
 @dataclass(frozen=True, slots=True)
 class _Rip:
     ctx: DeviceContext
     program: RipProgram
+    observe: Callable | None = None
 
     def on_entry(self, ingress: str, neighbor_ip: str, entry: RipEntry,
                  current: Route | None, now_ms: int) -> RipDecision:
@@ -122,7 +129,11 @@ class _Rip:
             raise ValueError("RIP 入口必须是本机在线 PPP 端口")
         if current is not None and current.get("port") not in self.ctx.ports:
             raise ValueError("当前路由出口必须属于本机")
-        return check_rip(self.program, ingress, neighbor_ip, entry, current, now_ms)
+        decision = check_rip(self.program, ingress, neighbor_ip, entry, current, now_ms)
+        if self.observe:
+            self.observe("rip", dict(ingress=ingress, neighbor_ip=neighbor_ip, entry=entry,
+                                     current=current, now_ms=now_ms), decision)
+        return decision
 
 
 def _signature(callback: object, name: str, count: int) -> None:
@@ -135,7 +146,7 @@ def _signature(callback: object, name: str, count: int) -> None:
         raise TypeError(f"{name} 应接受 {count} 个位置参数") from exc
 
 
-def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings) -> Bindings:
+def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings, observe=None) -> Bindings:
     if kind == "host" and len(ctx.ports) != 1:
         raise ValueError("主机必须有且仅有一个端口")
     for name, port in ctx.ports.items():
@@ -153,9 +164,9 @@ def _bind(kind: DeviceType, ctx: DeviceContext, bindings: Bindings) -> Bindings:
         raise TypeError("bindings 应包含每台设备独立的 Program 实例")
     if slot == "bridge":
         _signature(getattr(program, "on_frame", None), "Program.on_frame", 5)
-        return MappingProxyType({slot: _Bridge(ctx, cast(BridgeProgram, program))})
+        return MappingProxyType({slot: _Bridge(ctx, cast(BridgeProgram, program), observe)})
     _signature(getattr(program, "on_entry", None), "Program.on_entry", 5)
-    return MappingProxyType({slot: _Rip(ctx, cast(RipProgram, program))})
+    return MappingProxyType({slot: _Rip(ctx, cast(RipProgram, program), observe)})
 
 
 class Registry:
@@ -191,10 +202,10 @@ class Registry:
         _signature(factory, "factory", 2)
         self._factories[type] = factory
 
-    def build(self, type: DeviceType, ctx: DeviceContext, bindings: Bindings) -> DeviceStack:
+    def build(self, type: DeviceType, ctx: DeviceContext, bindings: Bindings, *, observe=None) -> DeviceStack:
         if type not in self._factories:
             raise ValueError("尚未注册该设备类型")
-        stack = self._factories[type](ctx, _bind(type, ctx, bindings))
+        stack = self._factories[type](ctx, _bind(type, ctx, bindings, observe))
         for name, count in (
             ("on_start", 0), ("on_link", 2), ("on_frame", 2), ("on_timer", 1), ("on_send", 7)
         ):

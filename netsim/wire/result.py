@@ -2,10 +2,11 @@
 
 from collections import Counter
 from itertools import pairwise
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, NonNegativeInt, PositiveInt
 
+from .calls import check_record
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import Roles
@@ -35,6 +36,7 @@ class Metrics(Model):
 class Completed(Model):
     initial: Initial
     protocolRoles: Roles = Field(default_factory=dict)
+    sourceDigests: dict[Id, Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] | None = None
     events: list[Event] = Field(max_length=LIMITS["maxEvents"])
     metrics: Metrics
     endMs: int = Field(ge=0, le=120_000)
@@ -276,6 +278,7 @@ def check_completed(result: Completed):
             raise WireError(path + "/parentSeq", "父事件须早于当前事件")
         previous = event.tMs
         _references(event, result.initial, path)
+        check_record(event, result.sourceDigests, path)
         trace, data = event.traceId, event.data
         # Control branches share a trace with the waiting original. An ARP
         # receive/lookup can resume its data, so do not inherit through it.

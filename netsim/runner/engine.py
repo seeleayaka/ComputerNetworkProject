@@ -11,6 +11,7 @@ from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
 from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
+from netsim.wire.calls import source_digests
 from netsim.wire.library import roles_of
 
 from .context import Context
@@ -52,8 +53,12 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
     engine = _Engine(project, ports)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
-        engine.stacks[key] = registry.build(node["type"], engine.contexts[key], bindings[key])
+        ctx = engine.contexts[key]
+        options = {"observe": ctx.observe_binding} if ctx.capture_inputs else {}
+        engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
+    if project["settings"].get("captureInputs"):
+        result["sourceDigests"] = source_digests(project)
     if selected := roles_of(project):
         # A policy may run only during warm-up. Keep its version even if no
         # visible event after time zero invokes it again.

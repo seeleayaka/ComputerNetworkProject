@@ -17,13 +17,14 @@ def copy_event(node_id: str, port: Callable[[object], Port],
     if kind not in get_args(EventKind) or not isinstance(data, Mapping):
         raise ValueError("仅允许协议观测事件及数据映射")
     metadata = {
-        "seq", "tMs", "kind", "nodeId", "traceId", "parentSeq", "causeSeq", "relatedSeq", "programId"
+        "seq", "tMs", "kind", "nodeId", "traceId", "parentSeq", "causeSeq", "relatedSeq",
+        "programId", "inputs", "decisionMetric"
     }
     if metadata & data.keys():
         raise ValueError("事件归属和时序由 runner 填写")
     if kind == "RIP_RX":
         entries = data.get("entries")
-        if type(entries) is not list or any(type(e) is not dict or "programId" in e for e in entries):
+        if type(entries) is not list or any(type(e) is not dict or metadata & e.keys() for e in entries):
             raise ValueError("RIP_RX 需传入条目列表，每项 programId 由 runner 填写")
     for field in ("portId", "ingress", "egress"):
         if field in data:

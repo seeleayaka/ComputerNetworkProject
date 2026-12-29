@@ -77,6 +77,7 @@ def _runtime_assets(source, folder, bundle=Bundle.CORE):
     target = folder / "examples"
     target.mkdir()
     _copy_tree(source / "contracts/v1/protocols", target / "protocols", _BACKEND)
+    _copy_tree(source / "contracts/v1/experiments", target / "experiments", _BACKEND)
     for filename, label in (("lan3", "learn"), ("direct", "direct"), ("campus", "campus")):
         shutil.copyfile(examples / f"{filename}.project.json", target / f"{label}.json")
     project = loads_json((target / "learn.json").read_text("utf-8"))

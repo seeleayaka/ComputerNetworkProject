@@ -15,6 +15,12 @@
 
 A 维护 schema、校验、导出和真实调用输入，C 实现协议。B 继续在 `lab/studio` 修改自己的工作台。提交时列出本轮使用的 A、B、C 提交和浏览器回归结果。协议的独立复测和组合入口后续复用现有协议库，不向设备对象写入 Python 源码。
 
+### 从整网选一次调用
+
+在运行设置给出“记录协议输入”，默认关闭，对应 `settings.captureInputs`。开启后，决策面板提供“带入独立测试”。仅允许选取游标可见、存在 inputs 且程序启用的记录，RIP 明确选择哪条通告。按[从回放复测](protocols.md#从回放复测)中的三种事件组装 case。将 JSON 深拷贝到现有测试编辑器，保留只读原结果、角色、版本、时间和事件定位，展示每个输出字段的前后值。复测走现有 `protocol.test`，需用户明确审核并运行。切换程序或修改输入后仍保留原回放。
+
+验收用双主机 ARP、交换学习前的 FDB、多条 RIP 通告和 IPv4 分片缓冲。导入旧文件提示重新采集，禁用的响应方不生成虚构输入。导出整个工程与回放时保留 sourceDigests 和各条调用输入。抽查修改一份源码、替换一项回调时间、把决策移到游标之后三种情况，不得误标为同一次原始调用。
+
 ## X-07 已关闭，保留双入口回归
 
 B [`d06a844`](https://github.com/seeleayaka/ComputerNetworkProject/commit/d06a844) 修复判失路径截短，[`335328c`](https://github.com/seeleayaka/ComputerNetworkProject/blob/335328c/studio/verification.md) 记录测试。A 的源码页、解压版页面、实连服务和 X 的独立页面复验均通过，详见[X-07 复现步骤与检查条件](x-feedback.md)。协议、v1 字段和场景生成逻辑保持不变。

@@ -221,6 +221,25 @@
         "protocolRoles": {
           "$ref": "#/$defs/Roles"
         },
+        "sourceDigests": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sourcedigests"
+        },
         "events": {
           "items": {
             "discriminator": {
@@ -343,6 +362,38 @@
     "Decision": {
       "additionalProperties": false,
       "properties": {
+        "inputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inputs"
+        },
+        "decisionMetric": {
+          "anyOf": [
+            {
+              "maximum": 16,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decisionmetric"
+        },
         "prefix": {
           "$ref": "#/$defs/Prefix"
         },
@@ -2172,6 +2223,24 @@
           },
           "title": "Patch",
           "type": "array"
+        },
+        "inputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inputs"
         },
         "protocol": {
           "enum": [
@@ -4353,6 +4422,10 @@
         },
         "dropOnce": {
           "$ref": "#/$defs/DropOnce"
+        },
+        "captureInputs": {
+          "title": "Captureinputs",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4472,6 +4545,24 @@
           },
           "title": "Patch",
           "type": "array"
+        },
+        "inputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inputs"
         },
         "srcMac": {
           "$ref": "#/$defs/Mac"

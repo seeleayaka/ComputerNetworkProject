@@ -279,7 +279,7 @@ def test_cannot_restore_another_nodes_handle():
 
 
 @pytest.mark.parametrize("fields", [
-    {"nodeId": "B"}, {"traceId": "forged"},
+    {"nodeId": "B"}, {"traceId": "forged"}, {"inputs": {"now_ms": 77}}, {"decisionMetric": 1},
     {"patch": [{"path": "/nodes/B/arp", "value": []}]},
 ])
 def test_stack_cannot_forge_event_ownership_or_patch_another_node(fields):
@@ -326,12 +326,14 @@ def test_negative_link_change_patch_and_frame_crossing_zero():
     assert any("预热" in warning for warning in result["warnings"])
 
 
-def test_rip_uses_local_program_version_and_route_cause():
+@pytest.mark.parametrize("capture", [False, True])
+def test_rip_uses_local_program_version_and_route_cause(capture):
     data = project([
         node("R1", port("s", "10.0.0.1", "ppp")),
         node("R2", port("s", "10.0.0.2", "ppp")),
     ], [("R1", "s", "R2", "s")])
     entry = dict(prefix="192.168.1.0/24", metric=1)
+    data["settings"]["captureInputs"] = capture
 
     class Router(Stack):
         def on_start(self):
@@ -352,7 +354,8 @@ def test_rip_uses_local_program_version_and_route_cause():
             self.ctx.emit("ROUTE", dict(prefix=prefix, before=None, after=route, reason="test",
                                         patch=[dict(path="/nodes/R1/routes", value=[route])]))
 
-    events = run(data, Router)["events"]
+    payload = run(data, Router)
+    events = payload["events"]
     assert [e["kind"] for e in events] == ["RIP_TX", "TX", "RX", "RIP_RX", "ROUTE"]
     assert [e["parentSeq"] for e in events] == [None, 1, 2, 3, 4]
     received, routed = events[-2:]
@@ -360,6 +363,21 @@ def test_rip_uses_local_program_version_and_route_cause():
     assert received["data"]["entries"][0]["programId"] == "ripTest"
     assert routed["data"]["causeSeq"] == received["seq"]
     assert routed["data"]["after"]["metric"] == 2
+    row = received["data"]["entries"][0]
+    if not capture:
+        assert "inputs" not in row and "decisionMetric" not in row
+        return
+    from netsim.extract import extract
+    msg = dict(v=1, type="run.completed", runId="rip", payload=payload)
+    with pytest.raises(WireError, match="条目"):
+        extract(msg, data, seq=received["seq"])
+    case = extract(msg, data, seq=received["seq"], entry=0)
+    assert case["inputs"] == dict(ingress="s", neighbor_ip="10.0.0.2", entry=entry,
+                                  current=None, now_ms=received["tMs"])
+    assert extract(msg, data, seq=received["seq"], entry=0, part="result")["metric"] == 2
+    row["inputs"]["entry"]["metric"] += 1
+    with pytest.raises(WireError, match="通告条目"):
+        validate_message(msg)
 
 
 def split_project(fragment):

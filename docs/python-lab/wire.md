@@ -32,6 +32,7 @@ A 维护本契约和后续 `contracts/v1/` 样例，开发组共同验证。首�
 | actions[] | `tMs, linkId, up`。同一毫秒按数组顺序生效。非负为正式实验，负时间只用于预热窗内接通链路。重复相同通断状态不刷新链路代际 |
 | settings | `periodMs` 为 1000–4000，`coldArp` 为布尔值，`warmupMs` 为 0–10000。需要预热 ARP 时预热窗至少 1650 ms。无预热时采用冷 ARP |
 | settings.dropOnce | 可选，缺省不丢片。指定 `{flowId, ordinal, nodeId, portId, fragmentIndex}`，流内原报序号和出口片序均从 1 开始。只影响指定出口的一次真实分片，例见 P0-02 |
+| settings.captureInputs | 可选布尔值，缺省关闭。仅在本轮真实调用时保留独立测试的输入，详见[从回放复测](protocols.md#从回放复测)。完整回放仍限 16 MiB，过大时减少流量或关闭采集 |
 
 **每条流独立选择业务。** 旧工程省略 `traffic`，沿用原 UDP。新版 [混合业务工程](../../contracts/v1/experiments/services.project.json) 在同一条链路上交替运行下列业务。显式选择要求协议栈用 `registry.support_traffic(kind)` 声明支持，否则返回 `/flows/i/traffic` 错误。设备继续使用原有 `on_send`，在当前报文的回调中用只读 `ctx.traffic` 取参数，控制任务或缺省业务得到 `None`。计划 `packets[]` 和回放 `SEND.data` 在指定业务时带相同的 `traffic`。
 

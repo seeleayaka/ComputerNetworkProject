@@ -1,9 +1,9 @@
 """Adapt protocol decisions at a local service boundary, before link transport."""
 from dataclasses import dataclass
-import re
 
 from netsim.api.protocols import CORE_ROLES
 from netsim.wire import WireError
+from netsim.wire.calls import decode as _decode, output
 from netsim.wire.library import roles_of
 
 from . import probe_frames as wire
@@ -16,28 +16,6 @@ def require_support(project, registry):
             if (protocol, role) not in CORE_ROLES and not registry.supports(protocol, role):
                 raise WireError(f"/protocols/roles/{protocol}/{role}",
                                 f"本次协议栈未接入 {protocol}.{role}，不能使用所选程序")
-
-
-def output(value):
-    if type(value) is bytes:
-        return value.hex()
-    if type(value) is list:
-        return [output(item) for item in value]
-    if type(value) is dict:
-        return {k: output(v) for k, v in value.items()}
-    return value
-
-
-def _decode(value, field=None):
-    if field in ("raw", "payload", "original"):
-        if type(value) is not str or not re.fullmatch(r"(?:[0-9a-fA-F]{2})*", value):
-            raise WireError("/protocols/roles", "字节输入要求每字节两位十六进制，不加空格")
-        return bytes.fromhex(value)
-    if isinstance(value, list):
-        return [_decode(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _decode(item, key) for key, item in value.items()}
-    return value
 
 
 def trial(payload):

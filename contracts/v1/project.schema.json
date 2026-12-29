@@ -606,6 +606,10 @@
         },
         "dropOnce": {
           "$ref": "#/$defs/DropOnce"
+        },
+        "captureInputs": {
+          "title": "Captureinputs",
+          "type": "boolean"
         }
       },
       "required": [

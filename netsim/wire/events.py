@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, NonNegativeInt, PositiveInt, model_validator
+from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveInt, model_validator
 
 from netsim.api.protocols import callbacks
 
@@ -166,6 +166,7 @@ class WireDrop(Frame):
 
 
 class ProtocolDecision(Data):
+    inputs: dict[Id, JsonValue] | None = None
     protocol: ProtocolName
     role: Literal["initiator", "responder", "send", "forward", "receive"]
     callback: Id
@@ -195,6 +196,7 @@ class Arp(Data):
 
 
 class Switch(Data):
+    inputs: dict[Id, JsonValue] | None = None
     srcMac: Mac
     dstMac: Mac
     ingress: Id
@@ -210,6 +212,8 @@ class Advertisement(Model):
 
 
 class Decision(Model):
+    inputs: dict[Id, JsonValue] | None = None
+    decisionMetric: Metric | None = None
     prefix: Prefix
     advertised: Metric
     candidate: Metric

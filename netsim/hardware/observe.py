@@ -6,6 +6,7 @@ from dataclasses import asdict
 from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, transitions, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
+from netsim.wire.calls import source_digests
 from netsim.wire.library import effective_bindings, roles_of
 
 from . import describe_node
@@ -181,6 +182,9 @@ def _check_injection(project, result):
 
 def verify_project(project, result):
     """Pair a validated run.completed payload with its submitted project."""
+    digests = source_digests(project) if project["settings"].get("captureInputs") else None
+    if digests != result.get("sourceDigests"):
+        raise WireError("/settings/captureInputs", "采集设置或程序源码与回放不一致")
     _check_events(project, result, _check_ports(project, result["initial"]))
     _check_injection(project, result)
 

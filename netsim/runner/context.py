@@ -11,7 +11,7 @@ from netsim.wire.library import effective_bindings, roles_of
 
 from .programs import LocalPrograms
 from .replay import Trace
-from .roles import PendingRequest, accept_arp, decision_data
+from .roles import PendingRequest, accept_arp, decision_data, output
 
 
 class Context:
@@ -28,6 +28,8 @@ class Context:
         self._active = engine.replay.control()
         self._ingress = None
         self._arp_frame = None
+        self.capture_inputs = project["settings"].get("captureInputs", False)
+        self._calls = []
 
     @property
     def node_id(self) -> str:
@@ -53,13 +55,33 @@ class Context:
 
     def _call(self, trace: Trace, port_id, callback, *args):
         previous = self._active, self._ingress, self._arp_frame
+        pending, self._calls = self._calls, []
         self._active, self._ingress, self._arp_frame = trace, port_id, None
         try:
             if callback(*args) is not None:
                 raise TypeError("设备栈回调应返回 None")
             self._check_pending()
+            if self._calls:
+                raise ValueError("设备尚有未关联到观测事件的程序调用")
         finally:
+            self._calls = pending
             self._active, self._ingress, self._arp_frame = previous
+
+    def observe_binding(self, protocol, inputs, result):
+        # Each invocation belongs to this device callback only. Keep the values
+        # before the stack applies learning or route changes to its own tables.
+        self._calls.append((protocol, output(inputs), output(result)))
+
+    def _attach_calls(self, protocol, rows):
+        if len(rows) != len(self._calls):
+            raise ValueError("程序调用与观测事件数量不符")
+        for row, (actual, inputs, result) in zip(rows, self._calls, strict=True):
+            if actual != protocol or any(row.get(k) != v for k, v in result.items() if k != "metric"):
+                raise ValueError("程序决策与观测事件不符")
+            row["inputs"] = inputs
+            if protocol == "rip":
+                row["decisionMetric"] = result["metric"]
+        self._calls.clear()
 
     def _check_pending(self):
         if self._arp_frame is not None and isinstance(self._arp_frame[1], PendingRequest):
@@ -73,12 +95,14 @@ class Context:
         port = self._ingress if port_id is None else self._port(port_id).id
         return self._decide(port, protocol, role, callback, validate=validate, **inputs)
 
-    def _decide(self, port, protocol, role, callback, **inputs):
+    def _decide(self, port, protocol, role, callback, *, validate=None, **inputs):
         if self._programs is None:
             return None
-        result = self._programs.invoke(protocol, role, callback, now_ms=self.now_ms, **inputs)
+        result = self._programs.invoke(protocol, role, callback, validate=validate, now_ms=self.now_ms, **inputs)
         if result is not None:
             data = decision_data(self._programs, protocol, role, callback, result)
+            if self.capture_inputs and data["programId"] is not None:
+                data["inputs"] = output(dict(**inputs, now_ms=self.now_ms))
             if (protocol == "ethernet" and role == "send" and self._arp_frame is not None
                     and self._arp_frame[0] == port and isinstance(self._arp_frame[1], Trace)):
                 # Keep the ARP control trace through encoding. A queued data
@@ -174,7 +198,11 @@ class Context:
         fields = copy_event(self._id, self._port, kind, data)
         if kind == "SWITCH":
             fields["programId"] = self._versions["bridge"]
+            if self.capture_inputs:
+                self._attach_calls("bridge", [fields])
         elif kind == "RIP_RX":
+            if self.capture_inputs:
+                self._attach_calls("rip", fields["entries"])
             for entry in fields["entries"]:
                 entry["programId"] = self._versions["rip"]
         elif kind == "ROUTE":

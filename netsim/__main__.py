@@ -137,12 +137,17 @@ def main():
         command.add_argument("--library", type=Path, metavar="FILE", help="本次使用的独立协议库，不修改原工程")
     from netsim.protocol_cli import configure as configure_library
     configure_library(commands.add_parser("protocol", help="查看协议目录，组装或验证独立协议库", allow_abbrev=False))
+    from netsim.extract import configure as configure_extract
+    configure_extract(commands.add_parser("extract", help="从整网回放提取真实的协议调用", allow_abbrev=False))
     for command in (serve, run):
         command.add_argument("--trusted-local", action="store_true",
                              help="允许执行可信本机工程的 Python 代码，工作进程不提供安全沙箱")
         command.add_argument("--stack", choices=("probe", "protocols"),
                              help="可信运行时默认使用同网段 probe。protocols 使用本机 C 组实现")
     args = parser.parse_args()
+    if args.command == "extract":
+        from netsim.extract import main as extract
+        return extract(args)
     if args.command == "protocol":
         from netsim.protocol_cli import main as protocol
         return protocol(args)

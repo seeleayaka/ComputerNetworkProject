@@ -180,6 +180,11 @@ def _verify(work, manifest, package):
     with_roles = (src / "tests/core/recheck_roles.py").is_file()
     if with_roles:
         run("跨拓扑协议库和物理参数", *roles, "--out", role_source)
+    layers = (*py, "tests.core.recheck_layers", "--trusted-local")
+    with_layers = ((src / "tests/core/recheck_layers.py").is_file()
+                   and (src / "scenarios/traffic.project.json").is_file())
+    if with_layers:
+        run("整网输入独立复测", *layers, "--out", work / "source-layers")
     studio = "B" in manifest["included"]
     if studio:
         npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
@@ -205,6 +210,11 @@ def _verify(work, manifest, package):
         if with_roles:
             role_portable = work / "exe-roles"
             run("解压版跨拓扑协议库", *roles, "--exe", exe, "--out", role_portable)
+        if with_layers:
+            run("解压版整网输入独立复测", *layers, "--exe", exe, "--out", work / "exe-layers")
+            if (read_json(work / "source-layers/summary.json")
+                    != read_json(work / "exe-layers/summary.json")):
+                raise ValueError("源码与解压版的协议复测结果不一致")
     manifest["step"] = "工程与回放核对"
     manifest["cases"] = audit(source, portable)
     if with_roles:

@@ -109,6 +109,7 @@ class Settings(TypedDict):
     coldArp: bool
     warmupMs: Annotated[int, Field(ge=0, le=10_000)]
     dropOnce: NotRequired[DropOnce]
+    captureInputs: NotRequired[bool]
 
 
 class Project(Model):

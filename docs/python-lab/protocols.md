@@ -4,6 +4,31 @@
 
 **协议可以在零设备时编辑和测试。** `protocol` 标明协议，`role` 标明一次交互里承担的职责，`callback` 标明当前要执行的步骤。每个程序只接收本次协议输入。不要向程序传递设备对象、全网拓扑、未来故障或动画对象。
 
+## 从回放复测
+
+在 [双主机工程](../../contracts/v1/experiments/capture.project.json) 中启用 `settings.captureInputs: true`。添加独立 ARP 库后，下面的命令能将整网的一次真实调用变成无设备、可编辑的测试。先审阅可信本地源码。所有输出写入新文件。
+
+```powershell
+$p = "contracts/v1/experiments/capture.project.json"
+$lib = "contracts/v1/protocols/arp.library.json"
+python -m netsim run $p --library $lib --trusted-local --output captured.json
+python -m netsim extract captured.json --project $p --library $lib
+python -m netsim extract captured.json --project $p --library $lib --seq 3 --output resolve.json
+python -m netsim protocol --library $lib --test resolve.json --trusted-local
+```
+
+先从列表找 `on_resolve`。该示例用 A 的同网段栈，首次调用为第 3 个事件。把导出 case 中的 `inputs.target_ip` 改为 `inputs.local_ip` 的值，再执行最后一行，动作从 request 变为 skip。原回放保持不变。复测使用全新的程序实例，未保存实例内部的历史状态，带状态的自编程序可能产生不同结果。
+
+工作台导出的 `python-lab-replay` 包已有 project 和 message，使用 `python -m netsim extract replay.json`。指定 `--seq` 取出调用，RIP_RX 还需 `--entry 0` 等从零开始的条目索引。`--part result` 给出原返回值，`--part library` 给出所需程序和角色，包括旧交换和路由程序转换后的独立版本。提取、查看、导入均不执行项目源码，旧回放没有真实输入时需重新采集。
+
+| 事件中的取值 | 对应测试 |
+| --- | --- |
+| PROTOCOL.data | 直接复制 protocol、role、callback、inputs。原返回为 action、reason 和展开的 outputs。关闭的 ARP 应答没有实际调用，不提供复测 |
+| SWITCH.data | `bridge.forward.on_frame`，取 inputs 中学习前的 fdb 和有序 ports，原返回为 learn、outputs、reason |
+| RIP_RX.data.entries[i] | `rip.receive.on_entry`，取该项 inputs 中应用前的 current。原返回为 action、metric 取 decisionMetric、reason。ignore 和 refresh 允许 metric 为空，candidate 是另一项数值 |
+
+输入采用 `protocol.test` 的 JSON 表达，字节串为无空格十六进制，时间为该事件的 now_ms。开启时 `run.completed.payload.sourceDigests` 将程序 ID 映射到该次工程每份 source 原字符串按 UTF-8 编码的 SHA-256 小写十六进制。核对它能发现同一 ID 下源码被改动，不能证明文件可信。未开启时省略所有新增字段。
+
 ## B、C 同步所需的最小输入
 
 - B 先读 `protocol-catalog.json`，遍历 `protocols[协议][角色][]`，按 `inputs` 顺序生成方法签名，显示 `outputs`、`actions` 和可选方法标记 `optional`。同样的数据由本机 `GET /api/v1/protocols` 提供。离线样例不依赖服务器。
