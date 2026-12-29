@@ -15,6 +15,7 @@ B 从 `71481eb` 起，在独立目录用 A、C 的固定提交和 B 的 `studio`
 | `5cce794` | 预热入队电平、RX 校验、跨零点 ARP 来源与反例。Edge 的 `preheat-levels` 核对负入队时刻、前 32 个样值和完整电平，草稿导入没有执行消息。 |
 | `50b0c07` | 图表、拓扑、时序和五层仪表改为黑白灰。发送、交付与判失依次使用实线、虚线与点线。排队用斜纹，RIP 不可达用方框叉号，链路断开用虚线和叉号。Edge 在截图时核对可见数据区域的文字、底色、线条、SVG 填充、阴影与边框 RGB 三个通道相等。 |
 | `4890eca` | 首帧排队、同发送口连续排队及链路代际校验，按游标区分 DNS 客户端忽略、服务端忽略与未收到应答。 |
+| `1b814d2` | 本机接收调用、UDP 实际报文和关闭方向校验。`device-matrix.mjs` 共 12 组实测，新增 B、C 同用接收程序，内置 UDP 解码及双向停用。跨路由 DNS 正常 299 条，回程缺片 284 条，按查询交付 2 份，缺片的回执无 RTT。 |
 
 ### 复测
 
@@ -35,6 +36,7 @@ node tests/studio/preheat.mjs --browser
 node tests/studio/device-replays.mjs $env:X_MATRIX $env:X_WHITEBOX --browser
 ```
 
+- 另从 A `b7b234f` 取 `tests/core/recheck_instruments.mjs`，将 X 的 `output/five-layers.replay.json` 分离为组装目录下 `source-devices/five-layers.project.json` 和 `source-devices/five-layers.json`。在 `src` 目录运行 `node tests/core/recheck_instruments.mjs ..`。同一笔查询的 DNS 消息、UDP 载荷、IPv4 封装、以太网和真实线路样值逐层相符，游标回退时看不到未来 RTT。拓扑、波形、五个层次、时序和应答共九处截图均有深浅对比，未发现连续彩色笔画或色块。该脚本单独考虑了字体边缘的子像素抗锯齿。
 - 第三轮修订在 A `97102fd`、C `8b4d95d` 上复验。`X_MATRIX` 为 `build/role-x/092033d-0476eb2-8b4d95d`，`X_WHITEBOX` 为 `build/round3/x-408-whitebox`。正常 33 份，损坏 18 份，额外验证 DNS 忽略和回程丢失，以及冷启动首帧把排队改为 1 或 5000 ms 两个反例。X-17 检查调用与父事件的端口、设备、时刻及业务，X-18 按实际收帧、重组、UDP 首部与校验和核对采集输入输出，X-19 核对丢弃原因和本机停用角色。离线 Edge 的逐包表分别显示“客户端忽略应答”和“未收到应答”。20 份损坏文件没有替换草稿或移动游标，无执行消息。
 - A `6926252`、C `8b4d95d` 的 `preheat.mjs` 从已审阅的 RIP 场景生成四种配置。帧在 −100 ms 编码，140 ms 发出。采集内置 NRZ、采集曼彻斯特、两者都不启用、只选程序的回放分别有 168、168、64、89 条事件。只有未采集且无自定义程序的老式帧不带 `preheatLevels`。其他三种都要求该字段，旧版缺失样值时必须用新版内核重新运行。跨零点 ARP 只选物理接收、只选以太网接收、两者均选时分别有 43、39、48 条事件，跳过解码父记录、调换物理帧均拒绝。
 - Node 在完整组装目录执行 82 项，包括 A 的 `tests/core/fixtures/dns-wire.json` 无采集回放与 9 个篡改反例。单独 B 树缺该测试材料时只跳过依赖它的一项。协议目录 10 协议、20 角色、22 回调，原标准库仍为 16 角色、17 回调。
