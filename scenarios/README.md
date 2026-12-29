@@ -1,5 +1,11 @@
 # C 组复测与答辩记录
 
+## Echo 与可配置 UDP
+
+[混合业务工程](traffic.project.json)需要支持 `Flow.traffic` 的内核。它与原 25 组对照分开运行。审阅工程源码后，在组合源码目录执行 `python -m netsim run scenarios/traffic.project.json --stack protocols --trusted-local --output traffic-result.json`，输出文件需尚不存在。
+
+6 个原报依次为正常 Echo、指定二进制内容的 UDP、TTL 耗尽的 Echo、绕行分三片的 Echo、目的端静默的 Echo 和自动生成载荷的 UDP。预期去程交付 5 个，Echo 有 2 个有效应答。按同一 trace 查 `request → received → DELIVER → reply → returned`，静默时交付后只出现 `ignored`。识别号和序号均取 packetId，回程独立选路，初始 TTL 64，允许分片。两种 UDP 均从 12001 发到 5300，RIP 仍使用 520。
+
 ## 当前完整协议库
 
 在 `lab/core` 工作区准备 Python 3.12 环境，获取并审阅 A、C 对应提交。下列命令把确认过的源码导出到独立目录，在 Windows x64 复测、打包、解压并比较全部回放。只运行已审阅的本机代码，程序拥有本机用户权限。

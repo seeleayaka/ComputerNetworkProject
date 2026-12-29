@@ -57,6 +57,28 @@ def programmable():
     return project
 
 
+def traffic_project():
+    """Mixed application flows use the same campus topology and protocol library."""
+    project = programmable()
+
+    def flow(name, when, size, traffic, *, ttl=64):
+        return dict(id=name, source="PC-A", target="PC-B", startMs=when, intervalMs=500,
+                    count=1, ipBytes=size, ttl=ttl, df=False, traffic=traffic)
+
+    ping = dict(kind="echo", reply=True)
+    udp = dict(kind="udp", srcPort=12001, dstPort=5300)
+    body = b"NetLab\x00\x7d\x7e"
+    project["flows"] = [
+        flow("ping", 250, 128, ping.copy()),
+        flow("binary", 1500, 28 + len(body), dict(udp, payload=body.hex())),
+        flow("expired", 2500, 128, ping.copy(), ttl=1),
+        flow("split", 7000, 1500, ping.copy()),
+        flow("quiet", 8500, 128, dict(kind="echo", reply=False)),
+        flow("generated", 12000, 128, udp),
+    ]
+    return project
+
+
 def lan():
     project = json.loads((ROOT / "contracts/v1/examples/lan3.project.json").read_text("utf8"))
     project["programs"] = [program(name, "bridge") for name in ("bridge", "flood")]
@@ -129,6 +151,7 @@ if __name__ == "__main__":
     save("campus-reject", campus)
     example = programmable()
     save("programmable", example)
+    save("traffic", traffic_project())
     (OUT / "standard.library.json").write_text(
         json.dumps(example["protocols"], ensure_ascii=False, indent=2) + "\n",
         encoding="utf8", newline="\n")
