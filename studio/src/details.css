@@ -27,8 +27,8 @@
 .details .section-title h3 { margin: 0; }
 .details .section-title { margin-bottom: 9px; flex-wrap: wrap; }
 .details .kv { border-bottom: 1px solid var(--soft); padding: 6px 0; }
-.chain { display: flex; gap: 6px; overflow: auto; padding-bottom: 6px; }
-.chain button { flex-direction: column; align-items: flex-start; padding: 9px 11px; font-size: 12px; }
+.chain { display: flex; gap: 6px; overflow: auto; padding: 4px 4px 7px; margin-inline: -4px; }
+.chain button { flex: none; flex-direction: column; align-items: flex-start; padding: 9px 11px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .chain small { font-size: 11px; }
 .seq-link { color: var(--ink); padding: 3px 6px; font: 12px var(--mono); min-height: 26px; }
 .headers, .pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 285px), 1fr)); gap: 10px; }

@@ -149,16 +149,26 @@ class Studio {
   run = null;
   errors = problems(this.draft.data);
 
-  canvasObserver = new ResizeObserver(entries => {
-    if (!this.drag && entries.some(entry => entry.target.isConnected)) this.fit();
+  layoutObserver = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      if (!target.isConnected) continue;
+      if (target.id === 'trace-events') target.scrollLeft = target.scrollWidth;
+      else if (!this.drag) this.fit();
+    }
   });
 
-  observeCanvas() {
-    const surface = document.querySelector('#surface');
-    if (surface === this.surface) return;
-    this.canvasObserver.disconnect();
-    if (surface) this.canvasObserver.observe(surface);
-    this.surface = surface;
+  observeLayout() {
+    const trace = document.getElementById('trace-events');
+    const target = trace || document.getElementById('surface');
+    if (target !== this.observed) {
+      this.layoutObserver.disconnect();
+      if (target) this.layoutObserver.observe(target);
+      this.observed = target;
+    }
+    // History ends at the cursor. Preserve manual scrolling between steps.
+    const event = trace && this.run.current;
+    if (event && event !== this.traceEvent) trace.scrollLeft = trace.scrollWidth;
+    this.traceEvent = event;
   }
 
   get online() { return this.session.status === 'ready'; }
@@ -174,7 +184,7 @@ class Studio {
       ${(this.view === 'library' ? libraryPanel : setupPanel)(this, fileTools(this), runControls(this))}
       ${this.view === 'library' ? libraryWorkspace(this, notice(this)) : workspace(this)}
     </div>`, root);
-    this.observeCanvas();
+    this.observeLayout();
   }
 
   toggleSidebar() {

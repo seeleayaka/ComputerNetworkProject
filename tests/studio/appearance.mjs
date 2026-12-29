@@ -84,6 +84,26 @@ export async function checkAppearance(ctx) {
   await page.locator('.pieces button').nth(1).click();
   assert.equal(await events(), '405');
   assert.match(await page.locator('.fragment-picker .active').textContent(), /第 2 片/);
+  await ctx.fill('事件序号', 443);
+  const trace = page.locator('#trace-events');
+  for (const [width, height] of [[1440, 900], [390, 844], [933, 889], [1440, 900]]) {
+    await resize(width, height);
+    const row = await trace.evaluate(el => {
+      const buttons = [...el.querySelectorAll('button')];
+      const active = el.querySelector('[aria-current=step]');
+      const box = el.getBoundingClientRect();
+      const current = active.getBoundingClientRect();
+      return {
+        count: buttons.length, clipped: buttons.some(b => b.scrollWidth > b.clientWidth + 1),
+        visible: current.left >= box.left - 1 && current.right <= box.right + 1,
+      };
+    });
+    assert.deepEqual(row, { count: 50, clipped: false, visible: true }, '长通信记录 ' + width);
+  }
+  await trace.locator('button').nth(48).click();
+  assert.equal(await events(), '442');
+  assert.equal(await trace.locator('button').count(), 49);
+  await ctx.fill('事件序号', 405);
   await click('网络拓扑');
   await click('事件记录');
   await wait('.event-row.active[data-seq="405"]');

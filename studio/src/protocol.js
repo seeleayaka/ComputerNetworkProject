@@ -145,7 +145,8 @@ function traceChain(ui, e) {
     <button class="text" @click=${() => ui.focusTrace(e.traceId)}>筛选此通信</button></div>
     ${packet ? html`<p>${packet.flowId} · 原报 #${packet.ordinal} · ${statuses[packet.status]} · 生成 ${packet.fragments} 片
       ${packet.reason ? ' · ' + packet.reason : ''}</p>` : nothing}
-    <div class="chain">${chain.slice(-150).map(item => html`<button class=${e.seq === item.seq ? 'active' : ''}
+    <div class="chain" id="trace-events">${chain.slice(-150).map(item => html`<button class=${e.seq === item.seq ? 'active' : ''}
+      aria-current=${e.seq === item.seq ? 'step' : 'false'}
       title=${summary(item)} @click=${() => ui.seek(item.seq)}>
       <small>#${item.seq} · ${item.nodeId || '—'}</small>${labels[item.kind]}</button>`)}</div>
     ${chain.length > 150 ? html`<small>显示最近 150 条，完整序列可在下方筛选。</small>` : nothing}
