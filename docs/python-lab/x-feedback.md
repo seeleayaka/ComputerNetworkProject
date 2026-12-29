@@ -40,14 +40,14 @@ X 先将实测记录写入 Markdown，A 复现后在这里补方案与通过条�
 
 ## X-04 · 导入回放中的虚构中间跳进入逐包表和 CSV
 
-**中优先级，A 已修源码 `9f8a84a`，B 尚需同步。** X 对同一份人为损坏的回放，在离线页面、Python 和 Windows 命令行各复现 1/1。正常仿真未见自动生成错误路径。
+**中优先级，A 的 Python 和 Windows 命令行修复已由 X 验证，B 页面尚需同步。** X 对同一份人为损坏的回放，在首轮离线页面、Python 和 Windows 命令行各复现 1/1。正常仿真未见自动生成错误路径。
 
 1. 全协议校园网导出回放，只把 `metrics.packets[2].path` 改为 PC-A → R4 → PC-B，保留原工程和事件。
 2. 两段直连均不存在。旧版只核对节点与首尾，逐包记录和 CSV 都显示假路径。真实路径经 S1、R1、R2、R3、R4 和 S2。
 
 **A 的方案**　已在 `netsim/wire/result.py` 把每跳与同一原报的定向发送、到达和事件顺序核对，排除可识别的控制分支。[规则](wire.md)保持 v1 字段不变。B 在 `studio/src/replay.js` 同步拒绝无证据的路径，失败后保留上一轮有效结果。不要把所有分片或旁路副本顺序拼成一条路径。
 
-**复测**　A 对坏样本定位到 `/payload/metrics/packets/2/path/1`。修复后的 Python 读取原版源码和解压版各 25 份正常结果均通过。B 还要验证坏文件不能冒充正确结果导出，正常 67 个原报仍一致。证据见 `badpath.replay.json`、`badpath.csv`、`recount.json`。
+**复测**　X 用 [A 的修复 9f8a84a](https://github.com/seeleayaka/ComputerNetworkProject/commit/9f8a84ab38293b7418a926cee772e6eed84a90a4) 配原 B、C 复测，12/12 通过。源码和解压版运行 `report` 均拒绝坏样本，定位到 `/payload/metrics/packets/2/path/1`，不生成 CSV。两端分别读取 5 份正常回放、67 个原报，各字段与首轮导出一致。首轮证据见 `badpath.replay.json`、`badpath.csv`、`recount.json`，复测证据在 `build/role-x-9f8a84a-9cb83a7-2435814/results/summary.json`。B 还需让坏文件在浏览器导入时被拒绝，另验正常 67 个原报，整项保持开放。
 
 ## X-05 · 仅对象键顺序变化也报首处差异
 
