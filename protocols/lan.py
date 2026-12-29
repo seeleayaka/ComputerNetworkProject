@@ -1,7 +1,7 @@
 """Per-interface ARP and LAN transmission shared by hosts and routers."""
 from ipaddress import IPv4Network
 
-from . import wire, ppp
+from . import services, wire
 from .ip import Packet
 from .reassembly import Receiver
 
@@ -12,6 +12,8 @@ class Endpoint:
         self.settings = settings
         self.cache = {}
         self.pending = {}
+        if services.EXPLICIT:
+            ctx.use_explicit_arp()
 
     def drop(self, reason):
         self.ctx.emit("DROP", {"reason": reason})
@@ -29,14 +31,14 @@ class Endpoint:
             self.drop("link_down")
             return
         if port.medium == "ppp":
-            self.ctx.send(port.id, ppp.encode(packet))
+            services.send_ppp(self.ctx, port.id, packet)
             return
         key = f"{port.id}:{target}"
         if key in self.cache:
             self.arp_event(port, target, "lookup", "hit")
             if packet:
-                self.ctx.send(port.id, wire.ethernet(self.cache[key]["mac"], port.mac,
-                                                     wire.IPV4, packet))
+                services.send_ethernet(self.ctx, port.id, self.cache[key]["mac"], port.mac,
+                                       wire.IPV4, packet)
             return
         first = key not in self.pending
         queue = self.pending.setdefault(key, [])
@@ -49,13 +51,25 @@ class Endpoint:
         # ARP emits a control trace. Keep sibling fragments on the original
         # SPLIT trace even when the first transmission needs address resolution.
         with self.ctx.resume(self.ctx.capture()):
+            choice = services.decide(self.ctx, "arp", "initiator", "on_resolve",
+                                     port_id=port.id, local_ip=port.ip, target_ip=target)
+            if choice is not None and choice["action"] == "skip":
+                self.arp_event(port, target, "request", "skipped")
+                return
             self.arp_event(port, target, "request", "sent")
-            self.ctx.send(port.id, wire.arp(port.mac, port.ip, target))
+            services.send_ethernet(self.ctx, port.id, wire.BROADCAST, port.mac, wire.ARP,
+                                   wire.arp_payload(port.mac, port.ip, target))
 
     def receive_arp(self, port, frame):
         op, sender, target = wire.read_arp(frame)
         if target != port.ip or (op == "reply" and frame.dst != port.mac.lower()):
             self.arp_event(port, target, op, "ignored")
+            return
+        role, callback = ("responder", "on_request") if op == "request" else ("initiator", "on_reply")
+        choice = services.decide(self.ctx, "arp", role, callback, port_id=port.id,
+                                 local_ip=port.ip, sender_ip=sender, sender_mac=frame.src)
+        if choice is not None and choice["action"] == "ignore":
+            self.ctx.emit("ARP", dict(op=op, targetIp=target, portId=port.id, outcome="ignored"))
             return
         key = f"{port.id}:{sender}"
         self.cache[key] = dict(ip=sender, mac=frame.src, portId=port.id,
@@ -64,19 +78,20 @@ class Endpoint:
         self.arp_event(port, target, op, "learned")
         if op == "request":
             self.arp_event(port, sender, "reply", "sent")
-            self.ctx.send(port.id, wire.arp(port.mac, port.ip, sender, frame.src))
+            services.send_ethernet(self.ctx, port.id, frame.src, port.mac, wire.ARP,
+                                   wire.arp_payload(port.mac, port.ip, sender, frame.src))
         self.ctx.cancel("wait:" + key)
         for handle, packet in self.pending.pop(key, []):
             with self.ctx.resume(handle):
-                self.ctx.send(port.id, wire.ethernet(frame.src, port.mac, wire.IPV4, packet))
+                services.send_ethernet(self.ctx, port.id, frame.src, port.mac, wire.IPV4, packet)
 
     def on_frame(self, port_id, raw):
         port = self.ctx.ports[port_id]
         try:
             if port.medium == "ppp":
-                self.receive_ip(port, ppp.decode(raw))
+                self.receive_ip(port, services.receive_ppp(self.ctx, port_id, raw))
                 return
-            frame = wire.read_ethernet(raw)
+            frame = services.receive_ethernet(self.ctx, port_id, raw)
             if frame.dst not in (port.mac.lower(), wire.BROADCAST):
                 raise wire.FrameError("mac_filter")
             if frame.ether_type == wire.ARP:

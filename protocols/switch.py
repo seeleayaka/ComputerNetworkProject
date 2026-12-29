@@ -1,6 +1,6 @@
 """Learning switch adapted from lab/core f68dd4b netsim/runner/probe.py."""
 from netsim.api import Bindings, DeviceContext
-from . import wire
+from . import services, wire
 
 FDB_AGE_MS = 300_000
 
@@ -22,7 +22,7 @@ class Switch:
 
     def on_frame(self, port_id, raw):
         try:
-            frame = wire.read_ethernet(raw)
+            frame = services.receive_ethernet(self.ctx, port_id, raw)
         except wire.FrameError as exc:
             self.ctx.emit("DROP", {"reason": str(exc)})
             return
@@ -38,7 +38,7 @@ class Switch:
             event["patch"] = _patch(self.ctx, "fdb", self.fdb)
         self.ctx.emit("SWITCH", event)
         for output in decision["outputs"]:
-            self.ctx.send(output, raw)
+            services.send_ethernet(self.ctx, output, *frame, forwarded=raw)
 
     def _forget(self, addresses, reason):
         if addresses:

@@ -44,11 +44,14 @@ def read_ethernet(raw: bytes) -> Ethernet:
     return Ethernet(dst.hex(":"), src.hex(":"), ether_type, raw[_ETH.size:-4])
 
 
+def arp_payload(src: str, ip: str, target_ip: str, reply_to: str | None = None) -> bytes:
+    return _ARP.pack(1, IPV4, 6, 4, 2 if reply_to else 1, _mac(src),
+                     IPv4Address(ip).packed, _mac(reply_to) if reply_to else bytes(6),
+                     IPv4Address(target_ip).packed)
+
+
 def arp(src: str, ip: str, target_ip: str, reply_to: str | None = None) -> bytes:
-    payload = _ARP.pack(1, IPV4, 6, 4, 2 if reply_to else 1, _mac(src),
-                        IPv4Address(ip).packed, _mac(reply_to) if reply_to else bytes(6),
-                        IPv4Address(target_ip).packed)
-    return ethernet(reply_to or BROADCAST, src, ARP, payload)
+    return ethernet(reply_to or BROADCAST, src, ARP, arp_payload(src, ip, target_ip, reply_to))
 
 
 def read_arp(frame: Ethernet) -> tuple[str, str, str]:
