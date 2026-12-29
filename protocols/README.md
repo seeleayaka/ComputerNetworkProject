@@ -1,6 +1,14 @@
 # C · 设备协议与实验交接
 
-最新复测使用 A 0e18c89 与 C f26c39c。下文 D1 至 D7 按时间保留旧基线。优先阅读 [A 组复核及复现](REVIEW-A.md) 和 [双版本记录与答辩](../scenarios/DELIVERY.md)。当前用例的报告字段要求 A 至少包含 0e18c89。
+当前版本接续 `549d12b`，在原有 `protocols/`、`scenarios/` 和 `tests/protocols/` 开发。C `b9ca881` 配 A `4ddfa82` 可运行全部 8 种协议的 16 个角色、17 个回调。分支保留独立历史。单独检出本分支仍是早期内核，先用 A 的集成工具按提交组装。
+
+## 从一个程序看整网
+
+1. 阅读[独立协议库](../scenarios/standard.library.json)或 [Python 模板](templates/)。交换和 RIP 接收复用 [bridge.py](bridge.py) 和 [rip.py](rip.py)。同一源码可选给不同角色，各参与者的实例独立。修改模板后在组合目录运行 `python scenarios/build.py` 重建工程和库。
+2. [五报工程](../scenarios/programmable.project.json)没有设备程序绑定。服务由 [services.py](services.py) 和 [internet.py](internet.py) 接入。ARP 先走 Ethernet 解码，RIP 与业务共用 UDP、IPv4，PPP 用实际转义帧和校验码。分片接收方只看到当前报文和先前已收的分片。
+3. 改一个角色，先独立测试，再把同一库装入直连、交换或跨网段工程。看 PROTOCOL、SWITCH、RIP_RX 的程序版本和动作，再查 TX、RX 和 DELIVER。只有服务返回 None 时走默认实现，非法返回终止本次运行。
+
+见[复现命令和实测结果](../scenarios/README.md)与[角色对照测试](../tests/protocols/test_roles.py)。下文保留首次开发的历史记录。
 
 2026-12-29，lab/protocols，基线 a7b5027，接口 v1，Python 3.12。提交号见 git log --oneline -- protocols scenarios tests/protocols。集成前请 A 复核。
 

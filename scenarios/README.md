@@ -1,6 +1,27 @@
 # C 组复测与答辩记录
 
-最新结果见 [双版本复测与答辩](DELIVERY.md)。下方为首次源码联调记录，丢包路径漏记 R1 已由 A 在 0e18c89 修复。
+## 当前完整协议库
+
+在 `lab/core` 工作区准备 Python 3.12 环境，获取并审阅 A、C 对应提交。下列命令把确认过的源码导出到独立目录，在 Windows x64 复测、打包、解压并比较全部回放。只运行已审阅的本机代码，程序拥有本机用户权限。
+
+```powershell
+git fetch origin lab/core lab/protocols
+.\.venv\Scripts\python.exe -m netsim.integration --core 4ddfa82 --protocols b9ca881 --package --trusted-local
+```
+
+进入组合源码目录后，也可用同一解释器单独执行下列命令。输出文件名需未被使用。
+
+```powershell
+python -m netsim protocol --library scenarios/standard.library.json --test contracts/v1/protocols/request.case.json --trusted-local
+python -m netsim run scenarios/programmable.project.json --stack protocols --trusted-local --output five.json
+python -m netsim report five.json --project scenarios/programmable.project.json --csv five.csv
+```
+
+[独立库](standard.library.json)对应本机 `GET /api/v1/protocols/standard`，[完整示例](programmable.project.json)对应 `GET /api/v1/scenarios/programmable.project.json`。示例包含五个原报，预期正常交付、TTL 耗尽、绕行分三片后交付、DF 拒绝分片、恢复主路交付。PC-A 收到 ICMP 11/0 和 3/4，后者携带 MTU 620 B。
+
+已复测 A `4ddfa82`、C `b9ca881`。源码和 Windows 解压版各 25 组、14,942 条事件。新增的 6 组由 [recheck.py](../tests/protocols/recheck.py) 生成。标准库与内置实现的发帧时间、端口、完整帧字节、逐包统计一致。丢第二片后交付数从 3 降到 2，关闭 ARP 应答后 5 报均超时，停止 RIP 通告后路由不可用。原 30 报校园网套用标准库仍交付 28 报。
+
+下方与[双版本复测与答辩](DELIVERY.md)保留早期基线，丢包路径漏记 R1 已由 A 在 0e18c89 修复。
 
 2026-12-29 · lab/protocols 9b6f1df + lab/core f68dd4b · v1 · CPython 3.12.16，Windows 源码联调。只合并这两份源码的相关目录做本地验证，没有发布合并版或复测正式可运行包。C 的单独分支仍基于 D1，运行命令需要 A 的 netsim、contracts 和锁定依赖。只在审核本地工程的 Python 源码后执行。
 
