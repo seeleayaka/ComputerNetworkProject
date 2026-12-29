@@ -54,12 +54,13 @@ export function receipts(run, traceId, side = 'request') {
   const history = run.history(traceId);
   const send = history.find(e => e.kind === 'SEND')?.data;
   if (!send) return null;
-  const echo = send.traffic?.kind === 'echo';
+  const dns = send.traffic?.kind === 'dns';
+  const echo = send.traffic?.kind === 'echo' || dns;
   const dst = side === 'request' ? send.dst : send.src;
   const split = history.find(e => e.kind === 'SPLIT' &&
     (echo ? direction(e.data.headerIn, send) === side : side === 'request'));
   if (!split) return null;
-  const length = send.ipBytes - 20;
+  const length = send.ipBytes - 20 + (dns && side === 'reply' && send.traffic.answerIp ? 16 : 0);
   const pieces = [];
   for (const e of history) {
     if (e.kind !== 'RX' || e.data.medium !== 'ethernet' ||

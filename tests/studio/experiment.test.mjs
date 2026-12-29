@@ -5,11 +5,11 @@ import { chainDraft, freezeChain, renameStep } from '../../studio/src/chain-draf
 import materials from '../../studio/build/materials.json' with { type: 'json' };
 import { Session } from '../../studio/src/transport.js';
 
-test('四份实验无损往返，步骤改名同步到嵌套引用，草稿错误定位并保留文本', () => {
+test('全部实验无损往返，步骤改名同步到嵌套引用，草稿错误定位并保留文本', () => {
   for (const [id, input] of Object.entries(materials.experiments)) {
     const draft = chainDraft(input, id);
     assert.deepEqual(freezeChain(draft), input);
-    if (id === 'arp') continue;
+    if (!['ethernet', 'ppp', 'fragments'].includes(id)) continue;
     renameStep(draft, draft.steps[0], 'datagram');
     const changed = freezeChain(draft).steps[1].case.inputs;
     assert.equal(changed.header.len.$from, 'datagram');

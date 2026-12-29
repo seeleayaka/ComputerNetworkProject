@@ -82,11 +82,15 @@ function trafficFields(flow, set) {
     set(next);
   };
   const change = kind => set(kind === 'udp' ? { kind, srcPort: 40000, dstPort: 9000 } :
-    kind === 'echo' ? { kind, reply: true } : undefined);
+    kind === 'echo' ? { kind, reply: true } : kind === 'dns' ? { kind, name: 'lab.test', answerIp: '192.0.2.7' } : undefined);
   const port = (key, name) => field(name, t[key], setValue(key), { min: 1, max: 65535, required: true });
   return html`<div class="stack traffic">
     <label class="field">业务类型${select('业务类型', t?.kind ?? 'default',
-      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo']], change)}</label>
+      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo'], ['dns', 'DNS 查询']], change)}</label>
+    ${t?.kind === 'dns' ? html`
+      ${field('查询域名', t.name, setValue('name'), { required: true })}
+      ${field('应答 IPv4', t.answerIp, value => set({ ...t, answerIp: value || null }), { placeholder: '留空表示名称不存在' })}
+      <small>本机仿真 · 单次 A 查询，UDP 53。域名最多 63 个字符，使用小写字母、数字、点或连字符。留空应答地址表示名称不存在。IP 总长随域名调整。</small>` : nothing}
     ${t?.kind === 'echo' ? toggle('对端应答', t.reply, setValue('reply')) : t?.kind === 'udp' ? html`
       <div class="fields">${port('srcPort', '源端口')}${port('dstPort', '目的端口')}</div>
       ${field('十六进制载荷', t.payload, setValue('payload'), { placeholder: '留空自动填充', name: 'payload' })}
@@ -124,7 +128,8 @@ function flows(ui) {
           ${num('startMs', '起点 (ms)', 0, 90000)}
           ${num('intervalMs', '间隔 (ms)', 1)}
           ${num('count', '原报数', 1, 60)}
-          ${num('ipBytes', 'IP 总长 (B)', 32, 1500)}
+          ${flow.traffic?.kind === 'dns' ? html`<span class="field">IP 总长 (B)<strong>${flow.ipBytes}</strong></span>` :
+            num('ipBytes', 'IP 总长 (B)', 32, 1500)}
           ${num('ttl', 'TTL', 1, 255)}
           ${toggle('DF', flow.df, set('df'))}
         </div>

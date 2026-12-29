@@ -107,6 +107,7 @@ function roleChange(lib, protocol, role, next) {
 
 function strategyChanges(p, nodes, slot) {
   const role = slotRole[slot], id = globalId(p, slot);
+  nodes = new Set([...nodes].filter(n => n.protocolRoles?.[slot]?.[role] === undefined));
   if (!nodes.size) return [];
   if (id !== undefined) {
     return alternatives(p.protocols, slot, role, id).map(next =>
@@ -138,6 +139,12 @@ function actionsFor(p) {
     .map(({ flow }) => change(flowName(flow), reply(flow.traffic.reply), reply(!flow.traffic.reply),
       (q, undo) => { byId(q.flows, flow.id).traffic.reply = undo ? flow.traffic.reply : !flow.traffic.reply; })));
   const lib = p.protocols;
+  add('dns-answer', 'Server', '切换 DNS 应答记录', traffic.filter(t => t.flow.traffic?.kind === 'dns').map(({ flow }) => {
+    const ip = flow.traffic.answerIp, next = ip ? null : '192.0.2.7';
+    return change(flowName(flow), ip ?? '名称不存在', next ?? '名称不存在', (q, undo) => {
+      byId(q.flows, flow.id).traffic.answerIp = undo ? ip : next;
+    });
+  }));
   const routed = traffic.filter(t => t.routed);
   const opened = new Set();
   function strategies(key, icon, title, protocol, choices) {

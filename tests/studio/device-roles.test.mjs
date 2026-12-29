@@ -50,7 +50,7 @@ test('显式关闭可不留旧槽，继承时按全局、旧槽和内置处理�
 });
 
 test('本机角色与库按协议配对，禁止错误设备、未知版本、旧槽、缺失采集及替换库后的悬空引用', () => {
-  assert.deepEqual(Object.values(capabilities).map(v => Object.values(v).flat().length), [9, 3, 15]);
+  assert.deepEqual(Object.values(capabilities).map(v => Object.values(v).flat().length), capabilities.host.line ? [13, 5, 17] : [9, 3, 15]);
   const d = new Draft({ ...presets.lan3, protocols: standard });
   const i = d.data.nodes.findIndex(n => n.type === 'host');
   for (const [protocol, role, value] of [

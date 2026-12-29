@@ -4,7 +4,7 @@ import { frameFields } from './frames.js';
 import { equalJSON } from './report.js';
 import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
-import { captureEvidence, echoEvidence, splitEvidence } from './evidence.js';
+import { captureEvidence, echoEvidence, dnsEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
 import { overrides } from './roles.js';
 
@@ -250,6 +250,8 @@ function verify(project, result) {
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
       const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
+    } else if (kind === 'DNS') {
+      expect(sends.get(trace)?.event.data.traffic?.kind === 'dns', '缺少对应的 DNS 业务');
     } else if (kind === 'ECHO') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'echo', '缺少对应的回显业务');
     } else if (kind === 'PROTOCOL_OFF') {
@@ -304,6 +306,8 @@ function verify(project, result) {
     if (event.data.traffic?.kind === 'echo') {
       checkEcho(traces.get(trace), event, target, terminal);
       echoEvidence(traces.get(trace), events, event);
+    } else if (event.data.traffic?.kind === 'dns') {
+      dnsEvidence(traces.get(trace), events, event, target, terminal);
     }
     requireAt(p.traceId === trace && p.flowId === event.data.flowId && p.ordinal === event.data.ordinal &&
       p.sentMs === event.tMs && p.doneMs === terminal.tMs && p.fragments === count &&

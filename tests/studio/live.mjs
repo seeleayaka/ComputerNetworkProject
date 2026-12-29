@@ -98,6 +98,11 @@ async function suite(ctx) {
     const { devicesSuite } = await import('./devices-live.mjs');
     return devicesSuite(ctx, { run, seek, until, atEnd, starts });
   }
+  if (process.argv.includes('--peers') || process.argv.includes('--services')) {
+    const { peerSuite, serviceSuite } = await import('./peers-live.mjs');
+    const test = process.argv.includes('--peers') ? peerSuite : serviceSuite;
+    return test(ctx, { run, seek, until, atEnd, starts });
+  }
   if (process.argv.includes('--capture')) {
     const { captureSuite } = await import('./capture-live.mjs');
     return captureSuite(ctx, { run, seek, until });

@@ -7,6 +7,9 @@ export const titles = {
   arp: 'ARP', bridge: '交换转发', rip: 'RIP', ethernet: 'Ethernet II',
   ppp: 'PPP', ipv4: 'IPv4', icmp: 'ICMP', udp: 'UDP',
 };
+if (catalog.protocols.line) titles.line = '数字线路';
+if (catalog.protocols.dns) titles.dns = 'DNS';
+export const templatesFor = protocol => materials.experiments[protocol + '-peer']?.protocols ?? standard;
 export const roleNames = { initiator: '发起端', responder: '应答端', send: '发送', receive: '接收', forward: '转发' };
 export const roleTitle = (protocol, role) => titles[protocol] + ' · ' + roleNames[role];
 export const newLibrary = () => ({ format: 'python-lab-protocols', version: 1, programs: [], roles: {} });
@@ -63,18 +66,19 @@ export function addVersion(p, protocol, role, { name, source, revision: base = 0
   return id;
 }
 
-export function useTemplate(p, lib, protocol, role) {
+export function useTemplate(p, lib, protocol, role, enable = true) {
   const version = program(lib, selectedId(lib, protocol, role));
   if (!version) throw new Issue('该角色没有标准模板');
   const own = p.protocols ??= newLibrary();
   const existing = program(own, version.id);
   if (existing && existing.source === version.source && existing.protocol === protocol) {
-    choose(p, protocol, role, existing.id);
+    if (enable) choose(p, protocol, role, existing.id);
     return existing.id;
   }
-  if (existing || p.programs?.some(v => v.id === version.id)) return addVersion(p, protocol, role, version);
+  if (existing || p.programs?.some(v => v.id === version.id)) return addVersion(p, protocol, role, version, enable);
   own.programs.push(structuredClone(version));
-  choose(p, protocol, role, version.id);
+  if (enable) choose(p, protocol, role, version.id);
+  else checkLibrary(own, p.programs, '/protocols');
   return version.id;
 }
 
@@ -119,7 +123,7 @@ function validOutputs(values, fields) {
       case 'entries': return Array.isArray(v) && v.every(row => fieldsMatch(row, ['prefix', 'metric']) &&
         typeof row.prefix === 'string' && Number.isInteger(row.metric));
       case 'metric': case 'ether_type': case 'src_port': case 'dst_port': return v === null || Number.isInteger(v);
-      case 'src': case 'dst': return v === null || typeof v === 'string';
+      case 'src': case 'dst': case 'address': return v === null || typeof v === 'string';
       case 'reason': case 'action': return typeof v === 'string' && !!v.trim();
       default: return false;
     }

@@ -3,7 +3,7 @@ import { html, icon, nothing, table, kv, button } from './ui.js';
 import { byId, types, endpoint, ends } from './project.js';
 import { labels, statuses, summary } from './report.js';
 import { packetView } from './trace.js';
-import { echoStatus, phaseNames, service, direction } from './traffic.js';
+import { echoStatus, dnsStatus, dnsNames, phaseNames, service, direction } from './traffic.js';
 
 export const seconds = ms => (ms / 1000).toFixed(3) + ' s';
 
@@ -47,12 +47,13 @@ export function packetReadout(ui) {
   const { packet, send, hops, split, lastHeader, history } = view;
   const d = send.data, drop = history.findLast(e => e.kind === 'DROP' || e.kind === 'WIRE_DROP');
   const status = packet.status === 'pending' && split ? '分片传输' : statuses[packet.status];
-  const echo = echoStatus(history, ui.live.atEnd);
+  const echo = echoStatus(history, ui.live.atEnd), dns = dnsStatus(history, ui.live.atEnd);
   return html`<section>
     <div class="readout-title"><strong>IPv4 数据报</strong>
       <button class="text" title="筛选本次通信" @click=${() => ui.focusTrace(packet.traceId)}>
         #${packet.ordinal} · ${status}</button></div>
     ${kv(d.flowId, service(d.traffic))}
+    ${dns ? html`<div data-dns=${dns.phase}>${kv('查询交付', status)}${kv('DNS 结果', dns.text)}</div>` : nothing}
     ${echo ? html`<div data-echo=${echo.phase}>${kv('去程', status)}${kv('回显', echo.label)}
       ${kv('RTT', echo.rttMs === null ? '—' : echo.rttMs + ' ms')}</div>` : nothing}
     ${kv('源地址', d.src)}${kv('目的地址', d.dst)}
@@ -62,14 +63,14 @@ export function packetReadout(ui) {
     ${packet.reason || drop ? kv(packet.reason ? '判失原因' : '局部丢弃', packet.reason || drop.data.reason, 'bad') : nothing}
   </section>
   <section>${split ? history.filter(e => e.kind === 'SPLIT').map(e => splitTable(ui, e,
-    echo ? direction(e.data.headerIn, d) === 'reply' ? '应答 · ' : '请求 · ' : '')) : html`<h3>链路传输</h3>
+    echo || dns ? direction(e.data.headerIn, d) === 'reply' ? '应答 · ' : '请求 · ' : '')) : html`<h3>链路传输</h3>
     ${view.legs.size ? table(['发送端', '接收端', '帧长'], [...view.legs.values()].map(tx =>
       [tx.from.nodeId, tx.to.nodeId, tx.frameBytes + ' B'])) :
       html`<small>尚未发送业务数据帧</small>`}
     ${lastHeader ? kv('标识', lastHeader.ident) : nothing}`}
   </section>
   <section><h3>逐跳记录</h3>${hops.map(e => eventLink(ui, e,
-    e.kind === 'ECHO' ? phaseNames[e.data.phase] : hopNames[e.kind]))}</section>`;
+    e.kind === 'ECHO' ? phaseNames[e.data.phase] : e.kind === 'DNS' ? dnsNames[e.data.phase] : hopNames[e.kind]))}</section>`;
 }
 
 function stateTable(ui, state, node) {

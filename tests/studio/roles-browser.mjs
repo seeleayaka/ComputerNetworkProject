@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { withBrowser, root } from './helpers.mjs';
-import { standard } from '../../studio/src/library.js';
+import { standard, catalog } from '../../studio/src/library.js';
 import { presets, byId } from '../../studio/src/project.js';
 
 await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ctx => {
@@ -17,7 +17,7 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('信任并导入');
   await click('主机 B');
   await click('本机协议');
-  assert.equal(await page.locator('[data-group]').count(), 5);
+  assert.equal(await page.locator('[data-group]').count(), catalog.protocols.line ? 7 : 5);
   await page.locator('[data-group=udp]').click();
   await click('整组关闭');
   assert.equal(await page.locator('.test-role').count(), 0);

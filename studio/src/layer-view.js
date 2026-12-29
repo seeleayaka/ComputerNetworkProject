@@ -149,7 +149,6 @@ export function layerView(ui) {
             }
           }}>
         <span>/ ${run.events.length}</span></label>
-      ${button('SkipForward', '跳到终点', () => { m.selected = null; ui.seek(run.events.length); })}
     </div>
     <div class="meter-grid">
       ${list(ui, scope, change)}

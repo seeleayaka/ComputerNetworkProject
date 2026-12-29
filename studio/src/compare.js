@@ -5,7 +5,7 @@ import { Replay } from './replay.js';
 import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
 import { sentHeader, switchInput } from './trace.js';
-import { echoStatus, direction } from './traffic.js';
+import { echoStatus, dnsStatus, direction } from './traffic.js';
 import { sourceFor } from './roles.js';
 import { sourceText } from './role-view.js';
 
@@ -83,7 +83,7 @@ function comparePacket(run, packet, other, arp) {
   const answers = history.filter(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
   const request = arp && history.find(e => e.kind === 'ARP' && e.data.op === 'request' && e.data.outcome === 'sent');
   const send = history.find(e => e.kind === 'SEND').data;
-  const echo = echoStatus(history, true);
+  const echo = echoStatus(history, true), dns = dnsStatus(history, true);
   return html`<div class="packet-detail">
     <div class="section-title">
       <strong class=${packet.status === 'lost' ? 'bad' : ''}>${statuses[packet.status]}</strong>
@@ -92,11 +92,12 @@ function comparePacket(run, packet, other, arp) {
     ${route(packet.path, other)}
     <p>发送 ${packet.sentMs} ms · ${packet.status === 'lost' ? '判失' : '交付'} ${packet.doneMs} ms</p>
     ${request ? html`<p>#${request.seq} · ${request.nodeId} · ARP 查询 ${request.data.targetIp}</p>` : nothing}
+    ${dns ? html`<p>整轮 DNS · ${dns.text}</p>` : nothing}
     ${echo ? html`<p>整轮回显 · ${echo.label}</p>` : nothing}
     ${history.filter(e => e.kind === 'SPLIT').map(split => html`<p>
-      ${echo ? direction(split.data.headerIn, send) === 'reply' ? '应答' : '请求' : ''}
+      ${echo || dns ? direction(split.data.headerIn, send) === 'reply' ? '应答' : '请求' : ''}
       #${split.seq} · ${split.nodeId} · ${summary(split)}</p>`)}
-    ${answers.map(e => html`<p>#${e.seq} · ${e.nodeId} · ${e.data.programId ?? '关闭应答'} · ${e.data.action} · ${e.data.reason}</p>`)}
+    ${answers.map(e => html`<p>#${e.seq} · ${e.nodeId} · ${e.data.builtin ? '内置' : e.data.programId ?? '关闭应答'} · ${e.data.action} · ${e.data.reason}</p>`)}
     ${[...groups].map(([key, entries]) => entries.length > 1 ?
       html`<details><summary>UDP · ${key}（${entries.length} 帧）</summary>
         ${entries.map(e => html`<p>#${e.seq} · ${e.tMs} ms · ${summary(e)}</p>`)}</details>` :
@@ -113,12 +114,14 @@ function routeChanges(run) {
 
 function compact(run, packet, draw) {
   const events = routeChanges(run);
+  const dns = packet && dnsStatus(run.history(packet.traceId), run.atEnd);
   const echo = packet && echoStatus(run.history(packet.traceId), run.atEnd);
   return html`<div>
     ${compareTimeline(run, draw)}
+    ${dns ? html`<p data-dns>游标 DNS · ${dns.text}</p>` : nothing}
     ${echo ? html`<p data-echo>游标回显 · ${echo.text}</p>` : nothing}
     ${packet ? html`<div class="row wrap">
-      ${run.traces.get(packet.traceId).filter(e => ['SEND', 'ECHO', 'SPLIT', 'REASSEMBLED', 'DELIVER', 'LOST', 'WIRE_DROP'].includes(e.kind))
+      ${run.traces.get(packet.traceId).filter(e => ['SEND', 'ECHO', 'DNS', 'SPLIT', 'REASSEMBLED', 'DELIVER', 'LOST', 'WIRE_DROP'].includes(e.kind))
         .map(e => html`<button class="seq-link" @click=${() => { run.seek(e.seq); draw(); }}>#${e.seq} ${e.kind}</button>`)}
     </div>` : nothing}
     <details><summary>游标前的选路变化 · ${events.length}</summary>
@@ -171,7 +174,7 @@ export function compare(ui) {
     const packets = pairPackets(a, b);
     const paths = data.delta.map(row => row[0]);
     const outputs = (run, packet) => JSON.stringify(udpSwitches(run, packet).map(e => [e.nodeId, e.data.outputs]));
-    const echo = (r, p) => echoStatus(r.traces.get(p.traceId), true)?.text;
+    const echo = (r, p) => echoStatus(r.traces.get(p.traceId), true)?.text ?? dnsStatus(r.traces.get(p.traceId), true)?.text;
     const changed = packets.find(({ pair: [l, r] }) => !l || !r || echo(a, l) !== echo(b, r) || l.status !== r.status || l.fragments !== r.fragments ||
       l.reason !== r.reason || l.path.join('/') !== r.path.join('/')) ||
       packets.find(({ pair: [l, r] }) => outputs(a, l) !== outputs(b, r));

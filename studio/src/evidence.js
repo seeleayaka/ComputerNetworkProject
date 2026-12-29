@@ -51,11 +51,11 @@ function readHeader(packet, e, headerOnly = false) {
   return h;
 }
 
-function headers(e, sent, reply) {
+function headers(e, sent, reply, protocol = 1) {
   const { headerIn: original, headersOut } = e.data;
   if (e.kind === 'SPLIT') {
     requireEvent(original.src === (reply ? sent.dst : sent.src) && original.dst === (reply ? sent.src : sent.dst) &&
-      original.protocol === 1 && original.ident === sent.packetId, e, '回显分片的方向或编号与当前阶段不符');
+      original.protocol === protocol && original.ident === sent.packetId, e, '分片的方向或编号与当前阶段不符');
   }
   for (const h of [original, ...headersOut]) {
     const decoded = readHeader(h.hex, e, true);
@@ -81,36 +81,42 @@ export function splitEvidence(e) {
   requireEvent(cursor === end, e, '输出分片未覆盖输入载荷');
 }
 
-function echoBody(e, events, sent, reply, previous) {
+function datagram(e, events, sent, reply, previous, protocol, length) {
   const observation = localRx(e, events);
   const rx = observation.rx, joined = e.kind === 'REASSEMBLED' ? e : observation.joined;
-  requireEvent(rx, e, '回显缺少同时刻的本机收帧');
+  requireEvent(rx, e, '数据报缺少同时刻的本机收帧');
   const src = reply ? sent.dst : sent.src, dst = reply ? sent.src : sent.dst;
   const parts = new Map();
   for (const seq of new Set([rx.seq, ...(joined?.data.relatedSeq ?? [])])) {
     const item = events[seq - 1];
     requireEvent(item?.kind === 'RX' && item.nodeId === e.nodeId && item.portId === e.portId &&
-      item.traceId === e.traceId && item.parentSeq > previous && item.seq <= rx.seq, e, '回显重组收片时序或来源不符');
+      item.traceId === e.traceId && item.parentSeq > previous && item.seq <= rx.seq, e, '重组收片时序或来源不符');
     const frame = received(item, events), packet = frame.slice(28);
     const h = readHeader(packet, item);
-    requireEvent(frame.slice(24, 28) === '0800' && h.protocol === 1 && h.ident === sent.packetId &&
-      h.src === src && h.dst === dst, e, '回显收帧的方向、地址或编号不符');
+    requireEvent(frame.slice(24, 28) === '0800' && h.protocol === protocol && h.ident === sent.packetId &&
+      h.src === src && h.dst === dst, e, '收帧的方向、地址或编号不符');
     const offset = h.offset * 8;
     const part = { hex: packet.slice(40, h.len * 2), mf: h.mf };
-    requireEvent(!parts.has(offset) || equalJSON(parts.get(offset), part), e, '同一偏移上回显分片冲突');
+    requireEvent(!parts.has(offset) || equalJSON(parts.get(offset), part), e, '同一偏移上分片冲突');
     parts.set(offset, part);
   }
   let body = '';
   const ranges = [];
   for (const [start, part] of [...parts].sort(([a], [b]) => a - b)) {
     const end = start + part.hex.length / 2;
-    requireEvent(start === body.length / 2 && part.mf === (end < sent.ipBytes - 20), e, '回显分片不连续或末片标志不符');
+    requireEvent(start === body.length / 2 && part.mf === (end < length), e, '分片不连续或末片标志不符');
     ranges.push([start, end]);
     body += part.hex;
   }
   requireEvent((parts.size > 1) === !!joined && (!joined || (joined.data.ident === sent.packetId &&
     equalJSON(joined.data.ranges, ranges) && joined.data.payloadBytes === body.length / 2)), e, '重组区间与收片证据不符');
-  requireEvent(body.length === 2 * (sent.ipBytes - 20) && body.startsWith(reply ? '0000' : '0800') &&
+  requireEvent(body.length === 2 * length, e, '实际数据报与业务长度不符');
+  return body;
+}
+
+function echoBody(e, events, sent, reply, previous) {
+  const body = datagram(e, events, sent, reply, previous, 1, sent.ipBytes - 20);
+  requireEvent(body.startsWith(reply ? '0000' : '0800') &&
     checksum(body) === 'FFFF' && byte(body, 4, 2) === sent.packetId && byte(body, 6, 2) === sent.packetId,
   e, 'ICMP 回显帧类型、长度、标识或校验和不符');
   return body.slice(16);
@@ -150,11 +156,76 @@ export function echoEvidence(history, events, send) {
             !h.mf && !h.offset && raw.slice(68, 72) === '0000') pending = e;
       } else if (pending && pending.seq === e.parentSeq && pending.tMs === e.tMs) {
         if (e.kind === 'PROTOCOL') pending = ['drop', 'ignore'].includes(e.data.action) ? null : e;
-        else if (e.kind === 'DROP') pending = null;
+        else if (e.kind === 'DROP' || e.kind === 'PROTOCOL_OFF') pending = null;
       }
     }
   }
   if (pending) requireEvent(false, pending, '完整应答到达后缺少接收或明确丢弃结果');
+}
+
+// Validate the DNS teaching format from the recorded fields. No resolver or
+// student program is consulted while importing a recording.
+const numberHex = (n, width) => n.toString(16).padStart(width, '0');
+const ipv4Hex = ip => ip.split('.').map(n => numberHex(Number(n), 2)).join('');
+
+export function dnsMessage(sent, response) {
+  const { name, answerIp } = sent.traffic;
+  const success = response && answerIp !== null;
+  const labels = name.split('.').map(s => numberHex(s.length, 2) +
+    [...s].map(c => numberHex(c.charCodeAt(0), 2)).join('')).join('');
+  return numberHex(sent.packetId, 4) + (response ? success ? '8180' : '8183' : '0100') +
+    '0001' + (success ? '0001' : '0000') + '00000000' + labels + '0000010001' +
+    (success ? 'c00c000100010000003c0004' + ipv4Hex(answerIp) : '');
+}
+
+function dnsDatagram(e, events, sent, response, start) {
+  const expected = dnsMessage(sent, response);
+  const length = expected.length / 2 + 8;
+  const body = datagram(e, events, sent, response, start, 17, length);
+  const ports = [49152 + sent.packetId, 53];
+  if (response) ports.reverse();
+  const pseudo = ipv4Hex(sent.src) + ipv4Hex(sent.dst) + '0011' + numberHex(length, 4);
+  requireEvent(ports.every((port, i) => byte(body, 2 * i, 2) === port) &&
+    byte(body, 4, 2) === length && body.slice(16) === expected &&
+    (byte(body, 6, 2) === 0 || checksum(pseudo + body) === 'FFFF'), e, 'DNS 与真实 UDP 端口、长度、校验或消息不符');
+}
+
+export function dnsEvidence(history, events, send, target, terminal) {
+  const sent = send.data, versions = { query: dnsMessage(sent, false), reply: dnsMessage(sent, true) };
+  let previous = send, phase = 'send', start = send.seq;
+  for (const e of history) {
+    const d = e.data, opposite = phase === 'reply' || phase === 'returned';
+    if (e.kind === 'REASSEMBLED') dnsDatagram(e, events, sent, opposite, start);
+    if (e.kind === 'SPLIT') headers(e, sent, opposite, 17);
+    if (e.kind !== 'DNS' && e.kind !== 'DELIVER') continue;
+    const next = e.kind === 'DELIVER' ? 'deliver' : d.phase;
+    const valid = { send: ['query'], query: ['received'], received: ['deliver'],
+      deliver: ['reply', 'ignored'], reply: ['returned'] };
+    const source = next === 'query' || next === 'returned';
+    requireEvent(valid[phase]?.includes(next) && e.nodeId === (source ? send.nodeId : target) && !d.patch?.length,
+      e, 'DNS 阶段、端点或顺序不符');
+    if (next === 'received' || next === 'returned') {
+      dnsDatagram(e, events, sent, opposite, start);
+    } else {
+      requireEvent(sameCall(previous, e), e, 'DNS 调用的设备、时间或端口不符');
+      let parent = events[e.parentSeq - 1];
+      while (parent?.kind === 'PROTOCOL' && parent.data.protocol === 'dns' && sameCall(parent, e)) {
+        parent = events[parent.parentSeq - 1];
+      }
+      requireEvent(parent === previous, e, 'DNS 与触发记录不符');
+    }
+    if (next !== 'deliver') {
+      const response = next === 'reply' || next === 'returned';
+      requireEvent(d.name === sent.traffic.name && d.txid === sent.packetId &&
+        d.address === (response ? sent.traffic.answerIp : null) &&
+        d.raw.toLowerCase() === (response ? versions.reply : versions.query), e, 'DNS 事务、名称、地址或字节不符');
+    }
+    if (next === 'query' || next === 'reply') start = e.seq;
+    previous = e;
+    phase = next;
+  }
+  requireEvent((terminal.kind === 'LOST' ? ['send','query'] : ['reply','returned','ignored']).includes(phase),
+    terminal, 'DNS 缺少查询、交付或应答阶段');
 }
 
 function arpDecision(e, project, result, fromSend) {
@@ -176,12 +247,22 @@ function arpDecision(e, project, result, fromSend) {
     requireEvent(!events.slice(0, e.seq - 1).some(item => item.kind === 'RX' && sameCall(item, e)),
       e, 'ARP 调用与可见收帧脱离');
     if (e.parentSeq === null && !result.captureBuiltins && !result.protocolRoles?.ethernet?.receive &&
-        result.deviceRoles?.[e.nodeId]?.ethernet?.receive === undefined) return;
-    const decoded = events[e.parentSeq - 1];
-    requireEvent(sameCall(decoded, e) && decoded.parentSeq === null && decoded.kind === 'PROTOCOL' &&
-      decoded.data.protocol === 'ethernet' && decoded.data.callback === 'on_decode' && decoded.data.action === 'accept',
-    e, '跨零点的 ARP 调用缺少解码证据');
-    raw = ethernet(decoded.data.inputs?.raw, e);
+        result.deviceRoles?.[e.nodeId]?.ethernet?.receive === undefined &&
+        !result.protocolRoles?.line?.receive && result.deviceRoles?.[e.nodeId]?.line?.receive === undefined) return;
+    let parent = e.parentSeq, frame;
+    for (const protocol of ['ethernet', 'line']) {
+      const decoded = events[parent - 1];
+      if (decoded?.kind !== 'PROTOCOL' || decoded.data.protocol !== protocol) continue;
+      const data = decoded.data;
+      requireEvent(sameCall(decoded, e) && data.callback === 'on_decode' && data.action === 'accept' && data.inputs,
+        e, '跨零点的 ARP 调用缺少解码证据');
+      const bytes = protocol === 'line' ? data.outputs.payload : data.inputs.raw;
+      requireEvent(typeof bytes === 'string' && (!frame || frame === bytes), e, '跨零点的物理帧与链路帧不符');
+      frame = bytes;
+      parent = decoded.parentSeq;
+    }
+    requireEvent(frame && !parent, e, '跨零点的 ARP 调用缺少解码证据');
+    raw = ethernet(frame, e);
   }
   requireEvent(raw.slice(24, 28) === '0806' && byte(raw, 20, 2) === (d.callback === 'on_request' ? 1 : 2) &&
     raw.slice(12, 24) === raw.slice(44, 56) && raw.slice(44, 56).match(/../g).join(':') === input.sender_mac?.toLowerCase() &&
@@ -190,7 +271,11 @@ function arpDecision(e, project, result, fromSend) {
 
 function arpSend(e, events) {
   let op = events[e.parentSeq - 1];
-  if (op?.kind === 'PROTOCOL' && op.data.callback === 'on_encode') op = events[op.parentSeq - 1];
+  for (const protocol of ['line', 'ethernet']) {
+    if (op?.kind === 'PROTOCOL' && op.data.protocol === protocol && op.data.callback === 'on_encode') {
+      op = events[op.parentSeq - 1];
+    }
+  }
   if (op?.kind !== 'ARP' || op.data.op !== 'request' || op.data.outcome !== 'sent') return;
   const query = events[op.parentSeq - 1];
   if (query?.kind !== 'PROTOCOL' || query.data.callback !== 'on_resolve') return;

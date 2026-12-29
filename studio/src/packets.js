@@ -1,7 +1,7 @@
 import { html, svg, icon, table, showDialog, nothing } from './ui.js';
 import { statuses, labels } from './report.js';
 import { metrics } from './timeline.js';
-import { echoStatus, service } from './traffic.js';
+import { echoStatus, dnsStatus, service } from './traffic.js';
 
 const series = [['sent', '发送', '#242426'], ['delivered', '交付', '#626367'], ['lost', '判失', '#ba3021']];
 
@@ -15,7 +15,7 @@ export function packetRows(run) {
     const merged = events.find(e => e.kind === 'REASSEMBLED');
     const end = run.atEnd && run.result.metrics.packets.find(row => row.traceId === p.traceId);
     return { ...p, current, terminal, split, drop, merged, path: end ? end.path : null,
-      traffic: run.events[p.seq - 1].data.traffic, echo: echoStatus(events, run.atEnd),
+      traffic: run.events[p.seq - 1].data.traffic, echo: echoStatus(events, run.atEnd), dns: dnsStatus(events, run.atEnd),
       latency: terminal?.kind === 'DELIVER' ? terminal.tMs - p.sentMs : null };
   });
 }
@@ -85,12 +85,12 @@ export async function packets(ui) {
         ${latencyChart(rows, run.state.tMs)}</div>` : html`<p class="muted">游标前尚未发出原报。</p>`}
       <p class="muted">${run.atEnd ? '路径来自本轮逐包统计。' : '仅列出已发生的记录，完整路径在终点显示。'}
         局部丢弃不代表原报判失。点击序号查看对应事件。</p>
-      ${rows.length ? table(['流 · 序号', '发送 ms', '当前状态', '终态 ms', '时延 ms', '分片', '重组', '首次局部丢弃 ms', '最终原因', '终点路径', '业务', '回显', 'RTT ms'],
+      ${rows.length ? table(['流 · 序号', '发送 ms', '当前状态', '终态 ms', '时延 ms', '分片', '重组', '首次局部丢弃 ms', '最终原因', '终点路径', '业务', '回显 / DNS', 'RTT ms'],
         rows.map(p => [
           jump(p.current, p.flowId + ' · ' + p.ordinal), jump(run.events[p.seq - 1], p.sentMs), statuses[p.status],
           jump(p.terminal, p.doneMs), p.latency, p.split ? jump(p.split, p.fragments + ' 片') : '—',
           jump(p.merged), jump(p.drop, p.drop?.tMs), p.reason, p.path?.join(' → '),
-          service(p.traffic), p.echo?.label, p.echo?.rttMs,
+          service(p.traffic), p.echo?.label ?? p.dns?.label, p.echo?.rttMs ?? p.dns?.rttMs,
         ])) : nothing}
       <h3>在途帧 · ${run.state.flights.size}</h3>
       <div class="tags">${[...run.state.flights.values()].map(e => jump(e,

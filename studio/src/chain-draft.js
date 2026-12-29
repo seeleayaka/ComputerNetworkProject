@@ -24,7 +24,8 @@ export function freezeChain(draft) {
   const steps = draft.steps.map(({ id, instance, protocol, role, callback, fields, expect }, i) => {
     const base = '/steps/' + i;
     const inputs = Object.fromEntries(Object.entries(fields).map(([name, f]) =>
-      [name, f.json ? read(f.text, base + '/case/inputs/' + name) : f.text]));
+      [name, name === 'answer_ip' && (!f.text.trim() || f.text.trim() === 'null') ? null :
+        f.json ? read(f.text, base + '/case/inputs/' + name) : f.text]));
     const step = { id, case: { protocol, role, callback, inputs } };
     if (instance !== undefined) step.instance = instance;
     if (expect.trim()) step.expect = read(expect, base + '/expect');

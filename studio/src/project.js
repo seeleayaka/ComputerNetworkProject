@@ -91,6 +91,7 @@ export function setFlow(p, index, key, value) {
   }
   if (key === 'traffic' && value === undefined) delete flow.traffic;
   else flow[key] = value;
+  if (key === 'traffic' && value?.kind === 'dns') flow.ipBytes = 46 + value.name.length;
 }
 
 function install(p, template) {

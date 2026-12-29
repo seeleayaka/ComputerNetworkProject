@@ -47,7 +47,7 @@ export function packetView(run) {
       lastHeader = e.data.headersOut[0];
       if (e.kind === 'SPLIT') split = e;
     }
-    if (['SEND', 'ECHO', 'FORWARD', 'SPLIT', 'DROP', 'WIRE_DROP', 'ICMP', 'REASSEMBLED', 'DELIVER', 'LOST'].includes(e.kind)) {
+    if (['SEND', 'ECHO', 'DNS', 'FORWARD', 'SPLIT', 'DROP', 'WIRE_DROP', 'ICMP', 'REASSEMBLED', 'DELIVER', 'LOST'].includes(e.kind)) {
       hops.push(e);
     }
   }

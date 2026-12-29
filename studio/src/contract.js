@@ -119,6 +119,9 @@ export function checkDraft(p) {
     }
   });
   p.flows.forEach(({ id, traffic, ipBytes }, i) => {
+    if (traffic?.kind === 'dns' && ipBytes !== 46 + traffic.name.length) {
+      throw new Issue(`${id} · DNS 查询的 IP 总长应为 ${46 + traffic.name.length} B`, `/flows/${i}/ipBytes`);
+    }
     if (traffic?.payload !== undefined && traffic.payload.length !== (ipBytes - 28) * 2) {
       throw new Issue(`${id} · UDP 载荷应为 ${ipBytes - 28} B（IP 总长 − 28），请调整载荷或清空后再改总长`,
         `/flows/${i}/traffic/payload`);

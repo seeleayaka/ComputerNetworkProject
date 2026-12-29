@@ -1,3 +1,5 @@
+import materials from '../build/materials.json' with { type: 'json' };
+
 // Device capabilities are independent of cabling. The medium determines
 // whether a configured role is actually invoked during this run.
 const pair = ['send', 'receive'];
@@ -7,6 +9,10 @@ export const capabilities = {
   switch: { ethernet: pair, bridge: ['forward'] },
   router: { ethernet: pair, ppp: pair, arp, ipv4: ['send', 'forward', 'receive'], icmp: pair, udp: pair, rip: pair },
 };
+for (const group of Object.values(capabilities)) {
+  if (materials.catalog.protocols.line) group.line = pair;
+}
+if (materials.catalog.protocols.dns) capabilities.host.dns = arp;
 
 export const slotRole = { bridge: 'forward', rip: 'receive' };
 export const supportsRole = (node, protocol, role) =>

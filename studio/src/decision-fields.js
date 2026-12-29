@@ -22,6 +22,7 @@ function octets(str, label) {
 
 function display(field, value) {
   if (value === undefined) return '未记录';
+  if (field === 'address' && value === null) return '无地址 (None)';
   if (value === null) return '无 (None)';
   if (value === '' && fieldInfo[field]?.view !== 'hex-dump') return '空字符串';
   if (typeof value === 'boolean') return value ? '是' : '否';

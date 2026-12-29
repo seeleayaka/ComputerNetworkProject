@@ -1,6 +1,6 @@
 import { html, nothing, icon, button, select, showDialog, confirmAction, toast, download, live } from './ui.js';
 import { checkLibrary, Issue, parseJSON } from './contract.js';
-import { catalog, specFor, roleTitle, selectedId, program, standard, exampleFor } from './library.js';
+import { catalog, specFor, roleTitle, selectedId, program, standard, exampleFor, useTemplate, templatesFor } from './library.js';
 import { experimentList, extractExperiment, readExperiment } from './transport.js';
 import { equalJSON } from './report.js';
 import { checkExperiment, views, listOutput, byteOutput, isReference } from './experiment.js';
@@ -246,12 +246,16 @@ async function referenceDialog(ui, step, key) {
 
 function stepInput(ui, step, key) {
   const f = step.fields[key], example = exampleFor(step.protocol, step.role, step.callback).inputs[key];
-  const edit = e => { f.text = e.target.value; update(ui); };
+  const edit = e => {
+    f.text = e.target.value;
+    if (key === 'answer_ip') f.json = /^\s*[{"]/.test(f.text);
+    update(ui);
+  };
   const expand = f.multi || ['payload', 'raw', 'original'].includes(key);
   const lines = Math.min(9, Math.max(2, f.text.split('\n').length));
   const name = namedField(key);
   return html`<div class="step-field"><div class="section-title">
-    <label for=${'arg-' + key}>${name}${f.json && expand ? ' · JSON' : ''}</label>
+    <label for=${'arg-' + key}>${name}${key === 'answer_ip' ? ' · 留空表示名称不存在' : ''}${f.json && expand ? ' · JSON' : ''}</label>
     <span class="row">
       ${ui.chain.selected ? html`<button class="text" aria-label=${'引用 ' + key}
         @click=${() => referenceDialog(ui, step, key)}>${icon('Link2', 14)}引用</button>` : nothing}
@@ -267,11 +271,13 @@ function editor(ui, step) {
   const { protocols: lib, selected, steps } = ui.chain;
   const id = selectedId(lib, step.protocol, step.role);
   const options = lib.programs.filter(v => v.protocol === step.protocol).map(v => [v.id, versionName(v) + ' · ' + v.id]);
+  options.push(['@template', '复制本角色模板到实验']);
   const change = value => {
     if (!value) return;
     try {
       const next = structuredClone(lib);
-      (next.roles[step.protocol] ??= {})[step.role] = value;
+      if (value === '@template') useTemplate({ protocols: next }, templatesFor(step.protocol), step.protocol, step.role);
+      else (next.roles[step.protocol] ??= {})[step.role] = value;
       ui.chain.protocols = checkLibrary(next);
       update(ui, true);
     } catch (e) { chainError(ui, e); }

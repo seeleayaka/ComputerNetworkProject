@@ -8,11 +8,11 @@ import { captureAt, trialLibrary, singleRole } from './capture.js';
 import { openChain, chainView, fromCapture } from './chain-view.js';
 import {
   catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
-  roleNames, roleEntries, roleTitle, specFor, exampleFor,
+  roleNames, roleEntries, roleTitle, specFor, exampleFor, templatesFor,
 } from './library.js';
 
 const glyphs = { arp: 'Search', bridge: 'Network', rip: 'Waypoints', ethernet: 'Cable',
-  ppp: 'Link2', ipv4: 'Layers3', icmp: 'Activity', udp: 'Send' };
+  ppp: 'Link2', ipv4: 'Layers3', icmp: 'Activity', udp: 'Send', line: 'Zap', dns: 'Server' };
 const standardFor = ui => ui.session.standard || standard;
 const blocked = ui => !!ui.session.active;
 const octets = ['original', 'payload', 'raw'];
@@ -29,7 +29,8 @@ export function labState(protocol = 'arp', role, callback, captured) {
 
 export function openDeviceTrial(ui, node, { protocol, role, v, effective }) {
   if (blocked(ui) || effective.id === null) return;
-  const version = v || program(standard, selectedId(standard, protocol, role));
+  const lib = templatesFor(protocol);
+  const version = v || program(lib, selectedId(lib, protocol, role));
   if (!version) return ui.error(new Issue('当前角色没有可用的试验版本'));
   const origin = !v ? '内置处理 · 另用标准模板试验' : v.slot ? '旧设备绑定 · 独立试验副本' : effective.origin + '选择';
   const device = { nodeId: node.id, origin, protocols: singleRole(protocol, role, version) };
@@ -162,7 +163,7 @@ function sourcePane(ui) {
   const lib = trialLibrary(ui), templates = standardFor(ui);
   const id = selectedId(lib, protocol, role);
   const active = program(lib, id);
-  const source = program(templates, selectedId(templates, protocol, role)) ? templates : standard;
+  const source = program(templates, selectedId(templates, protocol, role)) ? templates : templatesFor(protocol);
   const template = program(source, selectedId(source, protocol, role));
   const view = active || template;
   const entries = (ui.data.protocols?.programs || []).filter(v => v.protocol === protocol);
@@ -221,7 +222,8 @@ export function trialInput(lab) {
   const inputs = {};
   for (const key of specFor(lab).inputs) {
     try {
-      inputs[key] = typeof lab.inputs[key] === 'string' ? fields[key] : parseJSON(fields[key]);
+      inputs[key] = key === 'answer_ip' ? fields[key].trim() === 'null' || !fields[key].trim() ? null : fields[key].trim() :
+        typeof lab.inputs[key] === 'string' ? fields[key] : parseJSON(fields[key]);
     } catch (error) { throw new Issue(key + ' · ' + error.message); }
   }
   return { protocol, role, callback, inputs };
@@ -253,7 +255,7 @@ function inputField(ui, key) {
     if (lab.result) { lab.result = null; ui.draw(); }
   };
   return html`<label class="trial-input">
-    <span>${namedField(key)}${multi ? html`<small>${isHex ? '十六进制' : 'JSON'}</small>` : nothing}</span>
+    <span>${namedField(key)}${key === 'answer_ip' ? html`<small>留空表示名称不存在</small>` : nothing}${multi ? html`<small>${isHex ? '十六进制' : 'JSON'}</small>` : nothing}</span>
     ${multi ? html`<textarea spellcheck="false" aria-label=${key} .value=${live(lab.fields[key])}
       rows=${lab.fields[key].length > 100 ? 4 : 2} ?disabled=${blocked(ui)} @input=${update}></textarea>` :
       html`<input aria-label=${key} autocomplete="off" spellcheck="false" .value=${live(lab.fields[key])}

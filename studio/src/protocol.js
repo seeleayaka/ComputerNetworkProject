@@ -3,7 +3,7 @@ import { labels, summary, displayHex, checksum, statuses, dropCondition } from '
 import { endpoint } from './project.js';
 import { byte, frameFields, receipts } from './frames.js';
 import { captureTools, decisionDetail } from './instruments.js';
-import { echoStatus, phaseNames, service } from './traffic.js';
+import { echoStatus, phaseNames, service, dnsNames, dnsStatus } from './traffic.js';
 import { arpTimeline, icmpReport, routeChart, subnetBits, switchDiff, timeBar } from './measurements.js';
 
 const hex = n => n.toString(16).padStart(4, '0').toUpperCase();
@@ -111,6 +111,17 @@ export function details(ui, e) {
       ${kv('有效载荷', d.payloadBytes + ' B')}
       ${kv('区间', d.ranges.map(([a, b]) => `[${a}, ${b})`).join('、'))}
       <div class="row wrap">关联入帧 ${[...(d.relatedSeq ?? []), e.parentSeq].map(seq => seqButton(ui, seq))}</div>`;
+    case 'DNS': {
+      const history = ui.run.history(e.traceId), dns = dnsStatus(history, ui.run.atEnd);
+      return html`<h3>DNS · ${dnsNames[d.phase]}</h3>
+        ${kv('查询域名', d.name)}${kv('类型', 'A · IN')}${kv('事务 ID', d.txid)}
+        ${['reply','returned'].includes(d.phase) ? kv('应答地址', d.address ?? '名称不存在') : nothing}
+        ${kv('DNS 消息长度', d.raw.length / 2 + ' B')}
+        <pre class="hex">${displayHex(d.raw)}</pre>
+        <h4>截至当前游标</h4>${kv('查询交付', history.some(item => item.kind === 'DELIVER') ? '已交付' : '尚未交付')}
+        ${kv('客户端结果', dns?.text)}
+        <div class="row wrap">${dns?.events.map(item => seqButton(ui, item.seq, dnsNames[item.data.phase]))}</div>`;
+    }
     case 'ECHO': return html`${kv('回显阶段', phaseNames[d.phase] + ' · ' + d.phase)}
       ${kv('标识 / 序号', d.identifier + ' / ' + d.sequence)}${kv('有效载荷', d.payloadBytes + ' B')}`;
     case 'ICMP': return icmpReport(ui, e);

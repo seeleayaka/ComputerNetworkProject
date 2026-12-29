@@ -20,7 +20,7 @@ export function reviewContent(p, previous) {
     <div class="review-grid">${roles.map(({ protocol, role, id }) =>
       html`<span>${roleTitle(protocol, role)} → <code>${id ?? '关闭'}</code></span>`)}
       ${!roles.length ? '未启用全局版本' : nothing}</div>
-    ${!Object.hasOwn(p.protocols.roles.arp || {}, 'responder') ? html`<small>ARP 应答端使用标准处理</small>` : nothing}` : nothing}
+    ${!Object.hasOwn(p.protocols.roles.arp || {}, 'responder') ? html`<small>未覆盖的 ARP 应答端使用标准处理</small>` : nothing}` : nothing}
   ${local.length ? html`<h3>本机选择 · 优先于全局</h3>
     <div class="review-grid">${local.map(r => html`<span>${r.node} · ${roleTitle(r.protocol, r.role)} →
       <code>${r.id ?? '已关闭'}</code></span>`)}</div>` : nothing}

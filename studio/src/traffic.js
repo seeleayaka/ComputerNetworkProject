@@ -7,6 +7,7 @@ export const phaseNames = {
 
 export function service(traffic) {
   if (!traffic) return '默认 UDP';
+  if (traffic.kind === 'dns') return 'DNS A · ' + traffic.name;
   return traffic.kind === 'udp' ? `UDP ${traffic.srcPort} → ${traffic.dstPort}` : 'ICMP Echo';
 }
 
@@ -23,11 +24,25 @@ export function echoStatus(history, complete = false) {
   return { phase, label, events, rttMs, text: label + ' · RTT ' + (rttMs === null ? '—' : rttMs + ' ms') };
 }
 
+export const dnsNames = { query: '发起查询', received: '服务端收到查询', reply: '发出应答',
+  returned: '客户端收到应答', ignored: '服务端忽略', pending: '尚未查询', lost: '查询判失' };
+
+export function dnsStatus(history, complete = false) {
+  const sent = history.find(e => e.kind === 'SEND');
+  if (sent?.data.traffic?.kind !== 'dns') return null;
+  const events = history.filter(e => e.kind === 'DNS'), last = events.at(-1);
+  const phase = history.some(e => e.kind === 'LOST') ? 'lost' : last?.data.phase ?? 'pending';
+  const rttMs = phase === 'returned' ? last.tMs - sent.tMs : null;
+  const label = phase === 'returned' ? last.data.address ?? '名称不存在' :
+    complete && phase === 'reply' ? '未收到应答' : dnsNames[phase];
+  return { phase, label, events, rttMs, text: label + ' · RTT ' + (rttMs === null ? '—' : rttMs + ' ms') };
+}
+
 export function direction(h, send) {
   const echo = send.traffic?.kind === 'echo';
   if (!h || h.ident !== send.packetId || h.protocol !== (echo ? 1 : 17)) return null;
   if (h.src === send.src && h.dst === send.dst) return 'request';
-  if (echo && h.src === send.dst && h.dst === send.src) return 'reply';
+  if ((echo || send.traffic?.kind === 'dns') && h.src === send.dst && h.dst === send.src) return 'reply';
   return null;
 }
 

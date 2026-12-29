@@ -4,7 +4,7 @@ import { checkDraft, checkLibrary, envelope } from '../../studio/src/contract.js
 import { Draft, presets, problems, addNodes, remove, bound, localBound } from '../../studio/src/project.js';
 import {
   samples, standard, catalog, cases, direct, programmable, roleEntries, globalId, effectiveId, choose, program,
-  useTemplate, addVersion, checkTrial, isResult, exampleFor, sameRoles, specFor,
+  templatesFor, useTemplate, addVersion, checkTrial, isResult, exampleFor, sameRoles, specFor,
 } from '../../studio/src/library.js';
 import { Replay } from '../../studio/src/replay.js';
 import { splitMoment, switchInput } from '../../studio/src/trace.js';
@@ -16,13 +16,15 @@ const arp = samples.arp.project.protocols;
 
 test('协议目录、角色和试运行算例一一对应，支持无设备工程', () => {
   const all = Object.values(catalog.protocols).flatMap(p => Object.values(p)).flat();
-  assert.equal(Object.keys(catalog.protocols).length, 8);
+  const extra = !!catalog.protocols.line;
+  assert.equal(Object.keys(catalog.protocols).length, extra ? 10 : 8);
+  assert.equal(Object.values(catalog.protocols).flatMap(p => Object.keys(p)).length, extra ? 20 : 16);
   assert.equal(roleEntries(standard.roles).length, 16);
-  assert.equal(all.length, 17);
+  assert.equal(all.length, extra ? 22 : 17);
   assert.equal(new Set(cases.map(c => specFor(c.case))).size, all.length);
   for (const { case: input, result } of cases) {
     const spec = specFor(input);
-    const id = checkTrial(standard, input);
+    const id = checkTrial(templatesFor(input.protocol), input);
     assert.deepEqual(Object.keys(input.inputs).sort(), [...spec.inputs].sort());
     assert.equal(isResult(input, { ...input, result, programId: id }, id), true);
   }

@@ -152,7 +152,8 @@ export class Session {
   supports(protocol, role) {
     if (!this.trials) return false;
     return this.directory.coreRoles.includes(protocol + '.' + role) ||
-      (this.build === 'protocols-v1' && selectedId(this.standard, protocol, role) !== undefined);
+      (this.build === 'protocols-v1' && (selectedId(this.standard, protocol, role) !== undefined ||
+        ['line', 'dns'].includes(protocol) && !!this.directory.protocols[protocol]?.[role]));
   }
 
   disconnect(message) {
