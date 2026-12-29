@@ -184,6 +184,25 @@ def _reject_tampering(name, envelope):
                     and e["nodeId"] == "B" and e["data"]["protocol"] == "udp")
         gate["data"]["role"] = "send"
         require_rejection(changed, "关闭方向")
+        changed["payload"]["events"][gate["seq"]]["parentSeq"] = gate["parentSeq"]
+        require_rejection(changed, "丢弃绕开停用事件")
+    if name == "udp-versions":
+        broken = deepcopy(envelope)
+        row = next(e for e in broken["payload"]["events"] if e["kind"] == "PROTOCOL"
+                   and e["data"]["protocol"] == "udp" and e["data"]["role"] == "receive")
+        row["data"].update(action="drop", outputs=dict(src_port=None, dst_port=None, payload=None))
+        require_rejection(broken, "拒收后仍由同一次调用交付")
+    if name in ("line-native", "five-layers"):
+        broken = deepcopy(envelope)
+        row = next(e for e in broken["payload"]["events"] if e["kind"] == "PROTOCOL"
+                   and e["data"]["protocol"] == "udp" and e["data"]["role"] == "send"
+                   and e["traceId"] == "packet-1")
+        sender = row["nodeId"]
+        row["nodeId"] = "B" if name == "line-native" else "H2"
+        require_rejection(broken, "对端代发")
+        row["nodeId"] = sender
+        row["data"].update(action="drop", outputs=dict(raw=None))
+        require_rejection(broken, "拒发后仍继续封装")
     if name != "line-native":
         return
     for label, change in [
