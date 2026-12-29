@@ -6,9 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import { root, withBrowser, buildNetwork, buildLan, example } from './helpers.mjs';
 
-const isolated = process.argv.includes('--running') ? null : Number(process.env.STUDIO_TEST_PORT || 0);
-if (isolated !== null && isolated !== 0) assert.ok(Number.isInteger(isolated) && isolated >= 49152 && isolated <= 65535);
+const existing = process.argv.includes('--running');
 const native = process.argv.includes('--native-port');
+const isolated = existing && !native ? null : Number(process.env.STUDIO_TEST_PORT || 0);
+if (isolated !== null && isolated !== 0) assert.ok(Number.isInteger(isolated) && isolated >= 49152 && isolated <= 65535);
 if (native) assert.ok(isolated, '请设置独立的 STUDIO_TEST_PORT');
 const url = 'http://127.0.0.1:' + (native ? isolated : 8792) + '/';
 const project = resolve(process.env.STUDIO_LAB_ROOT || root);
@@ -441,7 +442,6 @@ async function suite(ctx) {
   console.log('三主机与泛洪、掩码、TTL、选路回退、MTU、DF、缺片、RIP 拒收与恢复均通过');
 }
 
-const existing = process.argv.includes('--running');
 if (existing) {
   await withBrowser(url, suite);
 } else {
