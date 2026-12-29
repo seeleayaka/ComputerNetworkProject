@@ -5,6 +5,13 @@ import { studyRequest } from './transport.js';
 export const operators = { '>=': '≥', '==': '=', '<=': '≤', '>': '>', '<': '<', '!=': '≠', observe: '仅观察' };
 export const outcomes = { pass: '通过', fail: '未通过', missing: '无样本', observed: '已观察' };
 
+export function challengeVerdict(check, rows) {
+  const expected = check.study.sweep?.values.length ?? 1;
+  if (check.eligible !== true) return '超出修复范围';
+  if (rows.length !== expected) return '核对未完成';
+  return check.repaired === true && rows.every(row => row.status === 'pass') ? '已修复' : '尚未修复';
+}
+
 function values(text, label) {
   const items = text.trim().split(/[,，、\s]+/);
   if (items.some(item => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(item) || !Number.isFinite(+item))) {

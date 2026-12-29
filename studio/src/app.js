@@ -356,6 +356,7 @@ class Studio {
   changed() {
     if (this.lastKey !== this.draft.key) {
       this.pause();
+      if (this.challenge) this.challenge.report = null;
       this.plan = null;
       this.wire = null;
       this.pointer = null;

@@ -1,6 +1,7 @@
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { experiments } from './contrast-view.js';
+import { challengePanel } from './study-view.js';
 
 const tools = [['devices', 'Network', '设备'], ['flows', 'Send', '发包'], ['clock', 'Clock3', '时序']];
 function open(ui, tab) {
@@ -191,6 +192,7 @@ export function setupPanel(ui, brand, commands) {
   return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="工程与设备">
     ${brand}
     <div class="scroll">
+      ${ui.challenge ? challengePanel(ui) : nothing}
       ${ui.old ? html`<section><p class="explain">正在查看上一轮的工程快照。</p>
         <button class="full" @click=${() => ui.showDraft()}>继续编辑当前工程</button></section>` :
         ui.left === 'devices' ? devices(ui) : ui.left === 'flows' ? flows(ui) : clock(ui)}

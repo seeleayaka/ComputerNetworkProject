@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { presets, keyOf } from '../../studio/src/project.js';
-import { StudyBatch, editStudy, makeStudy, checkRows } from '../../studio/src/study.js';
+import { StudyBatch, editStudy, makeStudy, checkRows, challengeVerdict } from '../../studio/src/study.js';
 import { series, studyMarkdown, studySvg } from '../../studio/src/study-report.js';
 
 const project = structuredClone(presets.direct);
@@ -52,6 +52,18 @@ test('实验方案 · 全批预检拒绝改错对象、额外源码改动和缺�
   bools[0].project.flows[0].traffic.reply = false;
   assert.deepEqual(checkRows(p, { sweep }, bools), bools);
   assert.equal(p.flows[0].traffic.reply, true);
+});
+
+test('故障排查 · 仅允许范围内、改对且全部组实测通过才能标记修复', () => {
+  const check = { eligible: true, repaired: true, study };
+  const pass = { status: 'pass' };
+  assert.equal(challengeVerdict(check, [pass, pass]), '已修复');
+  assert.equal(challengeVerdict({ ...check, eligible: false }, [pass, pass]), '超出修复范围');
+  assert.equal(challengeVerdict({ ...check, repaired: false }, [pass, pass]), '尚未修复');
+  assert.equal(challengeVerdict(check, [pass]), '核对未完成');
+  for (const status of ['fail', 'missing', 'observed']) {
+    assert.equal(challengeVerdict(check, [pass, { status }]), '尚未修复');
+  }
 });
 
 // Transport-level tests only. Real data is checked separately by study-live.mjs.

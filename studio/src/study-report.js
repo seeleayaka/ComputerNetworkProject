@@ -50,6 +50,7 @@ export function studyMarkdown(report) {
   const values = study.sweep?.values ?? [null];
   const lines = [
     '# ' + md(study.name), '',
+    ...(report.challenge ? ['故障排查 · ' + md(report.challenge) + ' · **' + report.verdict + '**', ''] : []),
     'NetLab · ' + source + ' · ' + topology + ' · 完成 ' + rows.length + ' / ' + values.length + ' 组', '',
     variable ? '单变量为 ' + md(variableTitle(variable)) + '（' + md(variable.id) + '），草稿原值为 ' +
       variable.current + '。各组使用同一份工程，仅改变该变量。' : '在当前工程的完整回放上判定。', '',

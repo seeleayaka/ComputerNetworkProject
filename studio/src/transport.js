@@ -45,6 +45,16 @@ export async function studyExamples(id) {
   return parseJSON(await response.text());
 }
 
+export async function challengeRequest(id, project, signal) {
+  if (id !== undefined && !/^[a-z][a-z0-9_-]*$/i.test(id)) throw new Issue('挑战编号无效');
+  const path = '/api/v1/challenges' + (id ? '/' + id : '');
+  const response = project ? await request(path + '/check', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+    body: JSON.stringify({ project }),
+  }) : await request(path);
+  return parseJSON(await response.text(), limits.maxInputBytes + 65536);
+}
+
 export async function scenarioList() {
   const data = await (await request('/api/v1/scenarios')).json();
   if (data.v !== 1 || !Array.isArray(data.scenarios)) throw new Issue('场景列表版本不兼容');

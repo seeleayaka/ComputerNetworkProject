@@ -1,7 +1,7 @@
 import { html, nothing, icon, button, select, table, showDialog, download, live } from './ui.js';
 import { Issue, parseJSON, limits } from './contract.js';
-import { studyRequest, studyExamples } from './transport.js';
-import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows } from './study.js';
+import { studyRequest, studyExamples, challengeRequest } from './transport.js';
+import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows, challengeVerdict } from './study.js';
 import { unit, metricTitle, observed, target, series, studyMarkdown, studySvg } from './study-report.js';
 
 const describe = error => [error.message, error.path].filter(Boolean).join(' · ');
@@ -43,39 +43,89 @@ function ruleEditor(ctx, rule, i) {
   </div>`;
 }
 
+export function challengePanel(ui) {
+  const c = ui.challenge;
+  const busy = !!ui.session.active;
+  const reveal = () => {
+    c.revealed = c.revealed === c.hints.length ? 0 : c.revealed + 1;
+    ui.draw();
+  };
+  const inspect = report => { ui.pause(); new StudyDialog(ui, c, report).open(); };
+  return html`<section class="challenge" aria-label="故障排查">
+    <div class="section-title"><h3>故障排查 · ${c.level}</h3>
+      <button class="text" ?disabled=${busy} @click=${() => { ui.challenge = null; ui.draw(); }}>退出挑战</button>
+    </div>
+    <strong>${c.name}</strong>
+    <p>${c.summary}</p>
+    ${c.hints.slice(0, c.revealed).map((hint, i) => html`<p><b>${i === 2 ? '参考答案' : '提示 ' + (i + 1)}</b> ${hint}</p>`)}
+    <div class="row wrap">
+      <button class="primary" ?disabled=${busy || ui.old} @click=${() => inspect()}>检查修复</button>
+      <button class="text" @click=${reveal}>${['提示 1', '提示 2', '查看参考修复', '收起提示'][c.revealed]}</button>
+    </div>
+    ${c.report ? html`<button class="text" ?disabled=${busy} @click=${() => inspect(c.report)}>
+      ${icon('History', 14)}查看核对记录 · ${c.report.verdict}</button>` : nothing}
+  </section>`;
+}
+
+function fixedRules({ challenge, checked, catalog }) {
+  const { study, eligible, note } = checked;
+  const variable = catalog.variables.find(v => v.id === study.sweep?.variable);
+  return html`<h3>${challenge.name}</h3>
+    <p>${challenge.summary}</p><p class="muted">${note}</p>
+    ${eligible ? html`<h3>${icon('Lock')}固定判据 · ${study.name}</h3>
+      <p>${variable ? variable.label + unit(variable.unit) + ' · ' + study.sweep.values.join(' / ') : '当前工程 · 单轮判定'}</p>
+      ${table(['指标及范围', '期望'], study.rules.map(rule => [
+        metricTitle(rule, catalog.metrics.find(m => m.id === rule.metric)),
+        target({ ...rule, expected: Array.isArray(rule.expected) ? rule.expected.join(' / ') : rule.expected }),
+      ]))}
+      <p class="muted">全部组通过且修复位置与配置符合要求，才会标记为已修复。普通实验结果不计入挑战。</p>` :
+      html`<strong>超出修复范围，请撤销无关改动后再检查。</strong>`}
+  `;
+}
+
 class StudyDialog {
   examples = [];
   message = '';
   error = '';
   busy = false;
 
-  constructor(ui) {
+  constructor(ui, challenge = null, report = null) {
     this.ui = ui;
+    this.challenge = challenge;
+    this.report = report;
+    this.showResults = !!report;
     this.key = ui.draft.key;
     this.documentId = ui.documentId;
   }
 
   async open() {
     const controller = this.controller = new AbortController();
-    const dialog = showDialog('实验方案', (done, refresh) => {
+    const dialog = showDialog(this.challenge ? '检查修复' : '实验方案', (done, refresh) => {
       this.done = done;
       this.refresh = refresh;
       return html`<div class="row wrap study-context"><b>${this.ui.name}</b>
         <small>${this.ui.draft.data.nodes.length} 台设备 · ${this.ui.draft.data.flows.length} 条通信流 · 使用当前草稿，保留原工程</small>
-      </div>${this.showResults ? results(this) : this.form ? edit(this) : nothing}`;
+      </div>${this.showResults ? results(this) : this.checked ? fixedRules(this) : this.form ? edit(this) : nothing}`;
     }, () => this.footer(), 'study-dialog', done => {
       if (this.ui.studyBatch) this.stop();
       else done();
     });
-    if (!this.catalog) {
+    if (!this.catalog && !this.showResults) {
       void this.prepare(async signal => {
-        const catalog = await studyRequest('catalog', { project: this.ui.draft.data }, signal);
+        const project = this.ui.draft.data;
+        const [catalog, checked] = await Promise.all([
+          studyRequest('catalog', { project }, signal),
+          this.challenge && challengeRequest(this.challenge.id, project, AbortSignal.any([signal, AbortSignal.timeout(30000)])),
+        ]);
         signal.throwIfAborted();
-        this.form = { name: '我的实验', variable: '', values: '', rules: [initialRule(catalog)] };
+        if (this.challenge) {
+          this.checked = checked;
+          if (checked.eligible === true) this.form = editStudy(checked.study);
+        } else this.form = { name: '我的实验', variable: '', values: '', rules: [initialRule(catalog)] };
         this.catalog = catalog;
       }, '正在读取可用指标和变量…');
     }
-    if (!this.examples.length) {
+    if (!this.challenge && !this.examples.length) {
       studyExamples().then(list => {
         if (controller.signal.aborted || !Array.isArray(list)) return;
         this.examples = list;
@@ -143,7 +193,11 @@ class StudyDialog {
     if (this.busy || ui.session.active) return;
     let study;
     try {
-      study = makeStudy(form, catalog);
+      if (this.documentId !== ui.documentId || this.key !== ui.draft.key) throw new Issue('请重新检查当前工程');
+      if (this.challenge && (this.challenge !== ui.challenge || this.checked?.eligible !== true || existing)) {
+        throw new Issue('请重新进入挑战');
+      }
+      study = this.challenge ? this.checked.study : makeStudy(form, catalog);
     } catch (error) {
       this.error = describe(error);
       this.refresh();
@@ -176,6 +230,11 @@ class StudyDialog {
     } finally {
       ui.studyBatch = null;
       this.busy = false;
+      if (this.challenge && this.challenge === ui.challenge && this.documentId === ui.documentId && this.key === ui.draft.key) {
+        report.verdict = challengeVerdict(this.checked, report.rows);
+        report.challenge = this.challenge.name;
+        this.challenge.report = report;
+      }
       this.refresh();
       ui.draw();
     }
@@ -184,18 +243,19 @@ class StudyDialog {
   footer() {
     const { ui, form, busy } = this;
     const ready = ui.online && ui.session.build !== 'd1-synthetic';
-    const canEvaluate = !form?.variable && ui.run && !ui.stale && ui.run.result.build !== 'd1-synthetic';
+    const canEvaluate = !this.challenge && !form?.variable && ui.run && !ui.stale && ui.run.result.build !== 'd1-synthetic';
     const trust = async () => {
       this.done();
       await ui.trust();
-      openStudy(ui);
+      if (!this.challenge) openStudy(ui);
+      else if (ui.challenge === this.challenge) new StudyDialog(ui, this.challenge).open();
     };
     const toggle = () => {
       this.showResults = !this.showResults;
       this.message = this.error = '';
       this.refresh();
     };
-    const status = this.error || this.message || (!ready ? '请连接本机仿真服务' :
+    const status = this.error || this.message || this.report?.verdict || (!ready ? '请连接本机仿真服务' :
       ui.old ? '正在查看冻结工程，返回草稿后可运行' : ui.errors[0]?.message ||
       (!ui.draft.trusted ? '重新运行前请先审阅源码' : '导入和检查方案不会运行工程'));
     return html`<span class="study-status" role=${this.error ? 'alert' : 'status'}>${status}</span>
@@ -208,14 +268,14 @@ class StudyDialog {
             <button @click=${() => download(this.report.study.name + '.svg', studySvg(this.report), 'image/svg+xml')}>
               ${icon('Download')}导出黑白图</button>` : nothing}
         ` : nothing}
-        ${this.report ? html`<button ?disabled=${busy} @click=${toggle}>
+        ${this.report && !this.challenge ? html`<button ?disabled=${busy} @click=${toggle}>
           ${this.showResults ? '编辑方案' : '查看上次结果'}</button>` : nothing}
         ${!form || this.showResults ? html`<button class="primary" @click=${() => this.done()}>关闭</button>` : html`
           ${canEvaluate ? html`<button ?disabled=${busy || !ready} @click=${() => this.execute(ui.run)}>判定当前回放</button>` : nothing}
           ${!ui.draft.trusted ? html`<button class="primary" ?disabled=${busy || ui.old} @click=${trust}>
             ${icon('ShieldQuestion')}审阅源码</button>` : html`
             <button class="primary" ?disabled=${busy || !ready || !!ui.errors.length || ui.old}
-              @click=${() => this.execute()}>${icon('Play', 14)}${form.variable ? '开始对照' : '运行并判定'}</button>`}
+              @click=${() => this.execute()}>${icon('Play', 14)}${this.challenge ? '运行并核对' : form.variable ? '开始对照' : '运行并判定'}</button>`}
         `}
       `}`;
   }
@@ -312,6 +372,7 @@ function results(ctx) {
     ${r.note ? html`<small>${r.note}</small>` : nothing}
   </div>`;
   return html`<div class="study-results">
+    ${ctx.report.verdict ? html`<h3 class="study-verdict">${ctx.report.verdict} · ${ctx.report.challenge}</h3>` : nothing}
     <div class="row wrap"><h3>${study.name}</h3><span>${rows.length} / ${study.sweep?.values.length ?? 1} 组</span>
       <small>整轮实测 · 点击事件编号定位，返回草稿后可继续编辑</small>
     </div>

@@ -107,3 +107,72 @@ export async function studySuite(ctx, { run, starts, until }) {
   assert.match(await save('导出 Markdown'), /未完成[\s\S]*未运行/);
   console.log('实验方案 · 单轮只读判定、方案导入零执行、TTL 三组实测与无样本、定位同轮事件、恢复草稿通过');
 }
+
+export async function challengeSuite(ctx, { starts, until }) {
+  const { page, btn, click, label, fill, save, resize, shot } = ctx;
+  const open = async id => {
+    const count = starts();
+    await click('全部场景');
+    await page.locator('[data-challenge="' + id + '"]').click();
+    await btn('替换草稿').or(btn('信任并导入')).waitFor();
+    if (await btn('替换草稿').isVisible()) await click('替换草稿');
+    await click('信任并导入');
+    await btn('检查修复').waitFor();
+    assert.equal(starts(), count);
+  };
+  const close = () => page.locator('#modal header button').click();
+  const check = async (count, verdict) => {
+    const before = starts();
+    await click('检查修复');
+    await btn('运行并核对').waitFor();
+    assert.equal(starts(), before);
+    assert.equal(await btn('编辑方案').count(), 0);
+    assert.equal(await btn('添加规则').count(), 0);
+    await click('运行并核对');
+    await until(async () => await page.locator('.study-verdict').isVisible() ||
+      await page.locator('.study-status[role=alert]').isVisible(), 120000);
+    assert.equal(starts(), before + count, await page.locator('.study-status').innerText());
+    assert.ok((await page.locator('.study-verdict').innerText()).startsWith(verdict));
+    assert.ok((await save('导出 Markdown')).includes('**' + verdict + '**'));
+    await close();
+  };
+  await open('dns-reply');
+  await check(1, '尚未修复');
+  assert.doesNotMatch(await page.locator('.challenge').innerText(), /参考答案/);
+  for (const name of ['提示 1', '提示 2', '查看参考修复']) await click(name);
+  assert.match(await page.locator('.challenge').innerText(), /参考答案/);
+  await click('收起提示');
+  await resize(390, 844);
+  await resize(1280, 800);
+  await click('发包');
+  const first = page.locator('.config[data-flow="0"]');
+  const set = async (name, value) => {
+    const el = first.getByLabel(name, { exact: true });
+    await el.fill(String(value));
+    await el.press('Tab');
+  };
+  await set('应答 IPv4', '192.0.2.7');
+  assert.equal(await page.locator('.challenge').getByText(/查看核对记录/).count(), 0);
+  await set('TTL', 73);
+  await click('检查修复');
+  await page.getByText(/超出修复范围，请撤销/).waitFor();
+  assert.equal(await btn('运行并核对').count(), 0);
+  await close();
+  await click('撤销 (Ctrl+Z)');
+  await check(1, '已修复');
+  await click('设备');
+  await open('subnet-mask');
+  await click('主机 PC-A');
+  await fill('前缀长度', 24);
+  await check(3, '已修复');
+  await open('second-mtu');
+  await click('路由器 R3');
+  await click('ppp2');
+  assert.equal(await label('出口 MTU').inputValue(), '900');
+  await fill('出口 MTU', 1500);
+  await check(5, '已修复');
+  await shot('study-challenge');
+  await click('退出挑战');
+  assert.equal(await btn('检查修复').count(), 0);
+  console.log('故障排查 · DNS 未修复与越界、三级提示、修复 DNS / 子网掩码 / 下游 MTU、退出挑战通过');
+}

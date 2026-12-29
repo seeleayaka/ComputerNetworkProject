@@ -94,6 +94,10 @@ async function suite(ctx) {
     const { studySuite } = await import('./study-live.mjs');
     return studySuite(ctx, { run, starts, until });
   }
+  if (process.argv.includes('--challenges')) {
+    const { challengeSuite } = await import('./study-live.mjs');
+    return challengeSuite(ctx, { starts, until });
+  }
   if (process.argv.includes('--chain')) {
     const { chainSuite } = await import('./chain-live.mjs');
     return chainSuite(ctx, { run, seek, until });

@@ -1,4 +1,13 @@
 dialog.study-dialog { width: min(960px, 96vw); }
+.challenge-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); }
+.challenge-list button { text-align: left; white-space: normal; display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 10px; }
+.challenge-list :is(small, strong) { grid-column: 1; }
+.challenge-list .icon { grid-area: 1 / 2 / 3 / 3; }
+.challenge { color: var(--ink); font-size: .8125rem; }
+.challenge p { margin: 7px 0; line-height: 1.6; font-size: .75rem; color: var(--muted); }
+.challenge .row { gap: 3px; }
+.study-verdict { margin-bottom: 10px; background: var(--soft); padding: 10px; }
+.study-dialog th, .study-dialog td { white-space: normal; overflow-wrap: anywhere; }
 .study-dialog fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
 .study-context { margin-bottom: 16px; font-size: .8rem; }
 .study-context b, .study-status, .study-dialog small { overflow-wrap: anywhere; }
