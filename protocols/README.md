@@ -1,5 +1,7 @@
 # C · 设备协议与实验交接
 
+最新复测使用 A 0e18c89 与 C f26c39c。下文 D1 至 D7 按时间保留旧基线。优先阅读 [A 组复核及复现](REVIEW-A.md) 和 [双版本记录与答辩](../scenarios/DELIVERY.md)。当前用例的报告字段要求 A 至少包含 0e18c89。
+
 2026-12-29，lab/protocols，基线 a7b5027，接口 v1，Python 3.12。提交号见 git log --oneline -- protocols scenarios tests/protocols。集成前请 A 复核。
 
 ## D1 · P0-07、01、08
