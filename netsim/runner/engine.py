@@ -97,6 +97,11 @@ class _Engine:
             )
 
     def _wire(self, kind, endpoint, data, trace):
+        # Enqueue during preheat, TX after zero. Keep the original samples
+        # without fabricating a visible encode call or changing its timestamp.
+        if (kind == "TX" and 0 <= self.clock.now_ms < data["queuedMs"]
+                and trace.levels is not None and trace.parent is None):
+            data["preheatLevels"] = trace.levels.hex()
         if kind != "TX" and trace.key in self.replay.packets:
             self._copies -= 1
         if kind == "WIRE_DROP" and data["reason"] == "injected":

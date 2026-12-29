@@ -159,6 +159,7 @@ class Transmission(Frame):
     delayMs: int = Field(ge=0, le=1000)
     arrivalMs: NonNegativeInt
     frameHex: Hex
+    preheatLevels: Hex | None = None
 
 
 class WireDrop(Frame):

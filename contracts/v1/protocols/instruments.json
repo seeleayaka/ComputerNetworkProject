@@ -21,7 +21,7 @@
     "PROTOCOL": {"label": "协议输入输出", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs", "inputs", "builtin"]},
     "PROTOCOL_OFF": {"label": "本机角色已关闭", "view": "indicator", "fields": ["protocol", "role"]},
     "LINK": {"label": "链路通断", "view": "indicator", "fields": ["linkId", "up", "epoch"]},
-    "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "epoch"]},
+    "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "preheatLevels", "epoch"]},
     "RX": {"label": "对端收到帧", "view": "port-lights", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "epoch"]},
     "WIRE_DROP": {"label": "线上丢帧", "view": "loss-marker", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "reason", "epoch"]},
     "SEND": {"label": "业务原报", "view": "packet-list", "fields": ["flowId", "ordinal", "packetId", "src", "dst", "ipBytes", "ttl", "df", "traffic"]},

@@ -57,17 +57,28 @@ def check_line_frame(event, result, active, path):
     roles = active.get("line", {})
     if event.kind == "TX":
         source = _parent(event, events)
-        if not _line(source, "send"):
-            if "send" in roles or result.captureBuiltins:
-                raise WireError(path, "线上发送缺少物理层编码")
-            return
-        if (source.kind != "PROTOCOL" or source.data.action != "send"
-                or _actor(source) != _actor(event)):
-            raise WireError(path, "编码未成功或对应发送端不符")
-        levels = source.data.outputs["raw"]
         frame = event.data.frameHex.lower()
-        if (not isinstance(levels, str) or len(levels) not in (len(frame), len(frame) * 2)
-                or source.data.inputs and source.data.inputs["payload"] != frame):
+        ready = event.tMs - event.data.queuedMs
+        required = "send" in roles or result.captureBuiltins
+        if "send" in roles and roles["send"] is None:
+            raise WireError(path, "物理层发送已关闭")
+        if ready < 0 and source is None and required:
+            levels = event.data.preheatLevels
+            if "send" not in roles and levels != frame:
+                raise WireError(path, "预热期间的不归零码与原帧不符")
+        elif "preheatLevels" in event.data.model_fields_set:
+            raise WireError(path, "仅预热期间编码并跨零时刻排队的帧可含独立样值")
+        elif _line(source, "send"):
+            if (source.kind != "PROTOCOL" or source.data.action != "send"
+                    or _actor(source) != _actor(event) or source.tMs != ready
+                    or source.data.inputs and source.data.inputs["payload"] != frame):
+                raise WireError(path, "物理层编码与端口、入队时间或原帧不符")
+            levels = source.data.outputs["raw"]
+        elif required:
+            raise WireError(path, "线上发送缺少物理层编码")
+        else:
+            return
+        if not isinstance(levels, str) or len(levels) not in (len(frame), len(frame) * 2):
             raise WireError(path, "物理层编码输入或样值数与帧不符")
         try:
             if bytes.fromhex(levels).hex() != levels:
@@ -78,7 +89,7 @@ def check_line_frame(event, result, active, path):
         tx = _parent(event, events)
         source = _parent(tx, events)
         frame = tx.data.frameHex.lower()
-        levels = source.data.outputs["raw"] if _line(source, "send") else frame
+        levels = source.data.outputs["raw"] if _line(source, "send") else tx.data.preheatLevels or frame
         target = _following(event, events)
         if "receive" in roles or result.captureBuiltins:
             if not _line(target, "receive") or not _match(target, event):

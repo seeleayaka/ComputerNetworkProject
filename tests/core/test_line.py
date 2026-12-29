@@ -111,3 +111,40 @@ def test_drop_and_invalid_packed_length_and_tampered_replay():
         run(p)
     assert caught.value.payload["code"] == "BAD_DECISION"
     assert caught.value.payload["nodeId"] == "H1"
+
+
+@pytest.mark.parametrize("programmed", [False, True])
+@pytest.mark.parametrize("recorded", [False, True])
+def test_queued_before_zero_sent_after_zero(programmed, recorded):
+    p = project()
+    p["settings"].update(warmupMs=100, captureInputs=recorded, captureBuiltins=recorded)
+    p["links"][0]["rateKbps"] = 2
+    if not programmed:
+        del p["protocols"]
+    msg = run(p)
+    events = msg["payload"]["events"]
+    tx, = [e for e in events if e["kind"] == "TX"]
+    assert tx["parentSeq"] is None and tx["tMs"] == 156 and tx["data"]["queuedMs"] == 256
+    assert tx["data"]["frameHex"] == "5a" * 64
+    if programmed or recorded:
+        levels = tx["data"]["preheatLevels"]
+        assert levels == ("6699" if programmed else "5a") * 64
+        if recorded:
+            assert events[-1]["data"]["inputs"]["raw"] == levels
+            tx["data"]["preheatLevels"] = "00" + levels[2:]
+            with pytest.raises(WireError):
+                validate_message(msg)
+        del tx["data"]["preheatLevels"]
+    else:
+        assert "preheatLevels" not in tx["data"]
+        tx["data"]["preheatLevels"] = tx["data"]["frameHex"]
+    with pytest.raises(WireError):
+        validate_message(msg)
+
+
+def test_visible_encoder_cannot_be_replaced_with_a_preheat_sample():
+    msg = run(project())
+    tx = next(e for e in msg["payload"]["events"] if e["kind"] == "TX")
+    tx["data"]["preheatLevels"] = "9966" * 64
+    with pytest.raises(WireError):
+        validate_message(msg)
