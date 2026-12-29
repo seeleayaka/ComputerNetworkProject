@@ -34,6 +34,14 @@ $plan.packets | Select-Object -First 2
 
 **B 接入**。同源页面将工程本身用 UTF-8 JSON 发送到 `POST /api/v1/plan`。该接口不要求用户先信任 Python 源码，不改草稿，不占用计算名额。返回结构和错误指针见[本机服务约定](wire.md#2-本机服务与消息)。此接口为可选增量，现有 v1 WebSocket 流程和 schema 不变。
 
+**场景交接**。C 将供全组共享的 v1 输入放在 `scenarios/`，可按实验分子目录。B 读取同源 `GET /api/v1/scenarios`，按用户选择打开返回的 url。未安装 C 的场景时返回空列表，默认画布仍为空。下列命令可在另一个 PowerShell 窗口核对运行中的服务，无需信任源码或发起计算。
+
+```powershell
+$origin = "http://127.0.0.1:8792"
+$catalog = Invoke-RestMethod "$origin/api/v1/scenarios"
+$catalog.scenarios | Format-Table file, url
+```
+
 ## 2. C 接通设备工厂
 
 C 只在自己的 `protocols/` 中实现设备。在 `protocols/__init__.py` 提供可调用的 `register_devices(registry, settings)`，注册仓库内的三种工厂并返回 None。示意见[本机注册](d2.md#4-c-注册自有设备)。工厂通过只读 settings 获取周期、冷 ARP 开关和预热时长。每个注册表、命名空间、协议表和定时器都按轮重建。

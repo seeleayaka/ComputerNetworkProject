@@ -52,7 +52,15 @@ A 维护本契约和后续 `contracts/v1/` 样例，B、C、E 共同验证。首
 
 D1 的[联调服务](../../contracts/v1/README.md)使用相同的报文结构，默认只回放合成样例。`GET /api/v1/catalog` 返回三种设备及独立链路的描述。runId 长度为 1–128 个字符。错误及取消消息的使用方式见联调入口。受信任的本机模式在每轮新建的子进程中运行设备程序。
 
-单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板为同源只读静态资源。服务不提供远程文件执行地址。
+单台电脑打开 `http://127.0.0.1:8792/`。`GET /api/v1/health` 返回 `v, status, build`，status 为 ready 或 busy。`GET /api/v1/session` 只向本机同源页面发放一次性会话标识，有效 60 秒，响应禁止缓存。预设与程序模板只供同源读取。服务不提供远程文件执行地址。
+
+**C 的可选场景**由 `GET /api/v1/scenarios` 列出。例如，安装了 `scenarios/direct.project.json` 时会返回以下内容。
+
+```json
+{"v":1,"scenarios":[{"file":"direct.project.json","url":"/api/v1/scenarios/direct.project.json"}]}
+```
+
+B 用纯文本显示 file。用户选择后直接 GET 返回的 url，得到完整的 v1 工程。url 已编码，允许中文和子目录。只列出能通过装配预检的 JSON 输入，忽略点号开头的文件及目录、链接、草稿和回放。文件移走或不再有效时返回 404，保留原草稿。未安装场景时列表为空，仍可明确选择 `/contracts/v1/examples/` 下的联调样例。列表和读取均不执行源码。用户仍须审阅并确认信任后主动运行。
 
 **D3 可选预检**。B 可在用户点击检查时向同源 `POST /api/v1/plan` 提交完整的 v1 工程本身，使用 `application/json` 和 UTF-8。上限 1 MiB。无需信任标记，不执行代码，不占用计算名额。命令行 `python -m netsim check PROJECT` 返回相同的成功对象。旧版客户端继续直接使用 WebSocket 即可。
 

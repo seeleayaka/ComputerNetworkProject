@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import pytest
 
 from netsim import package
+from netsim.service import scenarios
 from netsim.wire import loads_json, validate_project
 
 
@@ -48,6 +49,11 @@ def test_integration_requires_three_deliverables_and_keeps_protocol_code_out_of_
         path = root / Path(item)
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text("fixture", encoding="utf-8")
+    with pytest.raises(ValueError, match="scenarios"):
+        package._check_integration(root)
+    examples = package.ROOT / "contracts/v1/examples"
+    (root / "scenarios/run.json").write_bytes((examples / "run.completed.json").read_bytes())
+    (root / "scenarios/small.json").write_bytes((examples / "direct.project.json").read_bytes())
     package._check_integration(root)
     monkeypatch.setattr(package, "ROOT", root)
     source = tmp_path / "stage"
@@ -63,8 +69,21 @@ def test_integration_requires_three_deliverables_and_keeps_protocol_code_out_of_
     assert not (source / "studio/node_modules").exists()
     assert (runtime / "_internal/protocols/host.py").is_file()
     assert not (runtime / "_internal/protocols/.local.json").exists()
-    assert (runtime / "scenarios/small.json").is_file()
+    assert [key for key, _ in scenarios.projects(runtime / "scenarios")] == ["small.json"]
+    assert not (runtime / "scenarios/run.json").exists()
+    assert loads_json((runtime / "scenarios/small.json").read_text("utf-8")) == loads_json(
+        (examples / "direct.project.json").read_text("utf-8"))
     public = runtime / "_internal/studio/dist"
     assert {p.relative_to(public).as_posix() for p in public.rglob("*") if p.is_file()} == {
         "index.html", "assets/app.js",
     }
+
+
+def test_frozen_scenarios_are_beside_the_executable_not_in_the_working_directory(
+        tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    folder = tmp_path / "可直接运行程序"
+    monkeypatch.setattr(scenarios, "sys", SimpleNamespace(
+        frozen=True, executable=str(folder / "NetworkLab.exe")))
+    assert scenarios.directory() == folder / "scenarios"

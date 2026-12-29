@@ -27,4 +27,4 @@ $project = "contracts\v1\examples\lan3.project.json"
 
 审核示例中的 Python 代码后执行 `& $py -m netsim.package`。命令会打包并实际执行随附的学习、泛洪、再学习三轮测试。每次生成新的 `dist/portable-*/NetworkLab-Core.zip`。本包不附开发机虚拟环境。
 
-只有正式协议、场景和前端全部就位后才使用 `--integrated`。先按 B 的说明在 `studio` 内构建前端并检查 `studio/dist/index.html`。确认 C 提供 `protocols/__init__.py` 的 `register_devices` 和 `scenarios` 下的 JSON 工程。`& $py -m netsim.package --integrated` 会额外携带这些实现。集成打包检查资源存在及 A 的联调用例，正式页面、路由、分片和断网验收仍需逐项复跑。
+只有正式协议、场景和前端全部就位后才使用 `--integrated`。先按 B 的说明在 `studio` 内构建前端并检查 `studio/dist/index.html`。确认 C 提供 `protocols/__init__.py` 的 `register_devices` 和 `scenarios` 下的 JSON 工程。`& $py -m netsim.package --integrated` 会额外携带这些实现。可运行目录只收录能通过装配预检的场景。若没有有效工程，打包会停止，可用 `& $py -m netsim check 场景文件名` 排查原因。集成打包检查资源和 A 的联调用例，正式页面、路由、分片和断网验收仍需逐项复跑。

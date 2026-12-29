@@ -5,6 +5,7 @@ import threading
 import time
 from contextlib import contextmanager
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
@@ -90,6 +91,47 @@ def test_static_catalog_examples_and_origin(local):
     assert failure.value.code == 403
     with pytest.raises(InvalidStatus):
         connection("https://example.invalid")
+
+
+def test_scenario_index_is_read_only_and_never_substitutes_a_fixture(tmp_path, monkeypatch):
+    root = tmp_path / "scenarios"
+    monkeypatch.setattr(app.scenarios, "directory", lambda: root)
+    endpoint = "/api/v1/scenarios"
+    name = "课题 二/单向 #1%.project.json"
+    url = endpoint + "/" + quote(name)
+    project = app.sample("direct.project.json")
+    marker = tmp_path / "must-not-run"
+    project["programs"][0]["source"] = f"open({str(marker)!r}, 'xb').close()"
+    raw = json.dumps(project, ensure_ascii=False).encode("utf-8-sig")
+    with loopback(trusted_local=True):
+        assert get(endpoint) == {"v": 1, "scenarios": []}
+        for relative in (name, ".hidden.json", ".local/work.json", "build/work.json",
+                         "../unpublished.json", "private.py"):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        for fixture in ("run.completed.json", "blank.project.json", "invalid-port.project.json"):
+            (root / fixture).write_bytes((app.EXAMPLES / fixture).read_bytes())
+        (root / "large.json").write_bytes(raw + b" " * app.LIMITS["maxInputBytes"])
+        (root / "other.json").write_bytes(b'{"private":"local settings"}')
+        assert get(endpoint) == {"v": 1, "scenarios": [{"file": name, "url": url}]}
+        assert get(url) == project
+        assert not marker.exists()
+        assert get("/api/v1/health")["status"] == "ready"
+        for path in ("other.json", ".hidden.json", "private.py", "%2e%2e/unpublished.json",
+                     "run.completed.json", "large.json"):
+            with pytest.raises(HTTPError) as missing:
+                get(endpoint + "/" + path)
+            assert missing.value.code == 404
+        with pytest.raises(HTTPError) as cross_site:
+            get(url, Origin="https://example.invalid")
+        assert cross_site.value.code == 403
+        # An edit between listing and opening must be checked again.
+        (root / name).write_text("{}", encoding="utf-8")
+        with pytest.raises(HTTPError) as stale:
+            get(url)
+        assert stale.value.code == 404
+        assert get(endpoint)["scenarios"] == []
 
 
 def post_plan(body, content_type="application/json", origin=None):

@@ -9,6 +9,7 @@ import sys
 from tempfile import mkdtemp
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from netsim.service.scenarios import projects
 from netsim.wire import loads_json, validate_message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +39,8 @@ def _copy_tree(source, target, suffixes):
 def _check_integration(root):
     required = ("protocols/__init__.py", "studio/dist/index.html")
     missing = [name for name in required if not (root / name).is_file()]
-    if not any((root / "scenarios").rglob("*.json")):
-        missing.append("scenarios/*.json")
+    if next(projects(root / "scenarios"), None) is None:
+        missing.append("scenarios/ 中通过 check 预检的 v1 JSON 工程")
     if missing:
         raise ValueError("集成联调包还缺少 " + "、".join(missing))
 
@@ -73,7 +74,11 @@ def _runtime_assets(source, folder, integrated):
         # PyInstaller sets __file__ relative to _internal. The same package
         # lookup is used by the local worker and the source checkout.
         _copy_tree(source / "protocols", folder / "_internal/protocols", {".py", ".json"})
-        _copy_tree(source / "scenarios", folder / "scenarios", {".json"})
+        for name, project in projects(source / "scenarios"):
+            destination = folder / "scenarios" / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(project, ensure_ascii=False, separators=(",", ":")),
+                                   encoding="utf-8")
         _copy_tree(ROOT / "studio/dist", folder / "_internal/studio/dist", _WEB)
         _check_integration_assets(folder)
 
@@ -81,7 +86,7 @@ def _runtime_assets(source, folder, integrated):
 def _check_integration_assets(folder):
     if not ((folder / "_internal/protocols/__init__.py").is_file()
             and (folder / "_internal/studio/dist/index.html").is_file()
-            and any((folder / "scenarios").rglob("*.json"))):
+            and next(projects(folder / "scenarios"), None) is not None):
         raise ValueError("集成静态资源不完整")
 
 

@@ -3,6 +3,7 @@ import asyncio
 from dataclasses import dataclass, field
 import secrets
 from time import monotonic
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
@@ -13,6 +14,7 @@ from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
+from netsim.service import scenarios
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 
 HOST = "127.0.0.1"
@@ -195,6 +197,18 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     @app.get("/api/v1/catalog")
     async def device_catalog():
         return catalog()
+
+    @app.get("/api/v1/scenarios")
+    def scenario_index():
+        entries = [{"file": name, "url": "/api/v1/scenarios/" + quote(name)}
+                   for name, _ in scenarios.projects(scenarios.directory())]
+        return {"v": 1, "scenarios": entries}
+
+    @app.get("/api/v1/scenarios/{name:path}")
+    def scenario(name: str):
+        for _, project in scenarios.projects(scenarios.directory(), selected=name):
+            return project
+        return JSONResponse({"detail": "场景不存在或未通过工程预检"}, 404)
 
     @app.post("/api/v1/plan")
     async def project_plan(request: Request):
