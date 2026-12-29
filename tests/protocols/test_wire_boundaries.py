@@ -96,8 +96,9 @@ def test_live_calls_replay_as_standalone_cases(monkeypatch):
         assert (node, inputs["now_ms"]) == (event["nodeId"], event["tMs"])
         assert single["programId"] == data["programId"]
     assert not any(next(it, None) for it in (decisions, switches, entries))
-    assert covered == {(p, r, s["callback"]) for p, roles in catalog.items()
-                       for r, specs in roles.items() for s in specs}
+    assert covered == {(p, r, s["callback"]) for p, roles in library["roles"].items()
+                       for r in roles for s in catalog[p][r]}
+    assert len(covered) == 17
     for tx in events(replay, "TX"):
         encode = replay["events"][tx["parentSeq"] - 1]
         assert encode["data"]["outputs"]["raw"] == tx["data"]["frameHex"]

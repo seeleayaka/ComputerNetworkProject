@@ -94,10 +94,25 @@ def rip_pair(*, disable=False):
                 protocols=_library("std-rip-send", "std-rip-receive"))
 
 
+def dns_project():
+    """A 54-byte query fits both ways. Its 70-byte positive answer needs two pieces."""
+    project = rip_pair()
+    router = next(n for n in project["nodes"] if n["id"] == "R2")
+    next(p for p in router["ports"] if p["id"] == "wan")["mtu"] = 68
+    project["flows"] = [
+        dict(id=key, source="H1", target="H2", startMs=start, intervalMs=500, count=1,
+             ipBytes=46 + len(name), ttl=64, df=False,
+             traffic=dict(kind="dns", name=name, answerIp=address))
+        for key, start, name, address in [("lookup", 250, "lab.test", "192.0.2.7"),
+                                         ("absent", 1250, "absent.test", None)]
+    ]
+    return project
+
+
 def examples():
     return {"roles-builtin": builtin_pair(), "roles-lan": mixed_lan(),
             "roles-lan-off": mixed_lan(disable=True), "roles-rip": rip_pair(),
-            "roles-rip-off": rip_pair(disable=True)}
+            "roles-rip-off": rip_pair(disable=True), "roles-dns": dns_project()}
 
 
 if __name__ == "__main__":

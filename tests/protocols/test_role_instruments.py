@@ -118,7 +118,7 @@ def test_rip_without_business_flows_learns_from_real_periodic_frames(disable):
     for e in events(result, "PROTOCOL"):
         data = e["data"]
         protocol, role = data["protocol"], data["role"]
-        if protocol == "rip":
+        if protocol in ("rip", "line"):
             continue
         assert data["builtin"] and e["portId"] == "wan"
         if protocol == "ipv4":

@@ -1,7 +1,7 @@
 """Per-interface ARP and LAN transmission shared by hosts and routers."""
 from ipaddress import IPv4Network
 
-from . import echo, internet, services, wire
+from . import dns, echo, internet, services, wire
 from .ip import Packet
 from .reassembly import Receiver
 
@@ -152,6 +152,7 @@ class Host(Endpoint):
         self.pid, = ctx.ports
         self.delivered = set()
         self.echo_requests = {}
+        self.dns_requests = {}
 
     def on_start(self):
         if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
@@ -192,10 +193,21 @@ class Host(Endpoint):
             self.ctx.emit("ECHO", message.fields("request"))
             self.send_echo(port, dst_ip, message, echo.REQUEST, ttl, df)
             return
+        if traffic is not None and traffic["kind"] == "dns":
+            question = dns.Question(traffic["name"], packet_id)
+            raw = dns.initiate(self.ctx, port.id, question)
+            if raw is None:
+                return
+            self.dns_requests[packet_id] = dst_ip, question
+            args = (question.client_port, dns.PORT, raw)
+        else:
+            args = wire.udp_application(packet_id, ip_bytes - 28, traffic)
+        self.send_udp(port, dst_ip, packet_id, ttl, df, args)
+
+    def send_udp(self, port, dst_ip, packet_id, ttl, df, args):
         target = self.next_hop(port, dst_ip)
         if not target:
             return
-        args = wire.udp_application(packet_id, ip_bytes - 28, traffic)
         udp = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, *args)
         if udp is not None:
             self.send_ip(port, target, Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df))
@@ -260,7 +272,11 @@ class Host(Endpoint):
                 raise wire.FrameError("traffic_kind")
             request = message
         elif ip.protocol == 17:
-            wire.check_application(ip.ident, *services.decode_udp(self.ctx, port.id, ip), traffic=traffic)
+            udp = services.decode_udp(self.ctx, port.id, ip)
+            if traffic is not None and traffic["kind"] == "dns":
+                self.receive_dns(port, ip, traffic, *udp)
+                return
+            wire.check_application(ip.ident, *udp, traffic=traffic)
         else:
             raise wire.FrameError("unsupported_ipv4")
         if (ip.src, ip.ident) in self.delivered:
@@ -276,3 +292,31 @@ class Host(Endpoint):
                 return
             self.ctx.emit("ECHO", request.fields("reply"))
             self.send_echo(port, ip.src, request, echo.REPLY, ttl=64, df=False)
+
+    def receive_dns(self, port, ip, traffic, src, dst, raw):
+        question = dns.Question(traffic["name"], ip.ident)
+        if src == dns.PORT:
+            if (dst != question.client_port
+                    or self.dns_requests.get(ip.ident) != (ip.src, question)):
+                raise wire.FrameError("dns_unmatched")
+            address = question.read_answer(raw)
+            if address != traffic["answerIp"]:
+                raise wire.FrameError("dns_answer")
+            del self.dns_requests[ip.ident]
+            dns.complete(self.ctx, port.id, question, raw, address)
+            return
+        if (src, dst) != (question.client_port, dns.PORT) or raw != question.query():
+            raise wire.FrameError("dns_query")
+        if (ip.src, ip.ident) in self.delivered:
+            raise wire.FrameError("duplicate")
+        if not services.enabled(self.ctx, "dns", "responder", port.id):
+            return
+        self.ctx.emit("DNS", question.event("received", raw))
+        answer = dns.respond(self.ctx, port.id, question, raw, traffic["answerIp"])
+        self.delivered.add((ip.src, ip.ident))
+        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=len(ip.data) + 20))
+        if answer is None:
+            self.ctx.emit("DNS", question.event("ignored", raw))
+            return
+        self.ctx.emit("DNS", question.event("reply", answer, question.read_answer(answer)))
+        self.send_udp(port, ip.src, ip.ident, 64, False, (dns.PORT, src, answer))

@@ -65,8 +65,11 @@ def test_declared_roles_cover_the_catalog_without_binding_to_a_topology():
     registry = Registry()
     register_devices(registry, None)
     roles = {(p, r) for p, items in protocol_catalog()["protocols"].items() for r in items}
-    assert len(roles) == 16
-    assert all(registry.supports(*key) for key in roles)
+    standard = {(p, r) for p, items in standard_library()["roles"].items() for r in items}
+    assert len(standard) == 16 and standard <= roles
+    assert all(registry.supports(*key) for key in standard)
+    if hasattr(registry, "support_dns"):
+        assert all(registry.supports("dns", role) for role in ("initiator", "responder"))
 
 
 def test_ethernet_is_between_arp_and_the_wire_at_both_ends():

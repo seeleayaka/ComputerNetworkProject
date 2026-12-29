@@ -89,8 +89,9 @@ def check(name, m, ordinal):
     packets = metrics["packets"]
     if name == "programmable":
         from netsim.api import protocol_catalog
-        expected_hooks = {(p, r, h["callback"]) for p, roles in protocol_catalog()["protocols"].items()
-                          for r, hooks in roles.items() for h in hooks}
+        catalog = protocol_catalog()["protocols"]
+        expected_hooks = {(p, r, h["callback"]) for p, roles in payload["protocolRoles"].items()
+                          for r in roles for h in catalog[p][r]}
         seen = {(e["data"]["protocol"], e["data"]["role"], e["data"]["callback"])
                 for e in events if e["kind"] == "PROTOCOL"}
         if any(e["kind"] == "SWITCH" and e["data"]["programId"] == "std-bridge" for e in events):
