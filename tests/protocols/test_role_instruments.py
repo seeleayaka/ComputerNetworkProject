@@ -8,6 +8,8 @@ from netsim.api import Registry
 if not hasattr(Registry, "support_device_roles"):
     pytest.skip("requires A's device-role runner", allow_module_level=True)
 
+from netsim.extract import extract
+from netsim.runner.roles import trial
 from protocols import ppp, wire
 from protocols.distance import GROUP, parse_response
 from protocols.ip import Packet
@@ -155,3 +157,149 @@ def test_rip_without_business_flows_learns_from_real_periodic_frames(disable):
     if disable:
         assert {e["data"]["prefix"] for e in events(result, "ROUTE") if e["nodeId"] == "R2"} == {
             "10.0.12.0/30", "192.168.20.0/24"}
+
+
+@pytest.mark.parametrize("device,protocol,role,tx,cause", [
+    ("A", "ethernet", "send", 0, "arp_timeout"),
+    ("B", "ethernet", "receive", 1, "arp_timeout"),
+    ("A", "arp", "initiator", 0, "disabled_arp_initiator"),
+    ("B", "arp", "responder", 1, "arp_timeout"),
+    ("A", "ipv4", "send", 0, "disabled_ipv4_send"),
+    ("B", "ipv4", "receive", 3, "disabled_ipv4_receive"),
+    ("A", "udp", "send", 0, "disabled_udp_send"),
+    ("B", "udp", "receive", 3, "disabled_udp_receive"),
+])
+def test_host_gates_stop_before_callback_and_preserve_arp_waits(device, protocol, role, tx, cause):
+    p = builtin_pair()
+    node(p, device)["protocolRoles"] = {protocol: {role: None}}
+    r = run(p)
+    assert stopped(r) == [(device, "eth0", protocol, role)]
+    assert not any(e["nodeId"] == device for e in hooks(r, protocol, role))
+    assert len(frames(r)) == tx and not events(r, "DELIVER")
+    assert [e["data"]["reason"] for e in events(r, "LOST")] == [cause]
+    if cause == "arp_timeout":
+        assert any(e["tMs"] == 1500 and e["data"]["reason"] == cause for e in events(r, "DROP"))
+
+
+@pytest.mark.parametrize("protocol,role", [
+    ("ppp", "send"), ("ppp", "receive"), ("rip", "send"),
+    ("udp", "send"), ("udp", "receive"), ("ipv4", "send"), ("ipv4", "receive"),
+])
+def test_router_local_services_suppress_only_one_rip_direction(protocol, role):
+    p = rip_pair()
+    node(p, "R2")["protocolRoles"].setdefault(protocol, {})[role] = None
+    r = run(p)
+    assert stopped(r) == [("R2", "wan", protocol, role)] * 3
+    assert not any(e["nodeId"] == "R2" for e in hooks(r, protocol, role))
+    if role == "send":
+        assert {e["nodeId"] for e in events(r, "TX")} == {"R1"}
+    assert {e["nodeId"] for e in events(r, "RIP_RX")} == ({"R2"} if role == "send" else {"R1"})
+    assert {e["nodeId"] for e in events(r, "ROUTE") if e["data"]["after"]["direct"]} == {"R1", "R2"}
+    assert r["metrics"]["lost"] == 0
+
+
+def test_disabled_bridge_without_binding_and_disabled_forwarding_on_local_packets():
+    p = mixed_lan()
+    node(p, "S1")["protocolRoles"]["bridge"]["forward"] = None
+    r = run(p)
+    assert stopped(r) == [("S1", "p1", "bridge", "forward")] * 2
+    assert not events(r, "SWITCH") and {e["nodeId"] for e in events(r, "TX")} == {"A"}
+    assert r["metrics"]["lost"] == 4
+    p = rip_pair()
+    node(p, "R2")["protocolRoles"]["ipv4"] = dict(forward=None)
+    r = run(p)
+    assert not stopped(r) and len(events(r, "RIP_RX")) == 6
+
+
+@pytest.mark.parametrize("device,protocol,role,phases,cause", [
+    ("R1", "ipv4", "forward", [], "disabled_ipv4_forward"),
+    ("R1", "icmp", "send", [], "ttl_expired"),
+    ("PC-A", "icmp", "receive", ["generated"], "ttl_expired"),
+])
+def test_forward_and_icmp_gates_preserve_the_outward_loss(device, protocol, role, phases, cause):
+    p = load("direct")
+    p["settings"].update(captureInputs=True, captureBuiltins=True)
+    p["flows"][0]["ttl"] = 1
+    node(p, device)["protocolRoles"] = {protocol: {role: None}}
+    r = run(p)
+    assert stopped(r) == [(device, "lan1" if device == "R1" else "eth0", protocol, role)]
+    assert [e["data"]["phase"] for e in events(r, "ICMP")] == phases
+    assert r["metrics"]["packets"][0]["reason"] == cause
+
+
+def test_optional_arp_reply_uses_native_implementation_only_for_that_callback():
+    p = builtin_pair()
+    source = ("class Program:\n"
+              "    def on_resolve(self, local_ip, target_ip, now_ms):\n"
+              "        return dict(action='request', reason='resolve')\n")
+    selected = dict(id="resolve-only", name="resolve", protocol="arp", revision=1, source=source)
+    p["protocols"] = dict(format="python-lab-protocols", version=1, programs=[selected], roles={})
+    node(p, "A")["protocolRoles"] = dict(arp=dict(initiator=selected["id"]))
+    result = run(p)
+    first, last = hooks(result, "arp", "initiator")
+    assert first["data"]["programId"] == "resolve-only" and not first["data"].get("builtin")
+    assert last["data"]["callback"] == "on_reply" and last["data"]["builtin"]
+    assert result["metrics"]["delivered"] == 1
+
+
+def test_device_local_override_and_disabled_program_cannot_share_state_or_execute_hidden_code():
+    p = mixed_lan()
+    broken = dict(id="unused", name="unused", protocol="udp", revision=1,
+                  source="raise RuntimeError('must not run')")
+    p["protocols"]["programs"].append(broken)
+    p["protocols"]["roles"] = dict(udp=dict(receive="unused"))
+    node(p, "A")["protocolRoles"] = dict(udp=dict(receive=None))
+    node(p, "B")["protocolRoles"]["udp"]["receive"] = "count-udp-v2"
+    for _ in range(2):
+        r = run(p)
+        assert [e["data"]["reason"] for e in hooks(r, "udp", "receive")] == [
+            f"本机已接收 {i} 报" for i in (1, 1, 2, 2)]
+    node(p, "B")["protocolRoles"]["udp"]["receive"] = None
+    r = run(p)
+    assert [e["nodeId"] for e in events(r, "DELIVER")] == ["C", "C"]
+
+
+@pytest.mark.parametrize("protocol,role,chosen", [
+    ("udp", "receive", "count-udp-v2"), ("bridge", "forward", "std-bridge"),
+    ("rip", "send", "std-rip-send"), ("rip", "receive", "std-rip-receive"),
+])
+def test_first_device_only_call_can_be_replayed_without_the_topology(protocol, role, chosen):
+    p = rip_pair(disable=True) if protocol == "rip" else mixed_lan(disable=True)
+    r = run(p)
+    msg = dict(v=1, type="run.completed", runId="local", payload=r)
+    seen = extract(msg, p)
+    for entry in seen:
+        e = r["events"][entry["seq"] - 1]
+        assert e["kind"] != "PROTOCOL_OFF" and not e["data"].get("builtin")
+    first = next(x for x in seen if x["protocol"] == protocol and x["role"] == role)
+    assert first["programId"] == chosen
+    experiment = extract(msg, p, seq=first["seq"], entry=first.get("entry"), part="experiment")
+    library = experiment["protocols"]
+    assert library["roles"] == {protocol: {role: chosen}}
+    assert [item["id"] for item in library["programs"]] == [chosen]
+    case, = experiment["steps"]
+    result = trial(dict(protocols=library, case=case["case"], trusted=True))
+    assert result["result"] == case["expect"]
+
+
+def test_builtin_forwarding_and_reassembly_show_the_preceding_pieces_only():
+    p = load("programmable")
+    p["protocols"]["roles"] = dict(bridge=dict(forward="std-bridge"), rip=dict(receive="std-rip-receive"))
+    p["settings"].update(captureInputs=True, captureBuiltins=True)
+    r = run(p)
+    forwards = hooks(r, "ipv4", "forward")
+    assert any(e["data"]["action"] == "ttl_exceeded" for e in forwards)
+    assert any(e["data"]["action"] == "need_fragment" for e in forwards)
+    assert [e["data"]["inputs"]["type"] for e in hooks(r, "icmp", "send")] == [11, 3]
+    split, = [e["data"] for e in forwards if len(e["data"]["outputs"]["packets"]) > 1]
+    assert split["builtin"] and split["inputs"]["mtu"] == 620
+    fragments = [Packet.parse(bytes.fromhex(raw)) for raw in split["outputs"]["packets"]]
+    assert [part.offset for part in fragments] == [0, 75, 150]
+    accepted = [e["data"] for e in hooks(r, "ipv4", "receive")
+                if e["traceId"] == "packet-3" and e["nodeId"] == "PC-B"]
+    assert [call["action"] for call in accepted] == ["wait", "wait", "deliver"]
+    for i, call in enumerate(accepted):
+        assert call["builtin"] and call["inputs"]["payload"] == fragments[i].data.hex()
+        assert call["inputs"]["pieces"] == [dict(offset=f.offset, mf=f.mf, payload=f.data.hex())
+                                              for f in fragments[:i]]
+    assert accepted[-1]["outputs"]["payload"] == split["inputs"]["payload"]
