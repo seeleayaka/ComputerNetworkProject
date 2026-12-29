@@ -9,6 +9,10 @@ X 对 A `9395809`、B `335328c`、C `26c53be` 的独立复核，初报存于 `bu
 | X-08 | 断线丢弃回程帧，追加引用丢帧的 returned，或单独延后回执时刻 | 核对本机同一时刻的接收、方向、标识、帧与应答字节。完整回执缺少处理结果也拒绝，显式丢弃仍可接受。见 `test_flow_traffic.py` |
 | X-09 | 将回程重组的一条 relatedSeq 改为同机去程 SEND 或 TX | 重组只引用同机同报的收帧。另核对回显重组范围、收片时序与首部字节。见 `test_engine_registry.py` 和 `recheck_layers.py` |
 | X-10 | 只把 on_resolve 采集的查询目标改为本机，实际请求不变 | 对照 ARP 请求、端口地址和可见的发帧，提取前拒绝矛盾输入。见 `test_capture_inputs.py` |
+| X-11 | 将去程 SPLIT 的完整 headerIn 拷到回程，即使首部校验和合法也会混淆方向 | 将首部字节和解码字段、当前回显阶段、原报和出口各片的地址与编号交叉核对。无丢片和回程丢片都要拒绝 |
+| X-12 | 预热请求和应答在零点前发送，回复刚好在零点到达。首个可见事件为以太网解码，ARP 回调引用它 | 允许该解码作为证据并核实其真实帧字节。以 823、824、825 ms 对照，实测 RTT 分别是 1688、1690、1692 ms。替换 sender_ip 后必须拒绝 |
+
+后两项见复核目录 `build/role-x/0362ab3-335328c-26c53be/报告.md`。两边的实现需各自验证。跨零点工程位于 `tests/core/fixtures/preheat-crossing.json`，运行时须搭配标准协议库。`python -m tests.core.recheck_layers --trusted-local --out ../layers` 会生成三个完整工程及结果，另对双向分片做整份首部替换测试。
 
 ## 2026-12-29 · X-07 关闭
 

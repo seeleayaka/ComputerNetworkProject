@@ -1,0 +1,123 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "Amber",
+      "type": "host",
+      "x": 60,
+      "y": 300,
+      "ports": [
+        {
+          "id": "nic",
+          "medium": "ethernet",
+          "ip": "172.19.10.23",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.19.10.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "Birch",
+      "type": "host",
+      "x": 940,
+      "y": 300,
+      "ports": [
+        {
+          "id": "nic",
+          "medium": "ethernet",
+          "ip": "172.19.11.23",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": "172.19.11.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "Relay",
+      "type": "router",
+      "x": 500,
+      "y": 300,
+      "ports": [
+        {
+          "id": "west",
+          "medium": "ethernet",
+          "ip": "172.19.10.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        },
+        {
+          "id": "east",
+          "medium": "ethernet",
+          "ip": "172.19.11.1",
+          "bits": 24,
+          "mac": null,
+          "mtu": 1500,
+          "gateway": null
+        }
+      ],
+      "bindings": {}
+    }
+  ],
+  "links": [
+    {
+      "id": "link-Amber",
+      "a": {
+        "nodeId": "Amber",
+        "portId": "nic"
+      },
+      "b": {
+        "nodeId": "Relay",
+        "portId": "west"
+      },
+      "delayMs": 824,
+      "rateKbps": 1000,
+      "up": true
+    },
+    {
+      "id": "link-Birch",
+      "a": {
+        "nodeId": "Birch",
+        "portId": "nic"
+      },
+      "b": {
+        "nodeId": "Relay",
+        "portId": "east"
+      },
+      "delayMs": 19,
+      "rateKbps": 1000,
+      "up": true
+    }
+  ],
+  "flows": [
+    {
+      "id": "custom",
+      "source": "Amber",
+      "target": "Birch",
+      "startMs": 500,
+      "count": 1,
+      "intervalMs": 1000,
+      "ipBytes": 64,
+      "ttl": 64,
+      "df": false,
+      "traffic": {
+        "kind": "echo",
+        "reply": true
+      }
+    }
+  ],
+  "settings": {
+    "periodMs": 2000,
+    "coldArp": false,
+    "warmupMs": 1650,
+    "captureInputs": true
+  },
+  "actions": []
+}

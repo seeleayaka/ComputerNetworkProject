@@ -310,7 +310,7 @@ def check_completed(result: Completed):
                     raise WireError(path, "回显交付缺少对应的收到请求事件")
             terminals[trace] = event
         if trace in echoes and event.kind in ("FORWARD", "SPLIT"):
-            check_headers(event, path)
+            check_headers(event, sends[trace].data, echoes[trace].phase, path)
         if trace in echoes:
             echoes[trace].track_reply(event, sends[trace], result.events)
 

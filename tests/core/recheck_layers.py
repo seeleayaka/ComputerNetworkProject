@@ -1,6 +1,7 @@
 """Verify real C callback snapshots against reviewed standalone programs."""
 import argparse
 from collections import Counter
+from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
@@ -9,11 +10,43 @@ import sys
 from netsim.api import protocol_catalog
 from netsim.report import report
 from netsim.runner.roles import trial
-from netsim.wire import validate_message
+from netsim.wire import WireError, validate_message
 from netsim.wire.calls import recorded_calls
 from netsim.wire.files import read_json
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_preheat(command, out):
+    """The ARP exchange can end before, at or after time zero."""
+    checks = []
+    for delay in (823, 824, 825):
+        project = read_json(ROOT / "tests/core/fixtures/preheat-crossing.json")
+        project["links"][0]["delayMs"] = delay
+        project["protocols"] = read_json(ROOT / "scenarios/standard.library.json")
+        source, result = out / f"warm-{delay}.project.json", out / f"warm-{delay}.json"
+        source.write_text(json.dumps(project, ensure_ascii=False), "utf-8")
+        subprocess.run([*command, "run", source, "--stack", "protocols", "--trusted-local",
+                        "--output", result], check=True, timeout=45)
+        message = read_json(result, result=True)
+        probe, = report(message, project=project)["echoes"]
+        if probe["rttMs"] != 2 * (delay + 21):
+            raise ValueError("跨过零点的预热引入了额外延迟")
+        if delay >= 824:
+            decode, accept = message["payload"]["events"][:2]
+            if (decode["parentSeq"] is not None or decode["data"]["callback"] != "on_decode"
+                    or accept["data"]["callback"] != "on_reply" or accept["parentSeq"] != decode["seq"]
+                    or accept["tMs"] != 2 * (delay + 1) - 1650):
+                raise ValueError("缺少跨越零点的预热回复")
+            accept["data"]["inputs"]["sender_ip"] = "172.19.10.2"
+            try:
+                validate_message(message)
+            except WireError:
+                pass
+            else:
+                raise ValueError("跨越零点后未核对解码输入和 ARP 回复")
+        checks.append(dict(delay=delay, rttMs=probe["rttMs"]))
+    return checks
 
 
 def check_directions(command, out):
@@ -50,6 +83,16 @@ def check_directions(command, out):
             if len(actual) != 3 or not actual <= linked:
                 raise ValueError("重组事件缺少同方向的实际到达帧")
         if "reply" in groups:
+            wrong = deepcopy(message)
+            forward, reverse = [e["data"] for e in wrong["payload"]["events"]
+                                if e["traceId"] == key and e["kind"] == "SPLIT"]
+            reverse["headerIn"] = forward["headerIn"]
+            try:
+                report(wrong, project=project)
+            except WireError:
+                pass
+            else:
+                raise ValueError("误接受了从去程复制来的分片首部")
             first = groups["reply"]["receipts"][0]
             prefix = report(message, seq=first["seq"] - 1)
             reply = next(g for g in prefix["fragmentRx"] if g["traceId"] == key and g["direction"] == "reply")
@@ -158,6 +201,7 @@ def main():
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, "-m", "netsim"]
     data = verify(command, out)
     data["directions"] = check_directions(command, out)
+    data["preheat"] = check_preheat(command, out)
     data["experiments"] = check_experiments(command, out)
     (out / "summary.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
     print(f"复测 {sum(data['counts'].values())} 次，覆盖 {len(data['counts'])} 个回调，ARP 对照通过")

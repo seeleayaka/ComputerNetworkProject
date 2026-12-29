@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 
 from .common import WireError
-from .packets import checksum, ethernet, header
+from .packets import checksum, ethernet, ethernet_bytes, header
 
 
 def _local_rx(event, events):
@@ -44,12 +44,23 @@ def check_arp_input(event, result, path):
             raise WireError(path, "ARP 采集的目标或动作与实际请求不符")
         return
     rx, _ = _local_rx(event, events)
-    if rx is None:
-        # Preheated frames can cross zero with no TX/RX visible in v1.
-        if event.parentSeq is not None:
-            raise WireError(path, "ARP 采集缺少本机接收记录")
+    if rx is not None:
+        raw = ethernet(rx, events)
+    elif event.parentSeq is None:
+        # With no programmable Ethernet decoder a preheat crossing can
+        # start at the ARP callback. The sender is outside the visible log.
         return
-    raw = ethernet(rx, events)
+    else:
+        # With a programmable decoder its input still contains the exact
+        # received bytes, even when the corresponding TX preceded time zero.
+        decoded = events[event.parentSeq - 1]
+        if (decoded.kind != "PROTOCOL" or decoded.parentSeq is not None
+                or (decoded.nodeId, decoded.portId, decoded.traceId, decoded.tMs)
+                != (event.nodeId, event.portId, event.traceId, event.tMs)
+                or decoded.data.protocol != "ethernet" or decoded.data.callback != "on_decode"
+                or decoded.data.action != "accept" or not decoded.data.inputs):
+            raise WireError(path, "ARP 采集缺少本机接收记录")
+        raw = ethernet_bytes(bytes.fromhex(decoded.data.inputs["raw"]))
     operation = 1 if data.callback == "on_request" else 2
     if (raw[12:14] != b"\x08\x06" or int.from_bytes(raw[20:22]) != operation
             or raw[6:12] != raw[22:28] or raw[22:28].hex(":") != values["sender_mac"].lower()
@@ -58,10 +69,19 @@ def check_arp_input(event, result, path):
         raise WireError(path, "ARP 输入与线上收帧不符")
 
 
-def check_headers(event, path):
+def check_headers(event, sent, phase, path):
+    original = event.data.headerIn
+    identity = original.src, original.dst, original.protocol, original.ident
+    if event.kind == "SPLIT":
+        # ICMP errors fit the v1 minimum MTU. Only the request or reply can
+        # cause these splits. Direction must match both endpoints and phase.
+        expected = (sent.dst, sent.src) if phase in ("reply", "returned") else (sent.src, sent.dst)
+        if identity != (*expected, 1, sent.packetId):
+            raise WireError(path, "回显分片与当前方向及原报不符")
     for item in (event.data.headerIn, *event.data.headersOut):
         fields = header(bytes.fromhex(item.hex), header_only=True)
-        if any(getattr(item, key) != value for key, value in fields.items()):
+        if ((item.src, item.dst, item.protocol, item.ident) != identity
+                or any(getattr(item, key) != value for key, value in fields.items())):
             raise WireError(path, "回显路径的 IPv4 首部字段与字节不符")
 
 

@@ -31,7 +31,10 @@ def header(raw, *, header_only=False):
 def ethernet(rx, events):
     if rx.data.medium != "ethernet" or not rx.parentSeq:
         raise WireError(None, "接收帧缺少以太网发送记录")
-    raw = bytes.fromhex(events[rx.parentSeq - 1].data.frameHex)
+    return ethernet_bytes(bytes.fromhex(events[rx.parentSeq - 1].data.frameHex))
+
+
+def ethernet_bytes(raw):
     if not 64 <= len(raw) <= 1518 or crc32(raw[:-4]) != int.from_bytes(raw[-4:], "little"):
         raise WireError(None, "以太帧长度或校验不符")
     return raw[:-4]
