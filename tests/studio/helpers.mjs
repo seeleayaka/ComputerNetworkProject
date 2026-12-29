@@ -66,8 +66,9 @@ export async function withBrowser(url, test, isolatedPort = null) {
     await wait('#surface');
     await test(context);
     assert.deepEqual(errors, []);
+    const origin = new URL(url).origin;
     assert.deepEqual(requests.filter(uri => /^(https?|wss?):/.test(uri) &&
-      !/^((http|ws):\/\/127\.0\.0\.1:8792\/)/.test(uri)), []);
+      new URL(uri.replace(/^ws:/, 'http:')).origin !== origin), []);
     console.log(channel + ' ' + browser.version() + ' · 页面无脚本异常或外部请求');
   } catch (err) {
     await shot('failure').catch(() => {});

@@ -322,7 +322,7 @@ export function help(ui) {
     ${table(['按键', '操作'], [['V / C / F', '选择 / 接线 / 适应画布'], ['Delete / Esc', '删除所选 / 取消操作'],
       ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存工程'], ['空格 / ← / →', '播放暂停 / 前后单步']])}
     <h3>本机连接</h3><p>${ui.online ? ui.session.build : '当前离线，可编辑、保存和查看教学回放。'}</p>
-    <p class="muted">完整计算需集成 A、C，在集成目录启动已审核的本机服务，通过 http://127.0.0.1:8792/ 访问。</p>
+    <p class="muted">完整计算需要本机仿真服务。按启动提示打开 127.0.0.1 上的页面，默认端口 8792，备用端口可用 serve --port 指定。</p>
     <pre>python -m netsim serve --trusted-local --stack protocols</pre>
   </div>`, 'wide');
 }

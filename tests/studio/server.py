@@ -12,15 +12,16 @@ def main():
     from netsim.service.app import HOST, PORT, create_app
     from netsim.wire import LIMITS
 
-    if sys.argv[1:] == ["synthetic"]:
-        app = create_app(delay=0.65)
-    elif sys.argv[1:] == ["protocols"]:
+    port = int(os.environ.get("STUDIO_TEST_PORT") or PORT)
+    options = {"port": port} if sys.argv[2:] == ["--native-port"] else {}
+    if sys.argv[1:2] == ["synthetic"]:
+        app = create_app(delay=0.65, **options)
+    elif sys.argv[1:2] == ["protocols"]:
         from netsim.runner.provider import local_provider
-        app = create_app(trusted_local=True, provider=local_provider())
+        app = create_app(trusted_local=True, provider=local_provider(), **options)
     else:
         raise SystemExit("Specify synthetic or protocols")
 
-    port = int(os.environ.get("STUDIO_TEST_PORT") or PORT)
     server = uvicorn.Server(uvicorn.Config(
         app, host=HOST, port=port, proxy_headers=False, access_log=False,
         ws_max_size=LIMITS["maxInputBytes"], log_level="warning",

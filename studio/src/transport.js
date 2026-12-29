@@ -5,9 +5,15 @@ import { verifySources } from './capture.js';
 import { checkExperiment, verifySteps } from './experiment.js';
 import { catalog, checkTrial, isResult, roleEntries, selectedId } from './library.js';
 
-export const SERVICE = 'http://127.0.0.1:8792';
+export function serviceOrigin(origin) {
+  const match = /^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})$/.exec(origin);
+  return match && +match[1] >= 1024 && +match[1] <= 65535 ? origin : null;
+}
+
+export const SERVICE = typeof location === 'undefined' ? 'http://127.0.0.1:8792' : serviceOrigin(location.origin);
 
 async function request(url, init, fetcher = fetch) {
+  if (!SERVICE) throw new Issue('请从本机服务同源页面打开工作台');
   const response = await fetcher(url, {
     mode: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(6000), ...init,
   });
@@ -33,6 +39,7 @@ export async function scenarioList() {
 }
 
 export async function readScenario(url) {
+  if (!SERVICE) throw new Issue('请从本机服务页面打开场景');
   const path = new URL(url, SERVICE);
   if (path.origin !== SERVICE || !path.pathname.startsWith('/api/v1/scenarios/')) throw new Issue('场景地址无效');
   const response = await request(path.pathname);
@@ -73,7 +80,7 @@ export class Session {
   }
 
   async connect() {
-    if (this.status !== 'offline') return;
+    if (!SERVICE || this.status !== 'offline') return;
     const generation = ++this.generation;
     const present = () => this.generation === generation;
     this.status = 'connecting';
@@ -87,7 +94,7 @@ export class Session {
       const { token } = await get('session');
       if (!present()) return;
       if (!token || typeof token !== 'string') throw new Issue('本机会话未就绪');
-      const socket = this.socket = this.open('ws://127.0.0.1:8792/api/v1/ws');
+      const socket = this.socket = this.open(SERVICE.replace(/^http:/, 'ws:') + '/api/v1/ws');
       this.timer = setTimeout(() => this.disconnect('本机服务握手超时'), 6000);
       socket.onopen = () => {
         if (present()) this.send(envelope('session.open', null, { token }));

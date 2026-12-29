@@ -6,9 +6,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import { root, withBrowser, buildNetwork, buildLan, example } from './helpers.mjs';
 
-const url = 'http://127.0.0.1:8792/';
 const isolated = process.argv.includes('--running') ? null : Number(process.env.STUDIO_TEST_PORT || 0);
 if (isolated !== null && isolated !== 0) assert.ok(Number.isInteger(isolated) && isolated >= 49152 && isolated <= 65535);
+const native = process.argv.includes('--native-port');
+if (native) assert.ok(isolated, '请设置独立的 STUDIO_TEST_PORT');
+const url = 'http://127.0.0.1:' + (native ? isolated : 8792) + '/';
 const project = resolve(process.env.STUDIO_LAB_ROOT || root);
 const python = process.env.STUDIO_PYTHON || 'python';
 const mode = process.argv.includes('--synthetic') ? 'synthetic' : 'protocols';
@@ -444,7 +446,7 @@ if (existing) {
   await withBrowser(url, suite);
 } else {
   if (await available()) throw new Error((isolated || 8792) + ' 已占用。请先核对本机服务，勿中断他人实验。');
-  const proc = spawn(python, [join(root, 'tests/studio/server.py'), mode],
+  const proc = spawn(python, [join(root, 'tests/studio/server.py'), mode, ...(native ? ['--native-port'] : [])],
     { cwd: project, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
   const closed = once(proc, 'close');
   try {
@@ -452,7 +454,7 @@ if (existing) {
       if (proc.exitCode !== null) throw new Error('请核对 Python 环境和集成目录');
       return available();
     }, 45000);
-    await withBrowser(url, suite, isolated);
+    await withBrowser(url, suite, native ? null : isolated);
   } finally {
     proc.stdin.end('q');
     await closed;
