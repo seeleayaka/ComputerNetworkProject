@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
-from .evidence import (EchoState, RouteHistory, check_arp_input, check_arp_send, check_echo, check_echo_body,
+from .dns import DnsExchange
+from .evidence import (ExchangeState, RouteHistory, check_arp_input, check_arp_send, check_echo, check_echo_body,
                        check_headers, check_routes, check_split)
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
@@ -289,7 +290,7 @@ def _check_selection(event, result, selections, path):
 def check_completed(result: Completed):
     selections = _role_choices(result)
     sends, terminals = {}, {}
-    arrivals, echoes = {}, {}
+    arrivals, echoes, queries = {}, {}, {}
     control = set()
     transport = _Transport(result.initial)
     routes = RouteHistory(result.initial)
@@ -346,7 +347,9 @@ def check_completed(result: Completed):
             sends[trace] = event
             arrivals[trace] = []
             if data.traffic and data.traffic["kind"] == "echo":
-                echoes[trace] = EchoState()
+                echoes[trace] = ExchangeState()
+            if data.traffic and data.traffic["kind"] == "dns":
+                queries[trace] = DnsExchange(event, path)
         elif event.kind == "ECHO":
             check_echo(event, sends.get(trace), terminals.get(trace), echoes.get(trace), result.events, path)
         elif event.kind == "SPLIT":
@@ -378,6 +381,11 @@ def check_completed(result: Completed):
             check_headers(event, sends[trace].data, echoes[trace].phase, path)
         if trace in echoes:
             echoes[trace].track_reply(event, sends[trace], result.events)
+        if trace in queries:
+            active = selections.get(event.nodeId, result.protocolRoles)
+            queries[trace].advance(event, result, active, terminals.get(trace), path)
+        elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
+            raise WireError(path, "DNS 事件没有对应业务")
 
     transport.finish(result.endMs)
     metrics = result.metrics
@@ -391,6 +399,8 @@ def check_completed(result: Completed):
         raise WireError("/payload/metrics", "原报终态或计数与事件不符")
     for i, (send, packet) in enumerate(zip(sends.values(), metrics.packets, strict=True)):
         done = terminals[send.traceId]
+        if send.traceId in queries:
+            queries[send.traceId].finish(done, f"/payload/metrics/packets/{i}")
         if send.data.traffic and send.data.traffic["kind"] == "echo":
             probe = echoes[send.traceId]
             phase, peer = probe.phase, probe.peer

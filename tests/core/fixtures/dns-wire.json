@@ -1,0 +1,182 @@
+{
+  "project": {
+    "format": "python-lab",
+    "version": 1,
+    "nodes": [
+      {
+        "id": "H1",
+        "type": "host",
+        "x": 120,
+        "y": 160,
+        "ports": [
+          {
+            "id": "eth0",
+            "medium": "ethernet",
+            "mac": "02:00:00:00:00:01",
+            "ip": "192.168.1.10",
+            "bits": 24,
+            "mtu": 1500,
+            "gateway": null
+          }
+        ]
+      },
+      {
+        "id": "H2",
+        "type": "host",
+        "x": 480,
+        "y": 160,
+        "ports": [
+          {
+            "id": "eth0",
+            "medium": "ethernet",
+            "mac": "02:00:00:00:00:02",
+            "ip": "192.168.1.20",
+            "bits": 24,
+            "mtu": 1500,
+            "gateway": null
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "id": "wire",
+        "a": {
+          "nodeId": "H1",
+          "portId": "eth0"
+        },
+        "b": {
+          "nodeId": "H2",
+          "portId": "eth0"
+        },
+        "rateKbps": 1000,
+        "delayMs": 50,
+        "up": true
+      }
+    ],
+    "flows": [
+      {
+        "id": "data",
+        "source": "H1",
+        "target": "H2",
+        "startMs": 0,
+        "intervalMs": 500,
+        "count": 1,
+        "ipBytes": 54,
+        "ttl": 64,
+        "df": false,
+        "traffic": {
+          "kind": "dns",
+          "name": "lab.test",
+          "answerIp": "192.0.2.7"
+        }
+      }
+    ],
+    "actions": [],
+    "settings": {
+      "periodMs": 2000,
+      "coldArp": false,
+      "warmupMs": 2000
+    }
+  },
+  "envelope": {
+    "v": 1,
+    "type": "run.completed",
+    "runId": "dns-demo",
+    "payload": {
+      "initial": {
+        "nodes": {
+          "H1": {
+            "ports": {
+              "eth0": {
+                "medium": "ethernet",
+                "up": true,
+                "mac": "02:00:00:00:00:01",
+                "ip": "192.168.1.10",
+                "bits": 24,
+                "gateway": null,
+                "mtu": 1500
+              }
+            },
+            "arp": [],
+            "fdb": [],
+            "routes": [],
+            "reassembly": []
+          },
+          "H2": {
+            "ports": {
+              "eth0": {
+                "medium": "ethernet",
+                "up": true,
+                "mac": "02:00:00:00:00:02",
+                "ip": "192.168.1.20",
+                "bits": 24,
+                "gateway": null,
+                "mtu": 1500
+              }
+            },
+            "arp": [],
+            "fdb": [],
+            "routes": [],
+            "reassembly": []
+          }
+        },
+        "links": {
+          "wire": {
+            "up": true,
+            "epoch": 0
+          }
+        }
+      },
+      "events": [
+        {"seq":1,"tMs":0,"kind":"SEND","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":null,"data":{"flowId":"data","ordinal":1,"packetId":1,"src":"192.168.1.10","dst":"192.168.1.20","ipBytes":54,"ttl":64,"df":false,"traffic":{"kind":"dns","name":"lab.test","answerIp":"192.0.2.7"}}},
+        {"seq":2,"tMs":0,"kind":"DNS","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":1,"data":{"phase":"query","name":"lab.test","txid":1,"address":null,"raw":"000101000001000000000000036c616204746573740000010001"}},
+        {"seq":3,"tMs":0,"kind":"SUBNET","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":2,"data":{"ip":"192.168.1.10","mask":"255.255.255.0","localNet":"192.168.1.0","targetNet":"192.168.1.0","nextHop":"192.168.1.20"}},
+        {"seq":4,"tMs":0,"kind":"ARP","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":3,"data":{"portId":"eth0","targetIp":"192.168.1.20","op":"request","outcome":"sent","patch":[{"path":"/nodes/H1/arp","value":[]}]}},
+        {"seq":5,"tMs":0,"kind":"TX","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":4,"data":{"frameId":"wire:1","linkId":"wire","epoch":0,"from":{"nodeId":"H1","portId":"eth0"},"to":{"nodeId":"H2","portId":"eth0"},"medium":"ethernet","frameBytes":64,"queuedMs":0,"txMs":1,"delayMs":50,"arrivalMs":51,"frameHex":"ffffffffffff02000000000108060001080006040001020000000001c0a8010a000000000000c0a8011400000000000000000000000000000000000034cbc59c"}},
+        {"seq":6,"tMs":51,"kind":"RX","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":5,"data":{"frameId":"wire:1","linkId":"wire","epoch":0,"from":{"nodeId":"H1","portId":"eth0"},"to":{"nodeId":"H2","portId":"eth0"},"medium":"ethernet","frameBytes":64}},
+        {"seq":7,"tMs":51,"kind":"ARP","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":6,"data":{"portId":"eth0","targetIp":"192.168.1.20","op":"request","outcome":"learned","patch":[{"path":"/nodes/H2/arp","value":[{"ip":"192.168.1.10","mac":"02:00:00:00:00:01","portId":"eth0","expiresMs":60051}]}]}},
+        {"seq":8,"tMs":51,"kind":"ARP","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":7,"data":{"portId":"eth0","targetIp":"192.168.1.10","op":"reply","outcome":"sent","patch":[{"path":"/nodes/H2/arp","value":[{"ip":"192.168.1.10","mac":"02:00:00:00:00:01","portId":"eth0","expiresMs":60051}]}]}},
+        {"seq":9,"tMs":51,"kind":"TX","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":8,"data":{"frameId":"wire:2","linkId":"wire","epoch":0,"from":{"nodeId":"H2","portId":"eth0"},"to":{"nodeId":"H1","portId":"eth0"},"medium":"ethernet","frameBytes":64,"queuedMs":0,"txMs":1,"delayMs":50,"arrivalMs":102,"frameHex":"02000000000102000000000208060001080006040002020000000002c0a80114020000000001c0a8010a000000000000000000000000000000000000ba0185d2"}},
+        {"seq":10,"tMs":102,"kind":"RX","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":9,"data":{"frameId":"wire:2","linkId":"wire","epoch":0,"from":{"nodeId":"H2","portId":"eth0"},"to":{"nodeId":"H1","portId":"eth0"},"medium":"ethernet","frameBytes":64}},
+        {"seq":11,"tMs":102,"kind":"ARP","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":10,"data":{"portId":"eth0","targetIp":"192.168.1.10","op":"reply","outcome":"learned","patch":[{"path":"/nodes/H1/arp","value":[{"ip":"192.168.1.20","mac":"02:00:00:00:00:02","portId":"eth0","expiresMs":60102}]}]}},
+        {"seq":12,"tMs":102,"kind":"TX","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":11,"data":{"frameId":"wire:3","linkId":"wire","epoch":0,"from":{"nodeId":"H1","portId":"eth0"},"to":{"nodeId":"H2","portId":"eth0"},"medium":"ethernet","frameBytes":72,"queuedMs":0,"txMs":1,"delayMs":50,"arrivalMs":153,"frameHex":"020000000002020000000001080045000036000100004011f747c0a8010ac0a80114c00100350022784a000101000001000000000000036c6162047465737400000100018afd30f5"}},
+        {"seq":13,"tMs":153,"kind":"RX","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":12,"data":{"frameId":"wire:3","linkId":"wire","epoch":0,"from":{"nodeId":"H1","portId":"eth0"},"to":{"nodeId":"H2","portId":"eth0"},"medium":"ethernet","frameBytes":72}},
+        {"seq":14,"tMs":153,"kind":"DNS","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":13,"data":{"phase":"received","name":"lab.test","txid":1,"address":null,"raw":"000101000001000000000000036c616204746573740000010001"}},
+        {"seq":15,"tMs":153,"kind":"DELIVER","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":14,"data":{"dst":"192.168.1.20","ipBytes":54}},
+        {"seq":16,"tMs":153,"kind":"DNS","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":15,"data":{"phase":"reply","name":"lab.test","txid":1,"address":"192.0.2.7","raw":"000181800001000100000000036c616204746573740000010001c00c000100010000003c0004c0000207"}},
+        {"seq":17,"tMs":153,"kind":"SUBNET","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":16,"data":{"ip":"192.168.1.20","mask":"255.255.255.0","localNet":"192.168.1.0","targetNet":"192.168.1.0","nextHop":"192.168.1.10"}},
+        {"seq":18,"tMs":153,"kind":"ARP","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":17,"data":{"portId":"eth0","targetIp":"192.168.1.10","op":"lookup","outcome":"hit","patch":[{"path":"/nodes/H2/arp","value":[{"ip":"192.168.1.10","mac":"02:00:00:00:00:01","portId":"eth0","expiresMs":60051}]}]}},
+        {"seq":19,"tMs":153,"kind":"TX","nodeId":"H2","portId":"eth0","traceId":"packet-1","parentSeq":18,"data":{"frameId":"wire:4","linkId":"wire","epoch":0,"from":{"nodeId":"H2","portId":"eth0"},"to":{"nodeId":"H1","portId":"eth0"},"medium":"ethernet","frameBytes":88,"queuedMs":0,"txMs":1,"delayMs":50,"arrivalMs":204,"frameHex":"020000000001020000000002080045000046000100004011f737c0a80114c0a8010a0035c00100327552000181800001000100000000036c616204746573740000010001c00c000100010000003c0004c00002077b672b22"}},
+        {"seq":20,"tMs":204,"kind":"RX","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":19,"data":{"frameId":"wire:4","linkId":"wire","epoch":0,"from":{"nodeId":"H2","portId":"eth0"},"to":{"nodeId":"H1","portId":"eth0"},"medium":"ethernet","frameBytes":88}},
+        {"seq":21,"tMs":204,"kind":"DNS","nodeId":"H1","portId":"eth0","traceId":"packet-1","parentSeq":20,"data":{"phase":"returned","name":"lab.test","txid":1,"address":"192.0.2.7","raw":"000181800001000100000000036c616204746573740000010001c00c000100010000003c0004c0000207"}}
+      ],
+      "metrics": {
+        "sent": 1,
+        "delivered": 1,
+        "lost": 0,
+        "pending": 0,
+        "fragments": 0,
+        "packets": [
+          {
+            "traceId": "packet-1",
+            "flowId": "data",
+            "ordinal": 1,
+            "sentMs": 0,
+            "doneMs": 153,
+            "status": "delivered",
+            "reason": null,
+            "fragments": 0,
+            "path": [
+              "H1",
+              "H2"
+            ]
+          }
+        ]
+      },
+      "endMs": 2500,
+      "build": "protocols-v1",
+      "warnings": []
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Corroborate captured decisions and Echo phases against prior wire observations."""
+"""Corroborate captured decisions and exchanges against prior wire observations."""
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 
@@ -185,20 +185,20 @@ class RouteHistory:
             raise WireError(path, "路由表补丁与当前前缀的变更及其余表项不符")
 
 
-def check_headers(event, sent, phase, path):
+def check_headers(event, sent, phase, path, *, protocol=1):
     original = event.data.headerIn
     identity = original.src, original.dst, original.protocol, original.ident
     if event.kind == "SPLIT":
         # ICMP errors fit the v1 minimum MTU. Only the request or reply can
         # cause these splits. Direction must match both endpoints and phase.
         expected = (sent.dst, sent.src) if phase in ("reply", "returned") else (sent.src, sent.dst)
-        if identity != (*expected, 1, sent.packetId):
-            raise WireError(path, "回显分片与当前方向及原报不符")
+        if identity != (*expected, protocol, sent.packetId):
+            raise WireError(path, "分片与当前方向及原报不符")
     for item in (event.data.headerIn, *event.data.headersOut):
         fields = header(bytes.fromhex(item.hex), header_only=True)
         if ((item.src, item.dst, item.protocol, item.ident) != identity
                 or any(getattr(item, key) != value for key, value in fields.items())):
-            raise WireError(path, "回显路径的 IPv4 首部字段与字节不符")
+            raise WireError(path, "路径的 IPv4 首部字段与字节不符")
 
 
 def check_split(event, path):
@@ -221,21 +221,22 @@ def check_split(event, path):
 
 
 @dataclass
-class EchoState:
+class ExchangeState:
     phase: str | None = None
     peer: str | None = None
     previous: int = 0
     payload: bytes | None = None
     pending: int | None = None
 
-    def track_reply(self, event, sent, events):
+    def track_reply(self, event, sent, events, *, protocol=1):
         """A complete local reply requires either a return event or a witnessed rejection."""
         if self.phase != "reply" or event.nodeId != sent.nodeId:
             return
         if event.kind == "RX" and event.data.medium == "ethernet":
             data = bytes.fromhex(events[event.parentSeq - 1].data.frameHex)
-            if (len(data) < 46 or data[12:15] != b"\x08\x00\x45" or data[23] != 1
-                    or data[34:36] != b"\x00\x00" or int.from_bytes(data[20:22]) & 0x3fff
+            if (len(data) < 46 or data[12:15] != b"\x08\x00\x45" or data[23] != protocol
+                    or data[34:36] != (b"\0\0" if protocol == 1 else b"\0\x35")
+                    or int.from_bytes(data[20:22]) & 0x3fff
                     or int.from_bytes(data[18:20]) != sent.data.packetId
                     or data[26:30] != IPv4Address(sent.data.dst).packed
                     or data[30:34] != IPv4Address(sent.data.src).packed):
@@ -252,13 +253,14 @@ class EchoState:
                 self.pending = None
 
 
-def check_echo_body(event, events, sent, state, path):
+def received_body(event, events, sent, state, path, *, protocol, size):
+    """Rebuild only the bytes actually received, shared by Echo and DNS."""
     rx, joined = _local_rx(event, events)
     if not rx:
-        raise WireError(path, "回显缺少同时刻的本机收帧")
+        raise WireError(path, "数据报缺少同时刻的本机收帧")
     if event.kind == "REASSEMBLED":
-        if joined or state.phase not in ("request", "reply"):
-            raise WireError(path, "回显重组缺少对应的请求或应答")
+        if joined or state.phase not in ("request", "query", "reply"):
+            raise WireError(path, "接收重组缺少对应的请求或应答")
         joined = event
     reply = state.phase == "reply"
     src, dst = (sent.dst, sent.src) if reply else (sent.src, sent.dst)
@@ -270,30 +272,38 @@ def check_echo_body(event, events, sent, state, path):
         item = events[seq - 1]
         if (item.kind != "RX" or item.nodeId != event.nodeId or item.portId != event.portId
                 or item.traceId != event.traceId or item.seq > rx.seq or item.parentSeq <= state.previous):
-            raise WireError(path, "回显收帧与本次方向不符")
+            raise WireError(path, "收帧与本次传输方向不符")
         frame = ethernet(item, events)
         packet = frame[14:]
         h = header(packet)
-        if (frame[12:14] != b"\x08\x00" or h["protocol"] != 1 or h["ident"] != sent.packetId
+        if (frame[12:14] != b"\x08\x00" or h["protocol"] != protocol or h["ident"] != sent.packetId
                 or (h["src"], h["dst"]) != (src, dst)):
-            raise WireError(path, "回显报文与原报的地址、方向或编号不符")
+            raise WireError(path, "接收报文与原报的地址、方向或编号不符")
         chunk = packet[20:h["len"]]
         offset = h["offset"] * 8
         piece = (chunk, h["mf"])
         if offset in parts and parts[offset] != piece:
-            raise WireError(path, "回显分片在同一偏移上内容冲突")
+            raise WireError(path, "接收分片在同一偏移上内容冲突")
         parts[offset] = piece
 
     ranges, body = [], bytearray()
     for start, (chunk, more) in sorted(parts.items()):
-        if start != len(body) or more != (start + len(chunk) < sent.ipBytes - 20):
-            raise WireError(path, "回显分片不连续或末片标志不符")
+        if start != len(body) or more != (start + len(chunk) < size):
+            raise WireError(path, "接收分片不连续或末片标志不符")
         body.extend(chunk)
         ranges.append([start, len(body)])
     if ((len(parts) > 1) != (joined is not None) or joined and (
             joined.data.ident != sent.packetId or joined.data.ranges != ranges
             or joined.data.payloadBytes != len(body))):
-        raise WireError(path, "回显重组范围与实际收片不符")
+        raise WireError(path, "重组范围与实际收片不符")
+    if len(body) != size:
+        raise WireError(path, "重组后的数据报长度与业务不符")
+    return bytes(body)
+
+
+def check_echo_body(event, events, sent, state, path):
+    reply = state.phase == "reply"
+    body = received_body(event, events, sent, state, path, protocol=1, size=sent.ipBytes - 20)
     if (len(body) != sent.ipBytes - 20 or body[0] != (0 if reply else 8) or body[1] or checksum(bytes(body))
             or int.from_bytes(body[4:6]) != sent.packetId
             or int.from_bytes(body[6:8]) != sent.packetId):

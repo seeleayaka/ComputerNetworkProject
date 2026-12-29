@@ -112,7 +112,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     epochs = {key: state["epoch"] for key, state in initial["links"].items()}
     paths = {item["traceId"]: item["path"] for item in result["metrics"]["packets"]}
     splits, joins, losses = [], [], []
-    sends, arrivals, echoes, origins = {}, {}, {}, {}
+    sends, arrivals, echoes, queries, origins = {}, {}, {}, {}, {}
     for event in events[:seq]:
         kind, data, key = event["kind"], event["data"], event["traceId"]
         now, number = event["tMs"], event["seq"]
@@ -129,11 +129,12 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
             flying[data["frameId"]] = (number, data["linkId"], data["epoch"])
         elif kind in ("RX", "WIRE_DROP"):
             flying.pop(data["frameId"], None)
-            returning = key in echoes and event["nodeId"] == origins[key]
+            returning = key in origins and event["nodeId"] == origins[key]
             if kind == "RX" and (key, returning) in arrivals:
                 sent = sends[key]
                 if returning:
-                    sent = dict(sent, src=sent["dst"], dst=sent["src"])
+                    sent = dict(sent, src=sent["dst"], dst=sent["src"],
+                                ipBytes=arrivals[key, True]["payloadBytes"] + 20)
                 receipt = _fragment_rx(event, events, initial, sent)
                 if receipt is not None:
                     arrivals[key, returning]["receipts"].append(receipt)
@@ -143,31 +144,41 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 origins[key] = event["nodeId"]
                 echoes[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
                                    sentMs=now, phase="pending", rttMs=None, events=[])
+            if (data.get("traffic") or {}).get("kind") == "dns":
+                origins[key] = event["nodeId"]
+                queries[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
+                                    sentMs=now, name=data["traffic"]["name"], txid=data["packetId"],
+                                    phase="pending", address=None, rttMs=None, events=[])
             packets[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
                                 sentMs=now, doneMs=None, status="pending", reason=None, fragments=0, path=[])
             if windows:
                 sent_in[key] = windows[-1]
                 windows[-1]["sent"] += 1
                 windows[-1]["pending"] += 1
-        elif kind == "ECHO":
-            probe = echoes[key]
+        elif kind in ("ECHO", "DNS"):
+            probe = (echoes if kind == "ECHO" else queries)[key]
             probe["phase"] = data["phase"]
             probe["events"].append(number)
             if data["phase"] == "returned":
                 probe["rttMs"] = now - probe["sentMs"]
+                if kind == "DNS":
+                    probe["address"] = data["address"]
         elif kind == "SPLIT":
             packets[key]["fragments"] += len(data["headersOut"])
-            returning = key in echoes and data["headerIn"]["dst"] == sends[key]["src"]
-            direction = dict(direction="reply" if returning else "request") if key in echoes else {}
+            returning = key in origins and data["headerIn"]["dst"] == sends[key]["src"]
+            direction = dict(direction="reply" if returning else "request") if key in origins else {}
+            size = sends[key]["ipBytes"] - 20
+            if returning and key in queries and sends[key]["traffic"]["answerIp"] is not None:
+                size += 16
             arrivals.setdefault((key, returning), dict(traceId=key, ident=sends[key]["packetId"], **direction,
-                                                        payloadBytes=sends[key]["ipBytes"] - 20, receipts=[]))
+                                                        payloadBytes=size, receipts=[]))
             splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"], **direction,
                                egress=data["egress"], mtu=data["mtu"],
                                headers=[{k: h[k] for k in ("len", "offset", "mf", "ident")}
                                         for h in data["headersOut"]]))
         elif kind == "REASSEMBLED":
             direction = {}
-            if key in echoes:
+            if key in origins:
                 direction["direction"] = "reply" if event["nodeId"] == origins[key] else "request"
             joins.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"],
                               **direction,
@@ -178,6 +189,8 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                 losses.append(_loss(event, events))
                 if key in echoes:
                     echoes[key]["phase"] = "lost"
+                if key in queries:
+                    queries[key]["phase"] = "lost"
             status = "delivered" if kind == "DELIVER" else "lost"
             packets[key].update(doneMs=now, status=status, reason=data.get("reason"), path=list(paths[key]))
             if windows:
@@ -198,6 +211,7 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     visible = [number for number, cable, epoch in flying.values() if epochs[cable] == epoch]
     return dict(build=result["build"], runId=message["runId"], seq=seq,
                 **({"echoes": list(echoes.values())} if echoes else {}),
+                **({"dns": list(queries.values())} if queries else {}),
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,
                 inFlightTxSeq=visible, splits=splits, reassembled=joins, losses=losses,
                 fragmentRx=list(arrivals.values()), linkId=link_id, windows=windows, routes=routes)
