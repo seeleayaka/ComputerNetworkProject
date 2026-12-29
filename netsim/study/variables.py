@@ -1,0 +1,81 @@
+"""A finite set of physical or traffic controls. No user-provided object paths."""
+from copy import deepcopy
+from dataclasses import dataclass
+
+from netsim.wire import LIMITS, WireError
+
+
+@dataclass(frozen=True)
+class Variable:
+    id: str
+    label: str
+    unit: str
+    low: int
+    high: int
+    path: tuple
+
+    def _owner(self, project):
+        target = project
+        for part in self.path[:-1]:
+            target = target[part]
+        return target
+
+    def describe(self, project):
+        current = self._owner(project)[self.path[-1]]
+        return dict(id=self.id, label=self.label, unit=self.unit, min=self.low, max=self.high,
+                    current=int(current))
+
+    def derive(self, project, value, index):
+        if not self.low <= value <= self.high:
+            raise WireError(f"/study/sweep/values/{index}",
+                            f"第 {index + 1} 组的{self.label}范围为 {self.low} 至 {self.high} {self.unit}".strip())
+        result = deepcopy(project)
+        owner = self._owner(result)
+        key = self.path[-1]
+        owner[key] = bool(value) if type(owner[key]) is bool else value
+        return result
+
+
+def variables(project):
+    # Resolve IDs on this particular baseline, so reordering nodes, ports, links
+    # or flows does not change the meaning of a saved plan.
+    for i, node in enumerate(project["nodes"]):
+        if node["type"] == "switch":
+            continue
+        for j, port in enumerate(node["ports"]):
+            key = node["id"] + "." + port["id"]
+            yield Variable(f"port.{key}.mtu", f"{key} 出口 MTU", "B", 68, 1500,
+                           ("nodes", i, "ports", j, "mtu"))
+    for i, link in enumerate(project["links"]):
+        key = link["id"]
+        for field, label, unit, low, high in (
+            ("delayMs", "传播时延", "ms", 0, 1000),
+            ("rateKbps", "速率", "kbit/s", 1, 100_000),
+            ("up", "初始连通（0 断开，1 接通）", "", 0, 1),
+        ):
+            yield Variable(f"link.{key}.{field}", f"链路 {key} {label}", unit, low, high,
+                           ("links", i, field))
+    total = sum(flow["count"] for flow in project["flows"])
+    for i, flow in enumerate(project["flows"]):
+        key = flow["id"]
+        traffic = flow.get("traffic") or {}
+        for field, label, unit, low, high in (
+            ("ipBytes", "IP 总长", "B", 32, 1500),
+            ("ttl", "初始 TTL", "", 1, 255),
+            ("df", "禁止分片（0 允许，1 禁止）", "", 0, 1),
+            ("count", "原报数", "个", 1, LIMITS["maxPackets"] - total + flow["count"]),
+            ("startMs", "首发时刻", "ms", 0, 90_000),
+            ("intervalMs", "发送间隔", "ms", 1, 90_000),
+        ):
+            # An explicit payload or name fixes the total length. Changing
+            # either alongside the length would silently introduce a second variable.
+            if field == "ipBytes" and (traffic.get("kind") == "dns" or "payload" in traffic):
+                continue
+            yield Variable(f"flow.{key}.{field}", f"流 {key} {label}", unit, low, high,
+                           ("flows", i, field))
+        if traffic.get("kind") == "echo":
+            yield Variable(f"flow.{key}.reply", f"流 {key} 回显应答（0 关闭，1 开启）", "", 0, 1,
+                           ("flows", i, "traffic", "reply"))
+    yield Variable("settings.periodMs", "RIP 通告周期", "ms", 1000, 4000, ("settings", "periodMs"))
+    yield Variable("settings.warmupMs", "预热时长", "ms", 0, 10000, ("settings", "warmupMs"))
+    yield Variable("settings.coldArp", "ARP 冷启动（0 预热，1 冷启动）", "", 0, 1, ("settings", "coldArp"))

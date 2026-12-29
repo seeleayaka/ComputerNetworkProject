@@ -11,6 +11,7 @@ from tempfile import mkdtemp
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from netsim.service.scenarios import projects, standard_library
+from netsim.service.studies import presets as study_presets
 from netsim.wire import loads_json, validate_message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,6 +102,10 @@ def _runtime_assets(source, folder, bundle=Bundle.CORE):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(project, ensure_ascii=False, separators=(",", ":")),
                                    encoding="utf-8")
+        for key, _, item in study_presets(source / "scenarios"):
+            destination = folder / "scenarios/studies" / f"{key}.study.json"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if bundle is Bundle.INTEGRATED:
             _copy_tree(ROOT / "studio/dist", folder / "_internal/studio/dist", _WEB)
         _check_integration(folder, bundle, runtime=True)

@@ -9,14 +9,16 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from netsim import study
 from netsim.api import protocol_catalog
 from netsim.core.plan import plan
 from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
-from netsim.service import experiments, scenarios
+from netsim.service import experiments, scenarios, studies
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
+from netsim.wire.study import MAX_STUDY_BYTES
 
 HOST = "127.0.0.1"
 PORT = 8792
@@ -272,6 +274,17 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
             return item
         return JSONResponse({"detail": "实验不存在或尚未安装所需协议库"}, 404)
 
+    @app.get("/api/v1/studies")
+    def study_index():
+        return [dict(id=key, name=item["name"], scenario=scene)
+                for key, scene, item in studies.presets(scenarios.directory())]
+
+    @app.get("/api/v1/studies/{key}")
+    def study_preset(key: str):
+        for _, _, item in studies.presets(scenarios.directory(), selected=key):
+            return item
+        return JSONResponse({"detail": "方案不存在或未通过场景预检"}, 404)
+
     async def inspect_json(request, operation, limit):
         """Read-only requests never instantiate or import a submitted program."""
         media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -296,6 +309,22 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     @app.post("/api/v1/plan")
     async def project_plan(request: Request):
         return await inspect_json(request, plan, LIMITS["maxInputBytes"])
+
+    # Planning and evaluation never dispatch work. Only a trusted run.start
+    # on the existing single-session WebSocket can execute a derived project.
+    study_limit = LIMITS["maxInputBytes"] + MAX_STUDY_BYTES + 1024
+
+    @app.post("/api/v1/study/catalog")
+    async def study_catalog(request: Request):
+        return await inspect_json(request, study.catalog, LIMITS["maxInputBytes"] + 1024)
+
+    @app.post("/api/v1/study/plan")
+    async def study_plan(request: Request):
+        return await inspect_json(request, study.plan, study_limit)
+
+    @app.post("/api/v1/study/evaluate")
+    async def study_evaluate(request: Request):
+        return await inspect_json(request, study.evaluate, study_limit + LIMITS["maxResultBytes"])
 
     @app.post("/api/v1/extract")
     async def extract_call(request: Request):
