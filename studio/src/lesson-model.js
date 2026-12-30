@@ -1731,7 +1731,7 @@ const sandbox = {};
     for(const l of r.spec.topology.links){
       const a=byId[l.a],b=byId[l.b],x=(a.x+b.x)/2,y=(a.y+b.y)/2;
       const up=state.up[l.id],from=path.get(l.id);
-      const c=!up?'#111111':from?'#515151':'#dedede';
+      const c=!up?'#ba3021':from?'#515151':'#dedede';
       const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),dir=from===l.a?1:-1;
       const line=`M${a.x} ${a.y}L${b.x} ${b.y}`;
       links+=`<path d="${line}" fill="none" stroke="${c}" stroke-width="${from?3:2}" stroke-dasharray="${up?'none':'10 7'}"/>`;
@@ -1739,7 +1739,7 @@ const sandbox = {};
         const fx=x+dir*dx*(.5-42/len),fy=y+dir*dy*(.5-42/len);
         links+=`<path d="M-6-6L6 0L-6 6Z" fill="${c}" transform="translate(${fx} ${fy}) rotate(${Math.atan2(dir*dy,dir*dx)*180/Math.PI})"/>`;
       }
-      if(!up) links+=`<g transform="translate(${x} ${y})"><circle r="14" fill="#111111" stroke="white" stroke-width="3"/><path d="M-5-5L5 5M-5 5L5-5" stroke="white" stroke-width="3"/></g>`;
+      if(!up) links+=`<g transform="translate(${x} ${y})"><circle r="14" fill="#ba3021" stroke="white" stroke-width="3"/><path d="M-5-5L5 5M-5 5L5-5" stroke="white" stroke-width="3"/></g>`;
       if(l.id==='R1-R7'||l.id==='R2-R3'||l.id==='R4-R5'){
         const label=l.id==='R1-R7'?'直连主路':l.id==='R2-R3'?'北线 · MTU 620 B':'南线';
         links+=mark(x,l.id==='R2-R3'?y+60:y-32,label+(up?'':' · 已断开'),up&& !from?'#515151':c,17);
@@ -1783,7 +1783,7 @@ const sandbox = {};
       if(broken){
         const l=r.plan.links[broken.node],a=byId[l.a],b=byId[l.b],q=(t-broken.t)/155;
         const center=`translate(${(a.x+b.x)/2} ${(a.y+b.y)/2})`;
-        motion+=`<g transform="${center}" stroke="#111111" opacity="${1-q}" fill="none">
+        motion+=`<g transform="${center}" stroke="#ba3021" opacity="${1-q}" fill="none">
           <circle r="${17+q*42}" stroke-width="3"/>${Array.from({length:8},(_,i)=>`<path transform="rotate(${45*i})" d="M${20+q*43} 0h9" stroke-width="3"/>`).join('')}</g>`;
       }
     }
@@ -1791,7 +1791,7 @@ const sandbox = {};
     if(lost && t-lost.t<270 && detail.fault) {
       const a=byId[lost.node];
       const q=(t-lost.t)/270;
-      motion+=`<g transform="translate(${a.x} ${a.y+64+q*30})" opacity="${Math.min(1,2-2*q)}"><rect x="-61" y="-15" width="122" height="30" fill="#f4f4f4" rx="8"/>${mark(0,6,'× #'+lost.seq+' 丢弃','#111111')}</g>`;
+      motion+=`<g transform="translate(${a.x} ${a.y+64+q*30})" opacity="${Math.min(1,2-2*q)}"><rect x="-61" y="-15" width="122" height="30" fill="#f4f4f4" rx="8"/>${mark(0,6,'× #'+lost.seq+' 丢弃','#ba3021')}</g>`;
     }
     return links+nodes+motion;
   }
@@ -1823,7 +1823,7 @@ const sandbox = {};
         const sent=events.some(v=>v.kind==='TX'&&v.node==='R2'&&v.header.off===f.off);
         const arrived=buf.some(v=>v.header.off===f.off);
         const status=arrived?'已收':cut?'中断':sent?'在途':'排队';
-        const c=cut?'#111111':colors[i];
+        const c=cut?'#ba3021':colors[i];
         return `<div style="flex:${f.len-20};transform:translateY(${(1-expand)*5}px);border-color:${c};color:${arrived?'white':c};background:${arrived?c:'#fff'}">${f.len-20} B · ${status}</div>`;
       }).join('');
       return box('原报 #'+e.seq+'　·　'+(cut?'链路中断':buf.length===3?'PC-B 重组完成':'PC-B 已收 '+buf.length+' / 3 片'),
@@ -2002,7 +2002,7 @@ const sandbox = {};
     const bin=ip=>ip.split('.').map(x=>(+x).toString(2).padStart(8,'0')).join('');
     const list=[['源地址',src],['掩码',m],['源网络',a],['目的地址',dst],['目的网络',b]];
     return {question:'发给对方，还是先交给网关？',controls:[choose('试算前缀','bits',[16,20,24,28].map(n=>[n,'/'+n]))],
-      stages:[stage('展开两个地址','每个 IPv4 地址共 32 位。灰色底纹标出由前缀长度决定的网络位。'),stage('展开子网掩码','掩码前 '+o.bits+' 位是 1，剩余位是 0。'),
+      stages:[stage('展开两个地址','每个 IPv4 地址共 32 位。青色底纹标出由前缀长度决定的网络位。'),stage('展开子网掩码','掩码前 '+o.bits+' 位是 1，剩余位是 0。'),
       stage('源地址按位与','掩码为 1 时保留原位，为 0 时结果为 0。',0,0,3600),stage('目的地址按位与','使用主机 A 配置的相同掩码，计算目的网络号。',0,0,3600),
       stage('比较网络号',a===b?'源主机会直接 ARP 查询 PC-B。若两者仍隔着路由器，广播无法到达，错误的掩码会导致超时。':'网络号不同，PC-A 应解析网关 192.168.10.1 的 MAC 地址。')],
       draw(i,t,q,detail){
@@ -2052,7 +2052,7 @@ const sandbox = {};
         const f=tx[i],rr=tx.slice(0,i+1),last=rr.at(-1);
         let s=line(point('PC-A'),point('PC-B'));
         for(const id of ids)s+=icon(...point(id),id,f?f.from===id:id===end.node);
-        if(f)s+=packet(point(f.from),point(f.to),q,f.proto==='ICMP'?'ICMP':'#1',f.proto==='ICMP'?'#111111':'#515151');
+        if(f)s+=packet(point(f.from),point(f.to),q,f.proto==='ICMP'?'ICMP':'#1',f.proto==='ICMP'?'#ba3021':'#515151');
         return svg(s,165)+formula('TTL '+last.header.ttl+'　·　'+hex(last.header.sum),last.header.src+' → '+last.header.dst)+
           table(['发送方','下一跳','报文','TTL','校验和',...(detail?['链路封装']:[])],rr.map(e=>[e.from,e.to,e.proto==='ICMP'?'ICMP 11/0':'UDP',e.header.ttl,hex(e.header.sum),...(detail?[e.medium==='p2p'?'PPP':'以太网']:[])]),rr.length-1);
       }};
@@ -2074,8 +2074,8 @@ const sandbox = {};
         let s='';
         for(const l of r.spec.topology.links.filter(e=>points[e.a]&&points[e.b])){
           const u=live.up[l.id],via=path.get(l.id);
-          s+=line(points[l.a],points[l.b],!u?'#111111':via?'#515151':'#dedede',!u);
-          if(!u)s+=text(470,45,'× 主链路断开','#111111');
+          s+=line(points[l.a],points[l.b],!u?'#ba3021':via?'#515151':'#dedede',!u);
+          if(!u)s+=text(470,45,'× 主链路断开','#ba3021');
           if(via){
             const a=points[via],b=points[l.a===via?l.b:l.a],angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
             s+=`<path d="M-8-7L7 0L-8 7Z" fill="#515151" transform="translate(${(a[0]+b[0])/2} ${(a[1]+b[1])/2}) rotate(${angle*180/Math.PI})"/>`;
@@ -2090,7 +2090,7 @@ const sandbox = {};
           s+=packet(points[e.from],points[e.to],(t-e.t)/e.delay,rip?'RIP':'#'+e.seq,rip?'#515151':'#515151',rip?lane:(e.header.off/75-1)*26);
         }
         const rows=routes.filter(e=>e.t<=t),a=rows.at(-1);
-        s+=text(470,132,a.metric===16?'R1 无可用路由':'R1 → '+a.peer+'　度量 '+a.metric,a.metric===16?'#111111':'#242424',21);
+        s+=text(470,132,a.metric===16?'R1 无可用路由':'R1 → '+a.peer+'　度量 '+a.metric,a.metric===16?'#ba3021':'#242424',21);
         s+=text(470,168,'已交付 '+live.metrics.received+' 份　·　丢失 '+live.metrics.lost+' 份','#515151');
         return svg(s,300)+table(['R1 更新时间','目的网络','下一跳','度量'],rows.map(v=>[v.t+' ms',L.dest,v.peer||'不可达',v.metric]),rows.length-1);
       }};
@@ -2119,7 +2119,7 @@ const sandbox = {};
           const ok=receives.some(e=>e.header.off===p.off&&e.t<=t);
           const lost=o.lose&&k===1&&i>=2;
           const expired=o.lose&&t>=end.t;
-          return `<div style="flex:${p.len-20};background:${expired?'#f4f4f4':lost?'#f4f4f4':ok||i===1?cols[k]:'#f4f4f4'};color:${expired?'#515151':lost?'#111111':ok||i===1?'white':'#515151'}">${p.len-20} B　${expired?'释放':lost?'缺失':ok?'已收':i===1?'':'待收'}</div>`;
+          return `<div style="flex:${p.len-20};background:${expired?'#f4f4f4':lost?'#f4f4f4':ok||i===1?cols[k]:'#f4f4f4'};color:${expired?'#515151':lost?'#ba3021':ok||i===1?'white':'#515151'}">${p.len-20} B　${expired?'释放':lost?'缺失':ok?'已收':i===1?'':'待收'}</div>`;
         }).join('');
         return svg(s,142)+(i===0?formula('1500 − 20 = 1480 B','8 × ⌊(620 − 20) / 8⌋ = 600 B'):
           '<div class="cl-pieces" style="gap:'+(i===1?q*12:8)+'px">'+bars+'</div>')+(i>0?table(['片号','总长 B','字节范围','片偏移','MF',...(detail?['R2 校验和']:[])],pieces.map((f,k)=>[k+1,f.len,f.off*8+' – '+(f.off*8+f.len-21),f.off,+f.mf,...(detail?[hex(f.sum)]:[])]),pieces.findIndex(f=>f.off===receives.find(v=>v.t===stages[i].a)?.header.off)):'');
@@ -2146,7 +2146,7 @@ const sandbox = {};
         }
         s+=line([626,112],[904,112],'#515151')+text(568,175,'队首','#515151',15);
         if(v.id)s+=packet([626,112],[904,112],sent,'#'+v.id,'#242424');
-        if(v.text.includes('丢弃'))s+=text(186,167+q*29,'× '+v.text,'#111111');
+        if(v.text.includes('丢弃'))s+=text(186,167+q*29,'× '+v.text,'#ba3021');
         return svg(s,218)+formula('发送 '+v.sent+'　·　丢弃 '+v.lost+'　·　平均等待 '+v.mean.toFixed(2)+' ms','独立 FIFO 出口　·　每报 1500 B　·　发送耗时 '+r.service+' ms')+
           (detail?'<div class="cl-words">'+r.rows.map(row=>`<span class="${row.t>a?'':row.drop?'cl-loss':'cl-hot'}">#${row.id}</span>`).join('')+'</div>':'');
       }};

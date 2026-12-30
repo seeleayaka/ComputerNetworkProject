@@ -44,13 +44,18 @@ export async function withBrowser(url, test, isolatedPort = null) {
         const s = getComputedStyle(el);
         for (const k of ['color','fill','stroke','backgroundColor','backgroundImage','borderTopColor','boxShadow']) {
           for (const [,r,g,b] of s[k].matchAll(/rgba?\((\d+), (\d+), (\d+)/g)) {
+            // Charts stay neutral. The lessons use red for faults and pale cyan for network bits.
+            if (el.closest('.school')) {
+              const rgb = [r,g,b].join(',');
+              if (rgb === '186,48,33' || (rgb === '204,238,241' && el.matches('.cl-binary .network'))) continue;
+            }
             if (r !== g || g !== b) colored.add([el.tagName, el.getAttribute('class'), k, s[k]].join(' '));
           }
         }
       }
       return [...colored].slice(0,6);
     });
-    assert.deepEqual(colors, [], name + ' 图表需为黑白灰 ' + colors.join('，'));
+    assert.deepEqual(colors, [], name + ' 图表出现未约定的颜色 ' + colors.join('，'));
   };
   const fill = async (name, value) => {
     await label(name).fill(String(value));

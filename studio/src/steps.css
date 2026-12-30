@@ -42,10 +42,11 @@
 .school .cl-words span,.school .du-flow span{background:var(--soft);padding:7px 10px;border-radius:4px}
 .school .cl-binary{display:grid;align-items:center;grid-template-columns:83px repeat(4,1fr) 123px;gap:6px;min-width:605px;padding:12px 0}
 .school .cl-binary div{display:flex}.school .cl-binary i{flex:1;line-height:2.5;background:var(--soft);text-align:center}
-.school .cl-binary .network,.school .du-flow .done{background:var(--selected)}
+.school .cl-binary .network{background:#cceef1}
+.school .du-flow .done{background:var(--selected)}
 .school .cl-binary code{text-align:right}
 .school .cl-hot,.school .du-flow .now{background:var(--ink)!important;color:white}
-.school .cl-loss,.school .unreachable{color:var(--ink);font-weight:700}
+.school .cl-loss,.school .unreachable{color:var(--red);font-weight:700}
 .school .cl-loss{background:var(--soft);outline:1px dashed currentColor;text-decoration:line-through}
 .school .cl-pieces>div,.school .du-parts>div{padding:13px 0;text-align:center;white-space:nowrap;min-width:84px;border-radius:4px}
 .school .du-parts>div{border:1px solid}.school .walk{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:18px;border-top:1px solid var(--line);padding-top:12px}

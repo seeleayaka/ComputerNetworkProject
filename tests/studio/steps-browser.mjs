@@ -29,7 +29,14 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
     const seek = label('动画进度');
     const rows = page.locator('.lesson-item');
     assert.ok(await rows.count() > 1);
-    if (i === 2) assert.match(await page.innerText('.lesson-note'), /灰色底纹/);
+    if (i === 2) {
+      assert.match(await page.innerText('.lesson-note'), /青色底纹/);
+      const bits = page.locator('.cl-binary').first();
+      assert.equal(await bits.locator('.network').count(), 24);
+      assert.equal(await bits.locator('.network').first().evaluate(el => getComputedStyle(el).backgroundColor),
+        'rgb(204, 238, 241)');
+      await shot('steps-mask');
+    }
     for (const detail of [false, true]) {
       await page.locator('.lesson-check input').setChecked(detail);
       assert.equal(await rows.locator('input:checked').count(), detail ? await rows.count() : 0);
@@ -44,7 +51,7 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   }
   await page.locator('.lesson-item button').filter({hasText:'第一次改道'}).click();
   assert.match(await page.innerText('.lesson-content'), /已断开/);
-  assert.ok(await page.locator('.lesson-content [stroke-dasharray="10 7"]').count() > 0);
+  assert.ok(await page.locator('.lesson-content [stroke-dasharray="10 7"][stroke="#ba3021"]').count() > 0);
   await shot('steps-failover');
   await label('RIP 选路').uncheck();
   assert.equal(await page.locator('.lesson-item input:not(:checked)').count(), 2);
