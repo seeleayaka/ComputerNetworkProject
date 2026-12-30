@@ -8,7 +8,7 @@
 
 ## 从回放复测
 
-提取后可将多个回调组合成一份独立文件，或用 `--part experiment` 带走原结果作为对照，详见[组合实验规范与四种样例](../../contracts/v1/experiments/README.md)。
+提取后可将多个回调组合成一份独立文件，或用 `--part experiment` 带走原结果作为对照，详见[多步测试规范与四种样例](../../contracts/v1/experiments/README.md)。
 
 在 [双主机工程](../../contracts/v1/experiments/capture.project.json) 中启用 `settings.captureInputs: true`。添加独立 ARP 库后，下面的命令能将整网的一次真实调用变成无设备、可编辑的测试。先审阅可信本地源码。所有输出写入新文件。
 

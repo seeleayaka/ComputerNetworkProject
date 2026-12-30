@@ -1,6 +1,14 @@
 # NetLab · Python 可编程网络实验平台
 
-从空画布添加 PC、交换机和路由器，也可以先打开协议库，不接设备就试运行 Python 回调。组合实验将上一步的真实输出传给下一步。整网实验使用同一套程序，能从回放提取实际输入并逐字段比较结果。校园网链路故障恢复与 IPv4 分片是用这套平台复现的综合课题。
+点顶栏「实验」，按想做的事选入口。用同一份 Python 协议，既能直接验证两端的收发，也能在自己搭的网络上运行。校园网故障切换与 IPv4 分片是用这套平台复现的综合课题。
+
+| 想做什么 | 在「实验」里点哪里 | 从哪里开始 |
+| --- | --- | --- |
+| 看协议收到什么、返回什么 | 测试单层协议 | 选网络层的 IPv4，改 TTL 后运行。想调整调用顺序再点「编辑步骤」。 |
+| 让设备通过真实的模拟链路通信 | 搭建网络 | 放置 PC、交换机和路由器，连线、发包，按需加故障。 |
+| 验证改一个参数会发生什么 | 对比参数 | 打开已有网络，填几组参数值，选择要看的指标和预期。 |
+
+想自己写一个协议，可跟着[液位采样示例](docs/python-lab/extensions.md)从字段、收发方法写到仪表读数。也可以直接试用温度上报、TCP、HTTP、邮件和 VLAN 教学模板。
 
 **统一版从 `main` 获取。** [下载源码 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/main.zip) 或克隆默认分支即可获得内核、标准协议、场景、五层仪表和十项分步动画。旧的开发分支与演示分支用于追溯。
 
@@ -32,7 +40,7 @@ npm.cmd --prefix studio run build
 
 [工作台 UI 规范与提交前检查](docs/python-lab/ui/README.md) · 界面布局、控件、五层图表、动画配色和数据来源。
 
-**[408 五层实验](docs/python-lab/five-layers.md)** · [逐设备配置协议](docs/python-lab/device-roles.md) · **[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
+**[408 五层实验](docs/python-lab/five-layers.md)** · [逐设备配置协议](docs/python-lab/device-roles.md) · **[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [编辑步骤与传值](contracts/v1/experiments/README.md) · [对比参数](docs/python-lab/studies.md)
 
 **[第二版开发规划](docs/python-lab/iteration-2.md)** · 协议独立复测、跨层组合和整网实验的范围、分工、七日安排与验收依据。
 
