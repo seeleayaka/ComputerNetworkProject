@@ -1,5 +1,6 @@
 """Check archive layout and missing-resource behavior without running PyInstaller."""
 from pathlib import Path
+import re
 from zipfile import ZipFile
 
 import pytest
@@ -14,6 +15,14 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
     runtime = tmp_path / "app"
     runtime.mkdir()
     package._source(package.ROOT, source)
+    for file in (source / "docs/python-lab/source.md", source / "环境及配置说明.md"):
+        refs = re.findall(r"\]\(([^)]+\.md)\)", file.read_text(encoding="utf-8"))
+        assert {"extensions.md", "web-guide.md", "five-layers.md", "device-roles.md"} <= {
+            Path(ref).name for ref in refs
+        }
+        for ref in refs:
+            assert (file.parent / ref).resolve() == (source / "docs/python-lab" / Path(ref).name).resolve()
+            assert (file.parent / ref).is_file()
     package._runtime_assets(source, runtime)
     for entry in ("learn", "flood", "direct", "campus"):
         validate_project(loads_json((runtime / f"examples/{entry}.json").read_text("utf-8")))

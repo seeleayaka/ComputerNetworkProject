@@ -62,7 +62,11 @@ def _source(root, target, bundle=Bundle.CORE):
         suffixes = _BACKEND | {".mjs"} if directory == "tests/core" else _BACKEND
         _copy_tree(root / directory, target / directory, suffixes)
     shutil.copyfile(root / "requirements-dev.lock", target / "requirements-dev.lock")
-    shutil.copyfile(root / "docs/python-lab/source.md", target / "环境及配置说明.md")
+    # The same guide lives in docs on GitHub and at the source root in a ZIP.
+    # Relocate only explicit sibling links when making the root copy.
+    guide = (target / "docs/python-lab/source.md").read_text(encoding="utf-8")
+    (target / "环境及配置说明.md").write_text(guide.replace("](./", "](docs/python-lab/"),
+                                         encoding="utf-8", newline="\n")
     if bundle is not Bundle.CORE:
         for directory in ("protocols", "scenarios"):
             _copy_tree(root / directory, target / directory, _BACKEND)
