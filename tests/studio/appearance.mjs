@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import recordings from '../../studio/examples/recordings.json' with { type: 'json' };
+import { unpack } from '../../studio/src/lessons.js';
+import { Replay } from '../../studio/src/replay.js';
+import { lessonMoment } from '../../studio/src/trace.js';
 
 export async function checkAppearance(ctx) {
   const { page, click, label, events, resize, shot, nodes, links, wait } = ctx;
@@ -11,12 +15,21 @@ export async function checkAppearance(ctx) {
   const cut = page.locator('[data-link="R1-R4"].off');
   const flight = page.locator('.frame[data-piece]');
   const address = page.locator('[data-table=routes]');
+  const { project, message } = await unpack(recordings.campus);
+  const expected = new Replay(project, message);
+  lessonMoment(expected, 'campus');
+  const cursor = String(expected.current.seq);
+  const traceId = expected.current.traceId;
+  const chain = expected.events.filter(e => e.traceId === traceId);
+  const split = chain.find(e => e.kind === 'SPLIT').seq;
+  const delivered = chain.find(e => e.kind === 'DELIVER').seq;
+  assert.ok(chain.length >= 50 && chain.length <= 150);
   await click('校园网故障切换');
   await wait('.pieces');
   assert.equal(await nodes(), 8);
   assert.equal(await links(), 8);
   assert.equal(await t(), '6524');
-  assert.equal(await events(), '408');
+  assert.equal(await events(), cursor);
   assert.equal(await cut.count(), 1);
   assert.deepEqual(await flight.allTextContents().then(rows => rows.map(s => s.trim().at(-1))), ['1', '2', '3']);
   assert.deepEqual(await page.locator('.pieces button').allTextContents().then(rows => rows.map(s => s.trim())),
@@ -32,7 +45,8 @@ export async function checkAppearance(ctx) {
   await time.fill('3.000');
   await time.press('Enter');
   await click('查看设备 R1');
-  assert.equal(await events(), '185');
+  expected.seekTime(3000);
+  assert.equal(await events(), String(expected.current.seq));
   assert.equal(await t(), '3000');
   assert.equal(await cut.count(), 0);
   assert.equal(await flight.count(), 0);
@@ -43,10 +57,10 @@ export async function checkAppearance(ctx) {
   await seq.focus();
   assert.equal(await ctx.btn('播放').isVisible(), true, '输入序号时暂停播放');
   const before = await events();
-  await seq.fill('408');
+  await seq.fill(cursor);
   await seq.press('Escape');
   assert.equal(await events(), before);
-  await seq.fill('408');
+  await seq.fill(cursor);
   await seq.press('Enter');
   assert.equal(await t(), '6514');
   assert.match(await address.innerText(), /10\.0\.12\.2/);
@@ -82,9 +96,9 @@ export async function checkAppearance(ctx) {
   await resize(1440, 900);
   await click('数据报');
   await page.locator('.pieces button').nth(1).click();
-  assert.equal(await events(), '405');
+  assert.equal(await events(), String(split));
   assert.match(await page.locator('.fragment-picker .active').textContent(), /第 2 片/);
-  await ctx.fill('事件序号', 443);
+  await ctx.fill('事件序号', delivered);
   const trace = page.locator('#trace-events');
   for (const [width, height] of [[1440, 900], [390, 844], [933, 889], [1440, 900]]) {
     await resize(width, height);
@@ -98,15 +112,15 @@ export async function checkAppearance(ctx) {
         visible: current.left >= box.left - 1 && current.right <= box.right + 1,
       };
     });
-    assert.deepEqual(row, { count: 50, clipped: false, visible: true }, '长通信记录 ' + width);
+    assert.deepEqual(row, { count: chain.length, clipped: false, visible: true }, '长通信记录 ' + width);
   }
-  await trace.locator('button').nth(48).click();
-  assert.equal(await events(), '442');
-  assert.equal(await trace.locator('button').count(), 49);
-  await ctx.fill('事件序号', 405);
+  await trace.locator('button').nth(chain.length - 2).click();
+  assert.equal(await events(), String(chain.at(-2).seq));
+  assert.equal(await trace.locator('button').count(), chain.length - 1);
+  await ctx.fill('事件序号', split);
   await click('网络拓扑');
   await click('事件记录');
-  await wait('.event-row.active[data-seq="405"]');
+  await wait(`.event-row.active[data-seq="${split}"]`);
   await click('固定当前轮为基线');
   await click('打开示例回放');
   await click('丢失第二片');

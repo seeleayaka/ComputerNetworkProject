@@ -1,9 +1,9 @@
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
-import { presets, byId, bound } from './project.js';
+import { presets, byId, bound, workspaceProject } from './project.js';
 import { Issue, checkDraft, parseJSON, limits } from './contract.js';
 import { review, editCode } from './editor.js';
 import { configureRoles } from './role-view.js';
-import { samples, direct as twoHosts, programmable } from './library.js';
+import { direct as twoHosts, programmable } from './library.js';
 import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario, challengeRequest } from './transport.js';
@@ -39,9 +39,13 @@ export async function switchTopology(ui) {
     </div>`, (done, back) => html`<button @click=${back}>取消</button>`, 'wide');
   if (!key || ui.session.active) return;
   ui.edit(p => {
-    const { protocols } = p;
+    const { protocols, settings } = p;
     for (const name of Object.keys(p)) delete p[name];
-    Object.assign(p, structuredClone(topologies[key]));
+    Object.assign(p, structuredClone(workspaceProject(topologies[key])));
+    if (settings.captureInputs === false || settings.captureBuiltins === false) {
+      p.settings.captureInputs = !!settings.captureInputs;
+      p.settings.captureBuiltins = false;
+    }
     if (protocols) p.protocols = protocols;
   }, () => {
     ui.view = 'topology';
@@ -58,13 +62,19 @@ export async function switchTopology(ui) {
 }
 
 export async function openRecording(ui, key) {
-  const { project, message } = samples[key];
+  if (ui.loading || ui.session.active) return;
+  ui.pause();
+  ui.loading = true;
+  const before = ui.data;
   try {
+    const { project, message } = await unpack(recordings[key]);
+    if (ui.data !== before) return;
     const loaded = await load(ui, project, key === 'arp' ? 'ARP 正常应答' : 'ARP 静默应答', false, message);
     if (!loaded) return;
     const event = ui.run.events.find(e => e.kind === 'PROTOCOL' && e.data.callback === 'on_request');
     if (event) ui.seek(event.seq);
   } catch (error) { ui.error(error); }
+  finally { ui.loading = false; }
 }
 
 export async function openLesson(ui, id) {
@@ -76,7 +86,8 @@ export async function openLesson(ui, id) {
     const [, , title] = lessons.find(([key]) => key === id);
     const { project: input, message } = await unpack(recordings[id]);
     if (project !== ui.data) return;
-    await load(ui, input, title, false, message, id);
+    const loaded = await load(ui, input, title, false, message, id);
+    if (loaded && id === 'five-layers') ui.openMeter('', 'line', true);
   } catch (error) {
     toast('回放载入失败 · ' + error.message, true);
   } finally {
@@ -117,7 +128,7 @@ export async function examples(ui) {
       const current = () => data === ui.draft.data && !ui.session.active;
       const { id, name, level, hints, summary, project } = await challengeRequest(select.challenge);
       if (id !== select.challenge || !Array.isArray(hints) || hints.length !== 3) throw new Issue('挑战格式不兼容');
-      if (!await load(ui, project, name, true, null, null, current)) return;
+      if (!await load(ui, workspaceProject(checkDraft(project)), name, true, null, null, current)) return;
       ui.challenge = { id, name, level, hints, summary, revealed: 0, documentId: ui.documentId };
       ui.collapsed = false;
       if (ui.mobile.matches) ui.panel = 'left';
@@ -127,7 +138,7 @@ export async function examples(ui) {
     }
     const project = select.file ? await readScenario(select.file.url) : localScenarios[select.id];
     const id = select.file ? select.file.file.replace(/\.project\.json$/, '') : select.id;
-    await load(ui, project, names[id] || id, !!select.file);
+    await load(ui, workspaceProject(checkDraft(project)), names[id] || id, !!select.file);
   } catch (err) {
     toast('未载入场景，已保留草稿 · ' + err.message, true);
   }

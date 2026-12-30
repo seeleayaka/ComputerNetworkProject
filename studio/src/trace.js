@@ -91,6 +91,13 @@ export function splitMoment(run, split) {
 
 export function lessonMoment(run, id) {
   const events = run.events;
+  if (id === 'five-layers') {
+    const query = events.find(e => e.kind === 'DNS' && e.data.phase === 'query');
+    const encoded = query && events.find(e => e.seq > query.seq && e.traceId === query.traceId &&
+      e.kind === 'PROTOCOL' && e.data.protocol === 'line' && e.data.role === 'send');
+    if (encoded) run.seek(encoded.seq);
+    return;
+  }
   const failure = events.find(e => e.kind === 'LINK' && !e.data.up);
   const item = events.find(e => {
     if (e.seq <= (failure?.seq ?? 0)) return false;

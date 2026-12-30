@@ -157,13 +157,13 @@ function clock(ui) {
     ${toggle('冷启动 ARP', s.coldArp, set('coldArp'))}
     ${toggle('记录协议输入', !!s.captureInputs, value => ui.edit(q => {
       q.settings.captureInputs = value;
-      if (!value) delete q.settings.captureBuiltins;
+      if (!value) q.settings.captureBuiltins = false;
     }))}
     ${toggle('完整记录（含内置处理）', !!s.captureBuiltins, value => ui.edit(q => {
       if (value) q.settings.captureInputs = q.settings.captureBuiltins = true;
-      else delete q.settings.captureBuiltins;
+      else q.settings.captureBuiltins = false;
     }))}
-    <small>完整记录会同时打开输入采集。可在分层仪表查看内置处理，程序调用可带入独立测试。回放上限 16 MiB。</small>
+    <small>新工程默认完整记录。回放时可在“分层仪表”查看输入、输出和图表。回放上限 16 MiB，超限可减少发包或关闭完整记录。</small>
     ${!s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></section>
   <section><div class="section-title"><h3>定时动作</h3>${button('Plus', '添加定时动作', add, 'soft')}</div>

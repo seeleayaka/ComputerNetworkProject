@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import recordings from '../../studio/examples/recordings.json' with { type: 'json' };
+import { unpack } from '../../studio/src/lessons.js';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { root, withBrowser } from './helpers.mjs';
@@ -28,7 +30,8 @@ await withBrowser(url, async ctx => {
   await switchTo('双网段直连');
   const pair = await nameAndDraft('双网段直连.project.json');
   await click('导出整轮记录');
-  const packet = await nameAndDraft('ARP 正常应答-' + samples.arp.message.runId + '.project.json', '本轮输入 运行时冻结的 v1 工程');
+  const full = (await unpack(recordings.arp)).message;
+  const packet = await nameAndDraft('ARP 正常应答-' + full.runId + '.project.json', '本轮输入 运行时冻结的 v1 工程');
   assert.deepEqual(packet, original);
   const node = await page.locator('[data-node="R1"]').boundingBox();
   const x = node.x + node.width / 2, y = node.y + node.height / 2;
@@ -41,7 +44,7 @@ await withBrowser(url, async ctx => {
   assert.deepEqual(await nameAndDraft('双网段直连.project.json'), pair);
   await click('撤销 (Ctrl+Z)');
   assert.deepEqual(await nameAndDraft('ARP 正常应答.project.json'), original);
-  assert.equal(await events(), '16');
+  assert.equal(await events(), String(full.payload.events.length));
   await click('重做 (Ctrl+Y)');
   assert.deepEqual(await nameAndDraft('双网段直连.project.json'), pair);
   await click('撤销 (Ctrl+Z)');
@@ -60,7 +63,7 @@ await withBrowser(url, async ctx => {
     assert.equal(await label('角色版本').inputValue(), '@off');
     await click('网络拓扑');
     await click('查看旧回放');
-    assert.equal(await events(), '16');
+    assert.equal(await events(), String(full.payload.events.length));
     await click('返回草稿');
     await click('协议库');
     await click('应答端');

@@ -44,7 +44,7 @@ function index(run) {
       groups.get(layer)?.push({ event, nodes: nodes || [nodeId] });
     }
   }
-  const result = { groups, frames };
+  const result = { groups, frames, slices: new Map() };
   cache.set(run, result);
   return result;
 }
@@ -56,21 +56,62 @@ export function framePair(run, event) {
 }
 
 export function meterSlice(run, { layer, nodeId, trace, selected, kind }) {
+  const book = index(run), seq = run.state.seq;
+  const last = book.slices.get(layer);
+  if (last && last.seq === seq && last.layer === layer && last.nodeId === nodeId &&
+      last.trace === trace && last.kind === kind && last.selected === selected) return last.slice;
   const rows = [], traces = new Set(), types = new Set();
   let next = null, position = -1;
-  for (const { event, nodes } of index(run).groups.get(layer)) {
-    const visible = event.seq <= run.state.seq;
+  for (const { event, nodes } of book.groups.get(layer)) {
+    const visible = event.seq <= seq;
     if (visible && event.traceId) traces.add(event.traceId);
     if (nodeId && !nodes.includes(nodeId) || trace && trace !== event.traceId) continue;
     const type = event.kind === 'PROTOCOL' ? event.data.protocol : event.kind;
     if (visible) types.add(type);
     if (kind && type !== kind) continue;
-    if (!visible) { next ??= event.seq; continue; }
+    if (!visible) { next = event.seq; break; }
     if (event.seq === selected) position = rows.length;
     rows.push(event);
   }
   if (position < 0) position = rows.length - 1;
-  return { rows, event: rows[position], position, next, traces: [...traces], types: [...types] };
+  const slice = { rows, event: rows[position], position, next, traces: [...traces], types: [...types] };
+  book.slices.set(layer, { seq, layer, nodeId, trace, kind, selected, slice });
+  return slice;
+}
+
+export function allMeters(run, { nodeId, trace }) {
+  const traces = new Set();
+  const meters = layers.map(([layer, label]) => {
+    const scope = meterSlice(run, { layer, nodeId, trace });
+    for (const id of scope.traces) traces.add(id);
+    return { layer, label, scope };
+  });
+  return { meters, traces: [...traces] };
+}
+
+// Every bin covers 100 ms on the same clock. Several events can share a
+// timestamp, so check the sequence first, even in the most recent bin.
+export function activity(run, { nodeId, trace }) {
+  const book = index(run), { seq, tMs } = run.state;
+  const tick = Math.floor(tMs / 100), previous = book.activity;
+  if (previous && previous.seq === seq && previous.tick === tick &&
+      previous.nodeId === nodeId && previous.trace === trace) return previous.meters;
+  const meters = {};
+  for (const [layer, group] of book.groups) {
+    const bins = Array(20).fill(0);
+    let count = 0, latest;
+    for (const { event, nodes } of group) {
+      if (event.seq > seq) break;
+      if (nodeId && !nodes.includes(nodeId) || trace && event.traceId !== trace) continue;
+      const i = bins.length - 1 - tick + Math.floor(event.tMs / 100);
+      if (i >= 0) bins[i]++;
+      latest = event;
+      count++;
+    }
+    meters[layer] = { bins, count, latest };
+  }
+  book.activity = { seq, tick, nodeId, trace, meters };
+  return meters;
 }
 
 export function signalBits(hex, start = 0, count = 48) {

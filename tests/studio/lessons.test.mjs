@@ -16,10 +16,12 @@ test('五个校园网回放均为配对的协议记录，展示坐标不改变�
     campus: ['TX', 28, 2, 30], 'campus-reject': ['DROP', 18, 12, 0],
     mtu1500: ['FORWARD', 28, 2, 0], df: ['ICMP', 18, 12, 0], missing: ['WIRE_DROP', 27, 3, 30],
   };
-  assert.deepEqual(Object.keys(recordings), lessons.map(([id]) => id));
-  for (const [id] of lessons) {
+  assert.deepEqual(Object.keys(recordings), [...lessons.map(([id]) => id), 'arp', 'quiet']);
+  for (const id of Object.keys(expected)) {
     const run = await replay(id);
     assert.equal(run.result.build, 'protocols-v1');
+    assert.equal(run.result.captureBuiltins, true);
+    assert.ok(run.events.some(e => e.data.protocol === 'line' && e.data.inputs));
     assert.equal(run.runId, recordings[id].runId);
     assert.equal(run.key, keyOf(lessonLayout(run.project)));
     assert.equal(packetView(run), null);
@@ -53,12 +55,14 @@ test('箭头仅取已发送的 UDP 帧，回退时同步撤销分片、路由和
   assert.equal(time, 6524);
   r.seekTime(time);
   const view = packetView(r);
-  assert.equal(r.state.seq, 408);
+  assert.equal(r.current.kind, 'TX');
+  assert.equal(r.current.tMs, 6514);
   assert.equal(view.packet.ordinal, 13);
   assert.equal(view.lastHeader.ttl, 62);
-  assert.deepEqual(view.hops.map(e => e.seq), [394, 402, 405]);
+  assert.deepEqual(view.hops.map(e => [e.nodeId, e.kind]), [['PC-A','SEND'], ['R1','FORWARD'], ['R2','SPLIT']]);
   assert.deepEqual([...view.legs.keys()], ['PC-A-S1', 'S1-R1', 'R1-R2', 'R2-R3']);
-  assert.deepEqual([...r.state.flights.values()].map(e => e.seq), [406, 407, 408]);
+  assert.deepEqual([...r.state.flights.values()].map(e => [e.data.linkId, e.tMs]),
+    [['R2-R3',6474], ['R2-R3',6494], ['R2-R3',6514]]);
   assert.equal(r.state.links['R1-R4'].up, false);
   r.seek(split.seq);
   assert.equal(packetView(r).legs.has('R2-R3'), false);

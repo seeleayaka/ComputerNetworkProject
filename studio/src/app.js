@@ -197,6 +197,14 @@ class Studio {
       ${this.view === 'library' ? libraryWorkspace(this, notice(this)) : workspace(this)}
     </div>`, root);
     this.observeLayout();
+    if (this.view === 'layers' && !this.meter.selected) {
+      const list = root.querySelector('.meter-list');
+      if (list && (this.meterList !== list || this.meterEvent !== list.lastElementChild?.dataset.observe)) {
+        list.scrollTop = list.scrollHeight;
+        this.meterEvent = list.lastElementChild?.dataset.observe;
+      }
+      this.meterList = list;
+    } else this.meterList = null;
   }
 
   toggleSidebar() {
@@ -424,13 +432,13 @@ class Studio {
     else if (this.link) this.remove({ linkId: this.link });
   }
 
-  openMeter(nodeId = '') {
-    this.meter = { nodeId, layer: this.meter?.layer ?? 'line', trace: '', kind: '', selected: null };
+  openMeter(nodeId = '', layer = this.meter?.layer ?? 'line', all = false) {
+    this.meter = { nodeId, layer, all, trace: '', kind: '', selected: null, entry: 0 };
     this.setView('layers');
   }
 
   setView(key) {
-    this.pause();
+    if (key !== 'layers' && !(key === 'topology' && this.view === 'layers')) this.pause();
     const wasComparing = this.view === 'compare';
     this.view = key;
     this.tool = 'pick';
@@ -538,6 +546,7 @@ class Studio {
   seek(target, byTime = false, playing = false) {
     if (!this.run) return;
     if (!playing) this.pause();
+    if (this.view === 'layers') this.followMeter();
     if (this.stale) this.showPrevious();
     if (this.view === 'compare') this.view = 'protocol';
     this.tool = 'pick';
@@ -559,16 +568,21 @@ class Studio {
       document.querySelector('#inspector')?.scrollTo(0, 0);
     }
     this.draw();
-    if (this.view === 'layers' && !this.meter.selected) {
-      const list = document.querySelector('.meter-list');
-      if (list) list.scrollTop = list.scrollHeight;
-    }
     follow(this);
+  }
+
+  followMeter() {
+    this.meter.selected = null;
+    this.meter.entry = 0;
   }
 
   play() {
     if (!this.run) return;
     if (this.playing) { this.pause(); this.draw(); return; }
+    if (this.view === 'layers') {
+      this.followMeter();
+      document.querySelector('.meter-detail')?.scrollTo(0, 0);
+    }
     if (this.run.atEnd) this.seek(0);
     this.playing = true;
     let last = performance.now(), time = this.run.state.tMs;

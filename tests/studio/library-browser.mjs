@@ -1,6 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import recordings from '../../studio/examples/recordings.json' with { type: 'json' };
+import { unpack } from '../../studio/src/lessons.js';
 import { root, withBrowser } from './helpers.mjs';
 import { samples, standard, cases, titles, roleNames, specFor, selectedId } from '../../studio/src/library.js';
 
@@ -92,17 +94,19 @@ await withBrowser(url, async ctx => {
   await save();
   await click('静默应答');
   await wait('.decision');
-  assert.equal(await events(), '7');
+  const quiet = (await unpack(recordings.quiet)).message.payload;
+  const ignore = quiet.events.find(e => e.data.callback === 'on_request').seq;
+  assert.equal(await events(), String(ignore));
   assert.match(await page.locator('.decision').textContent(), /quiet-v1/);
   assert.equal(await page.locator('[data-output=action]').textContent(), 'ignore');
   await shot('offline-quiet');
   for (const size of widths) await resize(...size);
-  for (const seq of [6, 7, 8, 6]) {
+  for (const seq of [ignore - 1, ignore, ignore + 1, ignore - 1]) {
     await fill('事件序号', seq);
-    assert.equal((await page.locator('.readout').textContent()).includes('quiet-v1'), seq >= 7);
+    assert.equal((await page.locator('.readout').textContent()).includes('quiet-v1'), seq >= ignore);
   }
   await click('下一条决策');
-  assert.equal(await events(), '7');
+  assert.equal(await events(), String(ignore));
   await click('协议详情');
   assert.match(await page.locator('#protocol').textContent(), /on_request/);
   await click('协议库');

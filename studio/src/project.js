@@ -28,8 +28,16 @@ export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols, ove
   p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
 const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || [])];
 
+// Apply defaults to new work only. Imports and replay evidence keep the
+// original settings, including the absence of fields in older files.
+export function workspaceProject(project) {
+  const { settings } = project;
+  if (settings.captureBuiltins !== undefined || settings.captureInputs === false) return project;
+  return { ...project, settings: { ...settings, captureInputs: true, captureBuiltins: true } };
+}
+
 export class Draft {
-  constructor(data = blank) {
+  constructor(data = workspaceProject(blank)) {
     this.undoStack = [];
     this.redoStack = [];
     this.reset(data);

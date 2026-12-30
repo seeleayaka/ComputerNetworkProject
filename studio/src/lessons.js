@@ -5,6 +5,7 @@ export const primaryLink = manifest.primary;
 
 // The display layout belongs to the optional gallery only.
 export function lessonLayout(project) {
+  if (!project.links.some(link => link.id === primaryLink)) return project;
   const copy = structuredClone(project);
   for (const node of copy.nodes) {
     const point = manifest.layout[node.id];
