@@ -42,6 +42,7 @@ def test_only_target_can_change_and_layout_does_not_affect_submission(exercise):
     assert not challenges.check(root, "nic", dict(project=p))["repaired"]
     p["nodes"][0]["ports"][0]["mtu"] = 1500
     assert p == real
+    p["settings"].update(captureInputs=True, captureBuiltins=True)
     p["nodes"].reverse()
     p["nodes"][0]["x"] += 10
     assert challenges.check(root, "nic", dict(project=p))["repaired"]
