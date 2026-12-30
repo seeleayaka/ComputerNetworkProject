@@ -4,6 +4,8 @@
 
 ## 1. 每次开工先定位
 
+**涉及界面时先读 [NetLab UI 规范与检查清单](docs/python-lab/ui/README.md)。** 新模块、工作台、仪表、图表和分步动画共用这套约定。开发时复用现有布局和组件，评审时核对桌面与窄屏、真实数据和回放游标。图表以黑白灰为主，故障红和子网网络位浅青保留明确含义。统一版从 `main` 取得。
+
 当前迭代优先看[独立协议库与上下层服务](docs/python-lab/protocols.md)和[多模块测试](docs/python-lab/module-tests.md)。程序从协议和角色进入，旧的设备槽仅用于兼容。用例号、选定提交和复测结果是交接依据。原七天计划用于追溯分工，不重复维护日程副本。
 
 1. 阅读 [项目入口](docs/python-lab/README.md)、[七天计划](docs/python-lab/team.md) 和自己的当日任务。A、C 共读 [运行时](docs/python-lab/runtime.md)，A、B、C 共读 [消息约定](docs/python-lab/wire.md)。B 另读[工作台规格](docs/python-lab/studio.md)。验收统一见[测试手册](docs/python-lab/acceptance.md)。

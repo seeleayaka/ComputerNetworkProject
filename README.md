@@ -30,6 +30,8 @@ npm.cmd --prefix studio run build
 
 ## 设计与实验
 
+[工作台 UI 规范与提交前检查](docs/python-lab/ui/README.md) · 界面布局、控件、五层图表、动画配色和数据来源。
+
 **[408 五层实验](docs/python-lab/five-layers.md)** · [逐设备配置协议](docs/python-lab/device-roles.md) · **[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
 
 **[第二版开发规划](docs/python-lab/iteration-2.md)** · 协议独立复测、跨层组合和整网实验的范围、分工、七日安排与验收依据。
