@@ -2,6 +2,7 @@ import { framePair } from './layers.js';
 import { dnsNames, phaseNames, service } from './traffic.js';
 import { labels, summary } from './report.js';
 import { endpoint } from './project.js';
+import { actionTitle, api, byKey, display, hexView } from './extension-model.js';
 
 const bytes = raw => typeof raw === 'string' ? raw.length / 2 : undefined;
 const octets = raw => typeof raw === 'string' ? `${bytes(raw)} B` : '未记录';
@@ -83,7 +84,33 @@ function callPair(d) {
 
 // These are measurements of the event itself. Wire, forwarding and service
 // observations remain useful even in old logs without callback arguments.
-export function eventPair(e, entry = 0) {
+function extensionPair(d, project) {
+  const x = project && byKey(project, d.protocol);
+  const fields = x ? api(x, d.programId ?? x[d.role]).fields : [];
+  const brief = values => {
+    const keys = Object.keys(values);
+    const shown = keys.slice(0, 2).map(key => {
+      const f = fields.find(field => field.key === key);
+      const text = display(f, values[key]);
+      return (f?.name || key) + ' ' + (text.length > 20 ? text.slice(0, 19) + '…' : text || '空');
+    });
+    if (keys.length > 2) shown.push('另 ' + (keys.length - 2) + ' 项');
+    return shown.join(' · ');
+  };
+  const frame = raw => hexView(raw.slice(0, 16)) + (raw.length > 16 ? ' …' : '') + ' · ' + octets(raw);
+  const action = d.programId === null ? (d.role === 'send' ? '发送已关闭' : '接收已关闭') :
+    d.note || actionTitle[d.action] || d.action;
+  if (!d.inputs || !d.outputs) return ['未采集', action];
+  const inputFields = brief(d.inputs.values);
+  const input = d.callback === 'on_timer' ? '定时器到期' :
+    [inputFields, d.inputs.hex && frame(d.inputs.hex)].filter(Boolean).join(' · ') || '空载荷';
+  if (d.action === 'drop') return [input, action];
+  const output = d.action === 'down' && d.outputs.hex ? frame(d.outputs.hex) :
+    brief(d.outputs.values) || (d.outputs.hex && frame(d.outputs.hex)) || action;
+  return [input, output];
+}
+
+export function eventPair(e, entry = 0, project) {
   const d = e.data;
   switch (e.kind) {
     case 'PROTOCOL': return callPair(d);
@@ -110,8 +137,7 @@ export function eventPair(e, entry = 0) {
     }
     case 'ECHO': return [`ID ${d.identifier} · 序号 ${d.sequence}`, phaseNames[d.phase]];
     case 'ICMP': return [`类型 ${d.type} · 代码 ${d.code}`, d.phase];
-    case 'EXTENSION': return [d.inputs ? (d.name + ' · ' + (d.callback === 'on_timer' ? '定时' :
-      d.inputs.hex.length / 2 + ' B')) : '未采集', d.note || d.action];
+    case 'EXTENSION': return extensionPair(d, project);
     case 'SEND': return [`${d.flowId} · ${service(d.traffic)}`, d.ipBytes === null ? '发往 ' + d.dst : `发往 ${d.dst} · IP ${size(d.ipBytes)}`];
     case 'DELIVER': return [d.ipBytes === null ? e.traceId : `${e.traceId} · IP ${size(d.ipBytes)}`, `交付 ${d.dst}`];
     case 'LOST': case 'DROP': return [e.traceId ?? e.nodeId, `${labels[e.kind]} · ${d.reason}`];

@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from netsim.wire import LIMITS, WireError
+from netsim.wire.extensions import TYPES, interface
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,7 @@ class Variable:
     low: int
     high: int
     path: tuple
+    initial: int | None = None
 
     def _owner(self, project):
         target = project
@@ -21,7 +23,7 @@ class Variable:
         return target
 
     def describe(self, project):
-        current = self._owner(project)[self.path[-1]]
+        current = self._owner(project).get(self.path[-1], self.initial)
         return dict(id=self.id, label=self.label, unit=self.unit, min=self.low, max=self.high,
                     current=int(current))
 
@@ -32,8 +34,29 @@ class Variable:
         result = deepcopy(project)
         owner = self._owner(result)
         key = self.path[-1]
-        owner[key] = bool(value) if type(owner[key]) is bool else value
+        owner[key] = bool(value) if type(owner.get(key)) is bool else value
         return result
+
+
+def _inputs(project, i, flow, traffic):
+    # Resolve the actual sending version. An imported study never supplies
+    # attribute paths and cannot set an output, text field or program source.
+    item = next(x for x in project["extensions"] if x["id"] == traffic["protocol"])
+    source = next((n for n in project["nodes"] if n["id"] == flow["source"]), {})
+    role = source.get("extensionRoles", {}).get(item["id"], {})
+    version = role.get("send", item["send"])
+    if version is None:
+        return
+    program = next(p for p in item["programs"] if p["id"] == version)
+    fields = interface(program["source"]).fields
+    for f in sorted(fields, key=lambda f: not f.unit and f.scale == 1):
+        if f.access != "input" or f.type not in TYPES:
+            continue
+        label = f'{item["name"]} · {f.name} · 流 {flow["id"]}'
+        if f.scale != 1:
+            label += f"（原值 × {f.scale:g} {f.unit}）"
+        yield Variable(f'flow.{flow["id"]}.input.{f.key}', label, f.unit if f.scale == 1 else "",
+                       *TYPES[f.type], ("flows", i, "traffic", "values", f.key), f.initial)
 
 
 def variables(project):
@@ -59,6 +82,8 @@ def variables(project):
     for i, flow in enumerate(project["flows"]):
         key = flow["id"]
         traffic = flow.get("traffic") or {}
+        if traffic.get("kind") == "extension":
+            yield from _inputs(project, i, flow, traffic)
         for field, label, unit, low, high in (
             ("ipBytes", "IP 总长", "B", 32, 1500),
             ("ttl", "初始 TTL", "", 1, 255),

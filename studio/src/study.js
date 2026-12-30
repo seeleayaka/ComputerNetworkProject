@@ -1,5 +1,6 @@
 import { bytes, Issue, limits } from './contract.js';
 import { byId, keyOf } from './project.js';
+import { assigned, byKey, fits, userFields } from './extension-model.js';
 import { equalJSON } from './report.js';
 import { studyRequest } from './transport.js';
 
@@ -80,12 +81,24 @@ export function makeStudy(form, catalog) {
 
 // Only resolve known controls. Imported IDs cannot supply arbitrary property paths.
 function control(project, variable) {
-  const [kind, id, field, leaf] = variable.split('.');
+  const parts = variable.split('.');
+  const [kind, id, field, leaf] = parts;
+  const size = kind === 'settings' ? 2 : kind === 'port' || (kind === 'flow' && field === 'input') ? 4 : 3;
+  if (parts.length !== size) throw new Issue('当前工作台不支持此变量');
   if (kind === 'settings' && ['periodMs', 'warmupMs', 'coldArp'].includes(id)) return [project.settings, id];
   if (kind === 'port' && leaf === 'mtu') return [byId(byId(project.nodes, id)?.ports, field), leaf];
   if (kind === 'link' && ['delayMs', 'rateKbps', 'up'].includes(field)) return [byId(project.links, id), field];
   if (kind === 'flow') {
     const flow = byId(project.flows, id);
+    if (field === 'input' && flow?.traffic?.kind === 'extension') {
+      const x = byKey(project, flow.traffic.protocol);
+      const version = x && assigned(byId(project.nodes, flow.source), x, 'send');
+      const input = version && userFields(x, version).find(f => f.type !== 'text' && f.key === leaf);
+      if (!input) throw new Issue('发送程序未提供这个数值输入');
+      const owner = flow.traffic.values;
+      if (!Object.hasOwn(owner, leaf)) owner[leaf] = input.initial;
+      return [owner, leaf, input];
+    }
     if (field === 'reply') return [flow?.traffic, field];
     if (['ipBytes', 'ttl', 'df', 'count', 'startMs', 'intervalMs'].includes(field)) return [flow, field];
   }
@@ -97,11 +110,12 @@ function control(project, variable) {
 export function checkRows(project, study, rows) {
   const targets = study.sweep?.values ?? [null];
   const expected = structuredClone(project);
-  const [owner, key] = study.sweep ? control(expected, study.sweep.variable) : [];
+  const [owner, key, input] = study.sweep ? control(expected, study.sweep.variable) : [];
   if (study.sweep && (!owner || !Object.hasOwn(owner, key))) throw new Issue('找不到指定的变量');
   if (!Array.isArray(rows) || rows.length !== targets.length) throw new Issue('对比结果行数与预期不符');
   return rows.map((row, index) => {
     const value = targets[index];
+    if (input && !fits(input, value)) throw new Issue('对比取值超出程序声明的范围');
     if (owner) owner[key] = typeof owner[key] === 'boolean' ? Boolean(value) : value;
     if (row.index !== index || row.value !== value || !equalJSON(row.project, expected)) {
       throw new Issue('第 ' + (index + 1) + ' 组与预期工程不符，请检查本机服务版本');
@@ -131,14 +145,21 @@ function checkResult(result, row, rules, replay) {
       matches[op](item.actual, target) ? 'pass' : 'fail';
     if (item.status !== status) throw error;
     if (op !== 'observe') required.add(status);
+    const inScope = event => (!nodeId || event.nodeId === nodeId) && (!flowId ||
+      replay.result.metrics.packets.some(p => p.traceId === event.traceId && p.flowId === flowId &&
+        (!ordinal || ordinal === p.ordinal)));
+    if (metric.startsWith('reading.')) {
+      const [, version, key] = metric.split('.');
+      const sample = replay.events.findLast(e => e.kind === 'EXTENSION' && e.data.programId === version &&
+        Object.hasOwn(e.data.observations ?? {}, key) && inScope(e));
+      if (item.seq !== (sample?.seq ?? null) || item.actual !== (sample?.data.observations[key] ?? null)) throw error;
+    }
     if (item.seq === null) {
       if (item.tMs !== null) throw error;
       return;
     }
     const event = replay.events[item.seq - 1];
-    if (!event || item.seq !== event.seq || item.tMs !== event.tMs || (nodeId && event.nodeId !== nodeId)) throw error;
-    if (flowId && !replay.result.metrics.packets.some(p => p.traceId === event.traceId &&
-      p.flowId === flowId && (!ordinal || ordinal === p.ordinal))) throw error;
+    if (!event || item.seq !== event.seq || item.tMs !== event.tMs || !inScope(event)) throw error;
   });
   const verdict = ['fail', 'missing', 'pass'].find(s => required.has(s)) ??
     (result.results.every(item => item.actual === null) ? 'missing' : 'observed');

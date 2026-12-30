@@ -5,7 +5,16 @@
       "additionalProperties": false,
       "properties": {
         "metric": {
-          "$ref": "#/$defs/Id"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "pattern": "^reading\\.[A-Za-z][A-Za-z0-9_-]{0,31}\\.[A-Za-z][A-Za-z0-9_-]{0,31}$",
+              "type": "string"
+            }
+          ],
+          "title": "Metric"
         },
         "nodeId": {
           "$ref": "#/$defs/Id"
@@ -76,7 +85,16 @@
       "additionalProperties": false,
       "properties": {
         "metric": {
-          "$ref": "#/$defs/Id"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "pattern": "^reading\\.[A-Za-z][A-Za-z0-9_-]{0,31}\\.[A-Za-z][A-Za-z0-9_-]{0,31}$",
+              "type": "string"
+            }
+          ],
+          "title": "Metric"
         },
         "nodeId": {
           "$ref": "#/$defs/Id"

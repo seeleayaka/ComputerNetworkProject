@@ -9,7 +9,7 @@ from netsim.wire.calls import input_digest
 from netsim.wire.common import check_size
 from netsim.wire.study import MAX_ROWS, MAX_RULES
 
-from .measures import METRICS, check_scope, evaluate_rules
+from .measures import check_scope, evaluate_rules, metrics_for
 from .variables import variables
 
 
@@ -24,7 +24,7 @@ def _request(body, *keys):
 def catalog(body):
     project = _request(body)
     return dict(variables=[v.describe(project) for v in variables(project)],
-                metrics=[dict(id=key, **asdict(spec)) for key, spec in METRICS.items()],
+                metrics=[dict(id=key, **asdict(spec)) for key, spec in metrics_for(project).items()],
                 maxRows=MAX_ROWS, maxRules=MAX_RULES)
 
 

@@ -96,6 +96,8 @@ export function experiments(ui) {
   if (!data.nodes.length) return gallery(ui, true);
   const { groups, missing, connected } = contrasts(data, ui.live, key, ui.plan);
   const edit = ui.contrastEdit?.key === key ? ui.contrastEdit : null;
+  const custom = data.flows.some(f => f.traffic?.kind === 'extension');
+  if (custom && !edit && !groups.length) return gallery(ui, true);
   const applied = edit && edit.base === ui.baseline?.key;
   const busy = !!ui.session.active;
   return html`<section class="experiments">
@@ -114,7 +116,7 @@ export function experiments(ui) {
           @click=${() => preview(ui, group)}>
           ${icon(group.icon)}<span>${group.title}</span>${icon('ChevronRight', 14)}
         </button>`)}
-    ${missing.length && !applied && !groups.some(g => ['device-role', 'dns-answer'].includes(g.key)) ? html`<p class="rail-note">${preparation(missing)}</p>` : nothing}
+    ${!custom && missing.length && !applied && !groups.some(g => ['device-role', 'dns-answer'].includes(g.key)) ? html`<p class="rail-note">${preparation(missing)}</p>` : nothing}
     ${connected && !groups.length && !missing.length && !edit ? html`<p class="rail-note">可在协议库准备备选版本，再运行基线。</p>` : nothing}
   </section>
   ${gallery(ui, false)}`;

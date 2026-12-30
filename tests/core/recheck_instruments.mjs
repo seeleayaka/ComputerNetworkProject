@@ -86,11 +86,15 @@ await withBrowser(url, async ctx => {
   const before = JSON.parse(await ctx.save());
   await grayscale(ctx, '#surface', 'topology');
   await click('分层仪表');
+  if (await ctx.btn('查看事件').isVisible()) await click('查看事件');
   await label('跟踪业务').selectOption(answer.traceId);
   const detail = page.locator('.meter-detail');
   const at = async (layer, row) => {
     await ctx.fill('事件序号', row.seq);
     await page.locator('[data-layer="' + layer + '"]').click();
+    // The focused view shows the live reading. Open the event before
+    // verifying raw callback fields, keeping the same business and cursor.
+    if (await ctx.btn('查看事件').isVisible()) await click('查看事件');
     await page.locator('[data-observation="' + row.seq + '"]').waitFor();
     assert.equal(await label('跟踪业务').inputValue(), answer.traceId);
     assert.equal(await ctx.events(), String(row.seq));

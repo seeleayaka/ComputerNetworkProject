@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from operator import eq, ge, gt, le, lt, ne
 
 from netsim.wire import WireError
+from netsim.wire.extensions import interface
 from netsim.wire.library import active_roles
 
 
@@ -58,12 +59,34 @@ _KINDS = {
 _OPS = {"==": eq, "!=": ne, ">": gt, "<": lt, ">=": ge, "<=": le}
 
 
+def metrics_for(project):
+    """Offer only numeric readings declared by configured program versions."""
+    metrics = METRICS.copy()
+    for x in project.get("extensions", []):
+        versions = {x["send"], x["receive"]}
+        for node in project["nodes"]:
+            versions.update(node.get("extensionRoles", {}).get(x["id"], {}).values())
+        for program in x["programs"]:
+            if program["id"] not in versions:
+                continue
+            for field in interface(program["source"]).signals:
+                if field.type != "number":
+                    continue
+                key = f'reading.{program["id"]}.{field.key}'
+                label = f'{x["name"]} · {field.name}'
+                if len(versions - {None}) > 1:
+                    label += f' · {program["name"]}'
+                metrics[key] = Metric(label, field.unit, "所选范围内该版本最后一次记录的数值。没有记录时显示无样本。", True)
+    return metrics
+
+
 def check_scope(project, rules):
     nodes = {n["id"] for n in project["nodes"]}
     flows = {f["id"]: f["count"] for f in project["flows"]}
+    metrics = metrics_for(project)
     for i, rule in enumerate(rules):
         path = f"/study/rules/{i}"
-        spec = METRICS.get(rule["metric"])
+        spec = metrics.get(rule["metric"])
         if not spec:
             raise WireError(path + "/metric", "没有这个观测指标")
         if "nodeId" in rule and (not spec.node or rule["nodeId"] not in nodes):
@@ -148,6 +171,14 @@ def measure(rule, payload, flows, project):
     events = [e for e in payload["events"]
               if ("flowId" not in rule or e["traceId"] in packets)
               and ("nodeId" not in rule or e["nodeId"] == rule["nodeId"])]
+    if name.startswith("reading."):
+        _, version, key = name.split(".")
+        for event in reversed(events):
+            data = event["data"]
+            if (event["kind"] == "EXTENSION" and data["programId"] == version
+                    and key in data.get("observations", {})):
+                return data["observations"][key], event, f'{event["nodeId"]} · 最后一次读数'
+        return None, None, "没有匹配的程序读数，请检查版本、设备、业务与采集设置"
     if name in _KINDS:
         return _count([e for e in events if e["kind"] == _KINDS[name]])
     if name.startswith(("dns", "echo")):
@@ -204,10 +235,11 @@ def measure(rule, payload, flows, project):
 def evaluate_rules(study, index, project, payload):
     rows = []
     flows = {f["id"]: f for f in project["flows"]}
+    metrics = metrics_for(project)
     for rule in study.rules:
         actual, event, note = measure(rule, payload, flows, project)
         metric, op = rule["metric"], rule["op"]
-        spec = METRICS[metric]
+        spec = metrics[metric]
         target = rule.get("expected")
         if isinstance(target, list):
             target = target[index]

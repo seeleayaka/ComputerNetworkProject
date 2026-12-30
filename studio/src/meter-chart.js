@@ -87,7 +87,7 @@ function displayChart(run, layer, scope, sample, entry = 0, pinned = false) {
 export function meterChart(ui, scope) {
   const { event } = scope, { layer, entry } = ui.meter;
   const sample = layer === 'line' && lineSample(ui.live, event);
-  const [input, output] = eventPair(event, entry);
+  const [input, output] = eventPair(event, entry, ui.live.project);
   const chart = signalChart(ui, layer, scope) ?? displayChart(ui.live, layer, scope, sample, entry, !!ui.meter.selected);
   return html`<div class="live-meter" data-chart=${layer}>
     <div class="io-summary">
@@ -116,7 +116,7 @@ export function overview(run, meters, showLayer, ui) {
     </div>
     ${meters.map(({ layer, label, scope }) => {
       const e = scope.event;
-      const [input, output] = e ? eventPair(e) : [];
+      const [input, output] = e ? eventPair(e, 0, run.project) : [];
       const sample = e && layer === 'line' && lineSample(run, e);
       return html`<button class="overview-row" data-overview=${layer} data-latest=${e?.seq ?? nothing}
         aria-label=${'展开' + label} @click=${() => showLayer(layer)}>

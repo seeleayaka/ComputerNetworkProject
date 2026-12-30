@@ -7,6 +7,7 @@ import { channelList, seriesFor, readings, checkReadings } from '../../studio/sr
 import { meterSlice } from '../../studio/src/layers.js';
 import { receipts } from '../../studio/src/frames.js';
 import { direction } from '../../studio/src/traffic.js';
+import { checkRows } from '../../studio/src/study.js';
 import templates from '../../studio/build/extensions.json' with { type: 'json' };
 
 function sample() {
@@ -25,6 +26,30 @@ function sample() {
   b.data.observations.celsius = -3.8;
   return { p, x, a, b };
 }
+
+test('对比只允许改本机启用的发送版本声明的整数输入，原稿及输出不变', () => {
+  const { p, x } = sample();
+  const flow = p.flows[0];
+  flow.traffic.values = {};
+  const before = structuredClone(p);
+  const compare = (field, values = [234, 0, -38]) => {
+    const sweep = { variable: 'flow.' + flow.id + '.input.' + field, values };
+    const rows = values.map((value, index) => {
+      const project = structuredClone(p);
+      project.flows[0].traffic.values[field] = value;
+      return { index, value, project };
+    });
+    return checkRows(p, { sweep }, rows);
+  };
+  assert.equal(compare('temp')[2].project.flows[0].traffic.values.temp, -38);
+  assert.throws(() => compare('version', [1, 2]));
+  assert.throws(() => compare('unexpected'));
+  assert.throws(() => compare('temp.extra'));
+  assert.throws(() => compare('temp', [0, -32769]));
+  assert.deepEqual(p, before);
+  p.nodes.find(n => n.id === flow.source).extensionRoles = { [x.id]: { send: null } };
+  assert.throws(() => compare('temp'));
+});
 
 test('同毫秒读数、负值和零值只取当前或更早记录，未采集不会补值', () => {
   const { p, a, b } = sample();

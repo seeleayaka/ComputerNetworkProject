@@ -3,7 +3,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import Field, ValidationError
 
-from .common import LIMITS, Id, Model, Version, WireError, check_size, model_error
+from .common import ID_PATTERN, LIMITS, Id, Model, Version, WireError, check_size, model_error
 
 MAX_ROWS = 12
 MAX_RULES = 8
@@ -19,7 +19,7 @@ class Sweep(Model):
 
 
 class Scope(TypedDict):
-    metric: Id
+    metric: Id | Annotated[str, Field(pattern=rf"^reading\.{ID_PATTERN}\.{ID_PATTERN}$")]
     nodeId: NotRequired[Id]
     flowId: NotRequired[Id]
     ordinal: NotRequired[Annotated[int, Field(ge=1, le=LIMITS["maxPackets"])]]

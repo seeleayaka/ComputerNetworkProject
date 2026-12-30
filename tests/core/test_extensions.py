@@ -1,9 +1,11 @@
 """Device-independent definitions, actual bytes and replay validation."""
+from copy import deepcopy
 from pathlib import Path
 import json
 
 import pytest
 
+from netsim import study
 from netsim.hardware.observe import verify_project
 from netsim.runner.provider import StackProvider
 from protocols import register_devices
@@ -37,6 +39,47 @@ def run(p):
     validate_message(dict(v=1, type="run.completed", runId="extensions", payload=result))
     verify_project(p, result)
     return result
+
+
+def test_compare_declared_inputs_with_observed_peer_readings():
+    p = project("temperature")
+    original = deepcopy(p)
+    flow_id = p["flows"][0]["id"]
+    variable = f"flow.{flow_id}.input.temp"
+    metric = "reading.temperature-v1.celsius"
+    catalog = study.catalog(dict(project=p))
+    options = {v["id"]: v for v in catalog["variables"]}
+    assert options[variable]["current"] == 234
+    assert options[variable]["min"] == -32768
+    assert "0.1 °C" in options[variable]["label"]
+    assert f"flow.{flow_id}.input.version" not in options
+    assert [m["id"] for m in catalog["metrics"] if m["id"].startswith("reading.")] == [metric]
+    plan = dict(format="python-lab-study", version=1, name="温度",
+                sweep=dict(variable=variable, values=[234, 0, -38]),
+                rules=[dict(metric=metric, flowId=flow_id, nodeId="West", op="==", expected=[23.4, 0, -3.8]),
+                       dict(metric=metric, nodeId="East", op="observe")])
+    rows = study.plan(dict(project=p, study=plan))["rows"]
+    for index, row in enumerate(rows):
+        result = run(row["project"])
+        msg = dict(v=1, type="run.completed", runId="compare", payload=result)
+        verdict = study.evaluate(dict(project=p, study=plan, index=index, message=msg))
+        assert verdict["status"] == "pass"
+        reading, absent = verdict["results"]
+        assert reading["actual"] == [23.4, 0, -3.8][index] and reading["unit"] == "°C"
+        event = result["events"][reading["seq"] - 1]
+        assert event["nodeId"] == "West" and event["data"]["observations"]["celsius"] == reading["actual"]
+        assert absent["status"] == "missing" and absent["seq"] is None and absent["actual"] is None
+    assert p == original
+    for field, value in [("version", 1), ("missing", 0), ("temp", -32769), ("temp.extra", 34)]:
+        plan["sweep"] = dict(variable=f"flow.{flow_id}.input.{field}", values=[3, value])
+        with pytest.raises(WireError):
+            study.plan(dict(project=p, study=plan))
+    plan["sweep"] = dict(variable=variable, values=[234, 0, -38])
+    plan["rules"][0]["metric"] = "reading.temperature-v2.celsius"
+    with pytest.raises(WireError):
+        study.plan(dict(project=p, study=plan))
+    p["nodes"][0]["extensionRoles"] = {"temperature": {"send": None}}
+    assert not any(v["id"] == variable for v in study.catalog(dict(project=p))["variables"])
 
 
 def calls(result, key=None):

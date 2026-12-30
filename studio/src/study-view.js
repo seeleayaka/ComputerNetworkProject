@@ -1,5 +1,6 @@
 import { html, svg, nothing, icon, button, select, table, showDialog, download, live } from './ui.js';
 import { Issue, parseJSON, limits } from './contract.js';
+import { assigned, byKey } from './extension-model.js';
 import { studyRequest, studyExamples, challengeRequest } from './transport.js';
 import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows, packetOptions, challengeVerdict } from './study.js';
 import { unit, metricTitle, observed, target, series, curveData, durationNote, challengeSummary, studyMarkdown, studySvg } from './study-report.js';
@@ -9,12 +10,25 @@ const initialRule = catalog => ({
   metric: catalog.metrics.find(m => m.id === 'delivered')?.id ?? catalog.metrics[0].id,
   op: '>=', expected: '1',
 });
+function defaultReading(catalog, project, variable) {
+  const [kind, id, field] = variable.split('.');
+  if (kind === 'flow' && field === 'input') {
+    const flow = project.flows.find(f => f.id === id);
+    const x = flow && byKey(project, flow.traffic.protocol);
+    const version = x && assigned(project.nodes.find(n => n.id === flow.target), x, 'receive');
+    const reading = version && catalog.metrics.find(m => m.id.startsWith('reading.' + version + '.'));
+    if (reading) return { metric: reading.id, op: 'observe', flowId: id, expected: '' };
+  }
+  return initialRule(catalog);
+}
 function defaultComparison(catalog) {
   const options = catalog.variables.filter(v => v.min < v.max);
-  const first = options.find(v => v.id.endsWith('.ttl')) ??
+  const input = options.find(v => /^flow\.[^.]+\.input\./.test(v.id));
+  const first = input ?? options.find(v => v.id.endsWith('.ttl')) ??
     options.find(v => v.id.endsWith('.delayMs')) ?? options[0];
   if (!first) return { variable: '', values: '' };
-  const second = first.current === first.min ? first.min + 1 : first.min;
+  const baseline = input ? 0 : first.min;
+  const second = first.current === baseline ? baseline + 1 : baseline;
   return { variable: first.id, values: [first.current, second].join(', ') };
 }
 const input = (label, value, change, placeholder = '') => html`<input type="text" aria-label=${label}
@@ -130,7 +144,8 @@ class StudyDialog {
           this.checked = checked;
           if (checked.eligible === true) this.form = editStudy(checked.study);
         } else {
-          this.form = { name: '我的实验', ...defaultComparison(catalog), rules: [initialRule(catalog)] };
+          const comparison = defaultComparison(catalog);
+          this.form = { name: '我的实验', ...comparison, rules: [defaultReading(catalog, project, comparison.variable)] };
         }
         this.catalog = catalog;
       }, '正在读取可用指标和变量…');
@@ -236,7 +251,7 @@ class StudyDialog {
     this.refresh();
     try {
       await batch.execute(project, study, ui.draft.trusted, existing);
-      this.message = '已完成 ' + count + ' 组判定';
+      this.message = '已完成 ' + count + (study.rules.every(r => r.op === 'observe') ? ' 组对比' : ' 组判定');
     } catch (error) {
       if (batch.controller.signal.aborted) this.message = '已停止，保留 ' + batch.rows.length + ' 组结果';
       else this.error = [this.message, describe(error)].join(' · ');
@@ -409,9 +424,10 @@ function chart(ctx) {
   const update = props => { Object.assign(ctx.report, props); ctx.point = ''; ctx.refresh(); };
   return html`<figure class="study-plot">
     <figcaption class="row wrap">
-      <b>${x}</b>${icon('ArrowRight')}
-      ${select('绘图指标', metric, rows[0].results.map((r, i) => [i, (i + 1) + ' · ' + metricTitle(study.rules[i], r)]),
-        i => update({ metric: +i }))}
+      ${study.rules.length > 1 ? html`<b>${x}</b>${icon('ArrowRight')}
+        ${select('绘图指标', metric, rows[0].results.map((r, i) => [i, (i + 1) + ' · ' + metricTitle(study.rules[i], r)]),
+          i => update({ metric: +i }))}` : ctx.report.chart === 'bar' ?
+        html`<b>${x}</b>${icon('ArrowRight')}${data.y}` : nothing}
       <div class="row right">
         ${[['line', '折线图'], ['bar', '条形图']].map(([key, label]) => html`
           <button aria-pressed=${ctx.report.chart === key} class=${ctx.report.chart === key ? 'active' : ''}
@@ -436,8 +452,9 @@ function results(ctx) {
   if (!rows.length) return html`${verdict}<p class="muted">还没有完成判定的组。</p>`;
   const jump = (row, seq) => { ctx.done(); ctx.ui.viewEvidence(row.replay, seq); };
   const item = (row, r) => html`<div class="study-reading">
-    <div><b>${observed(r)}</b>${r.actual === null ? '' : ' · ' + outcomes[r.status]}</div>
-    <small>${r.op === 'observe' ? '仅观察' : '期望 ' + target(r)}</small>
+    <div><b>${observed(r)}</b>${r.actual !== null && r.op !== 'observe' && study.rules.length > 1 ?
+      ' · ' + outcomes[r.status] : nothing}</div>
+    ${r.op === 'observe' ? nothing : html`<small>期望 ${target(r)}</small>`}
     ${r.seq === null ? html`<small>无对应事件</small>` : html`
       <button class="text" ?disabled=${ctx.busy} @click=${() => jump(row, r.seq)}>
         ${icon('Focus', 14)}#${r.seq} · ${r.tMs} ms</button>`}
