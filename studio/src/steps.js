@@ -26,7 +26,7 @@ function combined(){
     const detail=Object.fromEntries(Object.keys(dual.options).map(k=>[k, full && (focus.category===k || stages.some((item,j)=>item.category===k && checked(j)))]));
     const rows=dual.routers.map(id=>{
       const a=dual.route(s,id);
-      return `<tr class="${a?.active?'':'bad'}"><td>${id}</td><td>${a?.active?a.peer||'直连':'不可达'}</td><td>${a?.metric??'—'}</td></tr>`
+      return `<tr class="${a?.active?'':'unreachable'}"><td>${id}</td><td>${a?.active?a.peer||'直连':'不可达'}</td><td>${a?.metric??'—'}</td></tr>`
     }).join('');
     return `<svg class="cl-diagram wide" viewBox="0 -6 1120 478" aria-label="七路由器双故障">${dual.graph(data,s,detail)}</svg>
     <div class="walk"><div>${dual.processView(data,s,focus,detail)}
@@ -85,16 +85,16 @@ function refresh(){
   const s=lab.stages[stage],ids=lab.stages.map((_,j)=>j);
   const all=ids=>html`<input type="checkbox" .checked=${ids.every(checked)} .indeterminate=${ids.some(checked)&&!ids.every(checked)} @change=${e=>setFlags(ids,e.target.checked)}>`;
   render(html`
-  <svg width="0" height="0" style="position:absolute"><defs><g id="rtIcon" stroke="#393a3c" stroke-width="1.5" stroke-linejoin="round">
-<path fill="#a8a9ab" d="M-32-8V9a32 13 0 0 0 64 0V-8Z"/>
+  <svg width="0" height="0" style="position:absolute"><defs><g id="rtIcon" stroke="#393939" stroke-width="1.5" stroke-linejoin="round">
+<path fill="#a9a9a9" d="M-32-8V9a32 13 0 0 0 64 0V-8Z"/>
 <path fill="#efefef" d="M-32-8V4a32 13 0 0 0 64 0V-8Z"/>
 <ellipse cy="-8" rx="32" ry="14" fill="white"/>
-<path d="M-19-8h38m-6-4 6 4-6 4m-26 0-6-4 6-4M0-17V1m-5-4 5 4 5-4m-10-10 5-4 5 4" stroke="#222325" stroke-width="2.4" fill="none"/>
+<path d="M-19-8h38m-6-4 6 4-6 4m-26 0-6-4 6-4M0-17V1m-5-4 5 4 5-4m-10-10 5-4 5 4" stroke="#232323" stroke-width="2.4" fill="none"/>
 <path d="M-23 7l5 2m2 1 4 1" stroke-width="2.8"/></g>
-<g id="swIcon" stroke="#393a3c" stroke-width="1.5" stroke-linejoin="round">
-<path fill="white" d="M-32-3l8-12h49l7 12Z"/><rect x="-32" y="-3" width="64" height="16" rx="2" fill="#e5e5e6"/>
+<g id="swIcon" stroke="#393939" stroke-width="1.5" stroke-linejoin="round">
+<path fill="white" d="M-32-3l8-12h49l7 12Z"/><rect x="-32" y="-3" width="64" height="16" rx="2" fill="#e5e5e5"/>
 <path d="M-27 5h42" stroke-width="6" stroke-dasharray="5 2"/><path d="M20 4h7M20 7h7M-11-9H11m-3-2 3 2-3 2m-16 0-3-2 3-2" fill="none"/></g>
-<g id="pcIcon" stroke="#303133" stroke-width="1.6" fill="#dedfe1"><path d="M-5 13h10l2 11h-14Z"/><path d="M-16 25H16" stroke-width="2.4"/><rect x="-32" y="-23" width="64" height="39" rx="4"/><rect x="-32" y="-24" width="64" height="34" rx="3" fill="#393a3c"/><path d="M-22-16l6 5-6 5m9 0h9" fill="none" stroke="white" stroke-width="2"/></g>
+<g id="pcIcon" stroke="#313131" stroke-width="1.6" fill="#dfdfdf"><path d="M-5 13h10l2 11h-14Z"/><path d="M-16 25H16" stroke-width="2.4"/><rect x="-32" y="-23" width="64" height="39" rx="4"/><rect x="-32" y="-24" width="64" height="34" rx="3" fill="#393939"/><path d="M-22-16l6 5-6 5m9 0h9" fill="none" stroke="white" stroke-width="2"/></g>
 </defs></svg>
   <div class="lesson-nav">
     <button class="text leave" @click=${close}>${icon('ArrowLeft')}返回工作台</button>

@@ -1707,9 +1707,9 @@ const sandbox = {};
 (() => {
   const C=sandbox.Campus;
   const prefix='192.168.20.0/24';
-  const colors=['#28282a','#515154','#6c6c72'];
+  const colors=['#282828','#515151','#6c6c6c'];
   const sec=t=>(t/1000).toFixed(3);
-  const mark=(x,y,txt,c='#242426',size=17)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${c}">${txt}</text>`;
+  const mark=(x,y,txt,c='#242424',size=17)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${c}">${txt}</text>`;
   const clamp=v=>Math.max(0,Math.min(1,v));
   const routers=['R1','R2','R3','R4','R5','R6','R7'];
   const route=(state,id)=>state.routes[id].find(r=>r.prefix===prefix);
@@ -1731,7 +1731,7 @@ const sandbox = {};
     for(const l of r.spec.topology.links){
       const a=byId[l.a],b=byId[l.b],x=(a.x+b.x)/2,y=(a.y+b.y)/2;
       const up=state.up[l.id],from=path.get(l.id);
-      const c=!up?'#ba3021':from?'#515155':'#dedee1';
+      const c=!up?'#111111':from?'#515151':'#dedede';
       const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),dir=from===l.a?1:-1;
       const line=`M${a.x} ${a.y}L${b.x} ${b.y}`;
       links+=`<path d="${line}" fill="none" stroke="${c}" stroke-width="${from?3:2}" stroke-dasharray="${up?'none':'10 7'}"/>`;
@@ -1739,10 +1739,10 @@ const sandbox = {};
         const fx=x+dir*dx*(.5-42/len),fy=y+dir*dy*(.5-42/len);
         links+=`<path d="M-6-6L6 0L-6 6Z" fill="${c}" transform="translate(${fx} ${fy}) rotate(${Math.atan2(dir*dy,dir*dx)*180/Math.PI})"/>`;
       }
-      if(!up) links+=`<g transform="translate(${x} ${y})"><circle r="14" fill="#ba3021" stroke="white" stroke-width="3"/><path d="M-5-5L5 5M-5 5L5-5" stroke="white" stroke-width="3"/></g>`;
+      if(!up) links+=`<g transform="translate(${x} ${y})"><circle r="14" fill="#111111" stroke="white" stroke-width="3"/><path d="M-5-5L5 5M-5 5L5-5" stroke="white" stroke-width="3"/></g>`;
       if(l.id==='R1-R7'||l.id==='R2-R3'||l.id==='R4-R5'){
         const label=l.id==='R1-R7'?'直连主路':l.id==='R2-R3'?'北线 · MTU 620 B':'南线';
-        links+=mark(x,l.id==='R2-R3'?y+60:y-32,label+(up?'':' · 已断开'),up&& !from?'#515155':c,17);
+        links+=mark(x,l.id==='R2-R3'?y+60:y-32,label+(up?'':' · 已断开'),up&& !from?'#515151':c,17);
       }
     }
     for(const n of Object.values(byId)){
@@ -1752,10 +1752,10 @@ const sandbox = {};
       const icon=isR?'rtIcon':n.type==='host'?'pcIcon':'swIcon';
       const top=n.y<130;
       nodes+=`<g transform="translate(${n.x} ${n.y})">`;
-      if(on) nodes+='<circle r="33" fill="#f4f4f5"/>';
+      if(on) nodes+='<circle r="33" fill="#f4f4f4"/>';
 
-      nodes+=`<use href="#${icon}" transform="scale(.92)"/>`+mark(0,top?-32:48,id,'#242426',19);
-      if(n.type==='host') nodes+=mark(0,70,r.plan.nodes[id].ip,'#515155',14);
+      nodes+=`<use href="#${icon}" transform="scale(.92)"/>`+mark(0,top?-32:48,id,'#242424',19);
+      if(n.type==='host') nodes+=mark(0,70,r.plan.nodes[id].ip,'#515151',14);
       nodes+='</g>';
     }
     for(const e of state.flying){
@@ -1766,7 +1766,7 @@ const sandbox = {};
       const h=e.header,frag=business&&(h.mf||h.off>0);
       const parts=frag?split.find(p=>p.seq===e.seq).fragments:null;
       const index=frag?parts.findIndex(f=>f.off===h.off):0;
-      const c=rip?'#515155':business?colors[index]:'#515155';
+      const c=rip?'#515151':business?colors[index]:'#515151';
       // Separate directions and adjacent fragments, including on short LAN links.
       const lane=rip?17:frag?(index-1)*30:0;
       const point=u=>[a.x+(32+u*(d-64))*dx/d-lane*dy/d,a.y+(32+u*(d-64))*dy/d+lane*dx/d];
@@ -1783,7 +1783,7 @@ const sandbox = {};
       if(broken){
         const l=r.plan.links[broken.node],a=byId[l.a],b=byId[l.b],q=(t-broken.t)/155;
         const center=`translate(${(a.x+b.x)/2} ${(a.y+b.y)/2})`;
-        motion+=`<g transform="${center}" stroke="#ba3021" opacity="${1-q}" fill="none">
+        motion+=`<g transform="${center}" stroke="#111111" opacity="${1-q}" fill="none">
           <circle r="${17+q*42}" stroke-width="3"/>${Array.from({length:8},(_,i)=>`<path transform="rotate(${45*i})" d="M${20+q*43} 0h9" stroke-width="3"/>`).join('')}</g>`;
       }
     }
@@ -1791,7 +1791,7 @@ const sandbox = {};
     if(lost && t-lost.t<270 && detail.fault) {
       const a=byId[lost.node];
       const q=(t-lost.t)/270;
-      motion+=`<g transform="translate(${a.x} ${a.y+64+q*30})" opacity="${Math.min(1,2-2*q)}"><rect x="-61" y="-15" width="122" height="30" fill="#f4f4f5" rx="8"/>${mark(0,6,'× #'+lost.seq+' 丢弃','#ba3021')}</g>`;
+      motion+=`<g transform="translate(${a.x} ${a.y+64+q*30})" opacity="${Math.min(1,2-2*q)}"><rect x="-61" y="-15" width="122" height="30" fill="#f4f4f4" rx="8"/>${mark(0,6,'× #'+lost.seq+' 丢弃','#111111')}</g>`;
     }
     return links+nodes+motion;
   }
@@ -1823,7 +1823,7 @@ const sandbox = {};
         const sent=events.some(v=>v.kind==='TX'&&v.node==='R2'&&v.header.off===f.off);
         const arrived=buf.some(v=>v.header.off===f.off);
         const status=arrived?'已收':cut?'中断':sent?'在途':'排队';
-        const c=cut?'#ba3021':colors[i];
+        const c=cut?'#111111':colors[i];
         return `<div style="flex:${f.len-20};transform:translateY(${(1-expand)*5}px);border-color:${c};color:${arrived?'white':c};background:${arrived?c:'#fff'}">${f.len-20} B · ${status}</div>`;
       }).join('');
       return box('原报 #'+e.seq+'　·　'+(cut?'链路中断':buf.length===3?'PC-B 重组完成':'PC-B 已收 '+buf.length+' / 3 片'),
@@ -1899,9 +1899,9 @@ const sandbox = {};
   const table=(heads,rows,highlight=-1)=>`<div class="cl-scroll"><table><thead><tr>${heads.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${rows.map((row,i)=>`<tr class="${i===highlight?'hi':''}">${row.map(v=>'<td>'+v+'</td>').join('')}</tr>`).join('')}</tbody></table></div>`;
   const formula=(txt,sub='')=>`<div class="cl-form"><b>${txt}</b><span>${sub}</span></div>`;
   const svg=(content,h=210)=>`<svg class="cl-diagram" viewBox="0 0 940 ${h}" role="img" aria-label="网络事件动画">${content}</svg>`;
-  const text=(x,y,label,color='#242426',size=17)=>`<text x="${x}" y="${y}" text-anchor="middle" font-weight="600" font-size="${size}" fill="${color}">${label}</text>`;
-  const icon=(x,y,id,active=false)=>`<g transform="translate(${x} ${y})">${active?'<circle r="36" fill="#f4f4f5"/>':''}<use href="#${id.startsWith('PC')?'pcIcon':id[0]==='R'?'rtIcon':'swIcon'}" transform="scale(.91)"/>${text(0,51,id)}</g>`;
-  const line=(a,b,color='#dedee1',broken=false)=>`<path d="M${a.join(' ')} L${b.join(' ')}" stroke="${color}" stroke-width="2.5" stroke-dasharray="${broken?'8 6':'none'}"/>`;
+  const text=(x,y,label,color='#242424',size=17)=>`<text x="${x}" y="${y}" text-anchor="middle" font-weight="600" font-size="${size}" fill="${color}">${label}</text>`;
+  const icon=(x,y,id,active=false)=>`<g transform="translate(${x} ${y})">${active?'<circle r="36" fill="#f4f4f4"/>':''}<use href="#${id.startsWith('PC')?'pcIcon':id[0]==='R'?'rtIcon':'swIcon'}" transform="scale(.91)"/>${text(0,51,id)}</g>`;
+  const line=(a,b,color='#dedede',broken=false)=>`<path d="M${a.join(' ')} L${b.join(' ')}" stroke="${color}" stroke-width="2.5" stroke-dasharray="${broken?'8 6':'none'}"/>`;
   function packet(a,b,q,label,c,lane=0){
     const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);
     const p=(Math.min(62,d*.43)+q*(d-2*Math.min(62,d*.43)))/d;
@@ -1937,17 +1937,17 @@ const sandbox = {};
         let s=line([43,99],[897,99]);
         for(const [j,id] of ids.entries()){
           const r=live.table[id],xx=x(id);
-          s+=icon(xx,99,id,!!r)+text(xx,39,r?'度量 '+r.metric:'未学习',r?'#242426':'#515155',19);
-          if(j===0||j===3)s+=text(j?895:45,129,j?'LAN B':'LAN A','#515155',14);
+          s+=icon(xx,99,id,!!r)+text(xx,39,r?'度量 '+r.metric:'未学习',r?'#242424':'#515151',19);
+          if(j===0||j===3)s+=text(j?895:45,129,j?'LAN B':'LAN A','#515151',14);
         }
         for(const f of live.flying){
           const d=f.decision;
           if(!detail&&d.reverse&&live.flying.some(f=>!f.decision.reverse))continue;
           const dir=x(f.to)>x(f.from)?1:-1;
-          s+=packet([x(f.from),99],[x(f.to),99],(t-f.start)/(f.end-f.start),(dir<0?'← ':'')+d.reported+(dir>0?' →':''),d.reverse?'#515155':'#515155',dir*21);
+          s+=packet([x(f.from),99],[x(f.to),99],(t-f.start)/(f.end-f.start),(dir<0?'← ':'')+d.reported+(dir>0?' →':''),d.reverse?'#515151':'#515151',dir*21);
         }
         const probe=hops.find(h=>h.t<=t&&t<h.t+h.delay);
-        if(probe)s+=packet([x(probe.from),99],[x(probe.to),99],(t-probe.t)/probe.delay,'IP #1','#515155');
+        if(probe)s+=packet([x(probe.from),99],[x(probe.to),99],(t-probe.t)/probe.delay,'IP #1','#515151');
         const r=i%2===0&&i>0&&i<=6?lastRx:null;
         const note=probe?formula('500 B　·　TTL '+probe.header.ttl+'　·　'+hex(probe.header.sum),'数据报查表转发'):t>=delivered.t?formula(delivered.node+'　·　收到 '+delivered.payload+' B 应用数据','最终 TTL '+delivered.header.ttl):r?formula(r.to+'　'+r.decision.reported+' + 1 = '+r.decision.candidate,'下一跳 '+r.from+'　·　'+r.packet.src):
           formula('目标 '+prefix,t<0?'启动前 · 只看直连项':t>=2000?'周期通告 · 直连网段计为 1':'度量 16 表示不可达');
@@ -2002,7 +2002,7 @@ const sandbox = {};
     const bin=ip=>ip.split('.').map(x=>(+x).toString(2).padStart(8,'0')).join('');
     const list=[['源地址',src],['掩码',m],['源网络',a],['目的地址',dst],['目的网络',b]];
     return {question:'发给对方，还是先交给网关？',controls:[choose('试算前缀','bits',[16,20,24,28].map(n=>[n,'/'+n]))],
-      stages:[stage('展开两个地址','每个 IPv4 地址共 32 位。青色标出由前缀长度决定的网络位。'),stage('展开子网掩码','掩码前 '+o.bits+' 位是 1，剩余位是 0。'),
+      stages:[stage('展开两个地址','每个 IPv4 地址共 32 位。灰色底纹标出由前缀长度决定的网络位。'),stage('展开子网掩码','掩码前 '+o.bits+' 位是 1，剩余位是 0。'),
       stage('源地址按位与','掩码为 1 时保留原位，为 0 时结果为 0。',0,0,3600),stage('目的地址按位与','使用主机 A 配置的相同掩码，计算目的网络号。',0,0,3600),
       stage('比较网络号',a===b?'源主机会直接 ARP 查询 PC-B。若两者仍隔着路由器，广播无法到达，错误的掩码会导致超时。':'网络号不同，PC-A 应解析网关 192.168.10.1 的 MAC 地址。')],
       draw(i,t,q,detail){
@@ -2031,7 +2031,7 @@ const sandbox = {};
         const f=frames[0]||tx.findLast(e=>e.t<=t)||tx[0];
         let s=['PC-A','R1','PC-C'].map(id=>line(coords[id],coords.S1)).join('');
         for(const [id,p] of Object.entries(coords))s+=icon(...p,id,frames.some(e=>e.from===id));
-        for(const e of frames)s+=packet(coords[e.from],coords[e.to],(t-e.t)/e.delay,e.arp?.op===1?'请求':e.arp?'应答':'IP #1',e.arp?.op===1?'#515155':e.arp?'#515155':'#515155');
+        for(const e of frames)s+=packet(coords[e.from],coords[e.to],(t-e.t)/e.delay,e.arp?.op===1?'请求':e.arp?'应答':'IP #1',e.arp?.op===1?'#515151':e.arp?'#515151':'#515151');
         const live=C.stateAt(r,t);
         return svg(s,275)+formula(f.smac+' → '+f.dmac,detail?'源 MAC　→　目的 MAC　·　'+(f.arp?'ARP':'IPv4 封装在以太网帧内'):'以太网帧')+
           table(['设备','当前记录'],[['S1 转发表',live.fdb.S1.map(x=>x.mac+' / '+x.port).join('　')||'尚未学习'],['PC-A 的 ARP 缓存',live.arp['PC-A'].map(x=>x.ip+' → '+x.mac).join('　')||'等待应答']]);
@@ -2052,7 +2052,7 @@ const sandbox = {};
         const f=tx[i],rr=tx.slice(0,i+1),last=rr.at(-1);
         let s=line(point('PC-A'),point('PC-B'));
         for(const id of ids)s+=icon(...point(id),id,f?f.from===id:id===end.node);
-        if(f)s+=packet(point(f.from),point(f.to),q,f.proto==='ICMP'?'ICMP':'#1',f.proto==='ICMP'?'#ba3021':'#515155');
+        if(f)s+=packet(point(f.from),point(f.to),q,f.proto==='ICMP'?'ICMP':'#1',f.proto==='ICMP'?'#111111':'#515151');
         return svg(s,165)+formula('TTL '+last.header.ttl+'　·　'+hex(last.header.sum),last.header.src+' → '+last.header.dst)+
           table(['发送方','下一跳','报文','TTL','校验和',...(detail?['链路封装']:[])],rr.map(e=>[e.from,e.to,e.proto==='ICMP'?'ICMP 11/0':'UDP',e.header.ttl,hex(e.header.sum),...(detail?[e.medium==='p2p'?'PPP':'以太网']:[])]),rr.length-1);
       }};
@@ -2074,11 +2074,11 @@ const sandbox = {};
         let s='';
         for(const l of r.spec.topology.links.filter(e=>points[e.a]&&points[e.b])){
           const u=live.up[l.id],via=path.get(l.id);
-          s+=line(points[l.a],points[l.b],!u?'#ba3021':via?'#515155':'#dedee1',!u);
-          if(!u)s+=text(470,45,'× 主链路断开','#ba3021');
+          s+=line(points[l.a],points[l.b],!u?'#111111':via?'#515151':'#dedede',!u);
+          if(!u)s+=text(470,45,'× 主链路断开','#111111');
           if(via){
             const a=points[via],b=points[l.a===via?l.b:l.a],angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
-            s+=`<path d="M-8-7L7 0L-8 7Z" fill="#515155" transform="translate(${(a[0]+b[0])/2} ${(a[1]+b[1])/2}) rotate(${angle*180/Math.PI})"/>`;
+            s+=`<path d="M-8-7L7 0L-8 7Z" fill="#515151" transform="translate(${(a[0]+b[0])/2} ${(a[1]+b[1])/2}) rotate(${angle*180/Math.PI})"/>`;
           }
         }
         for(const [id,p] of Object.entries(points))s+=icon(...p,id,id==='R1');
@@ -2087,11 +2087,11 @@ const sandbox = {};
           const rip=e.proto==='RIP';
           if(rip&&!detail&&e.to!=='R1')continue;
           const lane=e.from<e.to?-19:19;
-          s+=packet(points[e.from],points[e.to],(t-e.t)/e.delay,rip?'RIP':'#'+e.seq,rip?'#515155':'#515155',rip?lane:(e.header.off/75-1)*26);
+          s+=packet(points[e.from],points[e.to],(t-e.t)/e.delay,rip?'RIP':'#'+e.seq,rip?'#515151':'#515151',rip?lane:(e.header.off/75-1)*26);
         }
         const rows=routes.filter(e=>e.t<=t),a=rows.at(-1);
-        s+=text(470,132,a.metric===16?'R1 无可用路由':'R1 → '+a.peer+'　度量 '+a.metric,a.metric===16?'#ba3021':'#242426',21);
-        s+=text(470,168,'已交付 '+live.metrics.received+' 份　·　丢失 '+live.metrics.lost+' 份','#515155');
+        s+=text(470,132,a.metric===16?'R1 无可用路由':'R1 → '+a.peer+'　度量 '+a.metric,a.metric===16?'#111111':'#242424',21);
+        s+=text(470,168,'已交付 '+live.metrics.received+' 份　·　丢失 '+live.metrics.lost+' 份','#515151');
         return svg(s,300)+table(['R1 更新时间','目的网络','下一跳','度量'],rows.map(v=>[v.t+' ms',L.dest,v.peer||'不可达',v.metric]),rows.length-1);
       }};
   }
@@ -2107,7 +2107,7 @@ const sandbox = {};
     stages.push(stage(o.lose?'重组超时':'完整交付',o.lose?'缺少字节 600 至 1199，接收端释放缓存，无法交付。':'三个区间连续覆盖 1480 B。去掉 UDP 首部后交付 1472 B。',end.t));
     return {question:'收到末片能否立刻重组？试着丢弃第二片。',controls:[choose('实验条件','lose',[[false,'完整传输'],[true,'丢第二片']])],stages,
       draw(i,t,q,detail){
-        const cols=['#515155','#515155','#242426'];
+        const cols=['#515151','#515151','#242424'];
         const nodes=['R2','R3','R4','S2','PC-B'],pt=id=>[74+198*nodes.indexOf(id),66];
         let s=line(pt('R2'),pt('PC-B'));
         for(const id of nodes)s+=icon(...pt(id),id);
@@ -2119,7 +2119,7 @@ const sandbox = {};
           const ok=receives.some(e=>e.header.off===p.off&&e.t<=t);
           const lost=o.lose&&k===1&&i>=2;
           const expired=o.lose&&t>=end.t;
-          return `<div style="flex:${p.len-20};background:${expired?'#f4f4f5':lost?'#f4f4f5':ok||i===1?cols[k]:'#f4f4f5'};color:${expired?'#515155':lost?'#ba3021':ok||i===1?'white':'#515155'}">${p.len-20} B　${expired?'释放':lost?'缺失':ok?'已收':i===1?'':'待收'}</div>`;
+          return `<div style="flex:${p.len-20};background:${expired?'#f4f4f4':lost?'#f4f4f4':ok||i===1?cols[k]:'#f4f4f4'};color:${expired?'#515151':lost?'#111111':ok||i===1?'white':'#515151'}">${p.len-20} B　${expired?'释放':lost?'缺失':ok?'已收':i===1?'':'待收'}</div>`;
         }).join('');
         return svg(s,142)+(i===0?formula('1500 − 20 = 1480 B','8 × ⌊(620 − 20) / 8⌋ = 600 B'):
           '<div class="cl-pieces" style="gap:'+(i===1?q*12:8)+'px">'+bars+'</div>')+(i>0?table(['片号','总长 B','字节范围','片偏移','MF',...(detail?['R2 校验和']:[])],pieces.map((f,k)=>[k+1,f.len,f.off*8+' – '+(f.off*8+f.len-21),f.off,+f.mf,...(detail?[hex(f.sum)]:[])]),pieces.findIndex(f=>f.off===receives.find(v=>v.t===stages[i].a)?.header.off)):'');
@@ -2141,12 +2141,12 @@ const sandbox = {};
         let s=text(278,39,'等待队列 · '+v.waiting.length+' / '+o.capacity)+text(772,39,'出口 · '+o.rate+' Mbps');
         for(let j=0;j<o.capacity;j++){
           const id=v.waiting[j];
-          s+=`<rect x="${x(j)-29}" y="83" width="58" height="58" rx="9" fill="${id?'#f4f4f5':'#f4f4f5'}" stroke="#dedee1"/>`;
-          if(id)s+=text(x(j),119,'#'+id,'#242426',19);
+          s+=`<rect x="${x(j)-29}" y="83" width="58" height="58" rx="9" fill="${id?'#f4f4f4':'#f4f4f4'}" stroke="#dedede"/>`;
+          if(id)s+=text(x(j),119,'#'+id,'#242424',19);
         }
-        s+=line([626,112],[904,112],'#515155')+text(568,175,'队首','#515155',15);
-        if(v.id)s+=packet([626,112],[904,112],sent,'#'+v.id,'#242426');
-        if(v.text.includes('丢弃'))s+=text(186,167+q*29,'× '+v.text,'#ba3021');
+        s+=line([626,112],[904,112],'#515151')+text(568,175,'队首','#515151',15);
+        if(v.id)s+=packet([626,112],[904,112],sent,'#'+v.id,'#242424');
+        if(v.text.includes('丢弃'))s+=text(186,167+q*29,'× '+v.text,'#111111');
         return svg(s,218)+formula('发送 '+v.sent+'　·　丢弃 '+v.lost+'　·　平均等待 '+v.mean.toFixed(2)+' ms','独立 FIFO 出口　·　每报 1500 B　·　发送耗时 '+r.service+' ms')+
           (detail?'<div class="cl-words">'+r.rows.map(row=>`<span class="${row.t>a?'':row.drop?'cl-loss':'cl-hot'}">#${row.id}</span>`).join('')+'</div>':'');
       }};

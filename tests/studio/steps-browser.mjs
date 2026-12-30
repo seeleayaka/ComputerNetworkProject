@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { root, withBrowser } from './helpers.mjs';
 
-await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize}) => {
+await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize, shot}) => {
   await page.locator('.try-lesson').click();
   const time = label('回放时间');
   await time.evaluate(el => {
@@ -29,6 +29,7 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
     const seek = label('动画进度');
     const rows = page.locator('.lesson-item');
     assert.ok(await rows.count() > 1);
+    if (i === 2) assert.match(await page.innerText('.lesson-note'), /灰色底纹/);
     for (const detail of [false, true]) {
       await page.locator('.lesson-check input').setChecked(detail);
       assert.equal(await rows.locator('input:checked').count(), detail ? await rows.count() : 0);
@@ -41,6 +42,10 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
       assert.ok((await content.innerText()).trim().length);
     }
   }
+  await page.locator('.lesson-item button').filter({hasText:'第一次改道'}).click();
+  assert.match(await page.innerText('.lesson-content'), /已断开/);
+  assert.ok(await page.locator('.lesson-content [stroke-dasharray="10 7"]').count() > 0);
+  await shot('steps-failover');
   await label('RIP 选路').uncheck();
   assert.equal(await page.locator('.lesson-item input:not(:checked)').count(), 2);
   await topics.nth(7).click();

@@ -45,7 +45,8 @@
 .school .cl-binary .network,.school .du-flow .done{background:var(--selected)}
 .school .cl-binary code{text-align:right}
 .school .cl-hot,.school .du-flow .now{background:var(--ink)!important;color:white}
-.school .cl-loss,.school .bad{color:var(--red)}
+.school .cl-loss,.school .unreachable{color:var(--ink);font-weight:700}
+.school .cl-loss{background:var(--soft);outline:1px dashed currentColor;text-decoration:line-through}
 .school .cl-pieces>div,.school .du-parts>div{padding:13px 0;text-align:center;white-space:nowrap;min-width:84px;border-radius:4px}
 .school .du-parts>div{border:1px solid}.school .walk{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:18px;border-top:1px solid var(--line);padding-top:12px}
 .school .walk td,.school .walk th{padding:3px 6px}

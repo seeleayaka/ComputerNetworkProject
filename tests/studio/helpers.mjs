@@ -36,7 +36,8 @@ export async function withBrowser(url, test, isolatedPort = null) {
     if (name === 'failure') return;
     const colors = await page.evaluate(() => {
       const selector = ':is(#surface,.signal,.trend,.meter-detail,.meter-list,.meter nav,.io-pair,.frame-timing,' +
-        '.trial-result,.step-result,.comparison,.contrast-values,.track,.readout,.event-row,.pieces,.ip-grid)';
+        '.trial-result,.step-result,.comparison,.contrast-values,.track,.readout,.event-row,.pieces,.ip-grid,' +
+        '.school .lesson-content,.school svg)';
       const colored = new Set();
       for (const el of document.querySelectorAll(selector + ', ' + selector + ' *')) {
         if (!el.getClientRects().length || el.closest('.danger')) continue;
