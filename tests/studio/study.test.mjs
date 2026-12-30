@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { presets, keyOf } from '../../studio/src/project.js';
-import { StudyBatch, editStudy, makeStudy, checkRows, challengeVerdict } from '../../studio/src/study.js';
+import { StudyBatch, editStudy, makeStudy, checkRows, packetOptions, challengeVerdict } from '../../studio/src/study.js';
 import { series, curveData, durationNote, metricTitle, studyMarkdown, studySvg } from '../../studio/src/study-report.js';
 
 const project = structuredClone(presets.direct);
@@ -35,8 +35,23 @@ test('实验方案 · 保留逐组期望、筛选条件和只观察规则，拒�
   assert.equal(makeStudy(form, catalog).rules[0].expected, 0);
 });
 
+test('实验方案 · 原报数对照按各组共有的包序号选择，不改变其他流', () => {
+  const form = { variable: 'flow.data.count', values: '3，2' };
+  const flow = { id: 'data', count: 1 };
+  assert.deepEqual(packetOptions(form, flow).map(([n]) => n), ['', 1, 2]);
+  assert.deepEqual(packetOptions(form, { ...flow, id: 'other' }).map(([n]) => n), ['', 1]);
+  assert.match(packetOptions({ ...form, values: '3 1' }, flow, '2').at(-1)[1], /超出原报数/);
+  assert.match(packetOptions({ ...form, values: '' }, flow, 2).at(-1)[1], /请检查取值/);
+});
+
 test('实验方案 · 全批预检拒绝改错对象、额外源码改动和缺行，支持布尔量与嵌套应答', () => {
   assert.deepEqual(checkRows(project, study, plan()), plan());
+  const reordered = plan();
+  const first = reordered[0].project;
+  first.flows[0] = Object.fromEntries(Object.entries(first.flows[0]).reverse());
+  assert.deepEqual(checkRows(project, study, reordered), plan());
+  first.nodes.reverse();
+  assert.throws(() => checkRows(project, study, reordered), /第 1 组/);
   assert.throws(() => checkRows(project, study, plan().slice(1)), /行数/);
   const rows = plan();
   rows[0].project.flows[0].ttl = 64;
@@ -81,7 +96,8 @@ function harness(mode) {
         if (mode === 'disconnect') return batch.receive('offline', { message: '断开' });
         if (mode === 'cancel' && calls.length > 2) return batch.stop();
         const replay = { runId, key: keyOf(row), message: { type: 'run.completed', runId },
-          result: { warnings: [], build: 'fixture' }, events: [{ seq: 1, tMs: 8 }] };
+          result: { warnings: [], build: 'fixture', metrics: { packets: [{ traceId: 'p', flowId: 'data', ordinal: 1 }] } },
+          events: [{ seq: 1, tMs: 8, traceId: 'p' }, { seq: 2, tMs: 8, traceId: 'other' }] };
         batch.receive('completed', { replay });
       });
     },
@@ -107,12 +123,64 @@ test('实验方案 · 等上组判定完成才启动下一组，零与无样本�
   assert.equal(project.flows[0].ttl, 64);
 });
 
+test('实验方案 · 单轮复判容许预检键重排，核对观察项、设备和包序号', async () => {
+  const draft = structuredClone(project);
+  draft.flows[0].count = 2;
+  const replay = {
+    runId: 'original', key: keyOf(draft), message: { type: 'run.completed', runId: 'original' },
+    result: { warnings: [], build: 'fixture', metrics: { packets: [
+      { traceId: 'p', flowId: 'data', ordinal: 1 }, { traceId: 'q', flowId: 'data', ordinal: 2 },
+    ] } },
+    events: [{ seq: 1, tMs: 8, traceId: 'p', nodeId: 'PC-B' }, { seq: 2, tMs: 8, traceId: 'q', nodeId: 'PC-B' }],
+  };
+  const rule = { metric: 'rx', op: 'observe', nodeId: 'PC-B', flowId: 'data', ordinal: 1 };
+  const single = { ...study, sweep: null, rules: [rule] };
+  const item = { metric: 'rx', op: 'observe', expected: null, status: 'observed', actual: 1, seq: 1, tMs: 8 };
+  const batch = new StudyBatch({}, () => {}, async action => action === 'plan' ? {
+    rows: [{ index: 0, value: null, project: Object.fromEntries(Object.entries(draft).reverse()), warnings: [] }],
+  } : { runId: replay.runId, build: 'fixture', index: 0, value: null, status: item.status, results: [item] });
+  const evaluate = () => batch.execute(draft, single, false, replay);
+  item.seq = 2;
+  await assert.rejects(evaluate(), /评估结果/);
+  item.seq = 1;
+  replay.events[0].nodeId = 'PC-A';
+  await assert.rejects(evaluate(), /评估结果/);
+  replay.events[0].nodeId = 'PC-B';
+  await evaluate();
+  assert.equal(batch.rows[0].status, 'observed');
+});
+
 test('实验方案 · 断线、取消和错误运行编号均停止后续提交，保留已完成行', async () => {
   for (const [mode, count, saved] of [['disconnect', 1, 0], ['cancel', 3, 1], ['stale', 2, 0]]) {
     const { batch, calls } = harness(mode);
     await assert.rejects(batch.execute(project, study, true));
     assert.equal(calls.length, count);
     assert.equal(batch.rows.length, saved);
+  }
+});
+
+test('实验方案 · 第二组的证据、实测或判定冲突时仅保留首组', async () => {
+  for (const change of [
+    r => { r.index = 0; },
+    r => { r.value = 1; },
+    r => { r.results[0].seq = 2; },
+    r => { r.results[0].tMs++; },
+    r => { r.results[1].tMs = 8; },
+    r => { r.results[0].actual = null; },
+    r => { r.results[0].actual = 0; },
+    r => { r.results[1].status = 'pass'; },
+    r => { r.results[0].actual = null; r.results[0].status = 'missing'; },
+    r => { r.status = 'fail'; },
+  ]) {
+    const { batch } = harness();
+    const post = batch.post;
+    batch.post = async (...args) => {
+      const result = await post(...args);
+      if (result.index === 1) change(result);
+      return result;
+    };
+    await assert.rejects(batch.execute(project, study, true), /评估结果与本组运行不一致/);
+    assert.deepEqual(batch.rows.map(r => r.index), [0]);
   }
 });
 
