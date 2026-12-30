@@ -1,6 +1,34 @@
-# Python 可编程网络实验平台
+# NetLab · Python 可编程网络实验平台
 
 从空画布添加 PC、交换机和路由器，也可以先打开协议库，不接设备就试运行 Python 回调。组合实验将上一步的真实输出传给下一步。整网实验使用同一套程序，能从回放提取实际输入并逐字段比较结果。校园网链路故障恢复与 IPv4 分片是用这套平台复现的综合课题。
+
+**统一版从 `main` 获取。** [下载源码 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/main.zip) 或克隆默认分支即可获得内核、标准协议、场景、五层仪表和十项分步动画。旧的开发分支与演示分支用于追溯。
+
+## 第一次运行
+
+Windows 需要 Python 3.12、Node.js 22 或以上版本。解压后在含 `netsim` 和 `studio` 的目录打开 PowerShell。首次安装依赖需要网络或本地缓存。
+
+```powershell
+py -3.12 -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements-dev.lock
+npm.cmd --prefix studio ci --ignore-scripts --no-audit --no-fund
+npm.cmd --prefix studio run build
+```
+
+仅查看示例可直接打开构建生成的 `studio/dist/index.html`。要编辑并运行自己的实验，先审阅本地程序。Python 代码会以当前账户权限执行。信任后启动本机服务，访问 [NetLab 工作台](http://127.0.0.1:8792/)。
+
+```powershell
+.\.venv\Scripts\python.exe -m netsim serve --stack protocols --trusted-local --port 8792
+```
+
+1. 在左侧点「五层联动回放」，再点「播放」。拖动时间轴或逐步回退，查看五行输入、输出与黑白图表。点任意一行展开，再点「五层同看」返回。
+2. 点顶栏「分步动画」，选择九项单独实验或「七路由器双故障」。勾选要慢放的步骤，点「返回工作台」或按 Esc 可回到暂停位置。教学案例独立播放，实验报告只使用当前工程的运行记录。
+3. 新建工程默认开启完整记录。打开旧工程时保留它原来的设置。需要补采时在「时序」勾选「完整记录（含内置处理）」并重新运行。
+
+**[逐键使用手册与八个实验](docs/python-lab/web-guide.md)** · [从源码复测](docs/python-lab/source.md) · [整版联调和打包](docs/python-lab/integration.md)
+
+## 设计与实验
 
 **[408 五层实验](docs/python-lab/five-layers.md)** · [逐设备配置协议](docs/python-lab/device-roles.md) · **[启动与三组上手实验](docs/python-lab/handoff.md)** · [从空白复现课题二](docs/python-lab/acceptance.md) · [组合实验文件与引用](contracts/v1/experiments/README.md)
 
@@ -12,27 +40,25 @@
 
 **[最新联调说明](docs/python-lab/integration.md)** · [双网段输入](contracts/v1/examples/direct.project.json) · [校园网输入](contracts/v1/examples/campus.project.json) · [源码环境](docs/python-lab/source.md) · [Windows 操作说明](docs/python-lab/portable.md)
 
-**[设备与协议模块](docs/python-lab/runtime.md)** · **[按提交复测 A+C](docs/python-lab/ac.md)**。运行 `python -m netsim.integration` 查看本地三个分支的提交和缺件。审阅本地三个版本后，`python -m netsim.integration --with-studio --verify --trusted-local` 会在新目录组装并验证完整工作台。使用已交付的 Windows 集成包时无需组装分支。
+**[设备与协议模块](docs/python-lab/runtime.md)** · **[按提交复测 A+C](docs/python-lab/ac.md)**。在 Git 克隆中运行 `python -m netsim.integration --with-studio` 核对三个模块的提交。统一版默认锁定同一提交。审阅后，`python -m netsim.integration --with-studio --verify --trusted-local` 会在新目录导出并验证完整工作台。
 
-在 A 的 `lab/core` 分支，`python -m netsim check PROJECT` 无需执行脚本即可检查三类设备、地址分配、单向 MTU 和定时故障。`report` 和 `compare` 可从已有回放查看逐包 CSV、时段统计和首处差异。真实跨网段协议实验需接入 C 的设备栈，网页由 B 提供。
+`python -m netsim check PROJECT` 可检查三类设备、地址分配、单向 MTU 和定时故障。检查过程中不会执行工程脚本。`report` 和 `compare` 可从已有回放查看逐包 CSV、时段统计和首处差异。
 
 **[接口总览与启动命令](contracts/v1/README.md)** · [B 读取回放样例](contracts/v1/examples/README.md) · [C 接入 Python 回调](netsim/api/README.md)
 
-**[在本机运行三主机对照实验](docs/python-lab/d2.md)**。在 `lab/core` 上，用同一份拓扑和流量，改写交换机的 Python 决策就能改变第三台 PC 收到的帧。内核根据实际字节、速率、传播时延和队列计算结果。命令行和 WebSocket 已可用。A 的同网段联调栈暂不执行路由器，C 的正式协议栈和 B 的新页面单独开发。
+**[在本机运行三主机对照实验](docs/python-lab/d2.md)**。用同一份拓扑和流量，改写交换机的 Python 决策就能改变第三台 PC 收到的帧。内核根据实际字节、速率、传播时延和队列计算结果。
 
 安装[开发依赖](contracts/v1/README.md#复现环境)并检查工程内的程序后，在仓库根目录运行以下命令。工作进程拥有当前用户权限，只运行可信代码。
 
 ```powershell
-.\.venv\Scripts\python.exe -m netsim run contracts/v1/examples/lan3.project.json --trusted-local
+.\.venv\Scripts\python.exe -m netsim run contracts/v1/examples/lan3.project.json --stack protocols --trusted-local
 ```
 
 **[从这里阅读完整方案](docs/python-lab/README.md)** · [五人分工与七天排期](docs/python-lab/team.md) · [三个 Codex 的协作约定](AGENTS.md) · [验收与答辩](docs/python-lab/acceptance.md)
 
 新方案以课题二「网络层工作机制分析」为主线。学生在一台电脑的一个页面上从空白画布开始，自选 PC、交换机和路由器的数量，逐端口接线、编写 Python 程序，观察交换、选路、分片和交付过程。下方工作台的运行说明、实验数据和旧分支流程只适用于原版。
 
-新方案在 `feature/rogersherlock` 集成。后续开发从该分支拉出各自的任务分支，合并请求也先回到这里。
-
-## 自研校园网实验台
+## 历史原型 · 自研校园网实验台
 
 **[下载工作台分支 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/feature/simulation-workbench.zip)**　[观看或下载 71 秒演示](workbench/media/demo.mp4)　[查看源码分工与实验步骤](workbench/README.md)
 

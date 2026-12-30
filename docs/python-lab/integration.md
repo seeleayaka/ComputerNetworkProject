@@ -1,25 +1,31 @@
 # 三方联调、重建与交付
 
-使用者先看[操作与反馈](handoff.md)。以下为开发组的重建和回归步骤。单独检出 `lab/core` 能检查工程并运行同网段联调栈。完整平台需要同时装入协议实现和网页。
+使用者先看[操作与反馈](handoff.md)。从 GitHub 获取完整源码时使用 `main`。按提交复测需要 Git 克隆，如果下载的是源码 ZIP，请按[源码说明](source.md)直接构建、测试和运行。
 
-## 408 五层版本
+## 统一版复测与打包
 
-在 `lab/core` 中抓取 `lab/studio` 和 `lab/protocols`。先按下列命令检查导出的提交和输入。审阅通过后使用同一组提交号再执行打包，本机 Python 和 Node 环境见[源码说明](source.md)。
+在仓库根目录执行。先按[源码说明](source.md)准备 Python 和 Node 环境，并运行一次 `npm.cmd --prefix studio ci --ignore-scripts --no-audit --no-fund` 填充本机缓存。联调脚本在独立目录按锁文件离线安装。检查下方命令输出，A、C、B 应指向同一提交。审阅该提交的源码、协议和输入后才运行打包。
 
 ```powershell
 $py = (Resolve-Path .\.venv\Scripts\python.exe).Path
-git fetch origin lab/studio lab/protocols
-$refs = @("--core", (git rev-parse HEAD), "--studio", (git rev-parse origin/lab/studio), "--protocols", (git rev-parse origin/lab/protocols))
-& $py -m netsim.integration @refs --with-studio --prepare
+$refs = @("--core", (git rev-parse HEAD))
+& $py -m netsim.integration @refs --with-studio
 ```
 
 ```powershell
 & $py -m netsim.integration @refs --with-studio --package --trusted-local
 if ($LASTEXITCODE -ne 0) { throw "装配或复测失败" }
 $run = Read-Host "本轮装配目录"
+npm.cmd --prefix "$run/src/studio" run test:browser
+if ($LASTEXITCODE -ne 0) { throw "离线网页复测失败" }
 & $py -m tests.core.recheck_service --run $run --trusted-local --port 59351 --browser
+if ($LASTEXITCODE -ne 0) { throw "解压版服务或浏览器复测失败" }
 & $py -m tests.core.recheck_studies --run $run --trusted-local --port 59352 --out (Join-Path $run "实验方案复测")
 ```
+
+重点复测「五层联动回放 → 分步动画 → 返回工作台」。离线用例遍历十项动画，按 Esc 时保留已选设备。实连用例重跑五层工程，核对五行读数、波形、暂停位置、窄屏返回与同毫秒回退。分步动画使用独立教学数据，切换过程中不应再次提交工程。
+
+需要验证同事的独立改动时可显式传入 `--studio <提交>` 和 `--protocols <提交>`。只含 A 的历史分支沿用原有远端跟踪引用。整版中若某个模块缺件，命令会报告缺失，避免混入另一个版本。
 
 `manifest.json` 中 `cases`、`roleCases` 保留原 25 组，`deviceCases` 增加 16 组。[联调手册](module-tests.md)列出需核实的协议输入、反例及对应指标。浏览器与服务复测独立于装配，须分别记录结果。
 

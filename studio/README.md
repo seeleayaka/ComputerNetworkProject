@@ -10,6 +10,7 @@
 - 点步骤名称直接定位，空格播放或暂停，方向键逐步查看。点“返回工作台”或按 Esc 退出，原工程保持暂停并保留回放位置。
 - 教学仿真源自 `demo/rip-animation` 的 `7abb05a`。在浏览器内使用独立的 JavaScript 示例计算，不执行当前工程的 Python，不把教学数据计入工作台报告。
 - 在 `studio` 下运行 `npm ci` 和 `npm run build`，再用 `node ../tests/studio/steps-browser.mjs` 检查十项动画、详细开关、缺片超时和回放位置。默认使用 Edge，可通过 `STUDIO_BROWSER=chrome` 改用 Chrome。
+- 在仓库根目录准备好 Python 环境和下文的独立测试端口后，执行 `node tests/studio/live.mjs --native-port --steps`。该用例重跑五层工程，检查从真实回放切换到教学动画后的数据、波形、进度和窄屏返回。
 
 ## 实验方案
 
