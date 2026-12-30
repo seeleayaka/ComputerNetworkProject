@@ -105,6 +105,8 @@ def chain(payload):
                 details["message"] = f"第 {i + 1} 步（{step['id']}）{details['message']}"[:512]
                 raise WorkerError(**details) from None
             result = answer["result"]
+            if result is not None and answer.get("observations"):
+                row["observations"] = answer["observations"]
             row.update(status="completed" if result is not None else "skipped", inputs=inputs, result=result)
             if result is not None and step.get("expect") is not None:
                 row["differences"] = sorted(k for k, v in step["expect"].items() if _json(result[k]) != _json(v))

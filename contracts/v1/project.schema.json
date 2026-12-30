@@ -320,6 +320,148 @@
       "title": "Endpoint",
       "type": "object"
     },
+    "Extension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "enum": [
+            "application",
+            "transport",
+            "network",
+            "link",
+            "physical"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "lower": {
+          "$ref": "#/$defs/Id"
+        },
+        "openEvent": {
+          "default": false,
+          "title": "Openevent",
+          "type": "boolean"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/Revision"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Programs",
+          "type": "array"
+        },
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "lower",
+        "programs",
+        "send",
+        "receive"
+      ],
+      "title": "Extension",
+      "type": "object"
+    },
+    "ExtensionTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "extension",
+          "title": "Kind",
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/Id"
+        },
+        "values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maximum": 4294967295,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              {
+                "maxLength": 1024,
+                "type": "string"
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Values",
+          "type": "object"
+        },
+        "srcPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Srcport",
+          "type": "integer"
+        },
+        "dstPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Dstport",
+          "type": "integer"
+        },
+        "body": {
+          "maxLength": 2920,
+          "pattern": "^(?:[0-9a-fA-F]{2})*$",
+          "title": "Body",
+          "type": "string"
+        },
+        "fault": {
+          "enum": [
+            "first_data",
+            "first_ack"
+          ],
+          "title": "Fault",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "protocol",
+        "values",
+        "srcPort",
+        "dstPort"
+      ],
+      "title": "ExtensionTraffic",
+      "type": "object"
+    },
     "Flow": {
       "additionalProperties": false,
       "properties": {
@@ -348,10 +490,17 @@
           "type": "integer"
         },
         "ipBytes": {
-          "maximum": 1500,
-          "minimum": 32,
-          "title": "Ipbytes",
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 1500,
+              "minimum": 32,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ipbytes"
         },
         "ttl": {
           "maximum": 255,
@@ -370,6 +519,7 @@
                 "mapping": {
                   "dns": "#/$defs/DnsTraffic",
                   "echo": "#/$defs/EchoTraffic",
+                  "extension": "#/$defs/ExtensionTraffic",
                   "udp": "#/$defs/UdpTraffic"
                 },
                 "propertyName": "kind"
@@ -383,6 +533,9 @@
                 },
                 {
                   "$ref": "#/$defs/DnsTraffic"
+                },
+                {
+                  "$ref": "#/$defs/ExtensionTraffic"
                 }
               ]
             },
@@ -427,6 +580,44 @@
       },
       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
       "type": "string"
+    },
+    "Instrument": {
+      "additionalProperties": false,
+      "properties": {
+        "signal": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,191}$",
+          "title": "Signal",
+          "type": "string"
+        },
+        "overlay": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,191}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlay"
+        },
+        "kind": {
+          "enum": [
+            "line",
+            "bars",
+            "value"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "kind"
+      ],
+      "title": "Instrument",
+      "type": "object"
     },
     "IpRoles": {
       "additionalProperties": false,
@@ -533,6 +724,43 @@
         },
         "protocolRoles": {
           "$ref": "#/$defs/DeviceRoles"
+        },
+        "extensionRoles": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "send",
+                "receive"
+              ]
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Extensionroles",
+          "type": "object"
+        },
+        "vlan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VlanConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -751,6 +979,40 @@
       "title": "ProtocolProgram",
       "type": "object"
     },
+    "Revision": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "Revision",
+      "type": "object"
+    },
     "Roles": {
       "additionalProperties": false,
       "properties": {
@@ -870,6 +1132,60 @@
       "maximum": 1,
       "minimum": 1,
       "type": "integer"
+    },
+    "VlanConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/Id"
+        },
+        "ports": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VlanPort"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Ports",
+          "type": "object"
+        }
+      },
+      "required": [
+        "protocol",
+        "ports"
+      ],
+      "title": "VlanConfig",
+      "type": "object"
+    },
+    "VlanPort": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "access",
+            "trunk"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "vlans": {
+          "items": {
+            "maximum": 4094,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Vlans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "mode",
+        "vlans"
+      ],
+      "title": "VlanPort",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -915,6 +1231,30 @@
         }
       ],
       "default": null
+    },
+    "extensions": {
+      "items": {
+        "$ref": "#/$defs/Extension"
+      },
+      "maxItems": 32,
+      "title": "Extensions",
+      "type": "array"
+    },
+    "instruments": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Instrument"
+      },
+      "propertyNames": {
+        "enum": [
+          "application",
+          "transport",
+          "network",
+          "link",
+          "physical"
+        ]
+      },
+      "title": "Instruments",
+      "type": "object"
     },
     "flows": {
       "items": {

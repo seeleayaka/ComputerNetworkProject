@@ -7,6 +7,7 @@ from pathlib import Path
 from netsim.api import protocol_catalog
 
 from .library import ProtocolLibrary
+from .extensions import Interface
 from .experiment import Experiment, Reference
 from .message import MESSAGE
 from .project import Project
@@ -17,6 +18,7 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 
 def schemas():
     for name, model in (("project", Project.model_json_schema), ("message", MESSAGE.json_schema),
+                        ("interface", Interface.model_json_schema),
                         ("protocols", ProtocolLibrary.model_json_schema),
                         ("experiment", Experiment.model_json_schema), ("reference", Reference.model_json_schema),
                         ("study", Study.model_json_schema)):

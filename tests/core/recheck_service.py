@@ -200,6 +200,8 @@ def browser_checks(work, port):
             suites.append("challenges")
     if script.with_name("steps-live.mjs").is_file():
         suites.append("steps")
+    if script.with_name("extensions-live.mjs").is_file():
+        suites.append("extensions")
     for suite in suites:
         print(f"浏览器复测 {suite}", flush=True)
         subprocess.run(["node", script, "--running", "--native-port", "--" + suite],

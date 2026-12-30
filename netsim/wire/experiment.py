@@ -6,6 +6,7 @@ from pydantic import Field, JsonValue, ValidationError, model_validator
 from netsim.api.protocols import callbacks
 
 from .calls import verify_call
+from .extensions import Observations
 from .common import LIMITS, Id, Model, Version, WireError, check_size, model_error
 from .library import ProtocolLibrary, ProtocolName, check_library
 
@@ -47,6 +48,7 @@ class ChainRequest(Model):
 
 
 class StepResult(Model):
+    observations: Observations | None = None
     id: Id
     protocol: ProtocolName
     role: Id
@@ -73,7 +75,7 @@ class StepResult(Model):
             if self.result is None or self.result.keys() != set(spec["outputs"]):
                 raise ValueError("组合步骤的输出字段不完整")
             verify_call(self.protocol, self.role, self.callback, self.inputs, self.result)
-        elif self.result is not None or self.differences is not None:
+        elif self.result is not None or self.differences is not None or self.observations is not None:
             raise ValueError("未执行的步骤没有结果和差异")
         if self.status == "skipped" and not spec.get("optional"):
             raise ValueError("仅可跳过可选回调")

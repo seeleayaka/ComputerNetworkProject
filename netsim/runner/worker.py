@@ -15,7 +15,7 @@ from struct import Struct
 from netsim.core.topology import assemble
 from netsim.wire import LIMITS, WireError, loads_json
 from netsim.wire.experiment import ChainResult
-from netsim.wire.message import Failure, RoleResult, validate_message
+from netsim.wire.message import ExtensionResult, Failure, RoleResult, validate_message
 from netsim.wire.result import Completed, check_completed
 from .programs import WorkerError, load_programs, program_failure
 
@@ -57,7 +57,10 @@ def _work(outbox, inbox, simulator, mode):
             redirect_stdout(sink), redirect_stderr(sink):
         try:
             project = loads_json(bytes(inbox).decode("utf-8"))
-            if mode == "protocol.chain":
+            if mode == "extension.test":
+                from .extensions import trial
+                result = trial(project)
+            elif mode == "protocol.chain":
                 from .chain import chain
                 result = chain(project)
             elif mode == "protocol.test":
@@ -88,7 +91,9 @@ def _receive(outbox, mode) -> dict:
     if reply.keys() != {"completed"}:
         raise WorkerError("INTERNAL", "工作进程返回了未知消息")
     result = reply["completed"]
-    if mode == "protocol.chain":
+    if mode == "extension.test":
+        ExtensionResult.model_validate(result)
+    elif mode == "protocol.chain":
         ChainResult.model_validate(result)
     elif mode == "protocol.test":
         RoleResult.model_validate(result)
@@ -106,6 +111,10 @@ async def execute_trial(payload: dict, *, timeout_ms: int = LIMITS["timeoutMs"])
     return await _execute(payload, timeout_ms, None, "protocol.test")
 
 
+async def execute_extension(payload: dict, *, timeout_ms: int = LIMITS["timeoutMs"]) -> dict:
+    return await _execute(payload, timeout_ms, None, "extension.test")
+
+
 async def execute_chain(payload: dict, *, timeout_ms: int = LIMITS["timeoutMs"]) -> dict:
     return await _execute(payload, timeout_ms, None, "protocol.chain")
 
@@ -118,7 +127,7 @@ async def _execute(project, timeout_ms, simulator, mode):
     """
     deadline = asyncio.get_running_loop().time() + min(timeout_ms, LIMITS["timeoutMs"]) / 1000
     try:
-        if mode in ("protocol.test", "protocol.chain"):
+        if mode in ("protocol.test", "protocol.chain", "extension.test"):
             validate_message(dict(v=1, type=mode, runId="test", payload=project))
         else:
             assemble(project)

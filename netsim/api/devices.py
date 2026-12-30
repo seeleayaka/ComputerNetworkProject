@@ -112,8 +112,12 @@ class _Bridge:
     observe: Callable | None = None
 
     def on_frame(self, ingress: str, frame: Frame, ports: tuple[str, ...],
-                 fdb: Mapping[str, str], now_ms: int) -> BridgeDecision:
-        if set(ports) != {p.id for p in self.ctx.ports.values() if p.up}:
+                 fdb: Mapping[str, str], now_ms: int, *, vlan_id=None) -> BridgeDecision:
+        online = {p.id for p in self.ctx.ports.values() if p.up}
+        vlan = getattr(getattr(self.ctx, "extensions", None), "vlan", None)
+        if vlan:
+            online = {p for p in online if vlan_id in vlan["ports"][p]["vlans"]}
+        if set(ports) != online:
             raise ValueError("ports 应与本机在线口一致")
         decision = check_bridge(self.program, ingress, frame, ports, fdb, now_ms)
         if self.observe:
@@ -209,7 +213,7 @@ class Registry:
 
     def support_traffic(self, kind: str) -> None:
         """Opt in explicitly so an older stack cannot silently send legacy UDP."""
-        if kind not in ("udp", "echo", "dns") or kind in self._traffic:
+        if kind not in ("udp", "echo", "dns", "extension") or kind in self._traffic:
             raise ValueError("业务类型未知或重复注册")
         self._traffic.add(kind)
 

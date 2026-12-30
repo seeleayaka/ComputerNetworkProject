@@ -1,0 +1,12 @@
+{
+  "id": "mail",
+  "name": "邮件收发",
+  "layer": "application",
+  "lower": "tcp",
+  "programs": [
+    {"id": "mail-v1", "name": "邮件收发", "revision": 1}
+  ],
+  "send": "mail-v1",
+  "receive": "mail-v1",
+  "openEvent": true
+}

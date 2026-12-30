@@ -10,6 +10,7 @@ from netsim.wire.calls import source_digests
 from netsim.wire.library import DEVICE_ROLES, active_roles, device_roles, effective_bindings, roles_of
 
 from . import describe_node
+from .readings import ReadingCheck
 
 
 def _check_ports(project, initial):
@@ -62,6 +63,7 @@ def _check_events(project, result, links):
     if result["endMs"] < observation_ms(project):
         raise WireError(None, "回放在最短观察窗之前结束")
     target = {}
+    readings = ReadingCheck(project, result["events"])
     position = 0
     for event in result["events"]:
         kind, node, data = event["kind"], event["nodeId"], event["data"]
@@ -129,6 +131,7 @@ def _check_events(project, result, links):
                     or any(data[k] != flow[k] for k in ("ipBytes", "ttl", "df"))):
                 raise WireError(None, "发包记录与工程流量不符")
             target[event["traceId"]] = flow["target"]
+            readings.flows[event["traceId"]] = flow
             nodes = result["initial"]["nodes"]
             for field, ref in (("src", "source"), ("dst", "target")):
                 port, = nodes[flow[ref]]["ports"].values()
@@ -136,6 +139,7 @@ def _check_events(project, result, links):
                     raise WireError(None, "发包地址与工程流量不符")
         if kind == "DELIVER" and node != target[event["traceId"]]:
             raise WireError(None, "交付主机与工程流量不符")
+        readings.check(event)
     if position != len(changes):
         raise WireError(None, "回放缺少工程中的通断动作")
 

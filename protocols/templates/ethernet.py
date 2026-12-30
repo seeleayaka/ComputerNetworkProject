@@ -11,7 +11,8 @@ class Program:
         return dict(action="send", raw=frame, reason="Ethernet II")
 
     def on_decode(self, raw, now_ms):
-        if (not 64 <= len(raw) <= 1518 or raw[6] & 1
+        limit = 1522 if raw[12:14] == b"\x81\x00" else 1518
+        if (not 64 <= len(raw) <= limit or raw[6] & 1
                 or crc32(raw[:-4]) != int.from_bytes(raw[-4:], "little")):
             return dict(action="drop", src=None, dst=None, ether_type=None,
                         payload=None, reason="长度、源地址或 FCS 错误")

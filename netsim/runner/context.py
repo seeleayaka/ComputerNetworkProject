@@ -11,7 +11,8 @@ from netsim.wire.calls import verify_call
 from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
 
 from . import line
-from .programs import LocalPrograms
+from .programs import LocalPrograms, readings
+from .extensions import LocalExtensions
 from .replay import Trace
 from .roles import PendingRequest, accept_arp, decision_data, output
 
@@ -39,7 +40,9 @@ class Context:
         self._arp_frame = None
         self.capture_inputs = project["settings"].get("captureInputs", False)
         self.capture_builtins = project["settings"].get("captureBuiltins", False)
+        self.extensions = LocalExtensions(self, project, node) if project.get("extensions") else None
         self._calls = []
+        self.bound_programs = {}
 
     @property
     def node_id(self) -> str:
@@ -80,15 +83,17 @@ class Context:
     def observe_binding(self, protocol, inputs, result):
         # Each invocation belongs to this device callback only. Keep the values
         # before the stack applies learning or route changes to its own tables.
-        self._calls.append((protocol, output(inputs), output(result)))
+        self._calls.append((protocol, output(inputs), output(result), readings(self.bound_programs.get(protocol))))
 
     def _attach_calls(self, protocol, rows):
         if len(rows) != len(self._calls):
             raise ValueError("程序调用与观测事件数量不符")
-        for row, (actual, inputs, result) in zip(rows, self._calls, strict=True):
+        for row, (actual, inputs, result, samples) in zip(rows, self._calls, strict=True):
             if actual != protocol or any(row.get(k) != v for k, v in result.items() if k != "metric"):
                 raise ValueError("程序决策与观测事件不符")
             row["inputs"] = inputs
+            if samples:
+                row["observations"] = samples
             if protocol == "rip":
                 row["decisionMetric"] = result["metric"]
         self._calls.clear()
@@ -140,6 +145,8 @@ class Context:
             data = decision_data(self._programs, protocol, role, callback, result)
             if self.capture_inputs and data["programId"] is not None:
                 data["inputs"] = output(dict(**inputs, now_ms=self.now_ms))
+                if self._programs.observations:
+                    data["observations"] = self._programs.observations
             self._record_service("PROTOCOL", port, data)
         return result
 
@@ -210,13 +217,14 @@ class Context:
         # v1 protocol waits are bounded (ARP 1500, reassembly 1000).
         # Maintenance timers like cache aging should not keep a run alive.
         waiting = trace.key in self._engine.replay.packets and delay_ms <= 1500
+        port_id = next(iter(self._ports)) if key.startswith("ext:") and self.extensions else None
 
         def fire():
             if self._timers.get(key, (None,))[0] is not ticket:
                 return
             del self._timers[key]
             cause = trace if waiting else replace(self._engine.replay.control(), parent=trace.parent)
-            self._call(cause, None, self._engine.stacks[self._id].on_timer, key)
+            self._call(cause, port_id, self._engine.stacks[self._id].on_timer, key)
 
         self._engine.clock.at(self.now_ms + delay_ms, TIMER, fire)
         self._timers[key] = (ticket, waiting)

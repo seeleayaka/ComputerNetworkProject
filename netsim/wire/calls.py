@@ -19,13 +19,24 @@ def input_digest(project):
     from .project import Project
 
     data = Project.model_validate(project).model_dump()
+    data.pop("instruments", None)
     for key in ("captureInputs", "captureBuiltins"):
         data["settings"].pop(key, None)
     for key in ("nodes", "links", "flows", "programs"):
         data[key].sort(key=lambda row: row["id"])
     for node in data["nodes"]:
         del node["x"], node["y"]
+        if not node["extensionRoles"]:
+            del node["extensionRoles"]
+        if node["vlan"] is None:
+            del node["vlan"]
         node["ports"].sort(key=lambda row: row["id"])
+    if data["extensions"]:
+        data["extensions"].sort(key=lambda row: row["id"])
+        for item in data["extensions"]:
+            item["programs"].sort(key=lambda row: row["id"])
+    else:
+        del data["extensions"]
     if data["protocols"]:
         data["protocols"]["programs"].sort(key=lambda row: row["id"])
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -35,6 +46,7 @@ def input_digest(project):
 def source_digests(project):
     """Pair captured inputs with the exact source bytes, even if an ID is reused."""
     programs = [*project.get("programs", []), *(project.get("protocols") or {}).get("programs", [])]
+    programs.extend(p for item in project.get("extensions", []) for p in item["programs"])
     return {p["id"]: sha256(p["source"].encode("utf-8")).hexdigest() for p in programs}
 
 

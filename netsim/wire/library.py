@@ -2,6 +2,7 @@
 from typing import Literal, NotRequired, TypedDict
 
 from pydantic import Field, PositiveInt, ValidationError
+from .extensions import interface
 
 from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, Model, Text, Version, WireError, check_size, model_error,
@@ -121,6 +122,7 @@ def check_library(library, *, prefix="", reserved=()):
             raise WireError(path + "/id", "程序版本 ID 重复")
         if len(program.source.encode()) > MAX_SOURCE_BYTES:
             raise WireError(path + "/source", "源码超过 64 KiB", "LIMIT")
+        interface(program.source, path + "/source")
         versions[program.id] = program.protocol
     for protocol, roles in library.roles.items():
         for role, version in roles.items():

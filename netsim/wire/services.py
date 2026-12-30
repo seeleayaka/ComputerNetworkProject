@@ -32,12 +32,13 @@ def _udp(event, events, sent, dns, path):
     src, dst = fields["src_ip"], fields["dst_ip"]
     if sent is not None:
         # A DNS response reverses the addresses and can have a different length.
-        reply = dns is not None and dns.phase == "reply"
+        extended = sent.traffic and sent.traffic["kind"] == "extension"
+        reply = (dns is not None and dns.phase == "reply") or (extended and src == sent.dst)
         if (src, dst) != ((sent.dst, sent.src) if reply else (sent.src, sent.dst)):
             raise WireError(path, "UDP 调用地址与传输方向不符")
         if receive:
-            size = 8 + len(dns.response) if reply else sent.ipBytes - 20
-            state = dns or ExchangeState(phase="request")
+            size = len(raw) if extended else (8 + len(dns.response) if reply else sent.ipBytes - 20)
+            state = dns or ExchangeState(phase="reply" if reply else "request")
             if raw != received_body(event, events, sent, state, path, protocol=17, size=size):
                 raise WireError(path, "UDP 解码输入与本机接收或重组的字节不符")
     decoded = _datagram(raw, src, dst)

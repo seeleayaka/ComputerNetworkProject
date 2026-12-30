@@ -1,0 +1,12 @@
+{
+  "id": "temperature",
+  "name": "温度上报",
+  "layer": "application",
+  "lower": "udp",
+  "programs": [
+    {"id": "temperature-v1", "name": "温度上报 v1", "revision": 1},
+    {"id": "temperature-v2", "name": "兼容接收 v2", "revision": 2}
+  ],
+  "send": "temperature-v1",
+  "receive": "temperature-v1"
+}

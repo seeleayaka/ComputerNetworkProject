@@ -5,6 +5,7 @@ not a security boundary: the code has all the permissions of the local user.
 """
 
 from dataclasses import dataclass
+from math import isfinite
 import sys
 from traceback import walk_tb
 from types import ModuleType
@@ -13,6 +14,7 @@ from netsim.api import BadDecision, check_bridge, check_protocol, check_rip
 from netsim.api.devices import _signature
 from netsim.api.protocols import callbacks
 from netsim.wire.common import MAX_SOURCE_BYTES
+from netsim.wire.extensions import interface
 from netsim.wire.library import effective_bindings
 from netsim.wire.message import Failure
 
@@ -36,11 +38,18 @@ class _Source:
     node_id: str | None
     slot: str
     library: bool = False
+    extension: int | None = None
+
+    @property
+    def path(self):
+        prefix = "/protocols" if self.library else ""
+        if self.extension is not None:
+            prefix = f"/extensions/{self.extension}"
+        return f"{prefix}/programs/{self.index}/source"
 
     def error(self, code, message, line=None, column=None):
-        prefix = "/protocols" if self.library else ""
         return WorkerError(
-            code, message, path=f"{prefix}/programs/{self.index}/source",
+            code, message, path=self.path,
             nodeId=self.node_id, programId=self.program_id,
             line=line if line and line > 0 else None,
             column=column if column and column > 0 else None,
@@ -77,7 +86,18 @@ def program_failure(exc: BaseException) -> WorkerError | None:
     return origin.error("PROGRAM_RUNTIME", f"{origin.slot} 程序运行出错（{kind}）{context}", line)
 
 
-def _instantiate(origin: _Source, text: str, specs=None):
+def readings(program):
+    """Drain only this instance's most recent callback, independent of its decision."""
+    module = sys.modules.get(type(program).__module__)
+    values = getattr(module, "__netsim_readings__", None)
+    if not values:
+        return {}
+    result = values.copy()
+    values.clear()
+    return result
+
+
+def _instantiate(origin: _Source, text: str, specs=None, *, helpers=None):
     if len(text.encode("utf-8")) > MAX_SOURCE_BYTES:
         raise origin.error("LIMIT", "源码超过 64 KiB")
     try:
@@ -91,9 +111,24 @@ def _instantiate(origin: _Source, text: str, specs=None):
 
     # Register a real module so decorators such as @dataclass can resolve
     # annotations. The interpreter is discarded at the end of this round.
-    name = f"_netsim_policy_{origin.node_id}_{origin.slot.replace('.', '_')}"
+    name = f"_netsim_policy_{origin.node_id}_{origin.slot.replace('.', '_')}_{origin.program_id}"
     module = ModuleType(name)
     module.__dict__["__netsim_source__"] = origin
+    spec = interface(text, origin.path)
+    channels = {row.key: row.type for row in spec.signals}
+    samples = {}
+
+    def observe(**items):
+        for k, v in items.items():
+            valid = ((channels.get(k) == "number" and type(v) in (float, int) and abs(v) <= 1e100 and isfinite(v))
+                     or (channels.get(k) == "text" and type(v) is str and len(v.encode()) <= 1024))
+            if not valid or k in samples:
+                raise origin.error("BAD_DECISION", "读数未声明、重复或不符合 INTERFACE 类型")
+        samples.update(items)
+
+    module.__dict__.update(observe=observe, __netsim_readings__=samples)
+    if helpers:
+        module.__dict__.update(helpers)
     sys.modules[name] = module
     entry = "on_frame" if origin.slot == "bridge" else "on_entry"
     count = 5
@@ -103,6 +138,7 @@ def _instantiate(origin: _Source, text: str, specs=None):
         if not isinstance(cls, type):
             raise origin.error("PROGRAM_RUNTIME", "请定义无参 Program 类")
         instance = cls()
+        samples.clear()
         if not isinstance(instance, cls):
             raise origin.error("PROGRAM_RUNTIME", "Program 必须构造本类实例")
         for spec in specs or [{"callback": entry, "inputs": range(5)}]:
@@ -146,8 +182,10 @@ class LocalPrograms:
         self._versions = {p["id"]: (i, p["source"]) for i, p in enumerate(library["programs"])}
         self._node = node_id
         self._instances = {}
+        self.observations = {}
 
     def invoke(self, protocol, role, callback, *, validate=None, **inputs):
+        self.observations = {}
         selected = self.roles.get(protocol, {})
         if role not in selected:
             return None
@@ -166,6 +204,7 @@ class LocalPrograms:
             return None
         try:
             result = check_protocol(program, protocol, role, callback, **inputs)
+            self.observations = readings(program)
             # A device can check invariants which require its own clock, header
             # or receive buffer. Never expose that verifier to the user's code.
             if validate is not None:

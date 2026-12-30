@@ -115,10 +115,12 @@ async def run_project(project: dict, key: str, *, provider: StackProvider | None
         return error(key, WireError(None, "本轮计算未能完成", "INTERNAL"))
 
 
-async def run_trial(payload, key, *, chain=False):
-    from netsim.runner.worker import WorkerError, execute_chain, execute_trial
+async def run_trial(payload, key, *, chain=False, extension=False):
+    from netsim.runner.worker import WorkerError, execute_chain, execute_extension, execute_trial
 
     try:
+        if extension:
+            return message("extension.completed", key, **await execute_extension(payload))
         if chain:
             return message("protocol.chain.completed", key, **await execute_chain(payload))
         return message("protocol.completed", key, **await execute_trial(payload))
@@ -155,13 +157,13 @@ async def playback(ws, state, wait, trusted_local, provider):
             obj = await pending
             pending = None
             tag, key = obj.get("type"), obj.get("runId")
-            if (tag not in ("run.start", "run.cancel", "protocol.test", "protocol.chain")
+            if (tag not in ("run.start", "run.cancel", "protocol.test", "protocol.chain", "extension.test")
                     or not isinstance(key, str) or not 1 <= len(key) <= 128):
                 raise WireError(None, "无效的请求")
             try:
                 validate_message(obj)
             except WireError as problem:
-                if tag not in ("run.start", "protocol.test", "protocol.chain") or key in used:
+                if tag not in ("run.start", "protocol.test", "protocol.chain", "extension.test") or key in used:
                     raise
                 used.add(key)
                 await ws.send_json(error(key, problem))
@@ -179,13 +181,14 @@ async def playback(ws, state, wait, trusted_local, provider):
             if state.active is not None:
                 await ws.send_json(error(key, WireError(None, "已有活跃轮次", "BUSY")))
                 continue
-            if tag in ("protocol.test", "protocol.chain"):
+            if tag in ("protocol.test", "protocol.chain", "extension.test"):
                 if not trusted_local:
                     await ws.send_json(error(key, WireError(None, "样例服务不执行协议程序", "UNTRUSTED")))
                     continue
                 state.active = current = key
                 await ws.send_json(message("run.accepted", key, warnings=[]))
-                computation = asyncio.create_task(run_trial(obj["payload"], key, chain=tag == "protocol.chain"))
+                computation = asyncio.create_task(run_trial(obj["payload"], key, chain=tag == "protocol.chain",
+                                                            extension=tag == "extension.test"))
                 continue
             project = obj["payload"]["project"]
             warnings = ["D1 合成样例，无源码执行"]

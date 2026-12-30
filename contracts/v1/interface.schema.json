@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ExtensionField": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "u8",
+            "u16",
+            "i16",
+            "u32",
+            "i32",
+            "text"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "initial": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": -2147483648,
+              "type": "integer"
+            },
+            {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          ],
+          "title": "Initial"
+        },
+        "access": {
+          "default": "input",
+          "enum": [
+            "input",
+            "output"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "maxLength": 18,
+          "title": "Unit",
+          "type": "string"
+        },
+        "scale": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1000000,
+          "title": "Scale",
+          "type": "number"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "type",
+        "initial"
+      ],
+      "title": "ExtensionField",
+      "type": "object"
+    },
+    "Id": {
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "toString",
+          "valueOf",
+          "toLocaleString",
+          "hasOwnProperty",
+          "isPrototypeOf",
+          "propertyIsEnumerable"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "type": "string"
+    },
+    "PortPreset": {
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nextPort": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nextport"
+        }
+      },
+      "required": [
+        "port",
+        "name"
+      ],
+      "title": "PortPreset",
+      "type": "object"
+    },
+    "Reading": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "default": "number",
+          "enum": [
+            "number",
+            "text"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "maxLength": 18,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ],
+      "title": "Reading",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The first literal in a program describes its own public inputs and outputs.",
+  "properties": {
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/ExtensionField"
+      },
+      "maxItems": 24,
+      "title": "Fields",
+      "type": "array"
+    },
+    "signals": {
+      "items": {
+        "$ref": "#/$defs/Reading"
+      },
+      "maxItems": 24,
+      "title": "Signals",
+      "type": "array"
+    },
+    "ports": {
+      "items": {
+        "$ref": "#/$defs/PortPreset"
+      },
+      "maxItems": 16,
+      "title": "Ports",
+      "type": "array"
+    }
+  },
+  "title": "Interface",
+  "type": "object"
+}

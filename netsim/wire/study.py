@@ -50,7 +50,7 @@ def validate_study(data: dict) -> Study:
         study = Study.model_validate(data)
     except ValidationError as exc:
         problem = model_error(exc)
-        raise WireError("/study" + (problem.path or ""), "实验方案：" + problem.message, problem.code) from None
+        raise WireError("/study" + (problem.path or ""), "请检查对比设置。" + problem.message, problem.code) from None
     if not study.name.strip():
         raise WireError("/study/name", "请填写实验名称")
     sweep = study.sweep

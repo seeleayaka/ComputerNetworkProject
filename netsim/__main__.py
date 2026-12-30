@@ -174,7 +174,7 @@ def main():
     configure_library(commands.add_parser("protocol", help="查看协议目录，组装或验证独立协议库", allow_abbrev=False))
     from netsim.extract import configure as configure_extract
     configure_extract(commands.add_parser("extract", help="从整网回放提取真实的协议调用", allow_abbrev=False))
-    experiment = commands.add_parser("experiment", help="检查或运行无设备的组合实验", allow_abbrev=False)
+    experiment = commands.add_parser("experiment", help="检查或运行不需要拓扑的测试步骤", allow_abbrev=False)
     experiment.add_argument("file", type=Path, help="实验 JSON")
     experiment.add_argument("--library", type=Path, help="本轮使用的独立协议库")
     experiment.add_argument("--output", type=Path, help="将结果写入新文件")

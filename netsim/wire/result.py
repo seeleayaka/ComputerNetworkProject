@@ -187,7 +187,7 @@ class _Transport:
         if tx is None:
             # Closed ports, queued frames invalidated before TX, or in-flight
             # frames from negative-time preheat can lack a visible TX.
-            if event.kind == "RX" or data.frameId in self.frames or data.reason == "injected":
+            if event.kind == "RX" or data.frameId in self.frames or data.reason in ("injected", "tcp_first_data", "tcp_first_ack"):
                 raise WireError(path, "帧未发送或已处理")
         elif (actor != target or event.parentSeq != tx.seq or event.tMs != tx.data.arrivalMs
               or tx.traceId != event.traceId or any(
@@ -344,6 +344,8 @@ def check_completed(result: Completed):
             check_routes(event, result.events, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
+            if bool(data.traffic and data.traffic["kind"] == "extension") != (data.ipBytes is None):
+                raise WireError(path + "/data/ipBytes", "原报类型与 IP 总长不符")
             if (data.traffic and data.traffic["kind"] == "udp" and "payload" in data.traffic
                     and len(data.traffic["payload"]) != 2 * (data.ipBytes - 28)):
                 raise WireError(path + "/data/traffic/payload", "UDP 载荷长度与原报不符")
@@ -356,6 +358,15 @@ def check_completed(result: Completed):
                 echoes[trace] = ExchangeState()
             if data.traffic and data.traffic["kind"] == "dns":
                 queries[trace] = DnsExchange(event, path)
+        elif event.kind == "EXTENSION":
+            if (event.nodeId is None or event.portId is None
+                    or (data.inputs is not None) != (result.sourceDigests is not None)
+                    or data.programId and result.sourceDigests is not None and data.programId not in result.sourceDigests):
+                raise WireError(path, "扩展的采集、设备或程序版本不符")
+            if data.lower != "bridge":
+                sent = sends.get(trace)
+                if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "extension":
+                    raise WireError(path, "扩展调用缺少对应业务")
         elif event.kind == "ECHO":
             check_echo(event, sends.get(trace), terminals.get(trace), echoes.get(trace), result.events, path)
         elif event.kind == "SPLIT":
@@ -377,6 +388,13 @@ def check_completed(result: Completed):
             sent = sends[trace].data
             if event.kind == "DELIVER" and (data.dst, data.ipBytes) != (sent.dst, sent.ipBytes):
                 raise WireError(path, "交付目标或长度与原报不符")
+            if event.kind == "DELIVER" and sent.ipBytes is None:
+                delivery = result.events[event.parentSeq - 1] if event.parentSeq else None
+                if (not delivery or delivery.kind != "EXTENSION" or delivery.traceId != trace
+                        or delivery.nodeId != event.nodeId or delivery.tMs != event.tMs
+                        or delivery.data.protocol != sent.traffic["protocol"] or delivery.data.action != "up"
+                        or delivery.data.opened):
+                    raise WireError(path, "交付缺少接收端的顶层协议输出")
             if trace in echoes and event.kind == "DELIVER":
                 start = echoes[trace].previous
                 if (echoes[trace].phase != "received" or event.parentSeq != start

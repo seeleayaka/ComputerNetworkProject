@@ -1,0 +1,11 @@
+{
+  "id": "custom",
+  "name": "自定义报文",
+  "layer": "application",
+  "lower": "udp",
+  "programs": [
+    {"id": "custom-v1", "name": "自定义报文", "revision": 1}
+  ],
+  "send": "custom-v1",
+  "receive": "custom-v1"
+}

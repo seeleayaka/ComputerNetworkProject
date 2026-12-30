@@ -59,7 +59,7 @@ def _fragment_rx(event, events, initial, sent):
     flags = int.from_bytes(header[6:8])
     offset, more = flags & 0x1fff, bool(flags & 0x2000)
     start, stop = offset * 8, offset * 8 + size - 20
-    protocol = 1 if (sent.get("traffic") or {}).get("kind") == "echo" else 17
+    protocol = sent.get("protocol", 1 if (sent.get("traffic") or {}).get("kind") == "echo" else 17)
     if (header[9] != protocol or ident != sent["packetId"] or not (offset or more)
             or header[12:16] != IPv4Address(sent["src"]).packed
             or header[16:] != IPv4Address(sent["dst"]).packed
@@ -130,16 +130,30 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
         elif kind in ("RX", "WIRE_DROP"):
             flying.pop(data["frameId"], None)
             returning = key in origins and event["nodeId"] == origins[key]
-            if kind == "RX" and (key, returning) in arrivals:
+            if kind == "RX" and key in sends and arrivals:
                 sent = sends[key]
+                # A conversation can carry several actual IP datagrams in both
+                # directions. Never infer an IP length from the business count.
+                ident = sent["packetId"]
+                if sent["ipBytes"] is None and event["parentSeq"] and data["medium"] == "ethernet":
+                    frame = events[event["parentSeq"] - 1]["data"].get("frameHex", "")
+                    if len(frame) >= 68 and frame[24:30] == "080045":
+                        ident = int(frame[36:40], 16)
+                group = arrivals.get((key, returning, ident))
+                if group is None:
+                    continue
                 if returning:
-                    sent = dict(sent, src=sent["dst"], dst=sent["src"],
-                                ipBytes=arrivals[key, True]["payloadBytes"] + 20)
+                    sent = dict(sent, src=sent["dst"], dst=sent["src"])
+                sent = dict(sent, ipBytes=group["payloadBytes"] + 20, packetId=ident)
+                if "protocol" in group:
+                    sent["protocol"] = group["protocol"]
                 receipt = _fragment_rx(event, events, initial, sent)
                 if receipt is not None:
-                    arrivals[key, returning]["receipts"].append(receipt)
+                    group["receipts"].append(receipt)
         elif kind == "SEND":
             sends[key] = data
+            if data["ipBytes"] is None:
+                origins[key] = event["nodeId"]
             if (data.get("traffic") or {}).get("kind") == "echo":
                 origins[key] = event["nodeId"]
                 echoes[key] = dict(traceId=key, flowId=data["flowId"], ordinal=data["ordinal"],
@@ -172,11 +186,16 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
             packets[key]["fragments"] += len(data["headersOut"])
             returning = key in origins and data["headerIn"]["dst"] == sends[key]["src"]
             direction = dict(direction="reply" if returning else "request") if key in origins else {}
-            size = sends[key]["ipBytes"] - 20
+            header = data["headerIn"]
+            ident = sends[key]["packetId"]
+            size = (sends[key]["ipBytes"] or header["len"]) - 20
+            if sends[key]["ipBytes"] is None:
+                ident = header["ident"]
+                direction["protocol"] = header["protocol"]
             if returning and key in queries and sends[key]["traffic"]["answerIp"] is not None:
                 size += 16
-            arrivals.setdefault((key, returning), dict(traceId=key, ident=sends[key]["packetId"], **direction,
-                                                        payloadBytes=size, receipts=[]))
+            arrivals.setdefault((key, returning, ident), dict(traceId=key, ident=ident, **direction,
+                                                               payloadBytes=size, receipts=[]))
             splits.append(dict(seq=number, tMs=now, traceId=key, nodeId=event["nodeId"], **direction,
                                egress=data["egress"], mtu=data["mtu"],
                                headers=[{k: h[k] for k in ("len", "offset", "mf", "ident")}

@@ -11,6 +11,7 @@ from .common import (
     check_size, model_error,
 )
 from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
+from .extensions import Extension, ExtensionTraffic, Instrument, Layer, Selections, VlanConfig, check_extensions, interface
 
 Medium = Literal["ethernet", "ppp"]
 Slot = Literal["bridge", "rip"]
@@ -40,6 +41,8 @@ class Node(Model):
     ports: list[Port]
     bindings: dict[Slot, Id] = Field(default_factory=dict)
     protocolRoles: DeviceRoles = Field(default_factory=dict)
+    extensionRoles: Selections = Field(default_factory=dict)
+    vlan: VlanConfig | None = None
 
 
 class Endpoint(Model):
@@ -88,7 +91,7 @@ class DnsTraffic(TypedDict):
     answerIp: IPv4 | None
 
 
-Traffic = Annotated[UdpTraffic | EchoTraffic | DnsTraffic, Field(discriminator="kind")]
+Traffic = Annotated[UdpTraffic | EchoTraffic | DnsTraffic | ExtensionTraffic, Field(discriminator="kind")]
 
 
 class Flow(Model):
@@ -98,7 +101,7 @@ class Flow(Model):
     startMs: NonNegativeInt
     intervalMs: PositiveInt
     count: PositiveInt
-    ipBytes: IpBytes
+    ipBytes: IpBytes | None
     ttl: Ttl
     df: bool
     traffic: Traffic | None = None
@@ -132,6 +135,8 @@ class Project(Model):
     links: list[Link] = Field(max_length=LIMITS["maxLinks"])
     programs: list[Program] = Field(default_factory=list)
     protocols: ProtocolLibrary | None = None
+    extensions: list[Extension] = Field(default_factory=list, max_length=32)
+    instruments: dict[Layer, Instrument] = Field(default_factory=dict)
     flows: list[Flow]
     actions: list[Action]
     settings: Settings
@@ -198,6 +203,7 @@ def check_project(project: Project, *, for_run: bool):
         check_library(project.protocols, prefix="/protocols", reserved=programs)
         roles = project.protocols.roles
     versions = {p.id: p.protocol for p in project.protocols.programs} if project.protocols else {}
+    check_extensions(project, programs.keys() | versions.keys())
     for i, node in enumerate(project.nodes):
         _check_selections(node, f"/nodes/{i}", versions)
     if project.settings.get("captureBuiltins") and not project.settings.get("captureInputs"):
@@ -207,6 +213,7 @@ def check_project(project: Project, *, for_run: bool):
     for i, program in enumerate(project.programs):
         if len(program.source.encode()) > MAX_SOURCE_BYTES:
             raise WireError(f"/programs/{i}/source", "源码超过 64 KiB", "LIMIT")
+        interface(program.source, f"/programs/{i}/source")
     if sum(f.count for f in project.flows) > LIMITS["maxPackets"]:
         raise WireError("/flows", "业务原报总数超过 60", "LIMIT")
     if not for_run:

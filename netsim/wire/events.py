@@ -8,6 +8,7 @@ from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
 from .library import ProtocolName
+from .extensions import Layer, Values, Label, Observations
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
@@ -31,6 +32,7 @@ class FdbRow(Model):
     mac: Mac
     portId: Id
     learnedMs: int
+    vlan: int | None = Field(default=None, ge=1, le=4094)
 
 
 class ArpRow(Model):
@@ -129,7 +131,7 @@ class Send(Data):
     packetId: PositiveInt
     src: IPv4
     dst: IPv4
-    ipBytes: IpBytes
+    ipBytes: IpBytes | None
     ttl: Ttl
     df: bool
     traffic: Traffic | None = None
@@ -179,6 +181,7 @@ class ProtocolOff(Data):
 
 
 class ProtocolDecision(Data):
+    observations: Observations | None = None
     inputs: dict[Id, JsonValue] | None = None
     builtin: bool = False
     protocol: ProtocolName
@@ -214,6 +217,8 @@ class Arp(Data):
 
 
 class Switch(Data):
+    observations: Observations | None = None
+    vlan: int | None = Field(default=None, ge=1, le=4094)
     inputs: dict[Id, JsonValue] | None = None
     srcMac: Mac
     dstMac: Mac
@@ -230,6 +235,7 @@ class Advertisement(Model):
 
 
 class Decision(Model):
+    observations: Observations | None = None
     inputs: dict[Id, JsonValue] | None = None
     decisionMetric: Metric | None = None
     prefix: Prefix
@@ -312,7 +318,44 @@ class Reason(Data):
 
 class Deliver(Data):
     dst: IPv4
-    ipBytes: IpBytes
+    ipBytes: IpBytes | None
+
+
+class ExtensionIO(Model):
+    values: Values
+    hex: str = Field(pattern=r"^(?:[0-9a-f]{2})*$", max_length=4096)
+
+
+class ExtensionCall(Data):
+    observations: Observations | None = None
+    protocol: Id
+    name: Label
+    layer: Layer
+    lower: Id
+    role: Literal["send", "receive"]
+    callback: Literal["on_send", "on_receive", "on_timer"]
+    programId: Id | None
+    action: Literal["down", "up", "wait", "cancel", "drop", "observe"]
+    note: str = Field(max_length=160)
+    key: Id | None = None
+    delayMs: int | None = Field(default=None, ge=1, le=1500)
+    close: bool = False
+    opened: bool = False
+    inputs: ExtensionIO | None = None
+    outputs: ExtensionIO | None = None
+
+    @model_validator(mode="after")
+    def valid(self):
+        if self.patch or (self.inputs is None) != (self.outputs is None):
+            raise ValueError("扩展事件只能记录完整的输入输出")
+        if self.callback != "on_timer" and self.callback != "on_" + self.role:
+            raise ValueError("调用角色不符")
+        if (self.programId is None and self.action != "drop"
+                or (self.action == "wait") != (self.delayMs is not None)
+                or self.action in ("wait", "cancel") and not self.key
+                or self.close and self.action != "down"):
+            raise ValueError("扩展动作参数无效")
+        return self
 
 
 class Record[Kind, Payload](Model):
@@ -330,6 +373,7 @@ Event = Annotated[
     Record[Literal["LINK"], LinkChange]
     | Record[Literal["PROTOCOL"], ProtocolDecision]
     | Record[Literal["PROTOCOL_OFF"], ProtocolOff]
+    | Record[Literal["EXTENSION"], ExtensionCall]
     | Record[Literal["SEND"], Send]
     | Record[Literal["SUBNET"], Subnet]
     | Record[Literal["TX"], Transmission]

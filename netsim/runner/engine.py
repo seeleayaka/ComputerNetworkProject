@@ -12,6 +12,7 @@ from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 from netsim.wire.calls import input_digest, source_digests
+from netsim.wire.extensions import tcp_fault
 from netsim.wire.library import device_roles, roles_of
 
 from .context import Context
@@ -54,6 +55,7 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
         ctx = engine.contexts[key]
+        ctx.bound_programs = bindings[key]
         options = {"observe": ctx.observe_binding} if ctx.capture_inputs else {}
         if ctx.disabled_slot:
             options["disabled_slot"] = ctx.disabled_slot
@@ -80,6 +82,8 @@ class _Engine:
         self.ports = ports
         self.stacks = {}
         self.traffic = {}
+        self.sessions = {}
+        self._faults = set()
         self.contexts = {n["id"]: Context(self, n, ports[n["id"]], project)
                          for n in sorted(project["nodes"], key=lambda n: n["id"])}
         self.links, self.ends, self.cables = {}, {}, {}
@@ -156,6 +160,14 @@ class _Engine:
                 } and index <= len(split["data"]["headersOut"]):
                     self._marked = True
                     reason = "injected"
+            if link.up and trace.key in self.sessions and trace.key not in self._faults:
+                session = self.sessions[trace.key]
+                fault = self.traffic[trace.key].get("fault")
+                if fault and tcp_fault(fault, session["source"], session["target"], endpoint[0], raw):
+                    self._faults.add(trace.key)
+                    # One wire frame can be selected by both a fragment rule
+                    # and TCP. Consume both once, never drop the retry as well.
+                    reason = reason or "tcp_" + fault
         link.send(endpoint, raw, trace, drop_reason=reason)
 
     def _inject(self, flow, ordinal):
@@ -170,6 +182,10 @@ class _Engine:
         trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}"))
         if traffic:
             self.traffic[trace.key] = MappingProxyType(dict(traffic))
+            if traffic["kind"] == "extension":
+                self.sessions[trace.key] = dict(packet_id=number, ordinal=ordinal, flow_id=flow["id"],
+                    source=src, target=flow["target"], src=source.ip, dst=target.ip,
+                    src_mac=source.mac, dst_mac=target.mac, ttl=flow["ttl"], df=flow["df"])
         self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
                                  number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
 

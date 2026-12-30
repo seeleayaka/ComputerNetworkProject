@@ -35,7 +35,7 @@ def ethernet(dst: str, src: str, ether_type: int, payload: bytes) -> bytes:
 
 
 def read_ethernet(raw: bytes) -> Ethernet:
-    if not 64 <= len(raw) <= 1518:
+    if not 64 <= len(raw) <= (1522 if raw[12:14] == b"\x81\x00" else 1518):
         raise FrameError("ethernet_length")
     if crc32(raw[:-4]) != int.from_bytes(raw[-4:], "little"):
         raise FrameError("ethernet_fcs")

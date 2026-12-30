@@ -4,6 +4,7 @@ from ipaddress import IPv4Network
 from . import dns, echo, internet, services, wire
 from .ip import Packet
 from .reassembly import Receiver
+from .extended import Extended
 
 
 class Endpoint:
@@ -13,6 +14,7 @@ class Endpoint:
         self.cache = {}
         self.pending = {}
         self.receiver = Receiver(ctx)
+        self.extended = None
         if services.EXPLICIT:
             ctx.use_explicit_arp()
 
@@ -100,6 +102,8 @@ class Endpoint:
     def on_frame(self, port_id, raw):
         port = self.ctx.ports[port_id]
         try:
+            if self.extended and self.extended.receive_wire(raw):
+                return
             if port.medium == "ppp":
                 self.receive_ip(port, services.receive_ppp(self.ctx, port_id, raw))
                 return
@@ -110,6 +114,8 @@ class Endpoint:
                 self.receive_arp(port, frame)
             elif frame.ether_type == wire.IPV4:
                 self.receive_ip(port, frame.payload)
+            elif self.extended and self.extended.receive_ethernet(frame):
+                return
             else:
                 self.drop("unsupported_ethertype")
         except wire.FrameError as exc:
@@ -153,6 +159,8 @@ class Host(Endpoint):
         self.delivered = set()
         self.echo_requests = {}
         self.dns_requests = {}
+        if getattr(ctx, "extensions", None):
+            self.extended = Extended(self)
 
     def on_start(self):
         if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
@@ -162,7 +170,9 @@ class Host(Endpoint):
                 self.on_timer("warm")
 
     def on_timer(self, key):
-        if key == "warm":
+        if key.startswith("ext:") and self.extended:
+            self.extended.timer(key)
+        elif key == "warm":
             port = self.ctx.ports[self.pid]
             self.transmit(port, port.gateway)
         else:
@@ -186,6 +196,9 @@ class Host(Endpoint):
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
         port = self.ctx.ports[self.pid]
         traffic = getattr(self.ctx, "traffic", None)
+        if traffic is not None and traffic["kind"] == "extension":
+            self.extended.initiate()
+            return
         if traffic is not None and traffic["kind"] == "echo":
             message = echo.Echo.request(packet_id, ip_bytes)
             # Only this host knows which peer and payload can complete the exchange.
@@ -271,6 +284,9 @@ class Host(Endpoint):
             if traffic is None or traffic["kind"] != "echo":
                 raise wire.FrameError("traffic_kind")
             request = message
+        elif traffic is not None and traffic["kind"] == "extension":
+            self.extended.receive_ip(port, ip)
+            return
         elif ip.protocol == 17:
             udp = services.decode_udp(self.ctx, port.id, ip)
             if traffic is not None and traffic["kind"] == "dns":

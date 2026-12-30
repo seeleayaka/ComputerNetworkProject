@@ -40,7 +40,8 @@ def trial(payload, *, programs=None):
             raise
         raise WireError("/protocols/roles", "测试输入值与回调约定不符") from None
     return dict(protocol=protocol, role=role, callback=callback,
-                programId=programs.roles[protocol][role], result=output(result))
+                programId=programs.roles[protocol][role], result=output(result),
+                **({"observations": programs.observations} if programs.observations else {}))
 
 
 def decision_data(programs, protocol, role, callback, result):

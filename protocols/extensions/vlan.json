@@ -1,0 +1,11 @@
+{
+  "id": "vlan",
+  "name": "VLAN · 802.1Q",
+  "layer": "link",
+  "lower": "bridge",
+  "programs": [
+    {"id": "vlan-v1", "name": "VLAN · 802.1Q", "revision": 1}
+  ],
+  "send": "vlan-v1",
+  "receive": "vlan-v1"
+}

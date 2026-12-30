@@ -13,6 +13,7 @@ def register_devices(registry, settings):
     if hasattr(registry, "support_traffic"):
         registry.support_traffic("udp")
         registry.support_traffic("echo")
+        registry.support_traffic("extension")
     if EXPLICIT:
         for protocol, role in ROLES:
             registry.support(protocol, role)

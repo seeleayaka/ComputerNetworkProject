@@ -1,0 +1,11 @@
+{
+  "id": "http",
+  "name": "HTTP",
+  "layer": "application",
+  "lower": "tcp",
+  "programs": [
+    {"id": "http-v1", "name": "HTTP", "revision": 1}
+  ],
+  "send": "http-v1",
+  "receive": "http-v1"
+}

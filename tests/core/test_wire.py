@@ -22,6 +22,12 @@ def test_checked_in_schemas_and_standalone_consumers():
         schema = loads_json(generated)
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
+        if path.name == "interface.schema.json":
+            field = {"key": "seq", "name": "序号", "type": "u16", "initial": 0}
+            validator.validate({"fields": [field], "signals": [{"key": "sample", "name": "读数"}]})
+            assert not validator.is_valid({"fields": [dict(field, type="unknown")]})
+            assert not validator.is_valid({"signals": [{"key": "sample"}]})
+            continue
         if path.name == "study.schema.json":
             study = example("lan3.study")
             validator.validate(study)

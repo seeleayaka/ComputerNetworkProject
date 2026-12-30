@@ -69,7 +69,7 @@ def variables(project):
         ):
             # An explicit payload or name fixes the total length. Changing
             # either alongside the length would silently introduce a second variable.
-            if field == "ipBytes" and (traffic.get("kind") == "dns" or "payload" in traffic):
+            if field == "ipBytes" and (traffic.get("kind") in ("dns", "extension") or "payload" in traffic):
                 continue
             yield Variable(f"flow.{key}.{field}", f"流 {key} {label}", unit, low, high,
                            ("flows", i, field))

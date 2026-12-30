@@ -11,6 +11,8 @@ from .experiment import ChainRequest, ChainResult, RoleCase, check_experiment
 from .library import ProtocolLibrary, ProtocolName, check_library
 from .project import Project, check_project, check_version
 from .result import Completed, check_completed
+from .events import ExtensionCall
+from .extensions import Extension, Values, Number, check_definitions, fits, Observations
 
 
 class Open(Model):
@@ -38,6 +40,26 @@ class Start(Model):
     trusted: Literal[True]
 
 
+class ExtensionTest(Model):
+    extensions: list[Extension] = Field(min_length=1, max_length=32)
+    protocol: Id
+    values: Values
+    body: str = Field(pattern=r"^(?:[0-9a-fA-F]{2})*$", max_length=2920)
+    srcPort: Number
+    dstPort: Number
+    trusted: Literal[True]
+
+
+class TrialStep(Model):
+    tMs: int = Field(ge=0, le=120_000)
+    nodeId: Literal["Sender", "Receiver"]
+    data: ExtensionCall
+
+
+class ExtensionResult(Model):
+    steps: list[TrialStep] = Field(min_length=1, max_length=256)
+
+
 class RoleTest(Model):
     protocols: ProtocolLibrary
     case: RoleCase
@@ -45,6 +67,7 @@ class RoleTest(Model):
 
 
 class RoleResult(Model):
+    observations: Observations | None = None
     protocol: ProtocolName
     role: Id
     callback: Id
@@ -71,7 +94,7 @@ class Cancelled(Model):
 
 
 ProjectPath = Annotated[
-    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|flows|actions|settings|steps)(/[A-Za-z0-9_-]+)*$")
+    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps)(/[A-Za-z0-9_-]+)*$")
 ]
 
 
@@ -112,6 +135,8 @@ Message = Annotated[
     | Envelope[Literal["protocol.completed"], RunId, RoleResult]
     | Envelope[Literal["protocol.chain"], RunId, ChainRequest]
     | Envelope[Literal["protocol.chain.completed"], RunId, ChainResult]
+    | Envelope[Literal["extension.test"], RunId, ExtensionTest]
+    | Envelope[Literal["extension.completed"], RunId, ExtensionResult]
     | Envelope[Literal["run.accepted"], RunId, Accepted]
     | Envelope[Literal["run.cancel"], RunId, Model]
     | Envelope[Literal["run.completed"], RunId, Completed]
@@ -126,7 +151,7 @@ def validate_message(data: dict) -> Message:
     if not isinstance(data, dict):
         raise WireError(None, "消息必须是对象")
     kind = data.get("type")
-    starts = ("run.start", "protocol.test", "protocol.chain")
+    starts = ("run.start", "protocol.test", "protocol.chain", "extension.test")
     limit = "maxInputBytes" if kind in (*starts, "session.open", "run.cancel") else "maxResultBytes"
     check_size(data, LIMITS[limit])
     if type(data.get("v")) is not int or data["v"] != 1:
@@ -146,6 +171,14 @@ def validate_message(data: dict) -> Message:
         check_project(message.payload.project, for_run=True)
     elif message.type == "protocol.test":
         check_trial(message.payload)
+    elif message.type == "extension.test":
+        test = message.payload
+        items = check_definitions(test.extensions)
+        if test.protocol not in items:
+            raise WireError("/extensions", "请选择要试验的协议")
+        fields = {f.key: f.type for f in items[test.protocol].fields_for()}
+        if any(k not in fields or not fits(fields[k], v) for k, v in test.values.items()):
+            raise WireError("/extensions", "试验字段与协议不符")
     elif message.type == "protocol.chain":
         check_experiment(message.payload.experiment)
     elif message.type == "run.completed":
