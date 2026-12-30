@@ -1,5 +1,30 @@
 # 工作台操作图与复测记录
 
+## 2026-12-30 · 实验判定与故障排查
+
+B 在 `lab/studio` 从 `f5a2907` 更新到 `98c6ef3`。按 A 的多模块联调手册，在独立目录组合 A `57e359e` 的 `netsim`、`contracts`、`tests/core`，C `62cd6ac` 的 `protocols`、`scenarios`、`tests/protocols` 和 B 的 `studio`、`tests/studio`。接口为 v1。Windows x64、Node 22.15.0、CPython 3.12.16、无界面 Edge 159.0.4402.78。复用已安装且与前端锁文件对应的依赖，使用独立回环端口。
+
+| 输入与操作 | 实测结果 |
+| --- | --- |
+| 双网段直连，交付期望改为至少 2，随后用同一轮判定未采集的内置 UDP 接收次数 | 交付 1 个，首项未通过。未采集时即便指定“不等于 1”也只显示无样本。两次复判都不发运行请求。开启完整记录重跑，接收 1 次、拒收 0 次。 |
+| 草稿仅 1 包，导入原报数为 2、3 的方案，观察第 2 包 | 修复前下拉框显示全部包。修复后保留第 2 包，两组各交付该包 1 次。改为 1、3 时提示超出范围，未提交运行。 |
+| TTL 为 1、2、64。取消后重跑，再用首组真实回放替换第二组的判定请求 | 正常交付数为 0、1、1。取消后同一连接可重跑。错组时停在第 2 组，保留第 1 组，第 3 组未提交，工程与原游标不变。[错组提示](evidence/studies/wrong-group.png) |
+| 无业务的 RIP 工程，周期 1000、2000 ms | 发出 8、6 次通告，两组交付率均无样本。 |
+| DNS、子网和二次分片挑战 | 初始通过组数分别为 0/1、0/3、3/5。只改普通方案的期望不会改变挑战，改无关 TTL 不能提交。DNS 改成 192.0.2.8 或主机前缀改成 /23 时，实测均通过，页面和 Markdown 仍说明目标配置尚未恢复。[DNS 实测](evidence/studies/dns-target.png) |
+| 依次按题设恢复应答 192.0.2.7、前缀 /24、R3.ppp2 出口 1500 B | 三题分别通过 1/1、3/3、5/5 组，均显示已修复。 |
+
+在组合源码根目录执行以下命令。使用已安装依赖的 Python 3.12 和已审阅的教学程序，可按需替换空闲端口。工作台单测 95 项全部通过，离线浏览器 5 套和实连 2 套通过，Python 专项 65 项通过。本次仅复测源码组合，未重打 Windows 包。
+
+```powershell
+npm.cmd --prefix studio test
+npm.cmd --prefix studio run test:browser
+$env:STUDIO_TEST_PORT = '59477'
+node tests/studio/live.mjs --native-port --study
+$env:STUDIO_TEST_PORT = '59478'
+node tests/studio/live.mjs --native-port --challenges
+python -m pytest -q tests/core/test_study.py tests/core/test_study_input.py tests/core/test_challenge_service.py tests/protocols/test_studies.py tests/protocols/test_challenges.py
+```
+
 ## 2026-12-29 第三轮 · 每台设备的角色与 408 五层
 
 B 从 `71481eb` 起，在独立目录用 A、C 的固定提交和 B 的 `studio`、`tests/studio` 组装。Windows x64，Node 24.22.3、CPython 3.12.16、Edge 150.0.4078.83。使用无界面 Edge，联调仅用 `127.0.0.1` 的空闲高位端口，旧服务保持运行。
