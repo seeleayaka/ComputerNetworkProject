@@ -1,0 +1,158 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "Desk",
+      "type": "host",
+      "x": 145,
+      "y": 226,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "172.20.11.7",
+          "bits": 24,
+          "gateway": "172.20.11.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "Lab",
+      "type": "host",
+      "x": 864,
+      "y": 226,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "172.20.12.7",
+          "bits": 24,
+          "gateway": "172.20.12.1"
+        }
+      ],
+      "bindings": {}
+    },
+    {
+      "id": "Edge",
+      "type": "router",
+      "x": 507,
+      "y": 226,
+      "ports": [
+        {
+          "id": "port0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "172.20.11.1",
+          "bits": 24,
+          "gateway": null
+        },
+        {
+          "id": "port1",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "172.20.12.1",
+          "bits": 24,
+          "gateway": null
+        },
+        {
+          "id": "ppp1",
+          "medium": "ppp",
+          "mtu": 1500,
+          "mac": null,
+          "ip": null,
+          "bits": null,
+          "gateway": null
+        },
+        {
+          "id": "ppp2",
+          "medium": "ppp",
+          "mtu": 1500,
+          "mac": null,
+          "ip": null,
+          "bits": null,
+          "gateway": null
+        }
+      ],
+      "bindings": {
+        "rip": "rip-v1"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "L1",
+      "a": {
+        "nodeId": "Desk",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "Edge",
+        "portId": "port0"
+      },
+      "rateKbps": 1000,
+      "delayMs": 17,
+      "up": true
+    },
+    {
+      "id": "L2",
+      "a": {
+        "nodeId": "Lab",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "Edge",
+        "portId": "port1"
+      },
+      "rateKbps": 1000,
+      "delayMs": 18,
+      "up": true
+    }
+  ],
+  "programs": [
+    {
+      "id": "rip-v1",
+      "slot": "rip",
+      "name": "rip",
+      "revision": 1,
+      "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        def decision(action, metric, reason):\n            return {\"action\": action, \"metric\": metric, \"reason\": reason}\n\n        candidate = min(16, entry[\"metric\"] + 1)\n        if current and current[\"direct\"]:\n            return decision(\"ignore\", None, \"保留直连网段\")\n        same = current and current[\"via\"] == neighbor_ip and current[\"port\"] == ingress\n        if candidate == 16:\n            if same and current[\"metric\"] < 16:\n                return decision(\"invalidate\", 16, \"当前下一跳已撤销该网段\")\n            return decision(\"ignore\", None, \"无可用候选\")\n        if not current:\n            return decision(\"install\", candidate, f\"候选度量为 {candidate}，安装首条可达路由\")\n        old = current[\"metric\"]\n        if same:\n            if old == candidate:\n                return decision(\"refresh\", None, \"当前下一跳和度量均未变\")\n            return decision(\"install\", candidate, \"当前下一跳更新度量\")\n        if candidate < old:\n            return decision(\"install\", candidate, \"新邻居提供更短路径\")\n        if candidate == old:\n            return decision(\"ignore\", None, \"等价时保留原路\")\n        return decision(\"ignore\", None, f\"现有度量 {old} 优于候选度量 {candidate}\")\n"
+    }
+  ],
+  "flows": [
+    {
+      "id": "request",
+      "source": "Desk",
+      "target": "Lab",
+      "startMs": 250,
+      "intervalMs": 430,
+      "count": 1,
+      "ipBytes": 128,
+      "ttl": 47,
+      "df": false
+    },
+    {
+      "id": "reply",
+      "source": "Lab",
+      "target": "Desk",
+      "startMs": 1250,
+      "intervalMs": 430,
+      "count": 1,
+      "ipBytes": 128,
+      "ttl": 48,
+      "df": false
+    }
+  ],
+  "actions": [],
+  "settings": {
+    "periodMs": 2000,
+    "coldArp": true,
+    "warmupMs": 0
+  }
+}

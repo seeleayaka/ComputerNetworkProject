@@ -1,0 +1,479 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { root, withBrowser, buildNetwork, buildLan, example } from './helpers.mjs';
+
+const existing = process.argv.includes('--running');
+const native = process.argv.includes('--native-port');
+const isolated = existing && !native ? null : Number(process.env.STUDIO_TEST_PORT || 0);
+if (isolated !== null && isolated !== 0) assert.ok(Number.isInteger(isolated) && isolated >= 49152 && isolated <= 65535);
+if (native) assert.ok(isolated, '请设置独立的 STUDIO_TEST_PORT');
+const url = 'http://127.0.0.1:' + (native ? isolated : 8792) + '/';
+const project = resolve(process.env.STUDIO_LAB_ROOT || root);
+const python = process.env.STUDIO_PYTHON || 'python';
+const mode = process.argv.includes('--synthetic') ? 'synthetic' : 'protocols';
+
+async function until(predicate, timeout = 20000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await predicate()) return;
+    await delay(75);
+  }
+  throw new Error('等待服务或消息超时');
+}
+
+async function available() {
+  try {
+    const base = isolated ? 'http://127.0.0.1:' + isolated + '/' : url;
+    const response = await fetch(base + 'api/v1/health', { signal: AbortSignal.timeout(1500), headers: { Connection: 'close' } });
+    await response.body?.cancel();
+    return true;
+  } catch { return false; }
+}
+
+async function suite(ctx) {
+  const { page, messages, click, btn, label, text, shot, fill, wait, events, resize, upload, save } = ctx;
+  await until(() => messages.some(m => m.type === 'session.ready'));
+  const starts = () => messages.filter(m => m.type === 'run.start').length;
+  const trust = async () => {
+    const before = starts();
+    await click('待审阅');
+    await click('确认信任源码');
+    assert.equal(starts(), before);
+  };
+  const run = async (expected = 'run.completed', cancel = false) => {
+    const index = messages.length;
+    await click('运行');
+    if (cancel) await click('取消');
+    const terminal = () => messages.slice(index).find(m => ['run.completed', 'run.error', 'run.cancelled'].includes(m.type));
+    await until(terminal);
+    const msg = terminal();
+    assert.equal(msg.type, expected, msg.payload.message);
+    if (msg.type === 'run.completed') {
+      await page.waitForFunction(length => document.querySelector('.seq input')?.max === String(length) &&
+        !document.querySelector('.notice-bar.error') && document.querySelector('.seq input')?.value === '0',
+      msg.payload.events.length);
+      assert.equal(await page.locator('[data-metric=sent]').textContent(), '0');
+      const m = msg.payload.metrics;
+      console.log(msg.payload.build, msg.payload.events.length, '条事件', m.sent, m.delivered, m.lost, m.fragments);
+    }
+    return msg.payload;
+  };
+  const open = async key => {
+    const before = starts();
+    await click('场景');
+    await page.locator('.scenario-list button').filter({ hasText: key + '.project.json' }).click();
+    await btn('替换草稿').or(btn('信任并导入')).waitFor();
+    if (await page.getByRole('dialog', { name: '替换未保存的草稿？' }).count()) await click('替换草稿');
+    await click('信任并导入');
+    assert.equal(starts(), before);
+  };
+  const seek = async n => {
+    await fill('事件序号', n);
+    assert.equal(await events(), String(n));
+  };
+  const atEnd = async () => {
+    await click('跳到终点');
+    await page.waitForFunction(() => document.querySelector('.seq input').value === document.querySelector('.seq input').max);
+  };
+  const evidence = {};
+  const cleanShot = async name => {
+    await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 8000 });
+    await page.mouse.move(0, 0);
+    await shot(name);
+    const msg = messages.findLast(m => m.type === 'run.completed');
+    const seq = await label('事件序号').count() ? Number(await events()) : null;
+    const step = msg.payload.events[seq - 1];
+    evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
+  };
+
+  if (process.argv.includes('--study')) {
+    const { studySuite } = await import('./study-live.mjs');
+    return studySuite(ctx, { run, starts, until });
+  }
+  if (process.argv.includes('--challenges')) {
+    const { challengeSuite } = await import('./study-live.mjs');
+    return challengeSuite(ctx, { starts, until });
+  }
+  if (process.argv.includes('--chain')) {
+    const { chainSuite } = await import('./chain-live.mjs');
+    return chainSuite(ctx, { run, seek, until });
+  }
+  if (process.argv.includes('--devices')) {
+    const { devicesSuite } = await import('./devices-live.mjs');
+    return devicesSuite(ctx, { run, seek, until, atEnd, starts });
+  }
+  if (process.argv.includes('--peers') || process.argv.includes('--services')) {
+    const { peerSuite, serviceSuite } = await import('./peers-live.mjs');
+    const test = process.argv.includes('--peers') ? peerSuite : serviceSuite;
+    return test(ctx, { run, seek, until, atEnd, starts });
+  }
+  if (process.argv.includes('--capture')) {
+    const { captureSuite } = await import('./capture-live.mjs');
+    return captureSuite(ctx, { run, seek, until });
+  }
+  if (process.argv.includes('--traffic')) {
+    const { trafficSuite } = await import('./traffic-live.mjs');
+    return trafficSuite(ctx, { starts, run, atEnd, seek, open });
+  }
+  if (process.argv.includes('--contrasts')) {
+    assert.equal(mode, 'protocols');
+    const { contrastSuite } = await import('./contrast-live.mjs');
+    return contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot, evidence });
+  }
+  if (process.argv.includes('--guards')) {
+    assert.equal(mode, 'protocols');
+    const { guardSuite } = await import('./guard-live.mjs');
+    return guardSuite(ctx, { starts, run, atEnd });
+  }
+
+  if (process.argv.includes('--library') || process.argv.includes('--library-failures')) {
+    assert.equal(mode, 'protocols');
+    const { librarySuite } = await import('./library-live.mjs');
+    return librarySuite(ctx, { until, trust, run, open, seek, atEnd, cleanShot, evidence });
+  }
+
+  if (process.argv.includes('--failures')) {
+    assert.equal(mode, 'protocols');
+    // Close only this test page's real socket, without stopping the service.
+    await page.addInitScript(() => {
+      const Native = window.WebSocket;
+      window.WebSocket = class extends Native {
+        constructor(...args) {
+          super(...args);
+          window.addEventListener('cut-test-session', () => this.close(), { once: true });
+        }
+      };
+    });
+    const before = messages.length;
+    await page.reload();
+    await until(() => messages.slice(before).some(m => m.type === 'session.ready'));
+    await open('lan3');
+    const good = await run();
+    await seek(6);
+    const program = async body => {
+      await click('交换机 S1');
+      if (await btn('编辑设备属性').isVisible()) await click('编辑设备属性');
+      await click('仅修改本设备');
+      await wait('#modal .cm-content');
+      await page.locator('.cm-content').press('Control+a');
+      await page.keyboard.insertText('class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        ' + body + '\n');
+      await click('保存新版本');
+      await trust();
+    };
+    for (const [body, code] of [['return (]', 'PROGRAM_SYNTAX'], ['raise ValueError("demo")', 'PROGRAM_RUNTIME']]) {
+      await program(body);
+      const err = await run('run.error');
+      assert.equal(err.code, code);
+      assert.equal(err.nodeId, 'S1');
+      assert.equal(err.line, 3);
+      await wait('#modal .cm-content');
+      assert.match(await page.locator('#modal .notice').innerText(), /第 3 行/);
+      await click('取消');
+      assert.equal(await events(), '6');
+    }
+    await program('import time\n        time.sleep(18)');
+    await run('run.cancelled', true);
+    const index = messages.length;
+    await click('运行');
+    await until(() => messages.slice(index).some(m => m.type === 'run.accepted'));
+    await page.evaluate(() => window.dispatchEvent(new Event('cut-test-session')));
+    await page.locator('.notice-bar.error').getByText(/状态未知/).waitFor();
+    assert.ok(await btn('运行').isDisabled());
+    const count = starts();
+    await until(() => page.evaluate(async () => (await (await fetch('/api/v1/health')).json()).status === 'ready'));
+    await click('离线编辑');
+    await text('本机已连接').waitFor();
+    assert.equal(starts(), count);
+    assert.equal(await events(), '6');
+    const timeout = await run('run.error');
+    assert.equal(timeout.code, 'TIMEOUT');
+    assert.equal(await events(), '6');
+    await click('查看旧回放');
+    assert.match(await page.locator('#inspector').innerText(), /bridge-v1/);
+    await click('返回草稿');
+    await click('交换机 S1');
+    await label('绑定版本').selectOption('bridge-v1');
+    await trust();
+    assert.deepEqual(await run(), good);
+    console.log('P0-11 实际语法及回调错误定位、取消、断线与重连、超时和重跑恢复通过');
+    return;
+  }
+
+  if (mode === 'synthetic') {
+    await click('场景');
+    await page.locator('.scenes button').first().click();
+    await trust();
+    await run('run.cancelled', true);
+    await run();
+    await seek(6);
+    await upload(await example('script.project'));
+    await click('信任并导入');
+    const error = await run('run.error');
+    assert.equal(error.line, 4);
+    await wait('#modal .cm-content');
+    assert.match(await page.locator('#modal .notice').innerText(), /第 4 行/);
+    await click('取消');
+    await upload(await example('invalid-port.project'));
+    await click('仅导入草稿');
+    assert.ok(await btn('运行').isDisabled());
+    assert.match(await page.locator('.error-strip').innerText(), /eth9/);
+    console.log('D1 WebSocket 取消、完成、脚本定位和非法端口提示通过');
+    return;
+  }
+
+  if (!process.argv.includes('--scenes-only')) {
+    await buildNetwork(ctx);
+    await click('检查');
+    await text('工程预检通过').waitFor();
+    assert.match(await page.locator('#modal').innerText(), /192.168.30.4/);
+    await page.locator('#modal footer button').click();
+    await trust();
+    const built = await run();
+    assert.deepEqual(built.metrics.packets[0].path, ['H1', 'S1', 'S2', 'H4']);
+    assert.equal(built.metrics.delivered, 1);
+    await atEnd();
+    await cleanShot('built');
+    await buildLan(ctx);
+    await trust();
+  } else {
+    await open('lan3');
+  }
+
+  const learn = await run();
+  const verifyUdp = (r, flood) => {
+    const trace = r.events.filter(e => e.traceId === r.metrics.packets[1].traceId);
+    const tx = trace.filter(e => e.kind === 'TX' && e.data.frameHex.slice(24, 28) === '0800' &&
+      e.data.frameHex.slice(46, 48) === '11');
+    const frames = new Set(tx.map(e => e.data.frameId));
+    const rx = trace.filter(e => e.kind === 'RX' && frames.has(e.data.frameId));
+    const decision = trace.find(e => e.kind === 'SWITCH' && rx.some(item => item.seq === e.parentSeq));
+    assert.deepEqual(decision.data.outputs, flood ? ['p2', 'p3'] : ['p2']);
+    assert.equal(rx.filter(e => e.nodeId === 'C').length, flood ? 1 : 0);
+    assert.deepEqual(trace.filter(e => e.kind === 'DELIVER').map(e => e.nodeId), ['B']);
+    assert.ok(tx.every(e => e.data.frameHex.slice(0, 12) === r.initial.nodes.B.ports.eth0.mac.replaceAll(':', '')));
+    return decision.seq;
+  };
+  await seek(verifyUdp(learn, false));
+  await click('固定当前轮为基线');
+  await click('查看属性');
+  await click('仅修改本设备');
+  await wait('#modal .cm-content');
+  const flood = JSON.parse(await readFile(join(root, 'studio/examples/flood.json'), 'utf8'));
+  await page.locator('.cm-content').press('Control+a');
+  await page.keyboard.insertText(flood.source);
+  await cleanShot('edit');
+  await click('保存新版本');
+  await trust();
+  const altered = await run();
+  verifyUdp(altered, true);
+  await click('实验对比');
+  await label('比较原报').selectOption({ index: 1 });
+  assert.match(await page.locator('.comparison').innerText(), /p2、p3/);
+  await cleanShot('switch-compare');
+  await click('网络拓扑');
+  await click('清除基线');
+  await save();
+  await open('lan3');
+  verifyUdp(await run(), false);
+  await open('lan3-flood');
+  verifyUdp(await run(), true);
+  await open('direct');
+  const direct = await run();
+  assert.equal(direct.metrics.delivered, 1);
+  await click('发包');
+  await fill('TTL', 1);
+  const ttl = await run();
+  assert.ok(ttl.events.some(e => e.kind === 'ICMP' && e.data.type === 11 && e.data.code === 0));
+  await fill('TTL', 64);
+  await click('主机 PC-A');
+  await fill('前缀长度', 16);
+  const mask = await run();
+  assert.equal(mask.metrics.packets[0].reason, 'arp_timeout');
+  await save();
+
+  await open('campus');
+  const campus = await run();
+  const counts = r => ['sent', 'delivered', 'lost', 'fragments'].map(k => r.metrics[k]);
+  assert.deepEqual(counts(campus), [30, 28, 2, 30]);
+  const route = campus.events.find(e => e.kind === 'ROUTE' && e.nodeId === 'R1' &&
+    e.data.after?.prefix === '192.168.20.0/24' && e.data.after.metric === 4);
+  const target = '192.168.20.0/24';
+  assert.equal(campus.initial.nodes.R1.routes.find(row => row.prefix === target).metric, 2);
+  const updates = campus.events.filter(e => e.kind === 'ROUTE' && e.nodeId === 'R1' &&
+    e.data.prefix === target && e.data.before?.metric !== e.data.after?.metric);
+  assert.deepEqual(updates.map(e => [e.tMs, e.data.after.metric]), [[5000, 16], [6053, 4], [11053, 2]]);
+  const delivered = campus.metrics.packets.find(p => p.fragments > 0 && p.status === 'delivered');
+  const chain = campus.events.filter(e => e.traceId === delivered.traceId);
+  const split = chain.find(e => e.kind === 'SPLIT');
+  const merged = chain.find(e => e.kind === 'REASSEMBLED');
+  assert.deepEqual(split.data.headersOut.map(h => h.offset), [0, 75, 150]);
+  assert.deepEqual(merged.data.ranges, [[0, 600], [600, 1200], [1200, 1480]]);
+  const before = starts();
+  await seek(route.seq);
+  await click('设备详情');
+  await cleanShot('reroute');
+  const routeText = async () => page.locator('[data-table=routes]').innerText();
+  assert.match(await routeText(), /10.0.12.2/);
+  await click('上一步 (←)');
+  assert.equal(await events(), String(route.seq - 1));
+  assert.match(await routeText(), /16/);
+  await click('逐包记录');
+  assert.match(await page.locator('#modal').innerText(), /待决/);
+  assert.doesNotMatch(await page.locator('#modal').innerText(), /no_route/);
+  await click('关闭窗口');
+  await click('下一步 (→)');
+  await resize(1366, 768);
+  await seek(split.seq);
+  await click('数据报');
+  await cleanShot('split-topology');
+  await click('协议详情');
+  await page.getByText('第 2 片 · 620 B').click();
+  assert.match(await page.locator('#protocol').innerText(), /BAC4/);
+  await cleanShot('split-laptop');
+  await resize(1600, 1000);
+  await click('收起详情');
+  await cleanShot('split');
+  await seek(merged.seq);
+  assert.match(await page.locator('#protocol').innerText(), /1480/);
+  assert.match(await page.locator('.receipts').innerText(), /已完成/);
+  await click('上一步 (←)');
+  assert.doesNotMatch(await page.locator('.receipts').innerText(), /已完成/);
+  assert.equal(await page.locator('.ranges div').count(), 3);
+  await click('上一步 (←)');
+  assert.equal(await page.locator('.ranges div').count(), 2);
+  await seek(merged.seq);
+  await cleanShot('reassembled');
+  await click('展开详情');
+  await atEnd();
+  assert.equal(await page.locator('[data-metric=delivered]').innerText(), '28');
+  assert.equal(starts(), before);
+  await click('逐包记录');
+  assert.match(await page.locator('#modal').innerText(), /no_route/);
+  assert.equal(await page.locator('#modal tbody tr').count(), 30);
+  await cleanShot('packets');
+  await click('关闭窗口');
+  await click('固定当前轮为基线');
+  await seek(split.seq);
+  await page.getByText('第 2 片 · 620 B').click();
+  await click('下一轮丢弃第 2 片');
+  const missing = await run();
+  assert.ok(missing.events.some(e => e.kind === 'WIRE_DROP' && e.data.reason === 'injected'));
+  assert.ok(missing.events.some(e => e.kind === 'DROP' && e.data.reason === 'reassembly_timeout'));
+  assert.equal(missing.metrics.delivered, 27);
+  const expired = missing.events.find(e => e.kind === 'DROP' && e.data.reason === 'reassembly_timeout');
+  await seek(expired.seq);
+  await click('协议详情');
+  assert.match(await page.locator('.receipts').innerText(), /\[600, 1200\)/);
+  assert.match(await page.locator('.receipts').innerText(), /已超时/);
+  await cleanShot('missing');
+  await click('网络拓扑');
+  await click('清除条件');
+  await click('路由器 R2');
+  await click('ppp23');
+  await fill('出口 MTU', 1500);
+  assert.deepEqual(counts(await run()), [30, 28, 2, 0]);
+  await click('查看属性');
+  await fill('出口 MTU', 620);
+  await click('发包');
+  await label('DF').check();
+  const df = await run();
+  assert.deepEqual(counts(df), [30, 18, 12, 0]);
+  assert.ok(df.events.some(e => e.kind === 'ICMP' && e.data.type === 3 && e.data.code === 4));
+  await label('DF').uncheck();
+  await click('路由器 R1');
+  await click('仅修改本设备');
+  await wait('#modal .cm-content');
+  const preset = JSON.parse(await readFile(join(root, 'studio/examples/campus.project.json'), 'utf8'));
+  const reject = preset.programs.find(p => p.id === 'reject-v1').source;
+  await page.locator('.cm-content').press('Control+a');
+  await page.keyboard.insertText(reject);
+  await page.locator('.cm-content').press('Control+Home');
+  await cleanShot('rip-edit');
+  await click('保存新版本');
+  await trust();
+  const edited = await run();
+  assert.deepEqual(counts(edited), [30, 18, 12, 0]);
+  const project = messages.findLast(m => m.type === 'run.start').payload.project;
+  const routers = project.nodes.filter(n => n.type === 'router');
+  assert.ok(routers.every(n => n.id === 'R1' ? n.bindings.rip.startsWith('rip-edit-') : n.bindings.rip === 'rip-v1'));
+  const declined = edited.events.find(e => e.kind === 'RIP_RX' && e.nodeId === 'R1' && e.tMs === route.tMs &&
+    e.data.entries.some(item => item.prefix === target && item.reason === '实验拒绝备用通告' && item.action === 'ignore'));
+  await seek(declined.seq);
+  await click('协议详情');
+  assert.match(await page.locator('#protocol').innerText(), /实验拒绝备用通告/);
+  await cleanShot('rip-reject');
+  await click('网络拓扑');
+  await click('撤销 (Ctrl+Z)');
+  await trust();
+  await click('查看属性');
+  await label('绑定版本').selectOption('reject-v1');
+  await trust();
+  const rejected = await run();
+  assert.deepEqual(counts(rejected), [30, 18, 12, 0]);
+  await click('实验对比');
+  await label('比较原报').selectOption({ index: delivered.ordinal - 1 });
+  await cleanShot('compare');
+  await click('网络拓扑');
+  await click('查看属性');
+  await label('绑定版本').selectOption('rip-v1');
+  await trust();
+  assert.deepEqual(await run(), campus);
+  await click('导出整轮记录');
+  const csv = await save('逐包 CSV 每个原报一行，时间单位为 ms');
+  assert.equal(csv.trim().split('\n').length, 31);
+  await save();
+  await open('campus-reject');
+  assert.deepEqual(counts(await run()), [30, 18, 12, 0]);
+  await open('direct');
+  await click('主机 PC-A');
+  await fill('出口 MTU', 620);
+  const host = await run();
+  assert.deepEqual(counts(host), [1, 1, 0, 3]);
+  assert.ok(host.events.some(e => e.kind === 'SPLIT' && e.nodeId === 'PC-A'));
+  await click('查看属性');
+  await fill('出口 MTU', 1500);
+  await click('路由器 R1');
+  await click('lan2');
+  await fill('出口 MTU', 620);
+  const cold = await run();
+  assert.equal(cold.metrics.delivered, 1);
+  await seek(cold.events.find(e => e.kind === 'SPLIT').seq);
+  await click('协议详情');
+  await page.getByText('第 2 片 · 620 B').click();
+  await click('下一轮丢弃第 2 片');
+  assert.deepEqual(counts(await run()), [1, 0, 1, 3]);
+  await click('路由器 R1');
+  await click('编辑设备属性');
+  await click('lan2');
+  await fill('出口 MTU', 1500);
+  const missed = await run();
+  assert.match(missed.warnings.join(' '), /未命中/);
+  await page.locator('.notice-bar').getByText(/未命中/).waitFor();
+  await click('清除条件');
+  await save();
+  await writeFile(join(root, 'studio/build/screenshots/index.json'), JSON.stringify(evidence, null, 2) + '\n');
+  console.log('三主机与泛洪、掩码、TTL、选路回退、MTU、DF、缺片、RIP 拒收与恢复均通过');
+}
+
+if (existing) {
+  await withBrowser(url, suite);
+} else {
+  if (await available()) throw new Error((isolated || 8792) + ' 已占用。请先核对本机服务，勿中断他人实验。');
+  const proc = spawn(python, [join(root, 'tests/studio/server.py'), mode, ...(native ? ['--native-port'] : [])],
+    { cwd: project, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
+  const closed = once(proc, 'close');
+  try {
+    await until(async () => {
+      if (proc.exitCode !== null) throw new Error('请核对 Python 环境和集成目录');
+      return available();
+    }, 45000);
+    await withBrowser(url, suite, native ? null : isolated);
+  } finally {
+    proc.stdin.end('q');
+    await closed;
+  }
+}

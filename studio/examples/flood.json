@@ -1,0 +1,7 @@
+{
+  "id": "flood-v1",
+  "slot": "bridge",
+  "name": "flood",
+  "revision": 1,
+  "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        return {\"learn\": False, \"outputs\": [p for p in ports if p != ingress],\n                \"reason\": \"对照实验，禁学习并泛洪\"}\n"
+}

@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { root } from './helpers.mjs';
+import { Draft, addNodes, connect, byId, templates } from '../../studio/src/project.js';
+
+const records = resolve(process.env.STUDIO_RECORDINGS || join(root, '..'));
+const read = async file => JSON.parse((await readFile(join(records, file + '.json'), 'utf8')).replace(/^\uFEFF/, ''));
+const bundle = (project, message) => ({ format: 'python-lab-replay', version: 1, project, message });
+const host = nodeId => ({ nodeId, portId: 'eth0' });
+
+export async function guardSuite(ctx, { starts, run, atEnd }) {
+  const { page, click, save, upload, label, btn, wait, events } = ctx;
+  const manifest = await read('manifest');
+  assert.ok(manifest.recordingsStatus === 'verified' || manifest.status === 'verified');
+  const draft = async () => JSON.parse(await save());
+  const open = async (p, trusted = false) => {
+    if (trusted) {
+      assert.equal(p.protocols, undefined);
+      assert.ok((p.programs ?? []).every(code => templates.some(t => t.source === code.source)));
+    }
+    const count = starts();
+    await upload(p);
+    await click(trusted ? '信任并导入' : '仅导入草稿');
+    assert.equal(starts(), count);
+  };
+  const rejected = async (input, reason) => {
+    const before = await draft();
+    const count = starts();
+    await upload(input);
+    await wait('.notice-bar.error');
+    assert.match(await page.locator('.notice-bar.error').innerText(), reason);
+    await click('关闭提示');
+    assert.deepEqual(await draft(), before);
+    assert.equal(starts(), count);
+  };
+
+  const p = new Draft().data;
+  addNodes(p, { host: 3 });
+  connect(p, host('H1'), host('H2'));
+  p.actions.push({ linkId: 'L1', tMs: 100, up: false });
+  p.flows.push({ id: 'F1', source: 'H1', target: 'H3', startMs: 250, intervalMs: 500,
+    count: 1, ipBytes: 128, ttl: 64, df: false });
+  p.settings.coldArp = true;
+  await open(p, true);
+  await btn('链路 L1').press('Enter');
+  await page.keyboard.press('Delete');
+  await click('确认删除');
+  await click('撤销 (Ctrl+Z)');
+  assert.deepEqual(await draft(), p);
+  await click('重做 (Ctrl+Y)');
+  await click('连接设备 (C)');
+  await click('主机 H1');
+  await click('主机 H3');
+  const replaced = await draft();
+  assert.equal(replaced.links[0].id, 'L2');
+  assert.deepEqual(replaced.actions, p.actions);
+  await open(replaced, true);
+  assert.ok(await btn('运行').isDisabled());
+  await click('时序');
+  assert.equal(await label('定时链路').inputValue(), 'L1');
+  await ctx.shot('guard-link');
+  await label('定时链路').selectOption('L2');
+  const failed = await run();
+  assert.equal(failed.metrics.packets[0].reason, 'link_down');
+  await click('删除动作 1');
+  const delivered = await run();
+  assert.equal(delivered.metrics.delivered, 1);
+  await draft();
+  console.log('X-01 · 旧动作失效。手动重选 L2 后 link_down，删除动作后交付', delivered.metrics.packets[0].doneMs, 'ms');
+
+  const direct = await read('source-results/direct.project');
+  const success = await read('source-results/direct');
+  const mask = await read('source-results/mask16');
+  const automatic = structuredClone(direct);
+  const source = automatic.flows[0].source;
+  byId(automatic.nodes, source).ports[0].bits = null;
+  await open(automatic, true);
+  await rejected(mask, /bits.*装配不符/);
+  await rejected(bundle(automatic, mask), /bits.*装配不符/);
+  await upload(success);
+  await click('确认配对');
+  await atEnd();
+  assert.equal(await events(), '44');
+  await click('固定当前轮为基线');
+  await click('导出整轮记录');
+  const saved = JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件'));
+  await open(saved);
+  assert.deepEqual(await draft(), automatic);
+  await click('清除基线');
+  await open(automatic, true);
+  const recomputed = await run();
+  assert.equal(recomputed.metrics.delivered, 1);
+  assert.equal(recomputed.metrics.packets[0].doneMs, 910);
+  assert.equal(recomputed.events.length, 44);
+  await atEnd();
+  await rejected(mask, /bits.*装配不符/);
+  assert.equal(await events(), '44');
+  await open(direct);
+  await rejected(mask, /配置不符/);
+  await upload(success);
+  await click('确认配对');
+  for (const id of [source, direct.flows[0].target]) {
+    const autoIp = structuredClone(direct);
+    byId(autoIp.nodes, id).ports[0].ip = null;
+    await open(autoIp);
+    await rejected(success, /ip.*装配不符/);
+    await rejected(bundle(autoIp, success), /ip.*装配不符/);
+  }
+  console.log('X-03 · 自动和显式 /24、/16 错配、两端自动 IP、保存重开与重算 910 ms 通过');
+
+  // A real plan can finish after the operator has switched drafts.
+  await open(automatic);
+  let resume;
+  const hold = new Promise(resolve => { resume = resolve; });
+  const plan = '**/api/v1/plan';
+  await page.route(plan, async route => { await hold; await route.continue(); }, { times: 1 });
+  const request = page.waitForRequest(plan);
+  await upload(success);
+  await request;
+  await click('新建工程');
+  const completed = page.waitForResponse(plan);
+  resume();
+  await (await completed).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await btn('确认配对').count(), 0);
+  assert.equal(await page.locator('#modal[open], .notice-bar.error').count(), 0);
+  assert.deepEqual((await draft()).nodes, []);
+  console.log('X-03 · 预检期间切换草稿，迟到的响应被丢弃');
+
+  let count = 0, packets = 0;
+  for (const dir of ['source-results', 'source-roles']) {
+    const files = await readdir(join(records, dir));
+    for (const file of files.filter(name => name.endsWith('.project.json'))) {
+      const key = dir + '/' + file.slice(0, -'.project.json'.length);
+      const project = await read(key + '.project');
+      const message = await read(key);
+      await open(bundle(project, message));
+      await atEnd();
+      assert.equal(Number(await events()), message.payload.events.length, file);
+      assert.ok(await btn('固定当前轮为基线').isEnabled());
+      count++;
+      packets += message.payload.metrics.packets.length;
+    }
+  }
+  assert.equal(count, 25);
+  const valid = bundle(await read('source-results/programmable.project'), await read('source-results/programmable'));
+  await open(valid);
+  await atEnd();
+  const broken = structuredClone(valid);
+  broken.message.payload.metrics.packets[2].path = ['PC-A', 'R4', 'PC-B'];
+  await rejected(broken, /\/payload\/metrics\/packets\/2\/path\/1/);
+  await rejected(broken.message, /\/payload\/metrics\/packets\/2\/path\/1/);
+  assert.equal(Number(await events()), valid.message.payload.events.length);
+  const exportCsv = async () => {
+    await click('导出整轮记录');
+    return save('逐包 CSV 每个原报一行，时间单位为 ms');
+  };
+  const csv = await exportCsv();
+  assert.ok(csv.includes('PC-A -> S1 -> R1 -> R2 -> R3 -> R4 -> S2 -> PC-B'));
+  assert.ok(!csv.includes('PC-A -> R4 -> PC-B'));
+  console.log('X-03、X-04 · 实际预检', count, '份正常回放、', packets, '份原报。两种坏路径均拒绝，旧轮 CSV 完整');
+
+  // Leave the cursor on the causal DROP, not the terminal event or the start.
+  const ttl = bundle(await read('source-results/ttl1.project'), await read('source-results/ttl1'));
+  for (const [record, reason] of [[ttl, 'ttl_expired'], [valid, 'df_mtu']]) {
+    const { metrics, events: history } = record.message.payload;
+    const index = metrics.packets.findIndex(p => p.reason === reason && !p.fragments);
+    assert.ok(index >= 0);
+    const { traceId, path } = metrics.packets[index];
+    const drop = history.find(e => e.traceId === traceId && e.kind === 'DROP' && e.data.reason === reason);
+    await open(record);
+    await ctx.fill('事件序号', drop.seq);
+    const before = await exportCsv();
+    assert.ok(before.includes(path.join(' -> ')));
+    const pointer = new RegExp(`/payload/metrics/packets/${index}/path(?!/)`);
+    for (const keep of [1, path.length - 1]) {
+      const damaged = structuredClone(record);
+      damaged.message.payload.metrics.packets[index].path = path.slice(0, keep);
+      for (const input of [damaged, damaged.message]) {
+        await rejected(input, pointer);
+        assert.equal(await events(), String(drop.seq));
+        assert.equal(await exportCsv(), before);
+      }
+    }
+  }
+  assert.equal(starts(), 3);
+  console.log('X-07 · TTL 耗尽、DF 超 MTU 的 8 次截短导入均被拒绝，草稿、丢弃事件游标和 CSV 不变');
+}

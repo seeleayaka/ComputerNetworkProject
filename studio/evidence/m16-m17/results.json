@@ -1,0 +1,747 @@
+{
+  "versions": {
+    "A": "552c2fbfd568d12ff8d9a4245f441ced65047540",
+    "C": "2435814d0266e0af2a24524f18e5da2cb6900a60",
+    "B": "4cce656633ae4311c5bf7eb9a80a97a162a54a30"
+  },
+  "browser": "Edge 159.0.4402.78",
+  "checks": {
+    "status": "verified",
+    "replays": {
+      "passed": 25,
+      "total": 25
+    },
+    "checks": {
+      "passed": 4,
+      "total": 4
+    },
+    "failures": []
+  },
+  "assets": {
+    "app.js": "e8012e64afcaa8ac5b9835ebbd5cb695878aaa73409368c988651f8781061822",
+    "codemirror.js": "6aede97f971298ae31bf12b1411cd7e80bb2c47b8eccbe0b4bb29b9bff7b0468",
+    "index.html": "6ce2a537b1471c798a096c668d23f8781eff557993d42d3e545c6adcddc0adce",
+    "mark.svg": "f32cd6c548f2472c4c2754ca2c36f076de6465c7a08745c3a409576d7a1bc659",
+    "studio.css": "4d68b6df4f40366b7713eab7aaa6af8f1a0e262e5830c3b81e5066881f71db94",
+    "THIRD_PARTY.md": "b83310b05ee07ef945b13b180c6a4ffebd8f218da950e0ab180423ffbd1e1596"
+  },
+  "rounds": [
+    {
+      "id": "two-host",
+      "events": 16,
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "e9832b11-ab71-4f98-ae96-29ee47270e2a",
+      "exeRun": "9609d8ba-9a0c-4854-90aa-8db23b904b72"
+    },
+    {
+      "id": "quiet",
+      "events": 11,
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "8140b797-84b3-44d2-a5b7-16409d26d796",
+      "exeRun": "848cc4fb-1ef1-448f-a5a2-5e0224b4336b"
+    },
+    {
+      "id": "lan3",
+      "events": 34,
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "309a9fdd-2494-4e2d-8d43-667cb704c1a5",
+      "exeRun": "be1c3b19-7681-4537-a6d9-1c8e0969cfc4"
+    },
+    {
+      "id": "lan3-flood",
+      "events": 43,
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "eafead6b-ac84-4623-a77c-48af1b631982",
+      "exeRun": "fef82fa7-327f-4e34-bf37-51fc10e7c5f0"
+    },
+    {
+      "id": "direct",
+      "events": 44,
+      "sent": 1,
+      "delivered": 1,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "c22ceef4-a2f8-43a9-9358-ae11916142ce",
+      "exeRun": "8a76f08f-a86a-4be6-b78f-c953d71b79ed"
+    },
+    {
+      "id": "ttl1",
+      "events": 33,
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "7ab73018-9ece-45aa-91e7-d777d5550968",
+      "exeRun": "bc1b98c2-5435-4898-b4ea-685664bb7aba"
+    },
+    {
+      "id": "mask16",
+      "events": 14,
+      "sent": 1,
+      "delivered": 0,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "e37d039c-4d2e-43b8-9798-5114e596b05d",
+      "exeRun": "310280ab-6f3d-49cd-ad1f-b700e3760c31"
+    },
+    {
+      "id": "campus",
+      "events": 1264,
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "pending": 0,
+      "fragments": 30,
+      "sourceRun": "8126c59e-63cc-4c83-934e-85df98ef7ebe",
+      "exeRun": "71f3cffc-3db7-4df1-a260-d255f6b303e0"
+    },
+    {
+      "id": "missing",
+      "events": 1254,
+      "sent": 30,
+      "delivered": 27,
+      "lost": 3,
+      "pending": 0,
+      "fragments": 30,
+      "sourceRun": "bca967c1-89ff-4bef-bd24-acb1b6c2bcc1",
+      "exeRun": "c50f1d86-99ec-4761-8484-ee8c7fcb02c6"
+    },
+    {
+      "id": "campus-reject",
+      "events": 936,
+      "sent": 30,
+      "delivered": 18,
+      "lost": 12,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "c8fa2f51-85a3-47e7-ab14-9e55402b2923",
+      "exeRun": "3e3911c0-3caa-4590-a266-858ef0962212"
+    },
+    {
+      "id": "mtu1500",
+      "events": 1014,
+      "sent": 30,
+      "delivered": 28,
+      "lost": 2,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "7726bd5e-e4c0-4ed1-9a21-854dcf5cf91b",
+      "exeRun": "07a83db5-a10a-4bc1-9c92-8093d5ab5600"
+    },
+    {
+      "id": "df",
+      "events": 1004,
+      "sent": 30,
+      "delivered": 18,
+      "lost": 12,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "452cdea9-76b2-40db-afdf-2501e653a585",
+      "exeRun": "c07d546c-d0cb-4b3d-b73b-14511eca82e9"
+    },
+    {
+      "id": "programmable",
+      "events": 1128,
+      "sent": 5,
+      "delivered": 3,
+      "lost": 2,
+      "pending": 0,
+      "fragments": 3,
+      "sourceRun": "72ba17b7-b9c7-4f9a-b690-97eb12e13bec",
+      "exeRun": "cb6e6029-6efe-4c40-adde-3ee096a110e9"
+    },
+    {
+      "id": "program-missing",
+      "events": 1107,
+      "sent": 5,
+      "delivered": 2,
+      "lost": 3,
+      "pending": 0,
+      "fragments": 3,
+      "sourceRun": "14680ff3-f5c5-4f19-bf1d-d3f6383615d2",
+      "exeRun": "13bec1fe-095e-4086-b4da-9138e8f38fc8"
+    },
+    {
+      "id": "program-quiet",
+      "events": 938,
+      "sent": 5,
+      "delivered": 0,
+      "lost": 5,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "95f0ade4-0acf-4e3a-b1e9-2c24701b0783",
+      "exeRun": "2bd17c91-4b29-4120-bd62-b1b111a80ef0"
+    },
+    {
+      "id": "custom-before",
+      "events": 36,
+      "sent": 2,
+      "delivered": 2,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "a0bf81f2-b1e5-40e1-85b4-6724915b2273",
+      "exeRun": "2e114a48-d231-443e-b6c7-280b5c1fe9fb"
+    },
+    {
+      "id": "custom-after",
+      "events": 38,
+      "sent": 2,
+      "delivered": 1,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 0,
+      "sourceRun": "e6b29f0c-d973-4e3e-8d3d-f1f5c983dde8",
+      "exeRun": "a20aefc6-faf5-4b6c-bb71-9d8f981f1add"
+    },
+    {
+      "id": "h2-before",
+      "events": 2012,
+      "sent": 30,
+      "delivered": 30,
+      "lost": 0,
+      "pending": 0,
+      "fragments": 90,
+      "sourceRun": "66d92217-16c7-40d1-bb2e-1e7dde4dbbe2",
+      "exeRun": "97c4fe56-e56a-4674-8595-7021ac5be69c"
+    },
+    {
+      "id": "h2-missing",
+      "events": 2002,
+      "sent": 30,
+      "delivered": 29,
+      "lost": 1,
+      "pending": 0,
+      "fragments": 90,
+      "sourceRun": "5c03f357-b927-4431-8c1b-2856c13b0bb4",
+      "exeRun": "3b6c2e7c-e5e4-4f5e-a5f1-53699b0b0d3c"
+    }
+  ],
+  "pairs": [
+    {
+      "id": "quiet",
+      "field": "/protocols/roles/arp/responder",
+      "packet": "data · 1",
+      "selected": [
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 0,
+          "doneMs": 154,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "H1",
+            "H2"
+          ]
+        },
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 0,
+          "doneMs": 2500,
+          "status": "lost",
+          "reason": "arp_timeout",
+          "fragments": 0,
+          "path": [
+            "H1"
+          ]
+        }
+      ],
+      "baseCase": "two-host"
+    },
+    {
+      "id": "lan3-flood",
+      "field": "/nodes/S1/bindings/bridge",
+      "packet": "flow-A-B · 1",
+      "selected": [
+        {
+          "traceId": "packet-2",
+          "flowId": "flow-A-B",
+          "ordinal": 1,
+          "sentMs": 1250,
+          "doneMs": 1274,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "A",
+            "S1",
+            "B"
+          ]
+        },
+        {
+          "traceId": "packet-2",
+          "flowId": "flow-A-B",
+          "ordinal": 1,
+          "sentMs": 1250,
+          "doneMs": 1274,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "A",
+            "S1",
+            "B"
+          ]
+        }
+      ],
+      "baseCase": "lan3"
+    },
+    {
+      "id": "ttl1",
+      "field": "/flows/data/ttl",
+      "packet": "data · 1",
+      "selected": [
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 910,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 2750,
+          "status": "lost",
+          "reason": "ttl_expired",
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1"
+          ]
+        }
+      ],
+      "baseCase": "direct"
+    },
+    {
+      "id": "mask16",
+      "field": "/nodes/PC-A/ports/eth0/bits",
+      "packet": "data · 1",
+      "selected": [
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 910,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-1",
+          "flowId": "data",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 2750,
+          "status": "lost",
+          "reason": "arp_timeout",
+          "fragments": 0,
+          "path": [
+            "PC-A"
+          ]
+        }
+      ],
+      "baseCase": "direct"
+    },
+    {
+      "id": "missing",
+      "field": "/settings/dropOnce",
+      "packet": "data · 13",
+      "selected": [
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 6750,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 17250,
+          "status": "lost",
+          "reason": "reassembly_timeout",
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        }
+      ],
+      "baseCase": "campus"
+    },
+    {
+      "id": "campus-reject",
+      "field": "/nodes/R1/bindings/rip",
+      "packet": "data · 13",
+      "selected": [
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 6750,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 17250,
+          "status": "lost",
+          "reason": "no_route",
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1"
+          ]
+        }
+      ],
+      "baseCase": "campus"
+    },
+    {
+      "id": "mtu1500",
+      "field": "/nodes/R2/ports/ppp23/mtu",
+      "packet": "data · 13",
+      "selected": [
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 6750,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 6796,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        }
+      ],
+      "baseCase": "campus"
+    },
+    {
+      "id": "df",
+      "field": "/flows/data/df",
+      "packet": "data · 13",
+      "selected": [
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 6750,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-13",
+          "flowId": "data",
+          "ordinal": 13,
+          "sentMs": 6250,
+          "doneMs": 17250,
+          "status": "lost",
+          "reason": "df_mtu",
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2"
+          ]
+        }
+      ],
+      "baseCase": "campus"
+    },
+    {
+      "id": "program-missing",
+      "field": "/settings/dropOnce",
+      "packet": "split · 1",
+      "selected": [
+        {
+          "traceId": "packet-3",
+          "flowId": "split",
+          "ordinal": 1,
+          "sentMs": 7000,
+          "doneMs": 7500,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-3",
+          "flowId": "split",
+          "ordinal": 1,
+          "sentMs": 7000,
+          "doneMs": 14500,
+          "status": "lost",
+          "reason": "reassembly_timeout",
+          "fragments": 3,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        }
+      ],
+      "baseCase": "programmable"
+    },
+    {
+      "id": "program-quiet",
+      "field": "/protocols/roles/arp/responder",
+      "packet": "normal · 1",
+      "selected": [
+        {
+          "traceId": "packet-1",
+          "flowId": "normal",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 921,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "PC-A",
+            "S1",
+            "R1",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-1",
+          "flowId": "normal",
+          "ordinal": 1,
+          "sentMs": 250,
+          "doneMs": 14500,
+          "status": "lost",
+          "reason": "arp_timeout",
+          "fragments": 0,
+          "path": [
+            "PC-A"
+          ]
+        }
+      ],
+      "baseCase": "programmable"
+    },
+    {
+      "id": "custom-after",
+      "field": "/flows/reply/ttl",
+      "packet": "reply · 1",
+      "selected": [
+        {
+          "traceId": "packet-2",
+          "flowId": "reply",
+          "ordinal": 1,
+          "sentMs": 1250,
+          "doneMs": 1289,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 0,
+          "path": [
+            "Lab",
+            "Edge",
+            "Desk"
+          ]
+        },
+        {
+          "traceId": "packet-2",
+          "flowId": "reply",
+          "ordinal": 1,
+          "sentMs": 1250,
+          "doneMs": 3750,
+          "status": "lost",
+          "reason": "ttl_expired",
+          "fragments": 0,
+          "path": [
+            "Lab",
+            "Edge"
+          ]
+        }
+      ],
+      "baseCase": "custom-before"
+    },
+    {
+      "id": "h2-missing",
+      "field": "/settings/dropOnce",
+      "packet": "data · 11",
+      "selected": [
+        {
+          "traceId": "packet-11",
+          "flowId": "data",
+          "ordinal": 11,
+          "sentMs": 5250,
+          "doneMs": 5630,
+          "status": "delivered",
+          "reason": null,
+          "fragments": 3,
+          "path": [
+            "H2",
+            "S3",
+            "R5",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        },
+        {
+          "traceId": "packet-11",
+          "flowId": "data",
+          "ordinal": 11,
+          "sentMs": 5250,
+          "doneMs": 17250,
+          "status": "lost",
+          "reason": "reassembly_timeout",
+          "fragments": 3,
+          "path": [
+            "H2",
+            "S3",
+            "R5",
+            "R2",
+            "R3",
+            "R4",
+            "S2",
+            "PC-B"
+          ]
+        }
+      ],
+      "baseCase": "h2-before"
+    }
+  ]
+}

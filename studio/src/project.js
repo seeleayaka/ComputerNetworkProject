@@ -1,0 +1,324 @@
+import blank from '../../contracts/v1/examples/blank.project.json' with { type: 'json' };
+import lan3 from '../../contracts/v1/examples/lan3.project.json' with { type: 'json' };
+import direct from '../examples/direct.project.json' with { type: 'json' };
+import campus from '../examples/campus.project.json' with { type: 'json' };
+import flood from '../examples/flood.json' with { type: 'json' };
+import { Issue, checkDraft, limits } from './contract.js';
+import { globalId, program, effectiveId } from './library.js';
+import { overrides } from './roles.js';
+
+export const presets = { lan3, direct, campus };
+export const types = { host: '主机', switch: '交换机', router: '路由器' };
+export const slots = { switch: 'bridge', router: 'rip' };
+export const templates = [...campus.programs, flood];
+export const byId = (list, id) => list?.find(item => item.id === id);
+export const endpoint = end => `${end.nodeId} · ${end.portId}`;
+export const ends = link => [link.a, link.b];
+export const same = (a, b) => a.nodeId === b.nodeId && a.portId === b.portId;
+export const portAt = (p, end) => byId(byId(p.nodes, end.nodeId)?.ports ?? [], end.portId);
+export const linkAt = (p, end) => p.links.find(link => ends(link).some(e => same(e, end)));
+export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings || {}).includes(id));
+export const localBound = (p, node) => byId(p.programs, node.bindings?.[slots[node.type]]);
+export function bound(p, node) {
+  const id = effectiveId(p, node, slots[node.type]);
+  return program(p.protocols, id) || byId(p.programs, id);
+}
+export const keyOf = p => JSON.stringify({ ...p, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
+export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols, overrides(p),
+  p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
+const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || [])];
+
+// Apply defaults to new work only. Imports and replay evidence keep the
+// original settings, including the absence of fields in older files.
+export function workspaceProject(project) {
+  const { settings } = project;
+  if (settings.captureBuiltins !== undefined || settings.captureInputs === false) return project;
+  return { ...project, settings: { ...settings, captureInputs: true, captureBuiltins: true } };
+}
+
+export class Draft {
+  constructor(data = workspaceProject(blank)) {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.reset(data);
+  }
+
+  reset(data) {
+    this.data = structuredClone(checkDraft(data));
+    this.saved = JSON.stringify(data);
+    this.undoStack.length = this.redoStack.length = 0;
+    this.trusted = false;
+    this.update();
+  }
+
+  update() {
+    this.key = keyOf(this.data);
+    this.dirty = JSON.stringify(this.data) !== this.saved;
+  }
+
+  replace(data) {
+    if (sourceKey(this.data) !== sourceKey(data)) this.trusted = false;
+    this.data = data;
+    this.update();
+  }
+
+  edit(fn) {
+    const next = structuredClone(this.data);
+    fn(next);
+    checkDraft(next);
+    if (JSON.stringify(next) === JSON.stringify(this.data)) return;
+    this.undoStack.push(this.data);
+    if (this.undoStack.length > 60) this.undoStack.shift();
+    this.redoStack.length = 0;
+    this.replace(next);
+  }
+
+  undo(redo = false) {
+    const [from, to] = redo ? [this.redoStack, this.undoStack] : [this.undoStack, this.redoStack];
+    if (!from.length) return;
+    to.push(this.data);
+    this.replace(from.pop());
+  }
+}
+
+export function nextId(list, prefix, reserved = []) {
+  const taken = new Set([...list.map(item => item.id), ...reserved]);
+  let i = 1;
+  while (taken.has(prefix + i)) i++;
+  return prefix + i;
+}
+
+// A missing object can still be referenced by an imported or saved draft.
+const referencedNodes = p => [...p.flows.flatMap(f => [f.source, f.target]), p.settings.dropOnce?.nodeId];
+export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId]);
+
+export function setFlow(p, index, key, value) {
+  const flow = p.flows[index];
+  if ((key === 'source' || key === 'target') && value !== flow[key] && p.settings.dropOnce?.flowId === flow.id) {
+    throw new Issue('此流已有丢片条件，请先在“时序”清除，再更换主机', '/settings/dropOnce');
+  }
+  if (key === 'traffic' && value === undefined) delete flow.traffic;
+  else flow[key] = value;
+  if (key === 'traffic' && value?.kind === 'dns') flow.ipBytes = 46 + value.name.length;
+}
+
+function install(p, template) {
+  p.programs ??= [];
+  const sameProgram = p.programs.find(v => v.source === template.source && v.slot === template.slot);
+  if (sameProgram) return sameProgram.id;
+  const versions = allVersions(p);
+  const id = byId(versions, template.id) ? nextId(versions, template.slot + '-') : template.id;
+  p.programs.push({ ...template, id });
+  return id;
+}
+
+export function bind(p, id, target) {
+  const node = byId(p.nodes, id);
+  const slot = slots[node.type];
+  const version = typeof target === 'string' ? byId(p.programs, target) : target;
+  if (!slot || version?.slot !== slot) throw new Issue(`${id} 的程序槽不兼容`);
+  node.bindings = { [slot]: typeof target === 'string' ? target : install(p, version) };
+}
+
+export function saveVersion(p, nodeId, source, references = [nodeId]) {
+  const node = byId(p.nodes, nodeId);
+  const slot = slots[node.type];
+  const old = localBound(p, node);
+  if (!slot || !references.length) throw new Issue('请选择要更新的设备');
+  const allowed = new Set(old ? users(p, old.id).map(n => n.id) : [nodeId]);
+  if (references.some(id => !allowed.has(id))) throw new Issue('程序绑定已变化，请重新打开编辑器');
+  p.programs ??= [];
+  const id = nextId(allVersions(p), slot + '-edit-');
+  const name = old?.name || slot;
+  const revision = 1 + p.programs.reduce((max, item) =>
+    item.slot === slot && item.name === name ? Math.max(item.revision, max) : max, 0);
+  p.programs.push({ id, name, revision, slot, source: source.replace(/\r\n?/g, '\n') });
+  for (const ref of references) bind(p, ref, id);
+  return id;
+}
+
+export function addPort(node, medium = 'ethernet', drop = null) {
+  const prefix = medium === 'ppp' ? 'ppp' : { host: 'eth', switch: 'p', router: 'lan' }[node.type];
+  const reserved = drop?.nodeId === node.id ? [drop.portId] : [];
+  const id = node.type === 'host' && !reserved.includes('eth0') ? 'eth0' : nextId(node.ports, prefix, reserved);
+  if (node.type === 'host' && node.ports.length) throw new Issue('主机仅支持单网卡');
+  if (medium === 'ppp' && node.type !== 'router') throw new Issue('PPP 仅用于路由器');
+  node.ports.push({ id, medium, mtu: 1500, mac: null, ip: null, bits: null, gateway: null });
+  return id;
+}
+
+function slotsFor(nodes, type, count, span) {
+  const result = [];
+  const level = { host: 0, switch: 1, router: 2 }[type];
+  const peers = nodes.filter(n => n.type === type);
+  const rowWidth = Math.max(3, Math.min(6, span));
+  for (let i = 0; result.length < count; i++) {
+    const row = Math.floor(i / rowWidth);
+    const columns = Math.min(rowWidth, count + peers.length) || 1;
+    const cell = (i % rowWidth) % columns;
+    const x = Math.round(80 + 160 * rowWidth * (cell + 0.5) / columns);
+    const y = 80 + (level + 3 * row) * 155;
+    if (![...nodes, ...result].some(n => Math.abs(n.x - x) < 108 && Math.abs(n.y - y) < 94)) {
+      result.push({ x, y });
+    }
+  }
+  return result;
+}
+
+export function addNodes(p, counts, at, budget = limits) {
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  if (!total || Object.values(counts).some(n => !Number.isInteger(n) || n < 0)) throw new Issue('请输入要添加的设备数量');
+  if (total + p.nodes.length > budget.maxNodes) throw new Issue(`设备上限 ${budget.maxNodes} 台，还可添加 ${budget.maxNodes - p.nodes.length} 台`);
+  const added = [];
+  const span = Math.max(...Object.keys(types).map(type =>
+    (counts[type] || 0) + p.nodes.filter(n => n.type === type).length));
+  for (const type of Object.keys(types)) {
+    const positions = at ? [] : slotsFor(p.nodes, type, counts[type] ?? 0, span);
+    for (let i = 0; i < (counts[type] || 0); i++) {
+      const id = nextId(p.nodes, { host: 'H', switch: 'S', router: 'R' }[type], referencedNodes(p));
+      const node = { id, type, ...(at ?? positions[i]), ports: [], bindings: {} };
+      const media = { host: ['ethernet'], switch: Array(4).fill('ethernet'), router: ['ethernet', 'ethernet', 'ppp', 'ppp'] };
+      media[type].forEach(medium => addPort(node, medium));
+      p.nodes.push(node);
+      if (slots[type] && globalId(p, slots[type]) === undefined) {
+        bind(p, id, templates.find(v => v.slot === slots[type]));
+      }
+      added.push(id);
+    }
+  }
+  return added;
+}
+
+export function renameNode(p, id, next) {
+  if (id !== next && referencedNodes(p).includes(next) && !byId(p.nodes, next)) {
+    throw new Issue('该编号仍被发包或丢片设置引用，请先修复引用或换用其他编号');
+  }
+  byId(p.nodes, id).id = next;
+  for (const end of p.links.flatMap(ends)) if (end.nodeId === id) end.nodeId = next;
+  for (const flow of p.flows) {
+    if (flow.source === id) flow.source = next;
+    if (flow.target === id) flow.target = next;
+  }
+  if (p.settings.dropOnce?.nodeId === id) p.settings.dropOnce.nodeId = next;
+}
+
+function cableErrors(p) {
+  const problems = [];
+  const pairs = new Set();
+  const occupied = new Set();
+  const parent = new Map();
+  const root = key => {
+    while (parent.has(key)) key = parent.get(key);
+    return key;
+  };
+  const domain = e => root(byId(p.nodes, e.nodeId).type === 'switch' ? e.nodeId : endpoint(e));
+  p.links.forEach((link, i) => {
+    const { a, b } = link;
+    const path = '/links/' + i;
+    const err = (text, suffix = '', node = null) => problems.push(new Issue(`${link.id} · ${text}`, path + suffix, node));
+    for (const [key, e] of [['a', a], ['b', b]]) {
+      if (!portAt(p, e)) return err(`找不到端口 ${endpoint(e)}`, `/${key}/portId`, e.nodeId);
+      if (occupied.has(endpoint(e))) return err(`${endpoint(e)} 已被占用`, `/${key}/portId`, e.nodeId);
+      occupied.add(endpoint(e));
+    }
+    if (a.nodeId === b.nodeId) return err('禁止连接同一台设备');
+    const pair = [a.nodeId, b.nodeId].sort().join('/');
+    if (pairs.has(pair)) return err('两台设备之间只能有一条链路');
+    pairs.add(pair);
+    if (portAt(p, a).medium !== portAt(p, b).medium) return err('两端介质不兼容');
+    const left = domain(a), right = domain(b);
+    if (left === right) return err('连线形成二层环路');
+    parent.set(left, right);
+  });
+  const gateways = new Set();
+  for (const n of p.nodes.filter(n => n.type === 'router')) {
+    for (const port of n.ports.filter(e => e.medium === 'ethernet')) {
+      const key = domain({ nodeId: n.id, portId: port.id });
+      if (gateways.has(key)) problems.push(new Issue(`${n.id} · 同一广播域只能有一个网关端口`, '/links', n.id));
+      gateways.add(key);
+    }
+  }
+  return problems;
+}
+
+export function connect(p, a, b, budget = limits) {
+  if (p.links.length >= budget.maxLinks) throw new Issue(`链路上限 ${budget.maxLinks} 条，还可添加 0 条`);
+  const drop = p.settings.dropOnce;
+  if (drop && [a, b].some(end => same(drop, end)) && !linkAt(p, drop)) {
+    throw new Issue('此端口仍有旧丢片条件，请先在“时序”清除，再重新连线', '/settings/dropOnce');
+  }
+  const id = nextId(p.links, 'L', p.actions.map(action => action.linkId));
+  p.links.push({ id, a, b, rateKbps: portAt(p, a)?.medium === 'ppp' ? 256 : 1000, delayMs: 10, up: true });
+  const errors = cableErrors(p);
+  if (errors.length) {
+    p.links.pop();
+    throw errors[0];
+  }
+  return id;
+}
+
+export function affected(p, { nodes = [], port, linkId }) {
+  return p.links.filter(link => link.id === linkId ||
+    ends(link).some(e => nodes.includes(e.nodeId) || (port && same(e, port))));
+}
+
+export function remove(p, target) {
+  const lost = new Set(affected(p, target));
+  p.links = p.links.filter(link => !lost.has(link));
+  p.nodes = p.nodes.filter(n => !target.nodes?.includes(n.id));
+  if (target.port) {
+    const { nodeId, portId } = target.port;
+    const node = byId(p.nodes, nodeId);
+    node.ports = node.ports.filter(item => item.id !== portId);
+  }
+  // Preserve dangling plans for explicit repair or one-step undo.
+}
+
+export function problems(p, budget = limits) {
+  const list = [];
+  const issue = (text, path, node) => list.push(new Issue(text, path, node));
+  if (!p.nodes.length) issue('请先添加设备', '/nodes');
+  if (p.nodes.length > budget.maxNodes) issue(`设备上限 ${budget.maxNodes} 台`, '/nodes');
+  if (p.links.length > budget.maxLinks) issue(`链路上限 ${budget.maxLinks} 条`, '/links');
+  const mac = new Set(), ip = new Set();
+  p.nodes.forEach((n, i) => {
+    const slot = slots[n.type];
+    const path = '/nodes/' + i;
+    const legacy = n.bindings?.[slot];
+    if ((slot && (legacy || effectiveId(p, n, slot) === undefined) && localBound(p, n)?.slot !== slot) ||
+        Object.keys(n.bindings || {}).some(k => k !== slot)) {
+      issue(`${n.id} · ${slot || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
+    }
+    if (n.type === 'host' && n.ports.length !== 1) issue(`${n.id} · 主机需要一张网卡`, path + '/ports', n.id);
+    n.ports.forEach((port, j) => {
+      const err = (msg, key) => issue(`${n.id} · ${port.id} · ${msg}`, `${path}/ports/${j}/${key}`, n.id);
+      if (port.medium === 'ppp' && n.type !== 'router') err('PPP 仅用于路由器', 'medium');
+      if (n.type !== 'host' && port.gateway !== null) err('仅主机可设置网关', 'gateway');
+      if (n.type === 'switch' && (port.ip !== null || port.bits !== null)) err('交换机不配置 IP', 'ip');
+      const address = port.mac?.toLowerCase();
+      if (address && (port.medium !== 'ethernet' || mac.has(address) || parseInt(address.slice(0, 2), 16) % 2)) {
+        err('需唯一的以太网单播 MAC', 'mac');
+      }
+      if (address) mac.add(address);
+      if (port.ip && ip.has(port.ip)) err('IP 地址重复', 'ip');
+      if (port.ip) ip.add(port.ip);
+    });
+  });
+  list.push(...cableErrors(p));
+  if (p.flows.reduce((n, f) => n + f.count, 0) > budget.maxPackets) issue(`原报上限 ${budget.maxPackets} 份`, '/flows');
+  p.flows.forEach((f, i) => {
+    if ([f.source, f.target].some(id => byId(p.nodes, id)?.type !== 'host') || f.source === f.target) {
+      issue(`${f.id} · 请选择两台不同的现有主机`, '/flows/' + i);
+    }
+    if (f.startMs + f.intervalMs * (f.count - 1) > 90000) issue(`${f.id} · 末次发送不得晚于 90000 ms`, '/flows/' + i);
+  });
+  const { warmupMs, coldArp, dropOnce } = p.settings;
+  if (!coldArp && warmupMs < 1650) issue('ARP 预热至少需要 1650 ms', '/settings/warmupMs');
+  p.actions.forEach((a, i) => {
+    if (!byId(p.links, a.linkId)) issue(`定时动作 · 链路 ${a.linkId} 已失效`, '/actions/' + i);
+    if (a.tMs < 0 && (!a.up || a.tMs < -warmupMs)) issue('负时间只允许在预热窗内接通', '/actions/' + i);
+  });
+  if (dropOnce && (!portAt(p, dropOnce) || !linkAt(p, dropOnce) ||
+    (byId(p.flows, dropOnce.flowId)?.count ?? 0) < dropOnce.ordinal)) issue('丢片条件已失效，请清除或重设', '/settings/dropOnce');
+  return list;
+}
