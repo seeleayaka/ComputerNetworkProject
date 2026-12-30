@@ -12,6 +12,14 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   });
   const original = await time.inputValue();
   assert.equal(original, '6524');
+  // Esc should close only the animation, leaving the device and its inspector intact.
+  const router = page.locator('[data-node="R1"]');
+  await router.press('Enter');
+  assert.equal(await router.getAttribute('aria-pressed'), 'true');
+  await click('分步动画');
+  await page.keyboard.press('Escape');
+  assert.equal(await router.getAttribute('aria-pressed'), 'true', '退出动画不应清空工作台的选择');
+  assert.equal(await time.inputValue(), original);
   await click('分步动画');
   const topics = page.locator('.school .topic');
   assert.equal(await topics.count(), 10);

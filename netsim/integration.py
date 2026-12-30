@@ -50,6 +50,24 @@ def snapshot(root, role, ref):
     return dict(commit=commit, paths=paths, missing=missing)
 
 
+def _versions(root, core, protocols=None, studio=None):
+    """Pin a unified tree once. Only an A-only checkout needs the legacy branch defaults."""
+    versions = {"A": snapshot(root, "A", core)}
+    commit = versions["A"]["commit"]
+    defaults = {"C": "origin/lab/protocols", "B": "origin/lab/studio"}
+    local = {role: snapshot(root, role, commit) for role in defaults} if commit else {}
+    unified = any(info["paths"] for info in local.values())
+    for role, ref in (("C", protocols), ("B", studio)):
+        if ref is not None:
+            versions[role] = snapshot(root, role, ref)
+        elif unified:
+            # A partial unified tree must report missing files, never silently mix revisions.
+            versions[role] = local[role]
+        else:
+            versions[role] = snapshot(root, role, defaults[role])
+    return versions
+
+
 def _unpack(archive, destination):
     """Only create ordinary files under the new directory, including on Windows."""
     with ZipFile(archive) as z:
@@ -240,8 +258,8 @@ def _verify(work, manifest, package):
 def main(argv=None, *, root=ROOT):
     parser = argparse.ArgumentParser(description="按本地 Git 提交组装，默认只列出版本和缺件", allow_abbrev=False)
     parser.add_argument("--core", default="HEAD")
-    parser.add_argument("--protocols", default="origin/lab/protocols")
-    parser.add_argument("--studio", default="origin/lab/studio")
+    parser.add_argument("--protocols", help="指定协议版本。整版默认与内核同一提交，独立内核分支用 origin/lab/protocols")
+    parser.add_argument("--studio", help="指定网页版本。整版默认与内核同一提交，独立内核分支用 origin/lab/studio")
     parser.add_argument("--with-studio", action="store_true", help="要求包含 B，缺少时停止")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--prepare", action="store_true", help="只导出选定版本的源码")
@@ -253,11 +271,10 @@ def main(argv=None, *, root=ROOT):
     if execute and not args.trusted_local:
         parser.error("运行前须审阅本地提交并指定 --trusted-local")
     included = ["A", "C", "B"] if args.with_studio else ["A", "C"]
-    versions = {}
-    for role, ref in (("A", args.core), ("C", args.protocols), ("B", args.studio)):
-        version = versions[role] = snapshot(root, role, ref)
+    versions = _versions(root, args.core, args.protocols, args.studio)
+    for role, version in versions.items():
         missing = "缺少 " + "、".join(version["missing"]) if version["missing"] else "入口齐全"
-        print(role, version["commit"] or ref, missing, "（未纳入）" if role not in included else "")
+        print(role, version["commit"] or "提交不存在", missing, "（未纳入）" if role not in included else "")
     if any(versions[k]["missing"] for k in included):
         parser.error("所选版本缺件，请核对本地提交")
     if not (args.prepare or execute):

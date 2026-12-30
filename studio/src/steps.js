@@ -141,7 +141,10 @@ export function openSteps(ui){
   host=document.createElement('div');host.className='school';host.tabIndex=-1;
   document.body.append(host);document.querySelector('#app').inert=true;
   host.onkeydown=e=>{
-    if(e.key==='Escape')return close();
+    if(e.key==='Escape'){
+      // Closing removes the overlay before this key reaches the workbench listener.
+      e.preventDefault();e.stopPropagation();return close();
+    }
     if(e.target.matches('select,input')||e.ctrlKey||e.altKey)return;
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
     if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(stage+(e.key==='ArrowLeft'?-1:1))}

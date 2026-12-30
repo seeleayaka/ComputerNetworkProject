@@ -46,6 +46,36 @@ def test_packaged_browser_checks_only_target_an_explicit_private_test_port(tmp_p
     assert [cmd[-1] for cmd, _ in called] == [
         "--traffic", "--capture", "--chain", "--devices", "--peers", "--services", "--trusted-local",
     ]
+    js.with_name("steps-live.mjs").write_text("// five-layer replay and lessons", encoding="utf-8")
+    called.clear()
+    browser_checks(tmp_path, 59351)
+    assert [cmd[-1] for cmd, _ in called][-2:] == ["--steps", "--trusted-local"]
+
+
+@pytest.mark.parametrize("parts", [(), ("B",), ("C",), ("B", "C")])
+def test_unified_commit_precedes_old_branches_and_never_fills_a_partial_tree(tmp_path, monkeypatch, parts):
+    calls = []
+    pinned = "d" * 40
+
+    def resolve(root, role, ref):
+        calls.append((role, ref))
+        if role == "A":
+            return dict(commit=pinned, paths=["netsim"], missing=[])
+        present = ref != pinned or role in parts
+        return dict(commit=ref, paths=[role] if present else [], missing=[] if present else [role])
+
+    monkeypatch.setattr(integration, "snapshot", resolve)
+    versions = integration._versions(tmp_path, "HEAD")
+    assert calls[:3] == [("A", "HEAD"), ("C", pinned), ("B", pinned)]
+    if parts:
+        assert len(calls) == 3
+        assert {v["commit"] for v in versions.values()} == {pinned}
+        assert {role for role, v in versions.items() if v["missing"]} == {"B", "C"} - set(parts)
+    else:
+        assert versions["B"]["commit"] == "origin/lab/studio"
+        assert versions["C"]["commit"] == "origin/lab/protocols"
+    explicit = integration._versions(tmp_path, "HEAD", protocols="other-c", studio="other-b")
+    assert explicit["B"]["commit"] == "other-b" and explicit["C"]["commit"] == "other-c"
 
 
 def test_snapshot_is_pinned_and_only_exports_owned_committed_files(tmp_path, monkeypatch):

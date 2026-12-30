@@ -85,20 +85,22 @@ export async function librarySuite(ctx, live) {
   assert.deepEqual(normal.events.filter(e => e.kind === 'RX').map(e => e.tMs), [51, 102, 154]);
   assert.equal(normal.events.find(e => e.kind === 'DELIVER').tMs, 154);
   const original = await backup();
-  assert.deepEqual(original, { ...direct, protocols: arp });
-  await seek(5);
+  assert.deepEqual(original, { ...direct, protocols: arp,
+    settings: { ...direct.settings, captureInputs: true, captureBuiltins: true } });
+  const firstRx = normal.events.find(e => e.kind === 'RX').seq;
+  await seek(firstRx - 1);
   assert.deepEqual(await counters(ctx), ['1', '0', '0']);
-  await seek(6);
+  await seek(firstRx);
   assert.deepEqual(await counters(ctx), ['1', '1', '0']);
   await atEnd();
   assert.deepEqual(await counters(ctx), ['3', '3', '1']);
   await cleanShot('lab-delivered');
-  await seek(6);
+  await seek(firstRx);
   await click('协议库');
   await click('应答端');
   assert.equal((await trial()).result.action, 'reply');
   await click('网络拓扑');
-  assert.equal(await events(), '6');
+  assert.equal(await events(), String(firstRx));
   assert.deepEqual(await counters(ctx), ['1', '1', '0']);
   await click('固定当前轮为基线');
 
@@ -127,14 +129,20 @@ export async function librarySuite(ctx, live) {
   };
   const quiet = await variant('quiet-v1', 'quiet-v1');
   assert.deepEqual([count(quiet, 'TX'), count(quiet, 'RX'), count(quiet, 'DELIVER')], [1, 1, 0]);
-  assert.equal(quiet.events[6].data.action, 'ignore');
+  const responder = r => r.events.find(e => e.kind === 'PROTOCOL' &&
+    e.data.protocol === 'arp' && e.data.callback === 'on_request');
+  const ignore = responder(quiet);
+  assert.equal(ignore.data.action, 'ignore');
+  assert.equal(ignore.seq, responder(normal).seq);
+  assert.equal(ignore.tMs, quiet.events[firstRx - 1].tMs);
   assert.deepEqual(quiet.events.filter(e => ['DROP', 'LOST'].includes(e.kind)).map(e => [e.tMs, e.data.reason]),
     [[1500, 'arp_timeout'], [2500, 'arp_timeout']]);
   const previous = requests(ctx).length;
-  for (const seq of [6, 7, 8, 6, 7]) {
+  for (const seq of [ignore.seq - 1, ignore.seq, ignore.seq + 1, ignore.seq - 1, ignore.seq]) {
     await seek(seq);
-    assert.equal((await page.locator('.readout').textContent()).includes('quiet-v1'), seq >= 7);
-    assert.equal(await page.locator('[data-output=action]').textContent(), seq >= 7 ? 'ignore' : 'request');
+    assert.equal((await page.locator('.readout').textContent()).includes('quiet-v1'), seq >= ignore.seq);
+    const decision = quiet.events.slice(0, seq).findLast(e => e.kind === 'PROTOCOL');
+    assert.equal(await page.locator('[data-output=action]').textContent(), decision.data.action);
     assert.deepEqual(await counters(ctx), ['1', '1', '0']);
     assert.equal(await page.locator('[data-metric=lost]').textContent(), '0');
   }
@@ -146,7 +154,7 @@ export async function librarySuite(ctx, live) {
   assert.equal(await page.locator('[data-metric=lost]').textContent(), '1');
   await click('实验对比');
   const difference = await page.locator('.comparison').innerText();
-  assert.match(difference, /首个不同事件 #7/);
+  assert.ok(difference.includes('首个不同事件 #' + ignore.seq));
   assert.match(difference, /arp-v1 · reply/);
   assert.match(difference, /quiet-v1 · ignore/);
   await cleanShot('lab-compare');
@@ -155,7 +163,8 @@ export async function librarySuite(ctx, live) {
   assert.equal(requests(ctx).length, previous);
   const defaulted = await variant('@default', undefined);
   assert.equal(defaulted.metrics.delivered, 1);
-  assert.equal(defaulted.events.some(e => e.kind === 'PROTOCOL' && e.data.role === 'responder'), false);
+  assert.equal(responder(defaulted).data.builtin, true);
+  assert.equal(responder(defaulted).data.action, 'reply');
   const off = await variant('@off', null);
   assert.equal(off.metrics.lost, 1);
   assert.equal(off.events.find(e => e.kind === 'PROTOCOL' && e.data.role === 'responder').data.programId, null);
@@ -166,7 +175,7 @@ export async function librarySuite(ctx, live) {
   await role('arp-v1');
   const lan = await changeTopology('三主机交换');
   assert.equal(lan.metrics.delivered, 2);
-  assert.ok(!lan.events.some(e => e.kind === 'PROTOCOL' && e.nodeId === 'S1'));
+  assert.ok(!lan.events.some(e => e.kind === 'PROTOCOL' && e.nodeId === 'S1' && !e.data.builtin));
   await click('协议库');
   const routed = await changeTopology('双网段直连');
   assert.equal(routed.metrics.delivered, 1);
@@ -205,7 +214,8 @@ export async function librarySuite(ctx, live) {
     const updates = r.events.filter(e => e.kind === 'RIP_RX').flatMap(e => e.data.entries);
     assert.ok(switches.length && switches.every(e => e.data.programId === 'std-bridge'));
     assert.ok(updates.length && updates.every(e => e.programId === 'std-rip-receive'));
-    assert.equal(r.events.filter(e => e.kind === 'PROTOCOL').length, 0);
+    const callbacks = r.events.filter(e => e.kind === 'PROTOCOL');
+    assert.ok(callbacks.length && callbacks.every(e => e.data.builtin));
     assert.equal(r.metrics.delivered, 28);
   };
   const global = await run();

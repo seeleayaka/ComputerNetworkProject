@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile, writeFile } from 'node:fs/promises';
 import { root, withBrowser, buildNetwork, buildLan, example } from './helpers.mjs';
+import { checkCapture, verifySources } from '../../studio/src/capture.js';
+import { switchInput } from '../../studio/src/trace.js';
 
 const existing = process.argv.includes('--running');
 const native = process.argv.includes('--native-port');
@@ -90,6 +92,10 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--steps')) {
+    const { stepsSuite } = await import('./steps-live.mjs');
+    return stepsSuite(ctx, { run, seek, starts, trust });
+  }
   if (process.argv.includes('--study')) {
     const { studySuite } = await import('./study-live.mjs');
     return studySuite(ctx, { run, starts, until });
@@ -198,15 +204,24 @@ async function suite(ctx) {
     await click('交换机 S1');
     await label('绑定版本').selectOption('bridge-v1');
     await trust();
-    assert.deepEqual(await run(), good);
+    const restored = await run();
+    const project = messages.findLast(m => m.type === 'run.start').payload.project;
+    // The three unused edits remain in the saved project and its source inventory.
+    checkCapture(project, restored);
+    await verifySources(project, restored);
+    assert.notEqual(restored.inputDigest, good.inputDigest);
+    assert.equal(restored.sourceDigests['bridge-v1'], good.sourceDigests['bridge-v1']);
+    assert.equal(Object.keys(restored.sourceDigests).length, Object.keys(good.sourceDigests).length + 3);
+    const results = ({ inputDigest, sourceDigests, ...payload }) => payload;
+    assert.deepEqual(results(restored), results(good));
     console.log('P0-11 实际语法及回调错误定位、取消、断线与重连、超时和重跑恢复通过');
     return;
   }
 
   if (mode === 'synthetic') {
-    await click('场景');
-    await page.locator('.scenes button').first().click();
-    await trust();
+    // This fixture server only accepts the original, unmodified D1 documents.
+    await upload(await example('lan3.project'));
+    await click('信任并导入');
     await run('run.cancelled', true);
     await run();
     await seek(6);
@@ -250,7 +265,8 @@ async function suite(ctx) {
       e.data.frameHex.slice(46, 48) === '11');
     const frames = new Set(tx.map(e => e.data.frameId));
     const rx = trace.filter(e => e.kind === 'RX' && frames.has(e.data.frameId));
-    const decision = trace.find(e => e.kind === 'SWITCH' && rx.some(item => item.seq === e.parentSeq));
+    const decision = trace.find(e => e.kind === 'SWITCH' && tx.includes(switchInput(r.events, e)));
+    assert.ok(decision, '沿解码事件反查实际到达交换机的 UDP 帧');
     assert.deepEqual(decision.data.outputs, flood ? ['p2', 'p3'] : ['p2']);
     assert.equal(rx.filter(e => e.nodeId === 'C').length, flood ? 1 : 0);
     assert.deepEqual(trace.filter(e => e.kind === 'DELIVER').map(e => e.nodeId), ['B']);
@@ -342,6 +358,10 @@ async function suite(ctx) {
   assert.match(await page.locator('.receipts').innerText(), /已完成/);
   await click('上一步 (←)');
   assert.doesNotMatch(await page.locator('.receipts').innerText(), /已完成/);
+  assert.equal(await page.locator('.ranges div').count(), 3);
+  // Line and link decoding may separate the final receipt from reassembly.
+  const lastReceipt = chain.findLast(e => e.kind === 'RX' && e.nodeId === merged.nodeId && e.seq < merged.seq);
+  await seek(lastReceipt.seq);
   assert.equal(await page.locator('.ranges div').count(), 3);
   await click('上一步 (←)');
   assert.equal(await page.locator('.ranges div').count(), 2);
