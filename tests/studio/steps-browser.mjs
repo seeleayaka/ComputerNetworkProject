@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { root, withBrowser } from './helpers.mjs';
+
+await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize}) => {
+  await page.locator('.try-lesson').click();
+  const time = label('回放时间');
+  await time.evaluate(el => {
+    el.value = 6524;
+    el.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  const original = await time.inputValue();
+  assert.equal(original, '6524');
+  await click('分步动画');
+  const topics = page.locator('.school .topic');
+  assert.equal(await topics.count(), 10);
+  for (let i = 0; i < 10; i++) {
+    await topics.nth(i).click();
+    const content = page.locator('.lesson-content');
+    const seek = label('动画进度');
+    const rows = page.locator('.lesson-item');
+    assert.ok(await rows.count() > 1);
+    for (const detail of [false, true]) {
+      await page.locator('.lesson-check input').setChecked(detail);
+      assert.equal(await rows.locator('input:checked').count(), detail ? await rows.count() : 0);
+      await seek.evaluate(el => {
+        for (let j = 0; j <= Number(el.max); j += 500) {
+          el.value = j;
+          el.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+      });
+      assert.ok((await content.innerText()).trim().length);
+    }
+  }
+  await label('RIP 选路').uncheck();
+  assert.equal(await page.locator('.lesson-item input:not(:checked)').count(), 2);
+  await topics.nth(7).click();
+  await page.locator('.lesson-title label select').selectOption('1');
+  await page.locator('.lesson-item button').last().click();
+  assert.match(await page.innerText('.lesson-note'), /600 至 1199/);
+  await page.locator('.start-steps').click();
+  await page.waitForFunction(() => Number(document.querySelector('.lesson-seek').value) > 0);
+  await click('返回工作台');
+  assert.equal(await time.inputValue(), original);
+  await resize(1280, 720);
+  await click('分步动画');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.school').count(), 0);
+  assert.equal(await time.inputValue(), original);
+});

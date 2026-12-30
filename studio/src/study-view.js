@@ -1,8 +1,8 @@
 import { html, svg, nothing, icon, button, select, table, showDialog, download, live } from './ui.js';
 import { Issue, parseJSON, limits } from './contract.js';
 import { studyRequest, studyExamples, challengeRequest } from './transport.js';
-import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows, challengeVerdict } from './study.js';
-import { unit, metricTitle, observed, target, series, curveData, durationNote, studyMarkdown, studySvg } from './study-report.js';
+import { StudyBatch, operators, outcomes, makeStudy, editStudy, checkRows, packetOptions, challengeVerdict } from './study.js';
+import { unit, metricTitle, observed, target, series, curveData, durationNote, challengeSummary, studyMarkdown, studySvg } from './study-report.js';
 
 const describe = error => [error.message, error.path].filter(Boolean).join(' · ');
 const initialRule = catalog => ({
@@ -36,7 +36,7 @@ function ruleEditor(ctx, rule, i) {
         ...flows.map(f => [f.id, f.id + ' · ' + f.source + ' → ' + f.target])],
         flowId => change({ flowId, ordinal: '' })) : nothing}
       ${metric.packet && flow ? select(label + ' 包序号', rule.ordinal || '',
-        [['', '全部包'], ...Array.from({ length: Math.min(flow.count, limits.maxPackets) }, (_, i) => [i + 1, '第 ' + (i + 1) + ' 包'])],
+        packetOptions(form, flow, rule.ordinal),
         ordinal => change({ ordinal })) : nothing}
     </div>` : nothing}
     <small>${metric.description}</small>
@@ -235,6 +235,7 @@ class StudyDialog {
       if (this.challenge && this.challenge === ui.challenge && this.documentId === ui.documentId && this.key === ui.draft.key) {
         report.verdict = challengeVerdict(this.checked, report.rows);
         report.challenge = this.challenge.name;
+        report.repaired = this.checked.repaired === true;
         this.challenge.report = report;
       }
       this.refresh();
@@ -329,7 +330,10 @@ function edit(ctx) {
         variables.map(v => [v.id, v.label + unit(v.unit)]), setVariable)}
         <small>${variable.id} · 当前 ${variable.current}${unit(variable.unit)}</small></label>
       <label class="field">变量取值 · 2 至 ${maxRows} 个不同整数
-        ${input('变量取值', form.values, v => { form.values = v; }, '用逗号或空格分隔')}
+        ${input('变量取值', form.values, v => {
+          form.values = v;
+          if (variable.id.endsWith('.count')) refresh();
+        }, '用逗号或空格分隔')}
         <small>范围 ${variable.min}–${variable.max}${unit(variable.unit)} · 用逗号或空格分隔</small></label>
     </div>` : nothing}
     <div class="row wrap">
@@ -407,7 +411,11 @@ function chart(ctx) {
 
 function results(ctx) {
   const { study, rows, variable } = ctx.report;
-  if (!rows.length) return html`<p class="muted">还没有完成判定的组。</p>`;
+  const verdict = ctx.report.verdict ? html`<div class="study-verdict">
+    <h3>${ctx.report.verdict} · ${ctx.report.challenge}</h3>
+    <p>${challengeSummary(ctx.report)}</p>
+  </div>` : nothing;
+  if (!rows.length) return html`${verdict}<p class="muted">还没有完成判定的组。</p>`;
   const jump = (row, seq) => { ctx.done(); ctx.ui.viewEvidence(row.replay, seq); };
   const item = (row, r) => html`<div class="study-reading">
     <div><b>${observed(r)}</b>${r.actual === null ? '' : ' · ' + outcomes[r.status]}</div>
@@ -418,7 +426,7 @@ function results(ctx) {
     ${r.note ? html`<small>${r.note}</small>` : nothing}
   </div>`;
   return html`<div class="study-results">
-    ${ctx.report.verdict ? html`<h3 class="study-verdict">${ctx.report.verdict} · ${ctx.report.challenge}</h3>` : nothing}
+    ${verdict}
     <div class="row wrap"><h3>${study.name}</h3><span>${rows.length} / ${study.sweep?.values.length ?? 1} 组</span>
       <small>整轮实测 · 点击事件编号定位，返回草稿后可继续编辑</small>
     </div>

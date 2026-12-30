@@ -1,0 +1,69 @@
+.school{position:fixed;inset:0;z-index:1000;display:grid;background:white;grid-template-columns:clamp(190px,16vw,245px) minmax(0,1fr) clamp(245px,21vw,326px);grid-template-rows:61px minmax(0,1fr) 72px;grid-template-areas:"nav title title" "nav scene steps" "nav player player";outline:0}
+.school .lesson-nav{grid-area:nav;display:flex;flex-direction:column;overflow:auto;background:var(--sidebar);border-right:1px solid var(--line);padding:0 12px}
+.school .lesson-nav button{flex:none;justify-content:start;gap:12px;height:39px}
+.school .leave{margin:11px 0 22px}.school h3,.school p,.school output,.school .topic span,.school .lesson-item span{font-size:13px;font-weight:400;color:var(--muted)}
+.school h3{margin:0 10px 9px}.school .lesson-nav p{margin:auto 10px 23px;padding-top:25px;line-height:1.8}
+.school .picked,.school .picked:hover{background:var(--selected);font-weight:600}
+.school .lesson-title,.school .lesson-check,.school .lesson-caption,.school .lesson-player,.school label,.school .cl-form,.school .cl-words,.school .cl-pieces,.school .du-flow,.school .du-parts{display:flex;align-items:center;gap:12px}
+.school .lesson-title{grid-area:title;border-bottom:1px solid var(--line);padding:0 24px}
+.school h2{margin-right:auto;font-size:17px;font-weight:600}
+.school .lesson-mobile{display:none}
+.school label{gap:7px;cursor:pointer}.school .lesson-title select{min-width:70px}
+.school .lesson-stage{grid-area:scene;display:grid;min-width:0;grid-template-rows:58px minmax(0,1fr) auto;padding:0 24px}
+.school .lesson-caption,.school .lesson-check{justify-content:space-between;font-size:14px}
+.school .lesson-time{font-family:var(--mono)}
+.school .lesson-content{overflow:auto;display:flex;flex-direction:column;gap:16px;padding:6px 0 14px}
+.school .lesson-content>*{flex-shrink:0}
+.school .lesson-note{font-size:14px;color:var(--ink);line-height:1.75;min-height:84px;border-top:1px solid var(--line);padding:15px 0}
+.school .lesson-steps{grid-area:steps;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--line);padding:0 12px}
+.school .lesson-steps p{margin:0 8px 12px;font-size:12px}
+.school .lesson-check{padding:16px 8px 11px}.school .lesson-check label{font-size:13px}
+.school .lesson-list{overflow:auto;padding-bottom:12px}
+.school .lesson-item{display:flex;border-radius:6px;align-items:stretch}
+.school .lesson-item label{padding:0 6px 0 10px}
+.school .lesson-item button{flex:1;min-height:38px;justify-content:start;text-align:left;white-space:normal;gap:10px;padding:7px 5px;overflow-wrap:anywhere}
+.school .lesson-item.picked button{font-weight:600}
+.school .categories{display:grid;grid-template-columns:1fr 1fr;gap:10px 4px;margin:5px 8px 15px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.school .lesson-player{grid-area:player;border-top:1px solid var(--line);padding:0 23px;gap:6px;background:var(--soft)}
+.school .lesson-player output{min-width:54px;text-align:center}.school .lesson-seek{margin:0 16px}
+.school .cl-diagram{width:100%;min-width:560px;display:block;margin:10px auto;max-height:38vh}
+.school .cl-diagram.wide{min-width:690px;max-height:43vh}
+.school .cl-form{justify-content:space-between;flex-wrap:wrap;background:var(--soft);padding:13px 15px;gap:6px}
+.school .cl-form b{font-size:15px}.school .cl-form span{color:var(--muted)}
+.school table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.school th,.school td{padding:8px;text-align:left;border-bottom:1px solid var(--rule);white-space:nowrap}
+.school th{font-weight:500;color:var(--muted);font-size:12px}
+.school .hi{background:var(--tint);font-weight:600}
+.school .cl-scroll{overflow:auto}
+.school .cl-bits{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;min-width:600px;text-align:center}
+.school .cl-bits>div{background:var(--soft);display:grid;align-content:center;min-height:clamp(55px,8vh,86px)}
+.school .cl-bits b,.school .cl-words,.school .cl-raw,.school .cl-binary i{font:14px var(--mono)}
+.school .cl-raw{line-height:1.75;overflow-wrap:anywhere}.school .cl-words{flex-wrap:wrap;gap:6px}
+.school .cl-words span,.school .du-flow span{background:var(--soft);padding:7px 10px;border-radius:4px}
+.school .cl-binary{display:grid;align-items:center;grid-template-columns:83px repeat(4,1fr) 123px;gap:6px;min-width:605px;padding:12px 0}
+.school .cl-binary div{display:flex}.school .cl-binary i{flex:1;line-height:2.5;background:var(--soft);text-align:center}
+.school .cl-binary .network,.school .du-flow .done{background:var(--selected)}
+.school .cl-binary code{text-align:right}
+.school .cl-hot,.school .du-flow .now{background:var(--ink)!important;color:white}
+.school .cl-loss,.school .bad{color:var(--red)}
+.school .cl-pieces>div,.school .du-parts>div{padding:13px 0;text-align:center;white-space:nowrap;min-width:84px;border-radius:4px}
+.school .du-parts>div{border:1px solid}.school .walk{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:18px;border-top:1px solid var(--line);padding-top:12px}
+.school .walk td,.school .walk th{padding:3px 6px}
+.school .du-title{font-size:14px;font-weight:600}.school .du-note{margin:12px 0;line-height:1.7}
+.school .du-flow,.school .du-parts{margin-top:14px;flex-wrap:wrap;gap:6px}.school .du-flow i{font-style:normal;color:var(--subtle)}
+@media(max-width:1080px){.school{grid-template-columns:minmax(0,1fr) 245px;grid-template-areas:"title title" "scene steps" "player player"}.school .lesson-nav,.school h2{display:none}.school .lesson-mobile{display:flex}.school .lesson-title button{margin-left:auto}.school .lesson-title{padding:0 10px;gap:8px}.school .walk{grid-template-columns:1fr}}
+@media(max-width:780px){.school{display:flex;flex-direction:column;overflow:auto}.school .lesson-title{padding:10px;flex-wrap:wrap}.school .lesson-stage{padding:0 12px;grid-template-rows:46px auto auto}.school .lesson-content{max-height:55vh}.school .lesson-player{position:sticky;bottom:0;min-height:58px;padding:0 6px;gap:1px}.school .lesson-seek{margin:0 3px}.school .lesson-steps{min-height:270px}.school .lesson-note{min-height:0}.school .cl-diagram{min-width:485px}.school .lesson-player output{display:none}}
+@media(max-width:780px){
+.school .lesson-content .cl-diagram{min-width:0;margin:0 auto}
+.school .lesson-title{gap:6px}.school .lesson-title label{gap:4px}
+.school .lesson-nav{display:none}.school .lesson-title .lesson-mobile{max-width:47%}
+.school .lesson-title button.lesson-mobile{order:-1;margin-left:0}
+.school .lesson-title select.lesson-mobile{order:-1;margin-right:auto}
+.school .lesson-content table{font-size:12px}
+.school .lesson-steps{padding-bottom:6px}
+.school .lesson-item{min-height:42px}
+.school .lesson-player{z-index:2}
+}
+@media(max-width:360px){
+  .topbar:has(.workspace-heading .step-entry){padding-inline:3px;gap:0}
+}

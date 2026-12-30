@@ -11,6 +11,14 @@ export const durationNote = rows => new Set(rows.map(row => row.replay.result.en
 export const observed = r => r.actual === null ? '无样本' : String(r.actual);
 export const target = r => r.op === 'observe' ? '仅观察' : operators[r.op] + ' ' + r.expected;
 
+export function challengeSummary(report) {
+  const total = report.study.sweep?.values.length ?? 1;
+  const passed = report.rows.filter(row => row.status === 'pass').length;
+  const config = report.repaired ? '目标配置已恢复' : '目标配置尚未恢复';
+  return config + '，固定判据通过 ' + passed + ' / ' + total + ' 组。' +
+    (!report.repaired && passed === total ? '请对照题面核实指定参数。' : '');
+}
+
 const variableTitle = v => v.label + unit(v.unit);
 const xml = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const md = text => xml(text).replace(/[\\|`*_[\]~!]/g, '\\$&').replace(/[\r\n]+/g, ' ');
@@ -78,7 +86,8 @@ export function studyMarkdown(report) {
   const values = study.sweep?.values ?? [null];
   const lines = [
     '# ' + md(study.name), '',
-    ...(report.challenge ? ['故障排查 · ' + md(report.challenge) + ' · **' + report.verdict + '**', ''] : []),
+    ...(report.challenge ? ['故障排查 · ' + md(report.challenge) + ' · **' + report.verdict + '**', '',
+      challengeSummary(report), ''] : []),
     'NetLab · ' + source + ' · ' + topology + ' · 完成 ' + rows.length + ' / ' + values.length + ' 组', '',
     variable ? '单变量为 ' + md(variableTitle(variable)) + '（' + md(variable.id) + '），草稿原值为 ' +
       variable.current + '。各组使用同一份工程，仅改变该变量。' : '在当前工程的完整回放上判定。', '',

@@ -1,5 +1,6 @@
-import { bytes, Issue } from './contract.js';
+import { bytes, Issue, limits } from './contract.js';
 import { byId, keyOf } from './project.js';
+import { equalJSON } from './report.js';
 import { studyRequest } from './transport.js';
 
 export const operators = { '>=': '≥', '==': '=', '<=': '≤', '>': '>', '<': '<', '!=': '≠', observe: '仅观察' };
@@ -18,6 +19,23 @@ function values(text, label) {
     throw new Issue(label + '需填写数值，多个值用逗号或空格分隔');
   }
   return items.map(Number);
+}
+
+// An ordinal must exist in every group, even when the draft sends fewer packets.
+export function packetOptions(form, flow, ordinal) {
+  let count = flow.count;
+  if (form.variable === 'flow.' + flow.id + '.count') {
+    try {
+      const list = values(form.values, '变量取值');
+      count = list.every(n => Number.isInteger(n) && n > 0) ? list.reduce((a, b) => Math.min(a, b)) : 0;
+    } catch {
+      count = 0;
+    }
+  }
+  const options = [['', '全部包']];
+  for (let n = 1; n <= Math.min(count, limits.maxPackets); n++) options.push([n, '第 ' + n + ' 包']);
+  if (ordinal > count) options.push([ordinal, '第 ' + ordinal + ' 包（' + (count ? '超出原报数' : '请检查取值') + '）']);
+  return options;
 }
 
 export function editStudy(study) {
@@ -85,28 +103,46 @@ export function checkRows(project, study, rows) {
   return rows.map((row, index) => {
     const value = targets[index];
     if (owner) owner[key] = typeof owner[key] === 'boolean' ? Boolean(value) : value;
-    if (row.index !== index || row.value !== value || JSON.stringify(row.project) !== JSON.stringify(expected)) {
+    if (row.index !== index || row.value !== value || !equalJSON(row.project, expected)) {
       throw new Issue('第 ' + (index + 1) + ' 组与预期工程不符，请检查本机服务版本');
     }
     return row;
   });
 }
 
+// Check the consistency of the returned readings without simulating any protocol.
+const matches = {
+  '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b,
+  '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b,
+};
+
 function checkResult(result, row, rules, replay) {
   const error = new Issue('评估结果与本组运行不一致，已停止');
-  if (result.runId !== replay.runId || result.build !== replay.result.build ||
-      result.index !== row.index || result.value !== row.value || !Object.hasOwn(outcomes, result.status) ||
-      result.results?.length !== rules.length) throw error;
+  if (result?.runId !== replay.runId || result.build !== replay.result.build ||
+      result.index !== row.index || result.value !== row.value ||
+      !Array.isArray(result.results) || result.results.length !== rules.length) throw error;
+  const required = new Set();
   result.results.forEach((item, i) => {
-    const { metric, op, expected } = rules[i];
+    const { metric, op, expected, nodeId, flowId, ordinal } = rules[i];
     const target = Array.isArray(expected) ? expected[row.index] : expected ?? null;
-    if (item.metric !== metric || item.op !== op || item.expected !== target || !Object.hasOwn(outcomes, item.status) ||
+    if (item?.metric !== metric || item.op !== op || item.expected !== target ||
         (item.actual !== null && !Number.isFinite(item.actual))) throw error;
-    if (item.seq !== null) {
-      const event = replay.events[item.seq - 1];
-      if (!event || item.seq !== event.seq || item.tMs !== event.tMs) throw error;
+    const status = item.actual === null ? 'missing' : op === 'observe' ? 'observed' :
+      matches[op](item.actual, target) ? 'pass' : 'fail';
+    if (item.status !== status) throw error;
+    if (op !== 'observe') required.add(status);
+    if (item.seq === null) {
+      if (item.tMs !== null) throw error;
+      return;
     }
+    const event = replay.events[item.seq - 1];
+    if (!event || item.seq !== event.seq || item.tMs !== event.tMs || (nodeId && event.nodeId !== nodeId)) throw error;
+    if (flowId && !replay.result.metrics.packets.some(p => p.traceId === event.traceId &&
+      p.flowId === flowId && (!ordinal || ordinal === p.ordinal))) throw error;
   });
+  const verdict = ['fail', 'missing', 'pass'].find(s => required.has(s)) ??
+    (result.results.every(item => item.actual === null) ? 'missing' : 'observed');
+  if (result.status !== verdict) throw error;
 }
 
 export class StudyBatch {
@@ -160,7 +196,7 @@ export class StudyBatch {
       check();
       const { message, runId } = replay;
       if (message.type !== 'run.completed' || runId !== message.runId || runIds.has(runId) ||
-          replay.key !== keyOf(row.project)) throw new Issue('回放与本组工程或运行编号不一致');
+          replay.key !== keyOf(existing ? project : row.project)) throw new Issue('回放与本组工程或运行编号不一致');
       runIds.add(runId);
       this.update(row, '判定中');
       const result = await this.post('evaluate', { project, study, index: row.index, message }, signal);
