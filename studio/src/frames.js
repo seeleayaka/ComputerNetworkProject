@@ -16,6 +16,11 @@ export function frameFields(d) {
       ['类型', tag + (tag === '0800' ? ' · IPv4' : tag === '0806' ? ' · ARP' : '')]];
     if (raw.length >= 128) fields.push(['FCS（线上顺序）', displayHex(raw.slice(-8))]);
     if (tag === '0800') payload = raw.slice(28);
+    if (tag === '8100' && raw.length >= 36) {
+      const type = raw.slice(32, 36);
+      fields.push(['VLAN ID', byte(raw, 14, 2) & 4095], ['内层类型', type]);
+      if (type === '0800') payload = raw.slice(36);
+    }
   }
   if (d.medium === 'ppp' && raw.startsWith('7e') && raw.endsWith('7e')) {
     const bytes = raw.slice(2, -2).match(/../g) ?? [];
@@ -55,19 +60,25 @@ export function receipts(run, traceId, side = 'request') {
   const send = history.find(e => e.kind === 'SEND')?.data;
   if (!send) return null;
   const dns = send.traffic?.kind === 'dns';
-  const echo = send.traffic?.kind === 'echo' || dns;
+  const extension = send.traffic?.kind === 'extension';
+  const echo = send.traffic?.kind === 'echo' || extension || dns;
   const dst = side === 'request' ? send.dst : send.src;
-  const split = history.find(e => e.kind === 'SPLIT' &&
-    (echo ? direction(e.data.headerIn, send) === side : side === 'request'));
+  const matches = e => e.kind === 'SPLIT' &&
+    (echo ? direction(e.data.headerIn, send, run.project) === side : side === 'request');
+  // Select the most recent datagram in this direction, then its first split.
+  const latest = extension ? history.findLast(matches) : null;
+  if (extension && !latest) return null;
+  const split = history.find(e => matches(e) && (!latest || e.data.headerIn.ident === latest.data.headerIn.ident));
   if (!split) return null;
-  const length = send.ipBytes - 20 + (dns && side === 'reply' && send.traffic.answerIp ? 16 : 0);
+  const length = (send.ipBytes ?? split.data.headerIn.len) - 20 + (dns && side === 'reply' && send.traffic.answerIp ? 16 : 0);
   const pieces = [];
   for (const e of history) {
     if (e.kind !== 'RX' || e.data.medium !== 'ethernet' ||
         run.state.nodes[e.nodeId].ports[e.portId].ip !== dst) continue;
     const tx = run.events[e.parentSeq - 1];
     const h = frameFields(tx.data).header;
-    if (direction(h, send) !== side || (!h.offset && !h.mf) ||
+    if (extension && (e.seq < split.seq || h?.ident !== split.data.headerIn.ident)) continue;
+    if (direction(h, send, run.project) !== side || (!h.offset && !h.mf) ||
         h.len <= 20 || h.len + 14 > tx.data.frameBytes) continue;
     const first = h.offset * 8, last = first + h.len - 20;
     if (last <= length) pieces.push({ seq: e.seq, txSeq: tx.seq, tMs: e.tMs, nodeId: e.nodeId,
@@ -81,7 +92,9 @@ export function receipts(run, traceId, side = 'request') {
   }
   if (cursor < length) gaps.push([cursor, length]);
   const local = e => !echo || Object.values(run.state.nodes[e.nodeId]?.ports ?? {}).some(p => p.ip === dst);
-  const joined = history.find(e => e.kind === 'REASSEMBLED' && local(e));
-  const timeout = history.find(e => e.kind === 'DROP' && e.data.reason === 'reassembly_timeout' && local(e));
+  const joined = history.find(e => e.kind === 'REASSEMBLED' && local(e) &&
+    (!extension || e.seq > split.seq && e.data.ident === split.data.headerIn.ident));
+  const timeout = history.find(e => e.kind === 'DROP' && e.data.reason === 'reassembly_timeout' && local(e) &&
+    (!extension || e.seq > split.seq && e.data.relatedSeq?.includes(split.seq)));
   return { pieces, gaps, length, joined, timeout, split, side, echo };
 }

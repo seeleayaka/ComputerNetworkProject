@@ -32,7 +32,8 @@ function startInfo(ui) {
   const { flows, actions } = ui.live.project;
   const changes = actions.filter(a => a.tMs >= 0).sort((a, b) => a.tMs - b.tMs);
   return html`<section><h3>发包计划</h3>
-    ${flows.length ? flows.map(f => kv(f.source + ' → ' + f.target, service(f.traffic) + ' · ' + f.count + ' 份 · ' + f.ipBytes + ' B')) : '本轮没有业务流'}
+    ${flows.length ? flows.map(f => kv(f.source + ' → ' + f.target, service(f.traffic) + ' · ' + f.count + ' 份' +
+      (f.ipBytes === null ? '' : ' · ' + f.ipBytes + ' B'))) : '本轮没有业务流'}
     <small>游标前尚未发出原报。</small></section>
     <section><h3>定时动作</h3>${changes.length ? changes.map(a =>
       kv(a.linkId + (a.up ? ' 接通' : ' 断开'), seconds(a.tMs))) : html`<small>本轮没有定时动作</small>`}</section>
@@ -49,7 +50,8 @@ export function packetReadout(ui) {
   const status = packet.status === 'pending' && split ? '分片传输' : statuses[packet.status];
   const echo = echoStatus(history, ui.live.atEnd), dns = dnsStatus(history, ui.live.atEnd);
   return html`<section>
-    <div class="readout-title"><strong>IPv4 数据报</strong>
+    <div class="readout-title"><strong>${d.ipBytes === null ?
+      ui.live.project.extensions.find(x => x.id === d.traffic.protocol)?.name : 'IPv4 数据报'}</strong>
       <button class="text" title="筛选本次通信" @click=${() => ui.focusTrace(packet.traceId)}>
         #${packet.ordinal} · ${status}</button></div>
     ${kv(d.flowId, service(d.traffic))}
@@ -57,13 +59,15 @@ export function packetReadout(ui) {
     ${echo ? html`<div data-echo=${echo.phase}>${kv('去程', status)}${kv('回显', echo.label)}
       ${kv('RTT', echo.rttMs === null ? '—' : echo.rttMs + ' ms')}</div>` : nothing}
     ${kv('源地址', d.src)}${kv('目的地址', d.dst)}
-    ${kv('总长度', d.ipBytes + ' B')}
+    ${d.ipBytes === null ? kv('最近动作', history.findLast(e => e.kind === 'EXTENSION')?.data.note ?? '等待调用') :
+      kv('总长度', d.ipBytes + ' B')}
     ${kv('TTL', lastHeader && lastHeader.ttl !== d.ttl ? d.ttl + ' → ' + lastHeader.ttl : d.ttl)}
     ${d.df ? kv('DF', '禁止分片') : nothing}
     ${packet.reason || drop ? kv(packet.reason ? '判失原因' : '局部丢弃', packet.reason || drop.data.reason, 'bad') : nothing}
   </section>
   <section>${split ? history.filter(e => e.kind === 'SPLIT').map(e => splitTable(ui, e,
-    echo || dns ? direction(e.data.headerIn, d) === 'reply' ? '应答 · ' : '请求 · ' : '')) : html`<h3>链路传输</h3>
+    echo || dns || d.traffic?.kind === 'extension' ?
+      direction(e.data.headerIn, d, ui.live.project) === 'reply' ? '应答 · ' : '请求 · ' : '')) : html`<h3>链路传输</h3>
     ${view.legs.size ? table(['发送端', '接收端', '帧长'], [...view.legs.values()].map(tx =>
       [tx.from.nodeId, tx.to.nodeId, tx.frameBytes + ' B'])) :
       html`<small>尚未发送业务数据帧</small>`}
@@ -80,7 +84,7 @@ function stateTable(ui, state, node) {
         ${r.prefix}</button>`, r.direct ? '直连' : r.via, r.metric])) : html`<small>当前无记录</small>`}`;
   if (node.type === 'switch') return html`<h3>MAC 地址表</h3>
     ${state.fdb.length ? table(['MAC 地址', '端口', '学习时间'], state.fdb.map(r =>
-      [r.mac, r.portId, seconds(r.learnedMs)])) : html`<small>当前无记录</small>`}`;
+      [r.mac, r.vlan ? r.portId + ' · VLAN ' + r.vlan : r.portId, seconds(r.learnedMs)])) : html`<small>当前无记录</small>`}`;
   return html`<h3>ARP 缓存</h3>
     ${state.arp.length ? table(['IPv4', 'MAC', '端口'], state.arp.map(r =>
       [r.ip, r.mac, r.portId])) : html`<small>当前无记录</small>`}`;

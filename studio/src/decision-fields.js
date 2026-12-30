@@ -48,7 +48,7 @@ const fieldNames = {
   type: '类型', code: '代码', prefix: '前缀', port: '端口', direct: '直连', via: '下一跳',
   len: '总长', ident: '标识', protocol: '协议号', offset: '偏移', checksum: '校验和', ttl: 'TTL', mf: 'MF', df: 'DF',
 };
-function inputLabel(name, parent) {
+export function inputLabel(name, parent) {
   // The same keys describe Ethernet addresses on a frame and IPs in a
   // datagram header (also inside a reassembly snapshot).
   if (parent === 'header' && name === 'src') return '源 IP';

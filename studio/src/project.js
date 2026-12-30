@@ -6,6 +6,7 @@ import flood from '../examples/flood.json' with { type: 'json' };
 import { Issue, checkDraft, limits } from './contract.js';
 import { globalId, program, effectiveId } from './library.js';
 import { overrides } from './roles.js';
+import { extPrograms } from './extension-model.js';
 
 export const presets = { lan3, direct, campus };
 export const types = { host: '主机', switch: '交换机', router: '路由器' };
@@ -23,10 +24,11 @@ export function bound(p, node) {
   const id = effectiveId(p, node, slots[node.type]);
   return program(p.protocols, id) || byId(p.programs, id);
 }
-export const keyOf = p => JSON.stringify({ ...p, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
+export const keyOf = p => JSON.stringify({ ...p, instruments: undefined, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
 export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols, overrides(p),
+  p.extensions, p.nodes.filter(n => n.extensionRoles || n.vlan).map(n => [n.id, n.extensionRoles, n.vlan]),
   p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
-const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || [])];
+const allVersions = p => [...(p.programs || []), ...(p.protocols?.programs || []), ...extPrograms(p)];
 
 // Apply defaults to new work only. Imports and replay evidence keep the
 // original settings, including the absence of fields in older files.
@@ -100,6 +102,8 @@ export function setFlow(p, index, key, value) {
   if (key === 'traffic' && value === undefined) delete flow.traffic;
   else flow[key] = value;
   if (key === 'traffic' && value?.kind === 'dns') flow.ipBytes = 46 + value.name.length;
+  if (key === 'traffic' && value?.kind === 'extension') flow.ipBytes = null;
+  else if (key === 'traffic' && flow.ipBytes === null) flow.ipBytes = 128;
 }
 
 function install(p, template) {
@@ -144,6 +148,7 @@ export function addPort(node, medium = 'ethernet', drop = null) {
   if (node.type === 'host' && node.ports.length) throw new Issue('主机仅支持单网卡');
   if (medium === 'ppp' && node.type !== 'router') throw new Issue('PPP 仅用于路由器');
   node.ports.push({ id, medium, mtu: 1500, mac: null, ip: null, bits: null, gateway: null });
+  if (node.vlan) node.vlan.ports[id] = { mode: 'access', vlans: [1] };
   return id;
 }
 
@@ -270,6 +275,7 @@ export function remove(p, target) {
     const { nodeId, portId } = target.port;
     const node = byId(p.nodes, nodeId);
     node.ports = node.ports.filter(item => item.id !== portId);
+    if (node.vlan) delete node.vlan.ports[portId];
   }
   // Preserve dangling plans for explicit repair or one-step undo.
 }

@@ -17,6 +17,7 @@ const fixed = {
   ROUTE: ['network'], DNS: ['app'], SEND: ['app'], DELIVER: ['app'], LOST: ['app'],
 };
 function scopes(e, events) {
+  if (e.kind === 'EXTENSION') return [({ physical: 'line', application: 'app' })[e.data.layer] || e.data.layer];
   if (e.kind === 'PROTOCOL' || e.kind === 'PROTOCOL_OFF') return [mapping[e.data.protocol]];
   if (e.kind === 'DROP') {
     const prev = events[e.parentSeq - 1];
@@ -66,7 +67,8 @@ export function meterSlice(run, { layer, nodeId, trace, selected, kind }) {
     const visible = event.seq <= seq;
     if (visible && event.traceId) traces.add(event.traceId);
     if (nodeId && !nodes.includes(nodeId) || trace && trace !== event.traceId) continue;
-    const type = event.kind === 'PROTOCOL' ? event.data.protocol : event.kind;
+    const type = event.kind === 'EXTENSION' ? 'ext:' + event.data.protocol :
+      event.kind === 'PROTOCOL' ? event.data.protocol : event.kind;
     if (visible) types.add(type);
     if (kind && type !== kind) continue;
     if (!visible) { next = event.seq; break; }

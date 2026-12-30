@@ -1,0 +1,63 @@
+.left .ext-list { padding-bottom: 0; }
+.ext-work, .ext-code { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.ext-work { overflow: auto; }
+.ext-work .lab-heading { flex-shrink: 0; height: auto; }
+.ext-work h2, .ext-work small, .ext-roles label { overflow-wrap: anywhere; }
+.ext-work h2 { max-width: 100%; }
+.ext-new { padding-block: 4px 10px; }
+.ext-test {
+  display: grid; grid-template-columns: minmax(240px, 35%) minmax(0, 1fr);
+  align-items: start; min-height: 0; flex: 1;
+}
+.ext-test .trial-form, .ext-preview {
+  padding: 24px var(--gutter); min-width: 0; max-height: 100%; overflow: auto;
+}
+.ext-test .trial-form { border-right: 1px solid var(--line); min-height: 100%; align-content: start; }
+.ext-inputs { display: grid; gap: 11px; padding: 0; margin: 0; border: 0; min-width: 0; }
+.ext-inputs:empty { display: none; }
+.ext-test .field { min-width: 0; }
+.ext-test .fields, .ext-bind .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr)); gap: 12px; }
+.ext-to-net { display: grid; justify-items: start; gap: 8px; margin-top: 9px; border-top: 1px solid var(--rule); padding-top: 20px; }
+.ext-work details > summary { padding-block: 8px; font-size: .8125rem; cursor: pointer; }
+.ext-test details > .field { margin-bottom: 10px; }
+.ext-preview p { margin-block: 12px; }
+.ext-preview pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+.ext-preview .section-title { margin-top: 0; }
+.ext-result-head { display: grid; gap: 6px; margin: 22px 0 12px; }
+.ext-result-head strong { font-size: 1.0625rem; }
+.ext-pipe {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 14px;
+  border-block: 1px solid var(--line); padding-block: 20px;
+}
+.ext-pipe span, .ext-pipe svg { flex: none; }
+.ext-pipe code { font: .875rem/1.6 var(--mono); overflow-wrap: anywhere; }
+.ext-output { display: grid; gap: 5px; min-width: 0; }
+.ext-output .kv { min-width: 0; gap: 10px; }
+.ext-output .kv strong { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ext-output .kv:first-child strong { font-size: 1.125rem; }
+.ext-log { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ext-log code { min-width: 74px; text-align: left; font-size: .75rem; }
+.ext-test .row-link { width: 100%; text-align: left; justify-content: flex-start; }
+.ext-log button[aria-pressed=true] { background: var(--tint); }
+.ext-bind { max-width: 760px; padding: 24px var(--gutter); }
+.ext-bind .fields { grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); margin-bottom: 18px; }
+.ext-bind p { margin-bottom: 20px; }
+.ext-help { padding-inline: var(--gutter); border-block: 1px solid var(--line); }
+.ext-help p { margin: 0 0 10px; max-width: 76ch; }
+.ext-code .lab-source { min-height: 200px; }
+.ext-vlan-port { display: grid; grid-template-columns: 64px minmax(95px, 30%) minmax(0, 1fr); gap: 10px; align-items: center; margin: 9px 0; }
+.ext-vlan-port input { width: 100%; min-width: 0; }
+@container main (max-width: 665px) {
+  .ext-test { display: block; }
+  .ext-test .trial-form, .ext-preview { min-height: 0; max-height: none; overflow: visible; border-right: 0; padding-block: 16px; }
+  .ext-preview { border-top: 1px solid var(--line); }
+  .ext-code .lab-source { flex: 1; }
+  .ext-pipe { gap: 7px; }
+}
+
+.trial-meter { min-width: 0; margin-block: 8px; }
+.trial-meter .measured { margin: 2px 0 10px; padding: 9px 0; border: 0; }
+.trial-meter .measured figcaption { display: flex; align-items: baseline; gap: 5px 12px; flex-wrap: wrap; }
+.trial-meter .measured svg { display: block; width: 100%; max-height: min(165px, 21vh); }
+.trial-meter .measured-value strong { font-size: 1rem; }
+.trial-meter .measured-value { overflow-wrap: anywhere; }

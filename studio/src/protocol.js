@@ -1,4 +1,6 @@
 import { html, icon, nothing, kv, table } from './ui.js';
+import { outputDetail } from './extension-view.js';
+import { byKey } from './extension-model.js';
 import { labels, summary, displayHex, checksum, statuses, dropCondition } from './report.js';
 import { endpoint } from './project.js';
 import { byte, frameFields, receipts } from './frames.js';
@@ -75,6 +77,7 @@ function forward(ui, event) {
 export function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
+    case 'EXTENSION': return outputDetail(byKey(ui.live.project, e.data.protocol), e.data);
     case 'PROTOCOL_OFF': case 'PROTOCOL': return decisionDetail(ui, e);
     case 'TX': case 'RX': case 'WIRE_DROP': return frame(ui, e);
     case 'FORWARD': case 'SPLIT': return forward(ui, e);
@@ -105,7 +108,7 @@ export function details(ui, e) {
       ${kv('业务', service(d.traffic))}
       ${d.traffic?.kind === 'udp' ? kv('UDP 载荷', d.traffic.payload ?
         html`<pre class="hex">${displayHex(d.traffic.payload)}</pre>` : '自动填充') : nothing}
-      ${kv('IP 总长', d.ipBytes + ' B')}
+      ${d.ipBytes === null ? nothing : kv('IP 总长', d.ipBytes + ' B')}
       ${kv('TTL / DF', d.ttl + ' / ' + Number(d.df))}`;
     case 'REASSEMBLED': return html`<h3>目的端重组 · ID ${d.ident}</h3>
       ${kv('有效载荷', d.payloadBytes + ' B')}
@@ -154,7 +157,7 @@ function fragmentReport(ui, e, side) {
   return html`<section class="receipts" data-direction=${side}>
     <div class="section-title"><h3>${data.echo ? side === 'reply' ? '应答 · 回程收片' : '请求 · 去程收片' : '目的网卡收片'}</h3>
       <span class="tag">${pieces.length} 帧 · 载荷 ${length} B</span></div>
-    ${seqButton(ui, split.seq, split.nodeId + ' · ' + split.data.egress + ' 分片')}
+    ${seqButton(ui, split.seq, split.nodeId + ' · ' + split.data.egress + ' 分片 · 标识 ' + split.data.headerIn.ident)}
     <div class="ranges" aria-label="接收载荷区间">
       ${pieces.map(({ range: [left, right] }) => html`<div title=${interval([left, right])}
         style="left:${100 * left / length}%;width:${100 * (right - left) / length}%"></div>`)}

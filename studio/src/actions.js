@@ -39,7 +39,7 @@ export async function switchTopology(ui) {
     </div>`, (done, back) => html`<button @click=${back}>取消</button>`, 'wide');
   if (!key || ui.session.active) return;
   ui.edit(p => {
-    const { protocols, settings } = p;
+    const { protocols, settings, extensions } = p;
     for (const name of Object.keys(p)) delete p[name];
     Object.assign(p, structuredClone(workspaceProject(topologies[key])));
     if (settings.captureInputs === false || settings.captureBuiltins === false) {
@@ -47,6 +47,7 @@ export async function switchTopology(ui) {
       p.settings.captureBuiltins = false;
     }
     if (protocols) p.protocols = protocols;
+    if (extensions) p.extensions = extensions;
   }, () => {
     ui.view = 'topology';
     ui.name = names[key];
@@ -178,6 +179,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.palette = !p.nodes.length || !message;
   ui.dock = replay && p.protocols ? 'decision' : 'packet';
   ui.lab = labState();
+  ui.extension = null;
   ui.picked = false;
   ui.run = replay;
   ui.beforePreview = null;
@@ -224,6 +226,8 @@ export async function importFile(ui, file) {
     const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
     if (input?.format === 'python-lab-experiment') {
       await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
+    } else if (input?.format === 'python-lab-library' && input.version === 1 && Array.isArray(input.extensions)) {
+      await replaceLibrary(ui, input.protocols, input.extensions);
     } else if (input?.format === 'python-lab-protocols') {
       await replaceLibrary(ui, input);
     } else if (input?.format === 'python-lab-replay') {
@@ -339,21 +343,22 @@ export function help(ui) {
   ui.pause();
   return detail('操作指南', html`<div class="tips">
     <h3>查看示例回放</h3>
-    <p>左侧“打开示例回放”列出五份校园网记录，选择后会打开整份示例。要保留自己搭的网络，请使用“对照实验”。</p>
-    <h3>在当前工程做对照</h3>
+    <p>左侧“打开示例回放”列出五份校园网记录，选择后会打开整份示例。要保留自己搭的网络，请选择左栏的“改一个参数”。</p>
+    <h3>在当前工程对比参数</h3>
+    <p>点“实验”里的“对比参数”，选择变量、取值和预期，按组运行。只想试一次改动时，直接从左栏选“改一个参数”。</p>
     <p>先运行并固定基线，也可导入核验过的回放。选择左侧对照项，核对目标与改前、改后值后点“应用对照”。只改一项，不会自动运行。</p>
     <p>比较程序前，先在协议库或设备的“绑定版本”里准备两个版本，用同一组源码做两轮实验。离线时无法核验的自动地址只能回看，连接本机服务后请重新导入。</p>
-    <p>切换程序或角色后需重新审阅。运行成功后点“实验对比”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
+    <p>切换程序或角色后需重新审阅。运行成功后点“对比两次结果”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
     <h3>搭建网络</h3>
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
-    <p>在“发包”选择 UDP 或 ICMP Echo，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
+    <p>在“发包”选择业务类型和两端主机，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
     <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
     <h3>试验协议</h3>
     <p>在“协议库”载入 ARP 示例库。选发起端，修改 target_ip，审阅后点“试运行”。独立回调不发帧，也不会替换整网回放。</p>
     <p>点“换用拓扑”选择两主机直连。整网运行后，在“协议决策”按事件查看应答。选用 quiet-v1 再次运行，比较超时和最终判失时刻。</p>
-    <p>“导出协议库”只保存全局角色和程序。保存工程会同时保留拓扑、流量和协议库。</p>
+    <p>“导出协议库”保存角色、程序和自定义协议。保存工程会同时保留拓扑、流量和协议库。</p>
     <h3>逐层试验</h3>
-    <p>打开“分层仪表”，选择五层之一。上方实验直接把真实输出交给下一步，无需建网或发包。打开模板后先审阅源码，再运行组合。</p>
+    <p>点“实验”选择“测试单层协议”，选层次和协议。审阅源码后点“运行测试”，无需建网。需查看每次调用或修改预期时点“编辑步骤”。</p>
     <p>拓扑中选设备，点“本机协议”可单独指定角色版本、关闭或恢复继承。要看整网的内置处理，在“时序”中打开完整记录后运行，再按层、设备和业务查看实际调用。</p>
     <h3>追踪原报</h3>
     <p>计算完成后用左右键逐条移动，或拖动到某毫秒的最后一条事件。事件序号栏可直接跳转。下方筛选只改变列表。</p>

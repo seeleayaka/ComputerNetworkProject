@@ -7,6 +7,8 @@ import { checkExperiment, views, listOutput, byteOutput, isReference } from './e
 import { chainDraft, freezeChain, inputDraft, newStep, renameStep } from './chain-draft.js';
 import { fieldComparison, namedField, inputRows, outputRows } from './decision-fields.js';
 import { layerTitle } from './layers.js';
+import { peerView } from './peer-view.js';
+import { trialMeter } from './signal-view.js';
 import { waveform } from './waveform.js';
 import { review, versionName } from './editor.js';
 import materials from '../build/materials.json' with { type: 'json' };
@@ -28,6 +30,7 @@ const pretty = value => JSON.stringify(value, null, 2);
 function update(ui, code = false) {
   const draft = ui.chain;
   draft.dirty = true;
+  if (!draft.simple) draft.summaryAvailable = false;
   draft.revision++;
   draft.result = null;
   draft.error = ui.failure = null;
@@ -44,16 +47,16 @@ export function openChain(ui) {
   ui.draw();
 }
 
-export async function installChain(ui, input, name, current = () => true) {
+export async function installChain(ui, input, name, current = () => true, preset = null) {
   const experiment = checkExperiment(input);
   if (!current() || busy(ui)) return;
-  if (ui.chain?.dirty && !await confirmAction('替换未保存的组合实验？',
-    '当前组合草稿会被替换。网络工程和独立测试保留。', '替换组合实验', true)) return;
+  if (ui.chain?.dirty && !await confirmAction('替换未保存的测试步骤？',
+    '当前步骤和输入会被替换。网络工程和协议库保留。', '替换测试步骤', true)) return;
   if (!current() || busy(ui)) return;
-  ui.chain = chainDraft(experiment, name);
+  ui.chain = { ...chainDraft(experiment, name), simple: !!preset, preset };
   ui.failure = null;
   openChain(ui);
-  toast('已载入组合实验，请先审阅程序。未执行 Python');
+  toast('已载入测试步骤。审阅程序后可运行。');
 }
 
 function stillCurrent(ui) {
@@ -87,7 +90,7 @@ async function templates(ui) {
     } catch { /* Older services can still edit bundled examples. */ }
   }
   if (!current() || !ui.chainOpen) return;
-  const id = await showDialog('选择组合模板', done => html`
+  const id = await showDialog('选择步骤模板', done => html`
     <p class="muted">${remote ? '本机服务' : '随工作台提供'} · 复制一份独立实验。打开后可换用当前协议库。</p>
     <div class="scenario-list">${options.map(o => html`<button data-experiment=${o.id} @click=${() => done(o.id)}>
       ${icon('Layers3')}<span>${o.name}<small>${o.steps} 步 · ${o.id}</small></span>${icon('ChevronRight')}</button>`)}</div>`);
@@ -102,7 +105,7 @@ export async function openPeer(ui, id) {
   const current = stillCurrent(ui);
   try {
     const input = materials.experiments[id] ?? await readExperiment(id);
-    await installChain(ui, structuredClone(input), presets[id], current);
+    await installChain(ui, structuredClone(input), presets[id], current, id);
   } catch (e) { if (current()) ui.error(e); }
 }
 
@@ -118,6 +121,7 @@ export function chainError(ui, error) {
   const match = error.path?.match(/^\/steps\/(\d+)(?:\/case\/inputs\/([^/]+)|\/(\w+))?/);
   draft.error = error;
   if (match && draft.steps[+match[1]]) {
+    if (ui.chain.simple && !document.querySelector('.peer-work [aria-label="' + match[2] + '"]')) ui.chain.simple = false;
     focusStep(ui, +match[1]);
     const key = match[2] || match[3];
     const field = Array.from(document.querySelectorAll('[data-step-field]')).find(f => f.dataset.stepField === key);
@@ -143,7 +147,7 @@ async function reviewChain(ui) {
   if (status !== 'trust' || ui.chain !== draft || source !== draft.protocols) return;
   draft.reviewed = true;
   ui.draw();
-  toast('已审阅本实验程序。请手动运行组合');
+  toast('已审阅本实验程序。请手动运行测试');
 }
 
 function execute(ui) {
@@ -312,7 +316,7 @@ function editor(ui, step) {
   </section>`;
 }
 
-function outcome(d, step) {
+function outcome(ui, d, step) {
   const row = d.result?.steps[d.selected];
   const id = selectedId(d.protocols, step.protocol, step.role);
   const version = program(d.protocols, id);
@@ -325,6 +329,7 @@ function outcome(d, step) {
       <small>${d.result.runId} · ${row.programId}</small>
       ${row.status === 'blocked' ? html`<p class="bad">受阻 · ${row.blockedBy}.${row.blockedField} 未提供所需数据。本步没有执行。</p>` :
         html`${waveform(step, row.inputs, row.result)}
+          ${row.status === 'completed' ? stepMeter(ui, d, d.selected) : nothing}
           <h4>实际输入</h4>${inputRows(row.inputs)}
           <details><summary>原始输入</summary><pre data-actual-input>${pretty(row.inputs)}</pre></details>
           ${row.status === 'skipped' ? html`<p>未实现可选回调，跳过本步。</p>` :
@@ -337,6 +342,14 @@ function outcome(d, step) {
   </section>`;
 }
 
+function stepMeter(ui, d, index) {
+  const steps = d.result.steps;
+  const rows = steps.map((r, i) => ({ seq: i + 1, kind: 'PROTOCOL', tMs: r.inputs?.now_ms ?? 0,
+    nodeId: r.id, data: { protocol: r.protocol, programId: r.programId, inputs: r.inputs,
+      outputs: r.result, observations: r.observations } }));
+  return trialMeter(ui, d, { protocols: d.protocols }, rows, index);
+}
+
 export function chainView(ui) {
   const d = ui.chain, s = d.steps[d.selected], active = ui.session.active;
   const rows = d.result?.steps;
@@ -344,21 +357,23 @@ export function chainView(ui) {
   return html`<div class="chain-work">
     <div class="chain-tools row wrap">
       <strong>${d.name}${d.dirty ? ' *' : ''}</strong>
-      ${command('选择模板', () => templates(ui))}
-      ${command('导入实验', () => document.querySelector('#file').click())}
+      ${d.simple ? command('编辑步骤', () => { d.simple = false; d.summaryAvailable = true; ui.draw(); }) : html`
+        ${d.summaryAvailable ? command('返回收发', () => { d.simple = true; ui.draw(); }) : nothing}
+        ${command('选择模板', () => templates(ui))}
+        ${command('导入实验', () => document.querySelector('#file').click())}`}
       ${command('导出实验', () => exportChain(ui), !s)}
-      ${command('换用当前库', () => changeLibrary(ui))}
+      ${d.simple ? nothing : command('换用当前库', () => changeLibrary(ui))}
       <span class="right row">
         ${command(d.reviewed ? '已审阅实验源码' : '审阅实验源码', () => reviewChain(ui))}
         ${active?.type === 'protocol.chain' ? html`<button class="danger" ?disabled=${active.phase === 'cancelling'}
-          @click=${() => ui.session.cancel()}>取消组合</button>` :
+          @click=${() => ui.session.cancel()}>取消测试</button>` :
           html`<button class="primary" ?disabled=${busy(ui) || !d.reviewed || !s || !ui.session.trials}
-            @click=${() => execute(ui)}>${icon('Play', 13)}运行组合</button>`}
+            @click=${() => execute(ui)}>${icon('Play', 13)}运行测试</button>`}
       </span>
     </div>
     ${d.error ? html`<p class="chain-alert bad" role="alert">${d.error.message} · ${d.error.path}
       ${d.error.programId} ${d.error.line ? '第 ' + d.error.line + ' 行' : ''}</p>` : nothing}
-    <div class="chain-grid">
+    ${d.simple ? peerView(ui, update, rows && stepMeter(ui, d, rows.length - 1)) : html`<div class="chain-grid">
       <section class="step-list scroll">
         <h3>步骤 · ${d.steps.length} / 32</h3>
         ${d.steps.map((item, i) => html`<button data-step=${i} aria-pressed=${i === d.selected} @click=${() => focusStep(ui, i)}>
@@ -370,9 +385,9 @@ export function chainView(ui) {
         <small>${d.protocols.programs.length} 个程序版本 · 独立副本</small>
         ${!ui.session.trials ? html`<small>连接本机服务后可运行。</small>` : nothing}
       </section>
-      ${s ? html`${editor(ui, s)}${outcome(d, s)}` : html`<div class="empty-center">
+      ${s ? html`${editor(ui, s)}${outcome(ui, d, s)}` : html`<div class="empty-center">
         ${icon('Layers3', 34)}<h2>从一次回调开始</h2>
         <p>添加步骤，在输入旁点“引用”传递上游输出。也可从模板开始，逐步检查报文字节。</p>
         ${command('打开实验模板', () => templates(ui))}</div>`}
-    </div></div>`;
+    </div>`}</div>`;
 }

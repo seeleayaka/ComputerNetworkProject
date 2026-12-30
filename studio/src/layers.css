@@ -156,3 +156,19 @@
   .meter nav button { white-space: normal; text-align: center; line-height: 1.2; }
 }
 @media (max-height: 580px) { .meter { display: block; overflow: auto; } .meter-log { max-height: 370px; } }
+
+.meter nav.playing-layers button { display: flex; align-items: center; height: 46px; }
+.meter-grid.focused { grid-template-columns: minmax(0,1fr); }
+.meter-grid.focused .meter-detail { width: 100%; max-width: 1060px; margin-inline: auto; padding-top: 18px; }
+.meter-grid.focused .live-meter figure svg { max-height: clamp(140px, 29vh, 270px); }
+.measured-value { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.measured-value strong { font: 600 1.125rem var(--mono); overflow-wrap: anywhere; }
+.meter-overview .measured:has(svg) figcaption { display: none; }
+.meter-overview .measured figcaption { flex-wrap: wrap; }
+.meter-overview .measured-value strong { font-size: .86rem; }
+.measured svg { fill: var(--muted); font: 12px var(--mono); }
+@container meter (max-width: 620px) {
+  .meter nav.playing-layers button { height: 39px; }
+  .meter-grid.focused .meter-detail { padding-top: 8px; }
+  .meter-grid.focused .live-meter figure svg { max-height: 170px; }
+}

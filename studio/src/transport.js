@@ -3,6 +3,7 @@ import { problems } from './project.js';
 import { Replay } from './replay.js';
 import { verifySources } from './capture.js';
 import { checkExperiment, verifySteps } from './experiment.js';
+import { checkTrialSteps, validSamples } from './extension-model.js';
 import { catalog, checkTrial, isResult, roleEntries, selectedId } from './library.js';
 
 export function serviceOrigin(origin) {
@@ -71,7 +72,7 @@ export async function readScenario(url) {
 
 export async function experimentList() {
   const data = await (await request('/api/v1/experiments')).json();
-  if (data.v !== 1 || !Array.isArray(data.experiments)) throw new Issue('组合实验目录版本不兼容');
+  if (data.v !== 1 || !Array.isArray(data.experiments)) throw new Issue('多步测试目录版本不兼容');
   return data.experiments.filter(item => typeof item?.name === 'string' && /^[a-z][a-z0-9_-]*$/i.test(item.id) &&
     item.url === '/api/v1/experiments/' + item.id);
 }
@@ -231,9 +232,15 @@ export class Session {
     this.submit('protocol.test', { protocols, case: test, trusted: true });
   }
 
+  extension(payload, trusted) {
+    this.requireReady(trusted);
+    if (!this.trials) throw new Issue('当前服务不支持单项试验');
+    this.submit('extension.test', { ...payload, trusted: true });
+  }
+
   chain(experiment, trusted) {
     this.requireReady(trusted);
-    if (!this.trials) throw new Issue('需要连接支持组合实验的服务');
+    if (!this.trials) throw new Issue('需要连接支持多步测试的服务');
     this.submit('protocol.chain', { experiment: checkExperiment(experiment), trusted: true });
   }
 
@@ -277,7 +284,7 @@ export class Session {
       return;
     }
     const completed = { 'protocol.test': 'protocol.completed', 'protocol.chain': 'protocol.chain.completed',
-      'run.start': 'run.completed' }[active.type];
+      'extension.test': 'extension.completed', 'run.start': 'run.completed' }[active.type];
     if (![completed, 'run.error', 'run.cancelled'].includes(msg.type)) throw new Issue('无效的运行消息');
     // Invalid frames must close this generation, just like invalid JSON.
     let replay;
@@ -286,16 +293,23 @@ export class Session {
       if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
     } else {
       checkMessage(msg);
+      if (msg.type === 'extension.completed') {
+        checkTrialSteps(active, msg.payload.steps);
+      }
       if (msg.type === 'protocol.chain.completed') verifySteps(active.experiment, msg.payload.steps);
       if (msg.type === 'protocol.completed') {
         const { protocol, role } = active.case;
         const id = selectedId(active.protocols, protocol, role);
+        if (!validSamples(active.protocols.programs.find(p => p.id === id), msg.payload.observations)) {
+          throw new Issue('试运行读数与程序声明不符');
+        }
         if (!isResult(active.case, msg.payload, id)) throw new Issue('试运行结果与本次角色、回调或版本不符');
       }
     }
     clearTimeout(this.timer);
     this.active = null;
     if (replay) this.notify('completed', { replay });
+    else if (msg.type === 'extension.completed') this.notify('extension-tested', { active, steps: msg.payload.steps });
     else if (msg.type === 'protocol.chain.completed') this.notify('chained', { active, steps: msg.payload.steps });
     else if (msg.type === 'protocol.completed') this.notify('tested', { active, result: msg.payload });
     else if (msg.type === 'run.error') this.notify('error', { error: msg.payload, active });

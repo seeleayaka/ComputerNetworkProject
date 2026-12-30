@@ -2,6 +2,8 @@ import { html, icon, button, deviceIcon, field, select, toggle, showDialog, noth
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { experiments } from './contrast-view.js';
 import { challengePanel } from './study-view.js';
+import { extensionTraffic } from './extension-setup.js';
+import { trafficFor, byKey } from './extension-model.js';
 
 const tools = [['devices', 'Network', '设备'], ['flows', 'Send', '发包'], ['clock', 'Clock3', '时序']];
 function open(ui, tab) {
@@ -75,19 +77,22 @@ function devices(ui) {
     </section>`;
 }
 
-function trafficFields(flow, set) {
+function trafficFields(p, flow, set) {
   const t = flow.traffic;
   const setValue = key => value => {
     const next = { ...t, [key]: value };
     if (value === null) delete next[key];
     set(next);
   };
-  const change = kind => set(kind === 'udp' ? { kind, srcPort: 40000, dstPort: 9000 } :
+  const change = kind => set(kind.startsWith('ext:') ? trafficFor(byKey(p, kind.slice(4))) :
+    kind === 'udp' ? { kind, srcPort: 40000, dstPort: 9000 } :
     kind === 'echo' ? { kind, reply: true } : kind === 'dns' ? { kind, name: 'lab.test', answerIp: '192.0.2.7' } : undefined);
   const port = (key, name) => field(name, t[key], setValue(key), { min: 1, max: 65535, required: true });
   return html`<div class="stack traffic">
-    <label class="field">业务类型${select('业务类型', t?.kind ?? 'default',
-      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo'], ['dns', 'DNS 查询']], change)}</label>
+    <label class="field">业务类型${select('业务类型', t?.kind === 'extension' ? 'ext:' + t.protocol : t?.kind ?? 'default',
+      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo'], ['dns', 'DNS 查询'],
+        ...(p.extensions || []).filter(x => x.lower !== 'bridge').map(x => ['ext:' + x.id, x.name])], change)}</label>
+    ${t?.kind === 'extension' ? extensionTraffic(p, t, set, flow.source) : nothing}
     ${t?.kind === 'dns' ? html`
       ${field('查询域名', t.name, setValue('name'), { required: true })}
       ${field('应答 IPv4', t.answerIp, value => set({ ...t, answerIp: value || null }), { placeholder: '留空表示名称不存在' })}
@@ -129,12 +134,12 @@ function flows(ui) {
           ${num('startMs', '起点 (ms)', 0, 90000)}
           ${num('intervalMs', '间隔 (ms)', 1)}
           ${num('count', '原报数', 1, 60)}
-          ${flow.traffic?.kind === 'dns' ? html`<span class="field">IP 总长 (B)<strong>${flow.ipBytes}</strong></span>` :
+          ${flow.traffic?.kind === 'extension' ? nothing : flow.traffic?.kind === 'dns' ? html`<span class="field">IP 总长 (B)<strong>${flow.ipBytes}</strong></span>` :
             num('ipBytes', 'IP 总长 (B)', 32, 1500)}
           ${num('ttl', 'TTL', 1, 255)}
           ${toggle('DF', flow.df, set('df'))}
         </div>
-        ${trafficFields(flow, set('traffic'))}
+        ${trafficFields(p, flow, set('traffic'))}
       </div>`;
     })}
     ${!p.flows.length ? html`<p class="explain">选择两台主机建立单向通信。无业务流时可单独观察控制报文。</p>` : nothing}

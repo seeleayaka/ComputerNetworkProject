@@ -44,7 +44,7 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   assert.equal(starts(), 1);
   const changed = await run();
   assert.equal(changed.events.filter(e => e.data.phase === 'returned').length, 2);
-  await click('实验对比');
+  await click('对比两次结果');
   assert.equal(await label('比较原报').inputValue(), 'quiet · 1');
   const cursor = page.locator('.cursors > div').last();
   const ack = changed.events.findLast(e => e.data.phase === 'returned');

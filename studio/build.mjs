@@ -10,7 +10,17 @@ await Promise.all(['build', 'dist'].map(dir => mkdir(dir, { recursive: true })))
 
 // Precompile the shared v1 schemas so the browser does not need eval or a CDN.
 await materials();
-for (const name of ['project', 'message', 'protocols', 'experiment', 'reference']) {
+const sources = '../protocols/extensions/';
+const definitions = {};
+for (const name of ['custom', 'temperature', 'tcp', 'http', 'mail', 'vlan']) {
+  const item = JSON.parse(await readFile(sources + name + '.json', 'utf8'));
+  for (const version of item.programs) {
+    version.source = (await readFile(sources + version.id + '.py', 'utf8')).replace(/\r\n?/g, '\n');
+  }
+  definitions[name] = item;
+}
+await writeFile('build/extensions.json', JSON.stringify(definitions));
+for (const name of ['project', 'message', 'protocols', 'experiment', 'reference', 'interface']) {
   const raw = JSON.stringify(await loadSchema(name));
   const schema = JSON.parse(raw, (key, value) => {
     // Ajv derives the mapping from literal tags, rather than OpenAPI's mapping table.

@@ -181,8 +181,8 @@ function dockTabs(ui, run) {
     <div class="row document-actions">
       ${ui.view === 'topology' ? html`<button class="text" title="协议详情" aria-label="协议详情"
         @click=${() => ui.setView('protocol')}>${icon('Layers3', 15)}<span>协议详情</span></button>` : nothing}
-      <button class="text" aria-label="实验对比" title="实验对比"
-        @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>实验对比</span></button>
+      <button class="text" aria-label="对比两次结果" title="对比两次结果"
+        @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>对比两次结果</span></button>
       ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '', !!ui.run.unverified)}
       ${button('Download', '导出整轮记录', () => ui.exportRun(), '', !!ui.run.unverified)}
       ${button('Package', '逐包记录', () => ui.packets())}

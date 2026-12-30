@@ -13,15 +13,15 @@ export async function chainSuite(ctx, { run, seek, until }) {
   const sent = () => messages.filter(m => m.type === 'protocol.chain').length;
   const review = async () => {
     const count = sent();
-    assert.equal(await btn('运行组合').isDisabled(), true);
+    assert.equal(await btn('运行测试').isDisabled(), true);
     await click('审阅实验源码');
     await click('确认信任源码');
     assert.equal(sent(), count);
   };
   const execute = async (cancel = false) => {
     const offset = messages.length;
-    await click('运行组合');
-    if (cancel) await click('取消组合');
+    await click('运行测试');
+    if (cancel) await click('取消测试');
     const last = () => messages.slice(offset).find(m => ['protocol.chain.completed', 'run.cancelled', 'run.error'].includes(m.type));
     await until(last, 35000);
     const msg = last();
@@ -40,7 +40,9 @@ export async function chainSuite(ctx, { run, seek, until }) {
   };
   assert.equal(await nodes(), 0);
   await click('协议库');
-  await click('组合实验');
+  await click('实验');
+  await click('测试单层协议');
+  await click('编辑步骤');
   for (const key of ['arp', 'ethernet', 'ppp', 'fragments']) {
     await open(key);
     await review();
@@ -83,11 +85,11 @@ export async function chainSuite(ctx, { run, seek, until }) {
         assert.equal(blocked.steps.at(-1).case.inputs.raw.$from, 'receive1');
         await fill('raw', '{"$from":"future","field":"raw"}');
         const before = sent();
-        await click('运行组合');
+        await click('运行测试');
         assert.match(await page.locator('.chain-alert').innerText(), /case\/inputs\/raw/);
         assert.equal(sent(), before);
         await upload(blocked, 'other.experiment.json');
-        await click('替换组合实验');
+        await click('替换测试步骤');
         await review();
         await execute(true);
         assert.equal((await execute()).at(-1).status, 'blocked');
@@ -104,7 +106,7 @@ export async function chainSuite(ctx, { run, seek, until }) {
   const e = resultLive.events.find(e => e.data.callback === 'on_resolve');
   await seek(e.seq);
   await page.locator('.returned .capture-tools button').click();
-  await click('提取为组合实验');
+  await click('提取为测试步骤');
   await btn('审阅实验源码').waitFor();
   assert.ok(requests.some(url => url.endsWith('/extract')));
   const fromLive = JSON.parse(await save('导出实验'));

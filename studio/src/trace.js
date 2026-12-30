@@ -9,9 +9,9 @@ export function sentHeader(event) {
   return headers.get(event);
 }
 
-function isPayload(tx, send) {
+function isPayload(tx, send, project) {
   const h = sentHeader(tx);
-  return !!direction(h, send);
+  return !!direction(h, send, project);
 }
 
 // Whole-run comparison can inspect a completed trace at either cursor position.
@@ -40,7 +40,7 @@ export function packetView(run) {
   const hops = [];
   let split = null, lastHeader = null;
   for (const e of history) {
-    if (e.kind === 'TX' && isPayload(e, send.data)) {
+    if (e.kind === 'TX' && isPayload(e, send.data, run.project)) {
       legs.set(e.data.linkId, e.data);
       lastHeader = sentHeader(e);
     } else if (e.kind === 'SPLIT' || e.kind === 'FORWARD') {

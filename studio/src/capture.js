@@ -3,7 +3,7 @@ import { isResult, specFor } from './library.js';
 import { equalJSON } from './report.js';
 
 function versions(p) {
-  return [...(p.protocols?.programs ?? []), ...(p.programs ?? [])];
+  return [...(p.protocols?.programs ?? []), ...(p.programs ?? []), ...(p.extensions || []).flatMap(x => x.programs)];
 }
 
 // File import and live messages share the browser's UTF-8 / SHA-256 implementation.

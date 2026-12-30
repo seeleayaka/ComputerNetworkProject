@@ -152,7 +152,7 @@ export async function librarySuite(ctx, live) {
   await click('网络拓扑');
   await atEnd();
   assert.equal(await page.locator('[data-metric=lost]').textContent(), '1');
-  await click('实验对比');
+  await click('对比两次结果');
   const difference = await page.locator('.comparison').innerText();
   assert.ok(difference.includes('首个不同事件 #' + ignore.seq));
   assert.match(difference, /arp-v1 · reply/);

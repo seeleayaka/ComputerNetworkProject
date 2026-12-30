@@ -1,4 +1,5 @@
 import { Issue } from './contract.js';
+import { stack } from './extension-model.js';
 
 export const phaseNames = {
   pending: '等待请求', request: '发起请求', received: '收到请求', reply: '已发起应答',
@@ -7,6 +8,7 @@ export const phaseNames = {
 
 export function service(traffic) {
   if (!traffic) return '默认 UDP';
+  if (traffic.kind === 'extension') return traffic.protocol + ' · 自定义业务';
   if (traffic.kind === 'dns') return 'DNS A · ' + traffic.name;
   return traffic.kind === 'udp' ? `UDP ${traffic.srcPort} → ${traffic.dstPort}` : 'ICMP Echo';
 }
@@ -43,9 +45,20 @@ export function dnsStatus(history, complete = false) {
   return { phase, label, events, rttMs, text: label + ' · RTT ' + (rttMs === null ? '—' : rttMs + ' ms') };
 }
 
-export function direction(h, send) {
+export function direction(h, send, project) {
+  if (!h) return null;
+  if (send.traffic?.kind === 'extension') {
+    // The caller has already selected this trace. Its datagrams may have
+    // distinct IP identifiers, including one per retransmission.
+    const carrier = project && stack(project, send.traffic.protocol).at(-1);
+    const number = carrier?.lower === 'udp' ? 17 : carrier?.lower === 'ipv4' ? carrier.number : null;
+    if (h.protocol !== number) return null;
+    if (h.src === send.src && h.dst === send.dst) return 'request';
+    if (h.src === send.dst && h.dst === send.src) return 'reply';
+    return null;
+  }
   const echo = send.traffic?.kind === 'echo';
-  if (!h || h.ident !== send.packetId || h.protocol !== (echo ? 1 : 17)) return null;
+  if (h.ident !== send.packetId || h.protocol !== (echo ? 1 : 17)) return null;
   if (h.src === send.src && h.dst === send.dst) return 'request';
   if ((echo || send.traffic?.kind === 'dns') && h.src === send.dst && h.dst === send.src) return 'reply';
   return null;

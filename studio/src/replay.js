@@ -6,6 +6,7 @@ import { checkEcho } from './traffic.js';
 import { checkCapture, checkRecord } from './capture.js';
 import { captureEvidence, echoEvidence, dnsEvidence, lineEvidence, serviceEvidence, splitEvidence } from './evidence.js';
 import { effectiveId, sameRoles, validDecision } from './library.js';
+import { checkReadings, checkFault } from './signals.js';
 import { overrides } from './roles.js';
 
 export function upperBound(items, tMs) {
@@ -201,6 +202,9 @@ function verify(project, result) {
     const hasPort = id => !!node && Object.hasOwn(initial.nodes[nodeId].ports, id);
     expect(nodeId === null || node, '引用了未知设备');
     expect(portId === null || hasPort(portId), '引用了未知端口');
+    if (kind === 'EXTENSION' || kind === 'RIP_RX' || d.observations) {
+      checkReadings(project, e, sends.get(trace), expect, events[parentSeq - 1]);
+    }
     const patch = d.patch ?? [];
     if (kind !== 'LINK') {
       for (const { path, value } of patch) {
@@ -222,6 +226,7 @@ function verify(project, result) {
       states[d.linkId] = { epoch: d.epoch, up: d.up };
       starts.set(d.linkId, tMs);
     } else if (['TX', 'RX', 'WIRE_DROP'].includes(kind)) {
+      checkFault(e, sends.get(trace), expect);
       const link = links.get(d.linkId);
       const state = states[d.linkId];
       expect(link && !same(d.from, d.to) &&
@@ -305,6 +310,12 @@ function verify(project, result) {
       expect(sent && !done.has(trace), '原报不存在或重复终结');
       if (kind === 'DELIVER') {
         expect(sent.target === nodeId && sent.event.data.dst === d.dst && sent.event.data.ipBytes === d.ipBytes, '交付目标或长度不符');
+        if (d.ipBytes === null) {
+          const prev = events[parentSeq - 1];
+          expect(prev?.kind === 'EXTENSION' && prev.traceId === trace && prev.nodeId === nodeId && prev.tMs === tMs &&
+            prev.data.protocol === sent.event.data.traffic.protocol && prev.data.action === 'up' && !prev.data.opened,
+          '交付缺少接收端的顶层协议输出');
+        }
         delivered++;
       }
       done.set(trace, e);

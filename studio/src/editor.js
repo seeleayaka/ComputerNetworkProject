@@ -7,7 +7,8 @@ export const versionName = v => v ? `${v.name} · v${v.revision}` : '未绑定';
 const owners = (p, v) => users(p, v.id).filter(n => effectiveId(p, n, v.slot) === v.id)
   .map(n => n.id).join('、') || '未启用';
 
-const allPrograms = p => [...(p.protocols?.programs || []), ...(p.programs || [])];
+const allPrograms = p => [...(p.protocols?.programs || []), ...(p.programs || []),
+  ...(p.extensions || []).flatMap(x => x.programs.map(v => ({ ...v, extension: x.name })))];
 
 export function reviewContent(p, previous) {
   const roles = roleEntries(p.protocols?.roles);
@@ -24,6 +25,11 @@ export function reviewContent(p, previous) {
   ${local.length ? html`<h3>本机选择 · 优先于全局</h3>
     <div class="review-grid">${local.map(r => html`<span>${r.node} · ${roleTitle(r.protocol, r.role)} →
       <code>${r.id ?? '已关闭'}</code></span>`)}</div>` : nothing}
+  ${p.extensions?.length ? html`<h3>自定义协议</h3>
+    ${p.extensions.map(x => html`<p>${x.name} · ${x.id} → ${x.lower}　发送 ${x.send}　接收 ${x.receive}</p>`)}
+    ${p.nodes.map(n => html`${Object.entries(n.extensionRoles || {}).map(([id, roles]) => html`
+      <p>${n.id} · ${id} · ${Object.entries(roles).map(([r, v]) => (r === 'send' ? '发送 ' : '接收 ') + (v ?? '关闭')).join('、')}</p>`)}
+      ${n.vlan ? html`<p>${n.id} · 端口处理 ${n.vlan.protocol}</p>` : nothing}`)}` : nothing}
   <h3>设备绑定</h3>
   <div class="review-grid">${p.nodes.filter(n => slots[n.type]).map(n =>
     html`<span>${n.id} · ${slots[n.type]} → <code>${effectiveId(p, n, slots[n.type]) === null ? '已关闭' : effectiveId(p, n, slots[n.type]) || '未绑定'}</code></span>`)}
@@ -37,7 +43,7 @@ export function reviewContent(p, previous) {
     const changed = old && ['name', 'source', 'protocol', 'slot', 'revision'].some(key => old[key] !== v[key]);
     return html`<details class="source" ?open=${i === 0 || changed}>
       <summary>${versionName(v)} · ${v.id} <span class="tag">${!old ? '新增' : changed ? '内容有变化' : '与原版本一致'}</span></summary>
-      <p>${v.protocol ? (used || v.protocol + ' · 未启用') : '槽 ' + v.slot + ' · ' + owners(p, v)} · ${bytes(v.source)} B</p>
+      <p>${v.extension || (v.protocol ? (used || v.protocol + ' · 未启用') : '槽 ' + v.slot + ' · ' + owners(p, v))} · ${bytes(v.source)} B</p>
       ${changed ? html`<details><summary>查看原版本</summary><pre>${old.source}</pre></details>` : nothing}
       <pre>${v.source}</pre>
     </details>`;
@@ -123,7 +129,7 @@ export function editLibraryCode(ui, protocol, role, version, error = null) {
   });
 }
 
-async function editSource(ui, { title, version, initial, error, options, commit }) {
+export async function editSource(ui, { title, version, initial, error, options, commit }) {
   const offset = sourceOffset(initial, error?.line, error?.column);
   let source = initial;
   const modal = document.querySelector('#modal');

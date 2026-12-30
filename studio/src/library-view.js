@@ -3,9 +3,12 @@ import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
 import { signature, outputRows, inputRows, namedField, fieldComparison } from './decision-fields.js';
 import { waveform } from './waveform.js';
+import { current, extState, extensionList, extensionWorkspace } from './extension-view.js';
 import { layerTitle } from './layers.js';
 import { captureAt, trialLibrary, singleRole } from './capture.js';
-import { openChain, chainView, fromCapture } from './chain-view.js';
+import { chainView, fromCapture } from './chain-view.js';
+import { testSidebar } from './experiments-view.js';
+import { trialMeter } from './signal-view.js';
 import {
   catalog, titles, standard, samples, newLibrary, selectedId, program, slotRole, choose, useTemplate,
   roleNames, roleEntries, roleTitle, specFor, exampleFor, templatesFor,
@@ -45,11 +48,14 @@ export function openCaptured(ui, event, entry) {
     const record = captureAt(ui.live, event, entry);
     const { protocol, role, callback, inputs } = record.case;
     ui.lab = { ...labState(protocol, role, callback, inputs), record, original: true };
+    ui.extension = null;
     openLibrary(ui);
   } catch (error) { ui.error(error); }
 }
 
 export function openLibrary(ui, protocol, role, callback) {
+  if (protocol || ui.chainOpen || !current(ui)) ui.extension = null;
+  if (ui.extension) ui.extension.fromExperiment = false;
   ui.chainOpen = false;
   if (ui.old) ui.showDraft();
   if (protocol) ui.lab = labState(protocol, role, callback);
@@ -72,33 +78,40 @@ export function locateLibrary(ui, error, test) {
   if (version) editLibraryCode(ui, protocol, ui.lab.role, version, error);
 }
 
-export async function replaceLibrary(ui, lib) {
+export async function replaceLibrary(ui, lib, extensions) {
   if (blocked(ui)) throw new Issue('请等待本轮结束或先取消');
   const p = ui.draft.data;
   checkLibrary(lib, p.programs);
-  if (p.protocols?.programs.length && !await confirmAction('替换当前协议库？',
-    '新库将替换全部协议版本和角色选择，保留网络配置。可用 Ctrl Z 撤销。', '替换协议库')) return;
+  if ((p.protocols?.programs.length || extensions && p.extensions?.length) && !await confirmAction('替换当前协议库？',
+    extensions ? '替换内置角色选择和自定义协议，保留网络配置。可用 Ctrl Z 撤销。' :
+      '替换内置协议版本和角色选择，保留自定义协议及网络配置。可用 Ctrl Z 撤销。', '替换协议库')) return;
   if (ui.old) ui.showDraft();
   const first = Object.keys(lib.roles)[0] || lib.programs[0]?.protocol || 'arp';
-  ui.edit(q => { q.protocols = structuredClone(lib); }, () => {
+  ui.edit(q => {
+    q.protocols = structuredClone(lib);
+    if (extensions) q.extensions = structuredClone(extensions);
+  }, () => {
     ui.draft.trusted = false;
     ui.lab = labState(first);
+    ui.extension = extensions?.length ? extState(extensions[0]) : null;
     ui.chainOpen = false;
     ui.panel = '';
     ui.view = 'library';
-    toast('已载入 ' + lib.programs.length + ' 个版本，未执行 Python');
+    toast('已载入 ' + (lib.programs.length + (extensions || []).flatMap(x => x.programs).length) + ' 个版本，未执行 Python');
   });
 }
 
 function exportLibrary(ui) {
   try {
     const lib = checkLibrary(ui.data.protocols || newLibrary(), ui.data.programs);
-    download(ui.name + '.library.json', lib);
+    download(ui.name + '.library.json', ui.data.extensions?.length ?
+      { format: 'python-lab-library', version: 1, protocols: lib, extensions: ui.data.extensions } : lib);
     toast('已导出协议库，不含设备和连线');
   } catch (e) { ui.error(e); }
 }
 
 export function libraryPanel(ui, brand, commands) {
+  if (ui.chainOpen || current(ui) && ui.extension.fromExperiment) return testSidebar(ui, brand);
   const busy = blocked(ui), lib = ui.data.protocols;
   const install = source => replaceLibrary(ui, source).catch(e => ui.error(e));
   const link = (glyph, title, fn) => html`<button class="row-link" ?disabled=${busy} @click=${fn}>
@@ -106,12 +119,12 @@ export function libraryPanel(ui, brand, commands) {
   return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="协议与示例">
     ${brand}
     <div class="scroll">
-      <section class="devices"><div class="section-title"><h3>${ui.chainOpen ? '工程协议库' : '协议'}</h3></div>
-        ${ui.chainOpen ? html`<p class="muted">选择协议可回到独立测试。组合实验使用单独的程序副本。</p>` : nothing}
+      ${extensionList(ui)}
+      <section class="devices"><div class="section-title"><h3>协议</h3></div>
         ${Object.entries(titles).map(([id, title]) => {
           const total = Object.keys(catalog.protocols[id]).length;
           const count = Object.values(lib?.roles[id] || {}).filter(Boolean).length;
-          return html`<button class="row-link node-row" aria-pressed=${!ui.chainOpen && ui.lab.protocol === id}
+          return html`<button class="row-link node-row" aria-pressed=${!current(ui) && !ui.chainOpen && ui.lab.protocol === id}
             ?disabled=${busy} aria-label=${title} @click=${() => openLibrary(ui, id)}>
             ${icon(glyphs[id])}<span>${title}</span><small title="已选程序 / 角色数">${count} / ${total}</small>
           </button>`;
@@ -126,25 +139,27 @@ export function libraryPanel(ui, brand, commands) {
         ${link('Ban', '静默应答', () => ui.openRecording('quiet'))}
       </section>
     </div>
-    <div class="bottom">${commands}</div>
+    ${current(ui) ? nothing : html`<div class="bottom">${commands}</div>`}
   </aside>`;
 }
 
 function libraryHeader(ui) {
+  const single = ui.chainOpen || current(ui) && ui.extension.fromExperiment;
   const tool = (glyph, title, fn, disabled) => html`<button class="lab-tool" title=${title} aria-label=${title}
     ?disabled=${disabled} @click=${fn}>${icon(glyph)}<span>${title}</span></button>`;
   return html`<header class="topbar lab-topbar">
     ${button('PanelLeft', '协议与配置', () => ui.toggleSidebar())}
     <button class="back" aria-label="网络拓扑" @click=${() => ui.setView('topology')}>
       ${icon('ArrowLeft')}<span>网络拓扑</span></button>
-    <i class="divider"></i><h1>${ui.chainOpen ? '组合实验' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
+    <i class="divider"></i><h1>${ui.chainOpen && !ui.chain.simple ? '编辑步骤' : single ? '单层测试' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
-      ${ui.chainOpen ? tool('Code2', '独立测试', () => openLibrary(ui), blocked(ui)) :
-        tool('Layers3', '组合实验', () => openChain(ui), blocked(ui))}
+      ${tool('FlaskConical', '实验', () => ui.experiments(), blocked(ui))}
+      ${single ? tool('BookOpen', '协议库', () => openLibrary(ui), blocked(ui)) : nothing}
+      ${ui.chainOpen ? nothing : html`
       ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}
       ${tool('Download', '导出协议库', () => exportLibrary(ui))}
       <i class="divider"></i>
-      ${tool('Network', '换用拓扑', () => ui.switchTopology(), blocked(ui))}
+      ${tool('Network', '换用拓扑', () => ui.switchTopology(), blocked(ui))}`}
     </div>
   </header>`;
 }
@@ -275,7 +290,7 @@ function origin(ui, record) {
     <details><summary>原始输入与定位</summary><small>${record.runId} · ${record.traceId} · ${record.portId}</small>
       <pre>${JSON.stringify(inputs, null, 2)}</pre></details>
     <button class="text" ?disabled=${blocked(ui)} @click=${restore}>恢复采集输入</button>
-    <button class="text" ?disabled=${blocked(ui)} @click=${() => fromCapture(ui, record)}>提取为组合实验</button>
+    <button class="text" ?disabled=${blocked(ui)} @click=${() => fromCapture(ui, record)}>提取为测试步骤</button>
     <small>独立测试会新建实例。选择其他版本会同步修改工程角色。</small>
   </div>`;
 }
@@ -320,6 +335,11 @@ function trialPane(ui) {
       <div class="section-title"><h3>回调结果</h3><small title=${lab.runId}>${lab.runId.slice(0, 8)}</small></div>
       <p class="muted">${result.callback} · ${result.programId ?? '关闭应答'}</p>
       ${waveform(lab, lab.testedInputs, result.result)}
+      ${trialMeter(ui, lab, { protocols: trialLibrary(ui) }, [{
+        seq: 1, nodeId: lab.role, tMs: lab.testedInputs.now_ms ?? 0, kind: 'PROTOCOL',
+        data: { protocol: lab.protocol, programId: result.programId, observations: result.observations,
+          inputs: lab.testedInputs, outputs: result.result },
+      }], 0)}
       <details><summary>${layerTitle(lab.protocol)} · 本次实际输入</summary>${inputRows(lab.testedInputs)}</details>
       ${outputRows(spec.outputs, result.result)}
     </div>` : nothing}
@@ -328,6 +348,7 @@ function trialPane(ui) {
 
 export function libraryWorkspace(ui, notice) {
   return html`<main class="lab">${libraryHeader(ui)}${notice}
-    ${ui.chainOpen ? chainView(ui) : html`<div class="lab-body">${sourcePane(ui)}${trialPane(ui)}</div>`}
+    ${ui.chainOpen ? chainView(ui) : current(ui) ? extensionWorkspace(ui, current(ui)) :
+      html`<div class="lab-body">${sourcePane(ui)}${trialPane(ui)}</div>`}
   </main>`;
 }

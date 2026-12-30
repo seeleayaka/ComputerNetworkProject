@@ -95,7 +95,8 @@ function comparePacket(run, packet, other, arp) {
     ${dns ? html`<p>整轮 DNS · ${dns.text}</p>` : nothing}
     ${echo ? html`<p>整轮回显 · ${echo.label}</p>` : nothing}
     ${history.filter(e => e.kind === 'SPLIT').map(split => html`<p>
-      ${echo || dns ? direction(split.data.headerIn, send) === 'reply' ? '应答' : '请求' : ''}
+      ${echo || dns || send.traffic?.kind === 'extension' ?
+        direction(split.data.headerIn, send, run.project) === 'reply' ? '应答' : '请求' : ''}
       #${split.seq} · ${split.nodeId} · ${summary(split)}</p>`)}
     ${answers.map(e => html`<p>#${e.seq} · ${e.nodeId} · ${e.data.builtin ? '内置' : e.data.programId ?? '关闭应答'} · ${e.data.action} · ${e.data.reason}</p>`)}
     ${[...groups].map(([key, entries]) => entries.length > 1 ?
@@ -157,7 +158,7 @@ export function compare(ui) {
   if (!a) {
     return html`<div class="empty-center">${icon('GitCompareArrows', 36)}
       <h2>比较两次实验</h2>
-      <p>先将一次成功运行固定为基线，再做对照实验。</p>
+      <p>先将一次成功运行固定为基线，再修改参数并运行一次。</p>
       ${current ? html`<button @click=${() => ui.pin()}>${icon('Pin')}固定当前轮</button>` :
         html`<button @click=${() => ui.setView('topology')}>返回拓扑</button>`}
     </div>`;

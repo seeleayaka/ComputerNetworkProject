@@ -47,7 +47,7 @@ export function editStudy(study) {
 
 export function makeStudy(form, catalog) {
   let sweep = null;
-  if (!form.name.trim()) throw new Issue('请填写方案名称');
+  if (!form.name.trim()) throw new Issue('请填写对比名称');
   if (form.variable) {
     const variable = catalog.variables.find(v => v.id === form.variable);
     if (!variable) throw new Issue('当前工程无此变量，请重新选择');
@@ -99,7 +99,7 @@ export function checkRows(project, study, rows) {
   const expected = structuredClone(project);
   const [owner, key] = study.sweep ? control(expected, study.sweep.variable) : [];
   if (study.sweep && (!owner || !Object.hasOwn(owner, key))) throw new Issue('找不到指定的变量');
-  if (!Array.isArray(rows) || rows.length !== targets.length) throw new Issue('方案行数与预期不符');
+  if (!Array.isArray(rows) || rows.length !== targets.length) throw new Issue('对比结果行数与预期不符');
   return rows.map((row, index) => {
     const value = targets[index];
     if (owner) owner[key] = typeof owner[key] === 'boolean' ? Boolean(value) : value;

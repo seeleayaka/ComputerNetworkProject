@@ -22,6 +22,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   const observe = async (layerId, event) => {
     await seek(event.seq);
     await layer(layerId);
+    if (await page.getByRole('button', { name: '查看事件', exact: true }).count()) await click('查看事件');
     await page.locator('[data-observation="' + event.seq + '"]').waitFor();
   };
   const detail = page.locator('.meter-detail');

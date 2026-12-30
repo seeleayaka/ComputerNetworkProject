@@ -11,7 +11,7 @@ export async function peerSuite(ctx, { until, starts }) {
   page.setDefaultTimeout(25000);
   const execute = async () => {
     const first = messages.length;
-    await click('运行组合');
+    await click('运行测试');
     const completed = () => messages.slice(first).find(m => ['protocol.chain.completed','run.error'].includes(m.type));
     await until(completed, 45000);
     const {type, payload} = completed();
@@ -30,7 +30,7 @@ export async function peerSuite(ctx, { until, starts }) {
       const count = sent();
       await page.locator('[data-peer="' + key + '"]').click();
       await btn('审阅实验源码').waitFor();
-      assert.ok(await btn('运行组合').isDisabled());
+      assert.ok(await btn('运行测试').isDisabled());
       assert.deepEqual(JSON.parse(await save('导出实验')), expected);
       await click('审阅实验源码');
       await click('确认信任源码');
@@ -38,6 +38,7 @@ export async function peerSuite(ctx, { until, starts }) {
       const rows = await execute();
       assert.equal(rows.length, expected.steps.length);
       assert.ok(rows.every(r => r.status === 'completed' && !r.differences?.length && r.protocol === rows[0].protocol));
+      await click('编辑步骤');
       await step(rows.length - 1);
       assert.ok((await page.locator('.step-result').innerText()).includes(title));
       const last = rows.at(-1);
@@ -101,6 +102,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
     await click('分层仪表');
     await page.locator('[data-layer=' + layer + ']').click();
     await seek(event.seq);
+    await click('查看事件');
     await page.locator('[data-observation="' + event.seq + '"]').waitFor();
   };
   const saved = async key => {

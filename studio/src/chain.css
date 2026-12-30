@@ -45,3 +45,43 @@
   .step-list [data-step] { max-width: 158px; }
   .step-list > button:last-of-type { margin: 0; width: auto; }
 }
+
+.layer-choices > div {
+  padding: 13px 0; display: grid; grid-template-columns: 7em 1fr;
+  align-items: center; gap: 10px; border-top: 1px solid var(--rule);
+}
+.layer-choices { border-bottom: 1px solid var(--rule); margin: 12px 0; }
+.layer-choices button { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.peer-work { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; }
+.peer-work > * { padding: 22px var(--gutter); min-width: 0; margin: 0; border: none; overflow-wrap: anywhere; }
+.peer-work > section { border-left: 1px solid var(--line); }
+.peer-work h3 { margin: 0 0 12px; }
+.peer-work .kv { flex-wrap: wrap; }
+.peer-work .kv > * { min-width: 0; }
+.peer-work pre { white-space: pre-wrap; word-break: normal; max-height: 160px; }
+.peer-work .signal { margin: 8px 0 16px; }
+@container main (max-width: 900px) {
+  .peer-work { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+  .peer-work fieldset { grid-row: span 2; }
+  .peer-work [data-peer-out] { border-top: 1px solid var(--line); }
+}
+@container main (max-width: 550px) {
+  .peer-work { display: block; }
+  .peer-work > section { border-left: none; border-top: 1px solid var(--line); }
+}
+@media (max-width: 530px) {
+  .layer-choices > div { grid-template-columns: minmax(0,1fr); }
+}
+
+.test-options section + section { margin-top: 12px; }
+.test-options section button {
+  display: flex; width: 100%; gap: 6px; text-align: left; justify-content: flex-start;
+  border: 0; white-space: normal; overflow-wrap: anywhere; background: transparent;
+}
+.test-options section button:hover, .test-options section [aria-current=true] { background: var(--tint); }
+.test-options section [aria-current=true] { font-weight: 600; }
+.topbar .workspace-heading .lab-tool[aria-label="实验"] span { display: inline; }
+@media (max-width: 380px) {
+  .topbar .workspace-heading .lab-tool[aria-label="实验"] .icon { display: none; }
+  .topbar .workspace-heading .lab-tool[aria-label="实验"] { padding-inline: 3px; }
+}

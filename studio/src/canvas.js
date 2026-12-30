@@ -225,7 +225,7 @@ function frames(ui, trace) {
     const fraction = Math.min(1, Math.max(0, (state.tMs - tMs) / (d.arrivalMs - tMs || 1)));
     const h = sentHeader(event);
     const packet = state.packets.get(traceId);
-    const business = packet && direction(h, ui.live.events[packet.seq - 1].data);
+    const business = packet && direction(h, ui.live.events[packet.seq - 1].data, ui.live.project);
     const sequence = business && pieces && trace.packet.traceId === traceId ?
       pieces.findIndex(piece => piece.offset === h.offset && piece.ident === h.ident &&
         piece.src === h.src && piece.dst === h.dst && (h.mf || h.offset)) + 1 : 0;

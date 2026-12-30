@@ -9,6 +9,14 @@ const initialRule = catalog => ({
   metric: catalog.metrics.find(m => m.id === 'delivered')?.id ?? catalog.metrics[0].id,
   op: '>=', expected: '1',
 });
+function defaultComparison(catalog) {
+  const options = catalog.variables.filter(v => v.min < v.max);
+  const first = options.find(v => v.id.endsWith('.ttl')) ??
+    options.find(v => v.id.endsWith('.delayMs')) ?? options[0];
+  if (!first) return { variable: '', values: '' };
+  const second = first.current === first.min ? first.min + 1 : first.min;
+  return { variable: first.id, values: [first.current, second].join(', ') };
+}
 const input = (label, value, change, placeholder = '') => html`<input type="text" aria-label=${label}
   .value=${live(String(value))} placeholder=${placeholder} @input=${e => change(e.target.value)}>`;
 
@@ -100,7 +108,7 @@ class StudyDialog {
 
   async open() {
     const controller = this.controller = new AbortController();
-    const dialog = showDialog(this.challenge ? '检查修复' : '实验方案', (done, refresh) => {
+    const dialog = showDialog(this.challenge ? '检查修复' : '对比参数', (done, refresh) => {
       this.done = done;
       this.refresh = refresh;
       return html`<div class="row wrap study-context"><b>${this.ui.name}</b>
@@ -121,7 +129,9 @@ class StudyDialog {
         if (this.challenge) {
           this.checked = checked;
           if (checked.eligible === true) this.form = editStudy(checked.study);
-        } else this.form = { name: '我的实验', variable: '', values: '', rules: [initialRule(catalog)] };
+        } else {
+          this.form = { name: '我的实验', ...defaultComparison(catalog), rules: [initialRule(catalog)] };
+        }
         this.catalog = catalog;
       }, '正在读取可用指标和变量…');
     }
@@ -137,7 +147,7 @@ class StudyDialog {
     this.busy = false;
   }
 
-  async prepare(action, message = '正在检查方案…') {
+  async prepare(action, message = '正在检查对比设置…') {
     const { signal } = this.controller;
     this.message = message;
     this.error = '';
@@ -169,7 +179,8 @@ class StudyDialog {
       signal.throwIfAborted();
       await this.validate(study, signal);
       this.form = editStudy(study);
-      this.message = '已套用方案，请核对参数。尚未运行。';
+      this.lastSweep = undefined;
+      this.message = '已套用对比设置，请核对参数。尚未运行。';
     });
   }
 
@@ -178,7 +189,7 @@ class StudyDialog {
       const study = makeStudy(this.form, this.catalog);
       await this.validate(study, signal);
       download(study.name + '.study.json', JSON.stringify(study, null, 2));
-      this.message = '已导出方案，工程请另行保存。';
+      this.message = '已导出对比设置，工程请另行保存。';
     });
   }
 
@@ -260,7 +271,7 @@ class StudyDialog {
     };
     const status = this.error || this.message || this.report?.verdict || (!ready ? '请连接本机仿真服务' :
       ui.old ? '正在查看冻结工程，返回草稿后可运行' : ui.errors[0]?.message ||
-      (!ui.draft.trusted ? '重新运行前请先审阅源码' : '导入和检查方案不会运行工程'));
+      (!ui.draft.trusted ? '重新运行前请先审阅源码' : '导入和检查对比设置不会运行工程'));
     return html`<span class="study-status" role=${this.error ? 'alert' : 'status'}>${status}</span>
       ${ui.studyBatch ? html`<button class="danger" ?disabled=${ui.studyBatch.controller.signal.aborted}
         @click=${() => this.stop()}>${icon('Square', 14)}停止实验</button>` : html`
@@ -272,7 +283,7 @@ class StudyDialog {
               ${icon('Download')}导出黑白图</button>` : nothing}
         ` : nothing}
         ${this.report && !this.challenge ? html`<button ?disabled=${busy} @click=${toggle}>
-          ${this.showResults ? '编辑方案' : '查看上次结果'}</button>` : nothing}
+          ${this.showResults ? '编辑参数' : '查看上次结果'}</button>` : nothing}
         ${!form || this.showResults ? html`<button class="primary" @click=${() => this.done()}>关闭</button>` : html`
           ${canEvaluate ? html`<button ?disabled=${busy || !ready} @click=${() => this.execute(ui.run)}>判定当前回放</button>` : nothing}
           ${!ui.draft.trusted ? html`<button class="primary" ?disabled=${busy || ui.old} @click=${trust}>
@@ -302,26 +313,33 @@ function edit(ctx) {
   };
   return html`<fieldset ?disabled=${busy}>
     <div class="study-files">
-      <label class="field">方案名称${input('方案名称', form.name, v => { form.name = v; })}</label>
-      ${examples.length ? html`<label class="field">套用内置方案 · 需先打开匹配的工程
-        ${select('内置方案', '', [['', '选择方案…'], ...examples.map(s => [s.id, s.name + ' · ' + s.scenario])],
+      <label class="field">对比名称${input('对比名称', form.name, v => { form.name = v; })}</label>
+      ${examples.length ? html`<label class="field">套用对比示例 · 需先打开匹配的工程
+        ${select('对比示例', '', [['', '选择示例…'], ...examples.map(s => [s.id, s.name + ' · ' + s.scenario])],
           id => { if (id) ctx.load(() => studyExamples(id)); })}</label>` : nothing}
-      <input type="file" aria-label="选择方案文件" accept=".json,application/json" hidden @change=${e => {
+      <input type="file" aria-label="选择对比文件" accept=".json,application/json" hidden @change=${e => {
         const file = e.target.files[0];
         e.target.value = '';
         if (file) ctx.load(async () => {
-          if (file.size > limits.maxInputBytes) throw new Issue('方案文件过大');
+          if (file.size > limits.maxInputBytes) throw new Issue('对比设置文件过大');
           return parseJSON(await file.text());
         });
       }}>
-      <button @click=${e => e.currentTarget.parentElement.querySelector('input[type=file]').click()}>${icon('Upload')}导入方案</button>
-      <button @click=${() => ctx.save()}>${icon('Download')}导出方案</button>
+      <button @click=${e => e.currentTarget.parentElement.querySelector('input[type=file]').click()}>${icon('Upload')}导入对比设置</button>
+      <button @click=${() => ctx.save()}>${icon('Download')}导出对比设置</button>
     </div>
     <div class="row wrap study-mode">
       ${[['单轮判定', false], ['单变量对照', true]].map(([text, sweep]) => html`
         <button aria-pressed=${!!variable === sweep} class=${!!variable === sweep ? 'primary' : ''}
           ?disabled=${sweep && !variables.length} @click=${() => {
-            if (!!variable !== sweep) setVariable(sweep ? variables[0].id : '');
+            if (!!variable === sweep) return;
+            if (sweep) {
+              Object.assign(form, ctx.lastSweep ?? defaultComparison(catalog));
+              refresh();
+            } else {
+              ctx.lastSweep = { variable: form.variable, values: form.values };
+              setVariable('');
+            }
           }}>${text}</button>`)}
       <small>${variable ? '按填写顺序逐组运行，每组只改这一项。' : '可重新运行，也可判定当前完整回放。'}</small>
     </div>

@@ -110,8 +110,10 @@ export function eventPair(e, entry = 0) {
     }
     case 'ECHO': return [`ID ${d.identifier} · 序号 ${d.sequence}`, phaseNames[d.phase]];
     case 'ICMP': return [`类型 ${d.type} · 代码 ${d.code}`, d.phase];
-    case 'SEND': return [`${d.flowId} · ${service(d.traffic)}`, `发往 ${d.dst} · IP ${size(d.ipBytes)}`];
-    case 'DELIVER': return [`${e.traceId} · IP ${size(d.ipBytes)}`, `交付 ${d.dst}`];
+    case 'EXTENSION': return [d.inputs ? (d.name + ' · ' + (d.callback === 'on_timer' ? '定时' :
+      d.inputs.hex.length / 2 + ' B')) : '未采集', d.note || d.action];
+    case 'SEND': return [`${d.flowId} · ${service(d.traffic)}`, d.ipBytes === null ? '发往 ' + d.dst : `发往 ${d.dst} · IP ${size(d.ipBytes)}`];
+    case 'DELIVER': return [d.ipBytes === null ? e.traceId : `${e.traceId} · IP ${size(d.ipBytes)}`, `交付 ${d.dst}`];
     case 'LOST': case 'DROP': return [e.traceId ?? e.nodeId, `${labels[e.kind]} · ${d.reason}`];
     case 'DNS': return [`${d.name} · ID ${d.txid}`, `${dnsNames[d.phase]} · ` +
       (['reply', 'returned'].includes(d.phase) ? d.address ?? '名称不存在' : octets(d.raw))];

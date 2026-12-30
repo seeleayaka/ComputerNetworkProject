@@ -1,4 +1,5 @@
 import { html, icon, svg, nothing } from './ui.js';
+import { signalChart } from './signal-view.js';
 import { eventPair, lineSample, sampleStart } from './readings.js';
 import { roleTitle } from './library.js';
 import { labels } from './report.js';
@@ -87,7 +88,7 @@ export function meterChart(ui, scope) {
   const { event } = scope, { layer, entry } = ui.meter;
   const sample = layer === 'line' && lineSample(ui.live, event);
   const [input, output] = eventPair(event, entry);
-  const chart = displayChart(ui.live, layer, scope, sample, entry, !!ui.meter.selected);
+  const chart = signalChart(ui, layer, scope) ?? displayChart(ui.live, layer, scope, sample, entry, !!ui.meter.selected);
   return html`<div class="live-meter" data-chart=${layer}>
     <div class="io-summary">
       <div><small>输入</small><strong data-reading="input">${input}</strong></div>
@@ -108,7 +109,7 @@ export function meterChart(ui, scope) {
   </div>`;
 }
 
-export function overview(run, meters, showLayer) {
+export function overview(run, meters, showLayer, ui) {
   return html`<div class="meter-overview scroll" aria-label="五层实时读数">
     <div class="overview-head">
       <strong>各层最近事件</strong><span>输入</span><span>输出</span><span>图表 · 点击行查看详情</span>
@@ -126,7 +127,7 @@ export function overview(run, meters, showLayer) {
             <small>#${e.seq} · ${e.tMs} ms</small>` : nothing}
         </div>
         ${e ? html`<div data-reading="input">${input}</div><div data-reading="output">${output}</div>
-          ${displayChart(run, layer, scope, sample)}` :
+          ${signalChart(ui, layer, scope, true) ?? displayChart(run, layer, scope, sample)}` :
           html`<small class="overview-empty">${scope.next ? '等待本层事件' :
             run.result.captureBuiltins ? '当前条件下暂无记录' : '暂无记录 · 本轮未完整采集'}</small>`}
       </button>`;

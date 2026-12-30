@@ -81,6 +81,7 @@ await withBrowser(url, async ctx => {
   await page.waitForTimeout(180);
   assert.equal(await events(), stop);
   await jump(100);
+  await click('查看事件');
   await page.locator('[data-observe="82"]').click();
   await wait('[data-observation="82"]');
   assert.equal(await events(), '100');
@@ -110,6 +111,7 @@ await withBrowser(url, async ctx => {
   await click('分层仪表');
   await wait('.meter-detail .signal');
   await shot('campus-wave');
+  await click('查看事件');
   assert.equal(await label('观察类型').inputValue(), '');
   const selected = page.locator('.meter-list [aria-pressed=true]');
   assert.ok(await selected.evaluate(el => el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 2));

@@ -8,6 +8,7 @@
 @import "./devices.css";
 @import "./layers.css";
 @import "./study.css";
+@import "./extensions.css";
 
 @layer base {
 :root {

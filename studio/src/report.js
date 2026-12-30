@@ -4,7 +4,7 @@ import { phaseNames, service, dnsNames } from './traffic.js';
 
 export const statuses = { delivered: '已交付', pending: '待决', lost: '已判失' };
 export const labels = {
-  PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
+  EXTENSION: '自定义协议', PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
   SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
@@ -14,9 +14,10 @@ export const labels = {
 
 export function summary({ kind, data: d }) {
   switch (kind) {
+    case 'EXTENSION': return [d.name, d.note || d.action, ...Object.values(d.observations || {})].join(' · ');
     case 'PROTOCOL_OFF': return `${d.protocol}.${d.role} · 已关闭，未执行`;
     case 'PROTOCOL': return `${d.builtin ? '内置 · ' : ''}${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
-    case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes} B · TTL ${d.ttl} · ${service(d.traffic)}`;
+    case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes === null ? '' : d.ipBytes + ' B · '}TTL ${d.ttl} · ${service(d.traffic)}`;
     case 'DNS': return `${dnsNames[d.phase]} · ${d.name} · ID ${d.txid}` +
       (['reply','returned'].includes(d.phase) ? ' · ' + (d.address ?? '名称不存在') : '');
     case 'ECHO': return `${phaseNames[d.phase]} · ID ${d.identifier} · 序号 ${d.sequence} · ${d.payloadBytes} B`;
@@ -33,7 +34,7 @@ export function summary({ kind, data: d }) {
     case 'REASSEMBLED': return `ID ${d.ident} · 载荷 ${d.payloadBytes} B`;
     case 'ICMP': return `${d.type}/${d.code} · ${d.phase}`;
     case 'DROP': case 'LOST': return d.reason;
-    case 'DELIVER': return `${d.dst} · ${d.ipBytes} B`;
+    case 'DELIVER': return d.ipBytes === null ? d.dst + ' · 对端已接收' : `${d.dst} · ${d.ipBytes} B`;
     default: return kind;
   }
 }

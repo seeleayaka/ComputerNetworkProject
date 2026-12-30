@@ -87,7 +87,7 @@ await withBrowser(url, async ctx => {
   variant.message.payload.events[6] = reverse(variant.message.payload.events[6]);
   for (const input of [variant, reverse(samples.arp)]) {
     await open(input);
-    await click('实验对比');
+    await click('对比两次结果');
     const text = await page.locator('.comparison').innerText();
     assert.match(text, /事件与统计一致/);
     assert.match(text, /输入差异 · 0 项/);

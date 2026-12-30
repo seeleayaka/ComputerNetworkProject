@@ -3,6 +3,7 @@ import validReference from '../build/reference.cjs';
 import { checkLibrary, schemaError, Issue, bytes, limits } from './contract.js';
 import { isResult, specFor, selectedId } from './library.js';
 import { equalJSON } from './report.js';
+import { validSamples } from './extension-model.js';
 
 export const views = [
   ['value', '原值'], ['byteLength', '字节数'], ['ipv4Length', '加 20 B 的 IP 总长'],
@@ -13,7 +14,7 @@ export const byteOutput = ref => ['raw', 'payload'].includes(ref.field) || (ref.
 export const isReference = v => !!v && typeof v === 'object' && Object.hasOwn(v, '$from');
 
 export function references(value, visit, path = '', depth = 0) {
-  if (depth > 16) throw new Issue('组合输入嵌套超过 16 层', path);
+  if (depth > 16) throw new Issue('步骤输入嵌套超过 16 层', path);
   if (isReference(value)) visit(value, path);
   else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) references(child, visit, path + '/' + key, depth + 1);
@@ -21,8 +22,8 @@ export function references(value, visit, path = '', depth = 0) {
 }
 
 export function checkExperiment(experiment) {
-  if (!validExperiment(experiment)) schemaError(validExperiment, '组合实验');
-  if (bytes(JSON.stringify(experiment)) > limits.maxInputBytes) throw new Issue('组合实验超过 1 MiB');
+  if (!validExperiment(experiment)) schemaError(validExperiment, '测试步骤');
+  if (bytes(JSON.stringify(experiment)) > limits.maxInputBytes) throw new Issue('测试步骤超过 1 MiB');
   checkLibrary(experiment.protocols, [], '/protocols');
   const previous = new Map();
   let count = 0;
@@ -52,13 +53,15 @@ export function checkExperiment(experiment) {
 }
 
 export function verifySteps(experiment, steps) {
-  if (steps.length !== experiment.steps.length) throw new Issue('组合结果步数不符');
+  if (steps.length !== experiment.steps.length) throw new Issue('测试结果步数不符');
   steps.forEach((row, index) => {
     const { id, case: test, expect } = experiment.steps[index];
     const version = selectedId(experiment.protocols, test.protocol, test.role);
     const fail = msg => { throw new Issue(msg, '/steps/' + index); };
+    if (!validSamples(experiment.protocols.programs.find(p => p.id === version), row.observations) ||
+        (row.status !== 'completed' && row.observations)) fail('步骤读数与程序声明不符');
     if (id !== row.id || row.programId !== version ||
-        ['protocol', 'role', 'callback'].some(k => row[k] !== test[k])) fail('组合步骤或实际程序与提交不符');
+        ['protocol', 'role', 'callback'].some(k => row[k] !== test[k])) fail('测试步骤或实际程序与提交不符');
     if (row.status !== 'completed' && (row.result !== null || row.differences !== null)) fail('未执行步骤不应有返回值');
     if (row.status === 'blocked') {
       let found = false;

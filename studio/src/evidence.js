@@ -231,10 +231,12 @@ export function serviceEvidence(e, events, send, response) {
   requireEvent(typeof raw === 'string' && /^(?:[a-f0-9]{2})*$/.test(raw), e, 'UDP 缺少有效的报文字节');
   if (send) {
     const sent = send.data;
+    const extended = sent.traffic?.kind === 'extension';
+    if (extended) response = src === sent.dst;
     requireEvent(src === (response ? sent.dst : sent.src) && dst === (response ? sent.src : sent.dst),
       e, 'UDP 调用地址与传输方向不符');
     if (receive) {
-      const length = response ? dnsMessage(sent, true).length / 2 + 8 : sent.ipBytes - 20;
+      const length = extended ? raw.length / 2 : response ? dnsMessage(sent, true).length / 2 + 8 : sent.ipBytes - 20;
       requireEvent(raw === datagram(e, events, sent, response, send.seq, 17, length),
         e, 'UDP 输入与本机收帧或重组字节不符');
     }

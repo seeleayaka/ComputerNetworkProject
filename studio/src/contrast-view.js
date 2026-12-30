@@ -99,7 +99,7 @@ export function experiments(ui) {
   const applied = edit && edit.base === ui.baseline?.key;
   const busy = !!ui.session.active;
   return html`<section class="experiments">
-    <div class="section-title"><h3>对照实验</h3>${scenarios(ui)}</div>
+    <div class="section-title"><h3>改一个参数</h3>${scenarios(ui)}</div>
     ${edit ? html`<div class="contrast-active">
       <strong>${edit.title}</strong>
       <small>${edit.option.target}</small>

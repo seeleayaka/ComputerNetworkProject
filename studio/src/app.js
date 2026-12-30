@@ -16,7 +16,9 @@ import { labState, libraryPanel, libraryWorkspace, openLibrary, openDeviceTrial 
 import { trialLibrary } from './capture.js';
 import { chainError, exportChain } from './chain-view.js';
 import { layerView } from './layer-view.js';
-import { openStudy } from './study-view.js';
+import { current, testRequest, locateExtension } from './extension-view.js';
+import { byKey, trafficFor } from './extension-model.js';
+import { experiments } from './experiments-view.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -70,15 +72,15 @@ function header(ui) {
       @click=${() => ui.toggleSidebar()}>${icon('PanelLeft', 18)}</button>
     ${!graph ? html`<button class="back" @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}网络拓扑</button>
       <i class="divider"></i>` : nothing}
-    <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '实验对比'}
+    <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '对比两次结果'}
       ${graph && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
     ${ui.baseline ? html`<div class="baseline row">
       <button class="text" aria-label="已固定基线" title="基线 · ${ui.baselineName} · ${ui.baseline.runId}" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>基线 · ${ui.baselineName}</span></button>
       ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
     </div>` : nothing}
     <div class="workspace-heading">
-      <button class="lab-tool" title="实验方案" aria-label="实验方案" ?disabled=${!!ui.session.active}
-        @click=${() => openStudy(ui)}>${icon('FlaskConical', 17)}<span>实验方案</span></button>
+      <button class="lab-tool" title="实验" aria-label="实验" ?disabled=${!!ui.session.active}
+        @click=${() => experiments(ui)}>${icon('FlaskConical', 17)}<span>实验</span></button>
       ${ui.view !== 'layers' ? html`<button class="lab-tool" title="分层仪表" aria-label="分层仪表"
         @click=${() => ui.openMeter()}>${icon('Activity', 17)}<span>分层仪表</span></button>` : nothing}
       <button class="lab-tool step-entry" title="分步动画" aria-label="分步动画" ?disabled=${!!ui.session.active}
@@ -128,7 +130,7 @@ function notice(ui) {
       ${failure.path ? html`<button class="text" @click=${() => actions.locate(ui, failure)}>定位</button>` : nothing}
       ${button('X', '关闭提示', () => { ui.failure = null; ui.draw(); })}` : nothing}
     ${ui.stale ? html`<b>${run.unverified ? '自动地址尚未核验 · 仅可回看，连接本机服务后请重新导入' :
-      ui.beforePreview ? '正在查看实验方案的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
+      ui.beforePreview ? '正在查看参数对比的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
       <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
     ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
@@ -252,6 +254,15 @@ class Studio {
       this.draw();
       document.querySelector('.step-result')?.scrollTo(0, 0);
       return;
+    } else if (type === 'extension-tested') {
+      const input = current(this) && testRequest(this);
+      if (input && Object.entries(input).every(([k, v]) => JSON.stringify(data.active[k]) === JSON.stringify(v))) {
+        this.extension.steps = data.steps;
+        this.extension.selected = null;
+        this.draw();
+        document.querySelector('.ext-preview')?.scrollIntoView({ block: 'nearest' });
+      } else toast('试验期间配置已变，请重新测试');
+      return;
     } else if (type === 'tested') {
       const { active, result } = data;
       if (JSON.stringify(trialLibrary(this)) === JSON.stringify(active.protocols) &&
@@ -266,6 +277,10 @@ class Studio {
     } else if (type === 'error') {
       if (data.active.type === 'protocol.chain') return chainError(this, data.error);
       this.error(data.error);
+      if (!modal.open && data.error.path?.startsWith('/extensions/') &&
+        JSON.stringify(this.draft.data.extensions) === JSON.stringify(data.active.extensions ?? data.active.project?.extensions)) {
+        return locateExtension(this, data.error);
+      }
       const trial = data.active.type === 'protocol.test';
       if (!modal.open && data.error.path && (trial ?
           JSON.stringify(trialLibrary(this)) === JSON.stringify(data.active.protocols) :
@@ -293,6 +308,12 @@ class Studio {
     this.filter = { node: '', trace: '', kind: '' };
     this.logs = true;
     this.dock = run.project.protocols ? 'decision' : 'packet';
+    const flow = run.project.flows.find(f => f.traffic?.kind === 'extension');
+    const layer = byKey(run.project, flow?.traffic.protocol)?.layer;
+    if (layer || run.project.nodes.some(n => n.vlan)) {
+      this.meter = { layer: ({ application: 'app', physical: 'line' })[layer] || layer || 'link' };
+      this.dock = 'packet';
+    }
     this.palette = false;
     this.picked = false;
     this.lesson = null;
@@ -373,6 +394,16 @@ class Studio {
       this.pointer = null;
       this.lastKey = this.draft.key;
       this.lab.result = null;
+      if (this.extension) {
+        this.extension.steps = null;
+        const x = current(this);
+        if (!x) this.extension = null;
+        else if (x.send !== this.extension.sendVersion) {
+          this.extension.sendVersion = x.send;
+          this.extension.input = trafficFor(x);
+          this.extension.instrument = null;
+        }
+      }
       if (this.stale && this.view !== 'library') this.view = 'topology';
     }
     this.old = false;
@@ -626,10 +657,11 @@ class Studio {
     if (this.run !== run) return;
     this.setBaseline(run);
     this.draw();
-    toast('已固定基线，可选择另一组实验对比');
+    toast('已固定基线。修改参数并运行后可对比两次结果');
   }
 
   batch() { return batch(this); }
+  experiments() { return experiments(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
   testRole(node, result) { openDeviceTrial(this, node, result); }
   switchTopology() { return actions.switchTopology(this); }

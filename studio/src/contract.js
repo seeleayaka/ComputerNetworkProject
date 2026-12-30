@@ -2,6 +2,7 @@ import { visit } from 'jsonc-parser';
 import validProject from '../build/project.cjs';
 import validMessage from '../build/message.cjs';
 import validLibrary from '../build/protocols.cjs';
+import { checkExtensions, declaration } from './extension-model.js';
 import { capabilities, supportsRole } from './roles.js';
 
 export const limits = {
@@ -67,6 +68,7 @@ function unique(items, path) {
 function checkSource(source, path) {
   if (bytes(source) > 65536) throw new Issue('源码超过 64 KiB', path);
   if (source.includes('\r') || !source.isWellFormed()) throw new Issue('源码需要有效的 UTF-8 和 LF 换行', path);
+  declaration({ source }, path);
 }
 
 export function checkLibrary(library, reserved = [], prefix = '') {
@@ -100,6 +102,7 @@ export function checkDraft(p) {
   p.nodes.forEach((node, i) => unique(node.ports, `/nodes/${i}/ports`));
   p.programs?.forEach(({ source }, i) => checkSource(source, `/programs/${i}/source`));
   if (p.protocols) checkLibrary(p.protocols, p.programs, '/protocols');
+  checkExtensions(p, Issue);
   if (p.settings.captureBuiltins && !p.settings.captureInputs) {
     throw new Issue('记录内置处理需要同时记录协议输入', '/settings/captureBuiltins');
   }

@@ -92,6 +92,10 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--extensions')) {
+    const { extensionSuite } = await import('./extensions-live.mjs');
+    return extensionSuite(ctx, { run, seek, until, atEnd, starts, trust });
+  }
   if (process.argv.includes('--steps')) {
     const { stepsSuite } = await import('./steps-live.mjs');
     return stepsSuite(ctx, { run, seek, starts, trust });
@@ -286,7 +290,7 @@ async function suite(ctx) {
   await trust();
   const altered = await run();
   verifyUdp(altered, true);
-  await click('实验对比');
+  await click('对比两次结果');
   await label('比较原报').selectOption({ index: 1 });
   assert.match(await page.locator('.comparison').innerText(), /p2、p3/);
   await cleanShot('switch-compare');
@@ -434,7 +438,7 @@ async function suite(ctx) {
   await trust();
   const rejected = await run();
   assert.deepEqual(counts(rejected), [30, 18, 12, 0]);
-  await click('实验对比');
+  await click('对比两次结果');
   await label('比较原报').selectOption({ index: delivered.ordinal - 1 });
   await cleanShot('compare');
   await click('网络拓扑');

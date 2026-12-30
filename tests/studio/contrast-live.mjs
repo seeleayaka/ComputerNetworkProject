@@ -79,7 +79,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     return delta[0][0];
   };
   const compare = async (baseline, current, id, field, packet) => {
-    await click('实验对比');
+    await click('对比两次结果');
     const comparison = page.locator('.comparison');
     const text = await comparison.innerText();
     assert.ok(text.includes(baseline.runId) && text.includes(current.runId), '轮次错配');

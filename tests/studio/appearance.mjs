@@ -127,7 +127,7 @@ export async function checkAppearance(ctx) {
   await page.locator('.topbar h1').filter({ hasText: '丢失第二片' }).waitFor();
   await click('打开示例回放');
   await wait('button.lesson[aria-pressed="true"]:has-text("丢失第二片")');
-  await click('实验对比');
+  await click('对比两次结果');
   assert.equal(await label('比较原报').inputValue(), 'data · 13');
   assert.match(await page.locator('.comparison').innerText(), /reassembly_timeout/);
   await click('网络拓扑');

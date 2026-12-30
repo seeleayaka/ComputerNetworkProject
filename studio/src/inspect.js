@@ -9,7 +9,7 @@ import { labels, summary } from './report.js';
 export function stateTables(state, type) {
   if (!state) return nothing;
   const tables = [
-    ['fdb', 'MAC 地址表', ['MAC 地址', '端口', '学习 ms'], r => [r.mac, r.portId, r.learnedMs]],
+    ['fdb', 'MAC 地址表', ['MAC 地址', '端口', '学习 ms'], r => [r.mac, r.vlan ? r.portId + ' · VLAN ' + r.vlan : r.portId, r.learnedMs]],
     ['arp', 'ARP 缓存', ['IPv4', 'MAC', '端口', '到期 ms'], r => [r.ip, r.mac, r.portId, r.expiresMs]],
     ['routes', '路由表', ['前缀', '度量', '下一跳', '端口', '更新 ms'],
       r => [r.prefix, r.metric, r.direct ? '直连' : r.via, r.portId, r.updatedMs]],
@@ -128,6 +128,10 @@ function nodePanel(ui, node) {
     </div>
     ${manifest?.software?.protocols ? html`<small>${manifest.software.protocols.join(' / ')}</small>` : nothing}
     ${roleButton(ui, node)}
+    ${node.vlan ? html`<div>${node.ports.map(p => {
+      const config = node.vlan.ports[p.id];
+      return kv(p.id + (config.mode === 'trunk' ? ' 中继' : ' 接入'), 'VLAN ' + config.vlans.join(', '));
+    })}</div>` : nothing}
   </section>
   ${ports(ui, node)}
   ${slots[node.type] ? program(ui, node) : nothing}

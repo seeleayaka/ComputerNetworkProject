@@ -133,7 +133,7 @@ await withBrowser(pageURL, async ctx => {
   console.log('M17 · 游标回退、丢片选择、过期记录、返回基线和窄屏通过');
 
   await only({ format: 'python-lab-replay', version: 1, ...samples.arp });
-  await click('实验对比');
+  await click('对比两次结果');
   await btn('跨工程比较').waitFor();
   assert.equal(await page.locator('.comparison').count(), 0);
   assert.match(await page.locator('.comparison-start').innerText(), new RegExp(campus.message.runId));
@@ -143,7 +143,7 @@ await withBrowser(pageURL, async ctx => {
   assert.match(await page.locator('.comparison').innerText(), /跨工程比较/);
   await click('网络拓扑');
   await only({ format: 'python-lab-replay', version: 1, ...samples.quiet });
-  await click('实验对比');
+  await click('对比两次结果');
   assert.ok(await btn('跨工程比较').isVisible());
   assert.equal(messages.length, 0);
   console.log('M17 · 跨工程比较需明确选择，更换后不继承确认，全部操作未发送运行消息');
