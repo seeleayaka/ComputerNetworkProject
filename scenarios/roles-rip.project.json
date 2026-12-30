@@ -1,0 +1,177 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "R1",
+      "type": "router",
+      "x": 300,
+      "y": 220,
+      "ports": [
+        {
+          "id": "lan",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "192.168.10.1",
+          "bits": 24,
+          "gateway": null
+        },
+        {
+          "id": "wan",
+          "medium": "ppp",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "10.0.12.1",
+          "bits": 30,
+          "gateway": null
+        }
+      ],
+      "protocolRoles": {
+        "rip": {
+          "receive": "std-rip-receive",
+          "send": "std-rip-send"
+        }
+      }
+    },
+    {
+      "id": "H1",
+      "type": "host",
+      "x": 90,
+      "y": 220,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "192.168.10.10",
+          "bits": 24,
+          "gateway": "192.168.10.1"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "type": "router",
+      "x": 580,
+      "y": 220,
+      "ports": [
+        {
+          "id": "lan",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "192.168.20.1",
+          "bits": 24,
+          "gateway": null
+        },
+        {
+          "id": "wan",
+          "medium": "ppp",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "10.0.12.2",
+          "bits": 30,
+          "gateway": null
+        }
+      ],
+      "protocolRoles": {
+        "rip": {
+          "receive": "std-rip-receive"
+        }
+      }
+    },
+    {
+      "id": "H2",
+      "type": "host",
+      "x": 790,
+      "y": 220,
+      "ports": [
+        {
+          "id": "eth0",
+          "medium": "ethernet",
+          "mtu": 1500,
+          "mac": null,
+          "ip": "192.168.20.10",
+          "bits": 24,
+          "gateway": "192.168.20.1"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "H1-R1",
+      "a": {
+        "nodeId": "H1",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "R1",
+        "portId": "lan"
+      },
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    },
+    {
+      "id": "H2-R2",
+      "a": {
+        "nodeId": "H2",
+        "portId": "eth0"
+      },
+      "b": {
+        "nodeId": "R2",
+        "portId": "lan"
+      },
+      "rateKbps": 1000,
+      "delayMs": 50,
+      "up": true
+    },
+    {
+      "id": "R1-R2",
+      "a": {
+        "nodeId": "R1",
+        "portId": "wan"
+      },
+      "b": {
+        "nodeId": "R2",
+        "portId": "wan"
+      },
+      "rateKbps": 256,
+      "delayMs": 50,
+      "up": true
+    }
+  ],
+  "flows": [],
+  "actions": [],
+  "settings": {
+    "periodMs": 2000,
+    "coldArp": true,
+    "warmupMs": 0,
+    "captureInputs": true,
+    "captureBuiltins": true
+  },
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {
+        "id": "std-rip-send",
+        "protocol": "rip",
+        "name": "rip-send",
+        "revision": 1,
+        "source": "\"\"\"Send eligible LAN prefixes and advertise a poisoned reverse on the learned port.\"\"\"\n\n\nclass Program:\n    def on_advertise(self, egress, neighbor_ip, routes, now_ms):\n        entries = []\n        for route in routes:\n            metric = 16 if route[\"port\"] == egress else route[\"metric\"]\n            entries.append(dict(prefix=route[\"prefix\"], metric=metric))\n        if not entries:\n            return dict(action=\"skip\", entries=[], reason=\"没有可以通告的网段\")\n        return dict(action=\"advertise\", entries=entries, reason=\"按出口执行毒性逆转\")\n"
+      },
+      {
+        "id": "std-rip-receive",
+        "protocol": "rip",
+        "name": "rip-receive",
+        "revision": 1,
+        "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        def decision(action, metric, reason):\n            return {\"action\": action, \"metric\": metric, \"reason\": reason}\n\n        candidate = min(16, entry[\"metric\"] + 1)\n        if current and current[\"direct\"]:\n            return decision(\"ignore\", None, \"保留直连网段\")\n        same = current and current[\"via\"] == neighbor_ip and current[\"port\"] == ingress\n        if candidate == 16:\n            if same and current[\"metric\"] < 16:\n                return decision(\"invalidate\", 16, \"当前下一跳已撤销该网段\")\n            return decision(\"ignore\", None, \"无可用候选\")\n        if not current:\n            return decision(\"install\", candidate, f\"候选度量为 {candidate}，安装首条可达路由\")\n        old = current[\"metric\"]\n        if same:\n            if old == candidate:\n                return decision(\"refresh\", None, \"当前下一跳和度量均未变\")\n            return decision(\"install\", candidate, \"当前下一跳更新度量\")\n        if candidate < old:\n            return decision(\"install\", candidate, \"新邻居提供更短路径\")\n        if candidate == old:\n            return decision(\"ignore\", None, \"等价时保留原路\")\n        return decision(\"ignore\", None, f\"现有度量 {old} 优于候选度量 {candidate}\")\n"
+      }
+    ],
+    "roles": {}
+  }
+}

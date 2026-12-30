@@ -1,0 +1,44 @@
+{
+  "format": "python-lab",
+  "version": 1,
+  "nodes": [
+    {"id": "H1", "type": "host", "x": 10, "y": 310, "ports": [{"id": "eth0", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": "172.20.11.10", "bits": 24, "gateway": "172.20.11.1"}], "bindings": {}},
+    {"id": "H2", "type": "host", "x": 790, "y": 310, "ports": [{"id": "eth0", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": "172.20.22.10", "bits": 24, "gateway": "172.20.22.1"}], "bindings": {}},
+    {"id": "S1", "type": "switch", "x": 130, "y": 310, "ports": [{"id": "p1", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p2", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p3", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p4", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}], "bindings": {}},
+    {"id": "S2", "type": "switch", "x": 670, "y": 310, "ports": [{"id": "p1", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p2", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p3", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}, {"id": "p4", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": null, "bits": null, "gateway": null}], "bindings": {}},
+    {"id": "R1", "type": "router", "x": 250, "y": 310, "ports": [{"id": "lan1", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": "172.20.11.1", "bits": 24, "gateway": null}, {"id": "ppp1", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.12.1", "bits": 30, "gateway": null}, {"id": "ppp2", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.14.1", "bits": 30, "gateway": null}], "bindings": {}},
+    {"id": "R2", "type": "router", "x": 313, "y": 95, "ports": [{"id": "ppp1", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.12.2", "bits": 30, "gateway": null}, {"id": "ppp2", "medium": "ppp", "mtu": 700, "mac": null, "ip": "10.70.23.1", "bits": 30, "gateway": null}], "bindings": {}},
+    {"id": "R3", "type": "router", "x": 487, "y": 95, "ports": [{"id": "ppp1", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.23.2", "bits": 30, "gateway": null}, {"id": "ppp2", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.34.1", "bits": 30, "gateway": null}], "bindings": {}},
+    {"id": "R4", "type": "router", "x": 550, "y": 310, "ports": [{"id": "lan1", "medium": "ethernet", "mtu": 1500, "mac": null, "ip": "172.20.22.1", "bits": 24, "gateway": null}, {"id": "ppp1", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.34.2", "bits": 30, "gateway": null}, {"id": "ppp2", "medium": "ppp", "mtu": 1500, "mac": null, "ip": "10.70.14.2", "bits": 30, "gateway": null}], "bindings": {}}
+  ],
+  "links": [
+    {"id": "L1", "a": {"nodeId": "R1", "portId": "ppp1"}, "b": {"nodeId": "R2", "portId": "ppp1"}, "rateKbps": 256, "delayMs": 50, "up": true},
+    {"id": "L2", "a": {"nodeId": "R2", "portId": "ppp2"}, "b": {"nodeId": "R3", "portId": "ppp1"}, "rateKbps": 256, "delayMs": 50, "up": true},
+    {"id": "L3", "a": {"nodeId": "R3", "portId": "ppp2"}, "b": {"nodeId": "R4", "portId": "ppp1"}, "rateKbps": 256, "delayMs": 50, "up": true},
+    {"id": "L4", "a": {"nodeId": "R1", "portId": "ppp2"}, "b": {"nodeId": "R4", "portId": "ppp2"}, "rateKbps": 256, "delayMs": 50, "up": false},
+    {"id": "L5", "a": {"nodeId": "H1", "portId": "eth0"}, "b": {"nodeId": "S1", "portId": "p1"}, "rateKbps": 1000, "delayMs": 50, "up": true},
+    {"id": "L6", "a": {"nodeId": "S1", "portId": "p2"}, "b": {"nodeId": "R1", "portId": "lan1"}, "rateKbps": 1000, "delayMs": 50, "up": true},
+    {"id": "L7", "a": {"nodeId": "H2", "portId": "eth0"}, "b": {"nodeId": "S2", "portId": "p1"}, "rateKbps": 1000, "delayMs": 50, "up": true},
+    {"id": "L8", "a": {"nodeId": "S2", "portId": "p2"}, "b": {"nodeId": "R4", "portId": "lan1"}, "rateKbps": 1000, "delayMs": 50, "up": true}
+  ],
+  "programs": [],
+  "flows": [
+    {"id": "F1", "source": "H1", "target": "H2", "startMs": 250, "intervalMs": 500, "count": 30, "ipBytes": 1500, "ttl": 64, "df": false}
+  ],
+  "actions": [
+    {"linkId": "L4", "tMs": -2700, "up": true},
+    {"linkId": "L4", "tMs": 5000, "up": false},
+    {"linkId": "L4", "tMs": 11000, "up": true}
+  ],
+  "settings": {"periodMs": 2000, "coldArp": false, "warmupMs": 5200},
+  "protocols": {
+    "format": "python-lab-protocols",
+    "version": 1,
+    "programs": [
+      {"id": "std-bridge", "protocol": "bridge", "name": "bridge", "revision": 1, "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        port = fdb.get(frame[\"dst\"])\n        if port not in ports:\n            outputs = [p for p in ports if p != ingress]\n            reason = \"广播或未知目的，泛洪\"\n        elif port == ingress:\n            outputs = []\n            reason = \"同端口过滤\"\n        else:\n            outputs = [port]\n            reason = \"已知目的，单播\"\n        return {\"learn\": True, \"outputs\": outputs, \"reason\": reason}\n"},
+      {"id": "std-rip-send", "protocol": "rip", "name": "rip-send", "revision": 1, "source": "\"\"\"Send eligible LAN prefixes and advertise a poisoned reverse on the learned port.\"\"\"\n\n\nclass Program:\n    def on_advertise(self, egress, neighbor_ip, routes, now_ms):\n        entries = []\n        for route in routes:\n            metric = 16 if route[\"port\"] == egress else route[\"metric\"]\n            entries.append(dict(prefix=route[\"prefix\"], metric=metric))\n        if not entries:\n            return dict(action=\"skip\", entries=[], reason=\"没有可以通告的网段\")\n        return dict(action=\"advertise\", entries=entries, reason=\"按出口执行毒性逆转\")\n"},
+      {"id": "std-rip-receive", "protocol": "rip", "name": "rip-receive", "revision": 1, "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        def decision(action, metric, reason):\n            return {\"action\": action, \"metric\": metric, \"reason\": reason}\n\n        candidate = min(16, entry[\"metric\"] + 1)\n        if current and current[\"direct\"]:\n            return decision(\"ignore\", None, \"保留直连网段\")\n        same = current and current[\"via\"] == neighbor_ip and current[\"port\"] == ingress\n        if candidate == 16:\n            if same and current[\"metric\"] < 16:\n                return decision(\"invalidate\", 16, \"当前下一跳已撤销该网段\")\n            return decision(\"ignore\", None, \"无可用候选\")\n        if not current:\n            return decision(\"install\", candidate, f\"候选度量为 {candidate}，安装首条可达路由\")\n        old = current[\"metric\"]\n        if same:\n            if old == candidate:\n                return decision(\"refresh\", None, \"当前下一跳和度量均未变\")\n            return decision(\"install\", candidate, \"当前下一跳更新度量\")\n        if candidate < old:\n            return decision(\"install\", candidate, \"新邻居提供更短路径\")\n        if candidate == old:\n            return decision(\"ignore\", None, \"等价时保留原路\")\n        return decision(\"ignore\", None, f\"现有度量 {old} 优于候选度量 {candidate}\")\n"}
+    ],
+    "roles": {"bridge": {"forward": "std-bridge"}, "rip": {"send": "std-rip-send", "receive": "std-rip-receive"}}
+  }
+}

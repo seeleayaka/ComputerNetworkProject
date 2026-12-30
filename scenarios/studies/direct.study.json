@@ -1,0 +1,12 @@
+{
+  "format": "python-lab-study",
+  "version": 1,
+  "name": "穿过一台路由器，TTL 至少是多少？",
+  "sweep": {"variable": "flow.data.ttl", "values": [1, 2, 64]},
+  "rules": [
+    {"metric": "delivered", "op": "==", "expected": [0, 1, 1]},
+    {"metric": "lost", "op": "==", "expected": [1, 0, 0]},
+    {"metric": "icmpReceived", "nodeId": "PC-A", "op": "==", "expected": [1, 0, 0]},
+    {"metric": "meanDelayMs", "op": "observe"}
+  ]
+}

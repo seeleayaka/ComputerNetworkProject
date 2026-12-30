@@ -1,0 +1,14 @@
+{
+  "format": "python-lab-challenge",
+  "version": 1,
+  "name": "查询都送到了，地址去哪了？",
+  "level": "入门",
+  "summary": "H2 收到了两次 DNS 查询，H1 却没有查到任何地址。资产清单登记的 lab.test 指向 192.0.2.7。只改一条 DNS 业务流的应答配置，让该记录与清单一致，并让 absent.test 继续返回否定回答。",
+  "hints": [
+    "先看 DELIVER 出现在哪台主机，再看客户端的 DNS 事件。查询送达和客户端取得地址分别由哪条事件证明？",
+    "在 H1 筛选阶段为 returned 的事件，比较两条流的名称和 address。两个回答都到了，哪一个名称本应有地址？",
+    "把 lookup 流的回答地址恢复为 192.0.2.7，保留 absent 流的空地址。两次查询都应收到回答，只有 lab.test 返回地址。"
+  ],
+  "studyId": "roles-dns",
+  "fault": {"field": "answerIp", "flowId": "lookup", "value": null}
+}

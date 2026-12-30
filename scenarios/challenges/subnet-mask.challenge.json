@@ -1,0 +1,14 @@
+{
+  "format": "python-lab-challenge",
+  "version": 1,
+  "name": "把 TTL 调到 64 还是不通",
+  "level": "进阶",
+  "summary": "三组原报全丢失。每台主机的前缀长度应与其直连网关一致。只改一台主机的一项 IPv4 接口配置，让 TTL 为 1 时收到 ICMP 超时差错，TTL 为 2 和 64 时正常交付。",
+  "hints": [
+    "先检查 R1 是否收到原报。若它根本没有收到，请查看 PC-A 发出的首个 ARP 请求和最终的 LOST 原因。",
+    "展开 PC-A 的 SUBNET 事件，比较 localNet、targetNet 和 nextHop。为什么 PC-A 要直接查询远端主机的 MAC 地址？",
+    "把 PC-A.eth0 的前缀长度从 16 改回 24。两个地址此时属于不同网段，PC-A 会查询网关 192.168.10.1 的 MAC 地址，由 R1 检查 TTL。"
+  ],
+  "studyId": "direct",
+  "fault": {"field": "bits", "nodeId": "PC-A", "portId": "eth0", "value": 16}
+}

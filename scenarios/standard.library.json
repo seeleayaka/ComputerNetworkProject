@@ -1,0 +1,103 @@
+{
+  "format": "python-lab-protocols",
+  "version": 1,
+  "programs": [
+    {
+      "id": "std-arp",
+      "protocol": "arp",
+      "name": "arp",
+      "revision": 1,
+      "source": "\"\"\"One ARP program, selectable independently on both sides of an exchange.\"\"\"\n\n\nclass Program:\n    def on_resolve(self, local_ip, target_ip, now_ms):\n        if local_ip == target_ip:\n            return dict(action=\"skip\", reason=\"不查询本机地址\")\n        return dict(action=\"request\", reason=\"查询同一链路上的下一跳\")\n\n    def on_request(self, local_ip, sender_ip, sender_mac, now_ms):\n        return dict(action=\"reply\", reason=\"为本地地址应答\")\n\n    def on_reply(self, local_ip, sender_ip, sender_mac, now_ms):\n        return dict(action=\"accept\", reason=\"使用应答中的地址映射\")\n"
+    },
+    {
+      "id": "std-bridge",
+      "protocol": "bridge",
+      "name": "bridge",
+      "revision": 1,
+      "source": "class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        port = fdb.get(frame[\"dst\"])\n        if port not in ports:\n            outputs = [p for p in ports if p != ingress]\n            reason = \"广播或未知目的，泛洪\"\n        elif port == ingress:\n            outputs = []\n            reason = \"同端口过滤\"\n        else:\n            outputs = [port]\n            reason = \"已知目的，单播\"\n        return {\"learn\": True, \"outputs\": outputs, \"reason\": reason}\n"
+    },
+    {
+      "id": "std-rip-send",
+      "protocol": "rip",
+      "name": "rip-send",
+      "revision": 1,
+      "source": "\"\"\"Send eligible LAN prefixes and advertise a poisoned reverse on the learned port.\"\"\"\n\n\nclass Program:\n    def on_advertise(self, egress, neighbor_ip, routes, now_ms):\n        entries = []\n        for route in routes:\n            metric = 16 if route[\"port\"] == egress else route[\"metric\"]\n            entries.append(dict(prefix=route[\"prefix\"], metric=metric))\n        if not entries:\n            return dict(action=\"skip\", entries=[], reason=\"没有可以通告的网段\")\n        return dict(action=\"advertise\", entries=entries, reason=\"按出口执行毒性逆转\")\n"
+    },
+    {
+      "id": "std-rip-receive",
+      "protocol": "rip",
+      "name": "rip-receive",
+      "revision": 1,
+      "source": "class Program:\n    def on_entry(self, ingress, neighbor_ip, entry, current, now_ms):\n        def decision(action, metric, reason):\n            return {\"action\": action, \"metric\": metric, \"reason\": reason}\n\n        candidate = min(16, entry[\"metric\"] + 1)\n        if current and current[\"direct\"]:\n            return decision(\"ignore\", None, \"保留直连网段\")\n        same = current and current[\"via\"] == neighbor_ip and current[\"port\"] == ingress\n        if candidate == 16:\n            if same and current[\"metric\"] < 16:\n                return decision(\"invalidate\", 16, \"当前下一跳已撤销该网段\")\n            return decision(\"ignore\", None, \"无可用候选\")\n        if not current:\n            return decision(\"install\", candidate, f\"候选度量为 {candidate}，安装首条可达路由\")\n        old = current[\"metric\"]\n        if same:\n            if old == candidate:\n                return decision(\"refresh\", None, \"当前下一跳和度量均未变\")\n            return decision(\"install\", candidate, \"当前下一跳更新度量\")\n        if candidate < old:\n            return decision(\"install\", candidate, \"新邻居提供更短路径\")\n        if candidate == old:\n            return decision(\"ignore\", None, \"等价时保留原路\")\n        return decision(\"ignore\", None, f\"现有度量 {old} 优于候选度量 {candidate}\")\n"
+    },
+    {
+      "id": "std-ethernet",
+      "protocol": "ethernet",
+      "name": "ethernet",
+      "revision": 1,
+      "source": "\"\"\"Ethernet II. The receive payload includes any padding on the wire.\"\"\"\nfrom struct import pack, unpack_from\nfrom zlib import crc32\n\n\nclass Program:\n    def on_encode(self, src, dst, ether_type, payload, now_ms):\n        addresses = bytes.fromhex((dst + src).replace(\":\", \"\"))\n        body = addresses + pack(\"!H\", ether_type) + payload.ljust(46, b\"\\0\")\n        frame = body + pack(\"<I\", crc32(body))\n        return dict(action=\"send\", raw=frame, reason=\"Ethernet II\")\n\n    def on_decode(self, raw, now_ms):\n        if (not 64 <= len(raw) <= 1518 or raw[6] & 1\n                or crc32(raw[:-4]) != int.from_bytes(raw[-4:], \"little\")):\n            return dict(action=\"drop\", src=None, dst=None, ether_type=None,\n                        payload=None, reason=\"长度、源地址或 FCS 错误\")\n        return dict(action=\"accept\", dst=raw[:6].hex(\":\"), src=raw[6:12].hex(\":\"),\n                    ether_type=unpack_from(\"!H\", raw, 12)[0], payload=raw[14:-4], reason=\"FCS 正确\")\n"
+    },
+    {
+      "id": "std-ppp",
+      "protocol": "ppp",
+      "name": "ppp",
+      "revision": 1,
+      "source": "\"\"\"PPP over a pre-established link. Escape flag and escape octets.\"\"\"\n\n\ndef fcs(data):\n    crc = 0xffff\n    for octet in data:\n        crc ^= octet\n        for bit in range(8):\n            crc = (crc >> 1) ^ (0x8408 if crc & 1 else 0)\n    return (crc ^ 0xffff).to_bytes(2, \"little\")\n\n\nclass Program:\n    def on_encode(self, payload, now_ms):\n        body = bytes.fromhex(\"ff 03 00 21\") + payload\n        frame = bytearray([0x7e])\n        for octet in body + fcs(body):\n            if octet in (0x7e, 0x7d):\n                frame.extend([0x7d, octet ^ 0x20])\n            else:\n                frame.append(octet)\n        frame.append(0x7e)\n        return dict(action=\"send\", raw=bytes(frame), reason=\"PPP IPv4\")\n\n    def on_decode(self, raw, now_ms):\n        if len(raw) < 8 or raw[0] != 0x7e or raw[-1] != 0x7e or 0x7e in raw[1:-1]:\n            return dict(action=\"drop\", payload=None, reason=\"PPP 帧边界错误\")\n        body = bytearray()\n        escaping = False\n        for octet in raw[1:-1]:\n            if escaping:\n                body.append(octet ^ 0x20)\n                escaping = False\n            elif octet == 0x7d:\n                escaping = True\n            else:\n                body.append(octet)\n        if (escaping or len(body) < 6 or body[:4] != bytes.fromhex(\"ff 03 00 21\")\n                or fcs(body[:-2]) != body[-2:]):\n            return dict(action=\"drop\", payload=None, reason=\"PPP 首部或 FCS 错误\")\n        return dict(action=\"accept\", payload=bytes(body[4:-2]), reason=\"FCS 正确\")\n"
+    },
+    {
+      "id": "std-udp",
+      "protocol": "udp",
+      "name": "udp",
+      "revision": 1,
+      "source": "\"\"\"Standard UDP over IPv4. Both application ports and RIP use this service.\"\"\"\nfrom ipaddress import IPv4Address\nfrom struct import pack, unpack_from\n\n\ndef checksum(src, dst, raw):\n    pseudo = IPv4Address(src).packed + IPv4Address(dst).packed + pack(\"!BBH\", 0, 17, len(raw))\n    data = pseudo + raw + (b\"\\0\" if len(raw) % 2 else b\"\")\n    total = sum(int.from_bytes(data[i:i+2], \"big\") for i in range(0, len(data), 2))\n    while total > 65535:\n        total = (total & 65535) + (total >> 16)\n    return total ^ 65535\n\n\nclass Program:\n    def on_encode(self, src_ip, dst_ip, src_port, dst_port, payload, now_ms):\n        header = pack(\"!HHHH\", src_port, dst_port, len(payload) + 8, 0)\n        check = checksum(src_ip, dst_ip, header + payload) or 65535\n        raw = header[:6] + pack(\"!H\", check) + payload\n        return dict(action=\"send\", raw=raw, reason=\"UDP 封装\")\n\n    def on_decode(self, src_ip, dst_ip, raw, now_ms):\n        if 8 <= len(raw) <= 65535:\n            sport, dport, size, check = unpack_from(\"!HHHH\", raw)\n            if size == len(raw) and check and checksum(src_ip, dst_ip, raw) == 0:\n                return dict(action=\"accept\", src_port=sport, dst_port=dport,\n                            payload=raw[8:], reason=\"UDP 校验通过\")\n        return dict(action=\"drop\", src_port=None, dst_port=None, payload=None,\n                    reason=\"长度或 UDP 校验和错误\")\n"
+    },
+    {
+      "id": "std-icmp",
+      "protocol": "icmp",
+      "name": "icmp",
+      "revision": 1,
+      "source": "\"\"\"ICMP errors quote the original IPv4 header and first eight payload bytes.\"\"\"\nfrom struct import pack\n\n\nclass Program:\n    def on_error(self, type, code, mtu, original, now_ms):\n        body = pack(\"!BBHHH\", type, code, 0, 0, mtu or 0) + original\n        data = body + (b\"\\0\" if len(body) % 2 else b\"\")\n        total = sum(int.from_bytes(data[i:i+2], \"big\") for i in range(0, len(data), 2))\n        while total > 65535:\n            total = (total & 65535) + (total >> 16)\n        raw = body[:2] + pack(\"!H\", total ^ 65535) + body[4:]\n        reason = \"TTL 耗尽\" if type == 11 else \"目的不可达或需要分片\"\n        return dict(action=\"send\", raw=raw, reason=reason)\n\n    def on_receive(self, type, code, mtu, original, now_ms):\n        if (type, code) == (11, 0):\n            return dict(action=\"accept\", reason=\"收到 TTL 超时差错\")\n        if (type, code) in ((3, 0), (3, 4)):\n            return dict(action=\"accept\", reason=\"收到不可达差错\")\n        return dict(action=\"ignore\", reason=\"本实验忽略其他差错\")\n"
+    },
+    {
+      "id": "std-ipv4-v2",
+      "protocol": "ipv4",
+      "name": "ipv4",
+      "revision": 2,
+      "source": "\"\"\"Fixed 20 B IPv4 header. Fragment offsets count units of eight bytes.\"\"\"\nfrom ipaddress import IPv4Address\nfrom struct import pack, unpack\n\n\ndef encode(header, payload, ttl, offset, more):\n    flags = (header[\"df\"] << 14) | (more << 13) | offset\n    raw = pack(\"!BBHHHBBH4s4s\", 0x45, 0, 20 + len(payload), header[\"ident\"], flags,\n               ttl, header[\"protocol\"], 0, IPv4Address(header[\"src\"]).packed,\n               IPv4Address(header[\"dst\"]).packed)\n    total = sum(unpack(\"!10H\", raw))\n    while total > 65535:\n        total = (total & 65535) + (total >> 16)\n    return raw[:10] + pack(\"!H\", total ^ 65535) + raw[12:] + payload\n\n\ndef valid_header(header, payload):\n    # Standalone trials do not pass through the stack's IPv4 parser.\n    fragmented = header[\"mf\"] or header[\"offset\"] != 0\n    return (header[\"ttl\"] > 0 and header[\"len\"] == len(payload) + 20\n            and header[\"offset\"] * 8 + header[\"len\"] <= 65535\n            and not (fragmented and (header[\"df\"] or not payload))\n            and not (header[\"mf\"] and len(payload) % 8))\n\n\ndef output(header, payload, mtu, ttl):\n    if not valid_header(header, payload):\n        return dict(action=\"drop\", packets=[], reason=\"IPv4 首部与载荷不符\")\n    if ttl <= 0:\n        return dict(action=\"ttl_exceeded\", packets=[], reason=\"TTL 耗尽\")\n    if len(payload) + 20 <= mtu:\n        raw = encode(header, payload, ttl, header[\"offset\"], header[\"mf\"])\n        return dict(action=\"send\", packets=[raw], reason=\"在出口 MTU 内\")\n    if header[\"df\"]:\n        return dict(action=\"need_fragment\", packets=[], reason=\"超过 MTU 且禁止分片\")\n    stride = (mtu - 20) // 8 * 8\n    packets = []\n    for start in range(0, len(payload), stride):\n        part = payload[start:start + stride]\n        more = header[\"mf\"] or start + len(part) < len(payload)\n        packets.append(encode(header, part, ttl, header[\"offset\"] + start // 8, more))\n    return dict(action=\"send\", packets=packets, reason=\"按出口 MTU 以八字节对齐分片\")\n\n\nclass Program:\n    def on_send(self, header, payload, mtu, now_ms):\n        return output(header, payload, mtu, header[\"ttl\"])\n\n    def on_forward(self, ingress, header, payload, route, mtu, now_ms):\n        result = output(header, payload, mtu, header[\"ttl\"] - 1)\n        if len(result[\"packets\"]) == 1:\n            result[\"reason\"] = \"TTL 减一\"\n        return result\n\n    def on_receive(self, header, payload, pieces, now_ms):\n        if not valid_header(header, payload):\n            return dict(action=\"drop\", payload=None, reason=\"IPv4 首部与载荷不符\")\n        if not header[\"mf\"] and not header[\"offset\"]:\n            if pieces:\n                return dict(action=\"drop\", payload=None, reason=\"完整数据报与分片缓冲冲突\")\n            return dict(action=\"deliver\", payload=payload, reason=\"完整数据报\")\n        # A standalone trial can supply a snapshot that the live parser would reject.\n        parts = {}\n        current = dict(offset=header[\"offset\"], payload=payload, mf=header[\"mf\"])\n        for part in (*pieces, current):\n            start = part[\"offset\"] * 8\n            chunk, more = part[\"payload\"], part[\"mf\"]\n            if (not chunk or (more and len(chunk) % 8) or start + len(chunk) > 65535 - 20\n                    or (start in parts and parts[start] != (chunk, more))):\n                return dict(action=\"drop\", payload=None, reason=\"无效分片或内容冲突\")\n            parts[start] = chunk, more\n        data = bytearray()\n        end = 0\n        gap = False\n        finished = False\n        for start, (chunk, more) in sorted(parts.items()):\n            if finished or start < end:\n                return dict(action=\"drop\", payload=None, reason=\"分片区间冲突\")\n            # Check the rest even after a hole. There cannot be two final pieces.\n            gap |= start != end\n            end = start + len(chunk)\n            data.extend(chunk)\n            finished = not more\n        if gap:\n            return dict(action=\"wait\", payload=None, reason=\"还有未覆盖的区间\")\n        if not finished:\n            return dict(action=\"wait\", payload=None, reason=\"等待末片\")\n        return dict(action=\"deliver\", payload=bytes(data), reason=\"已按偏移收齐全部分片\")\n"
+    }
+  ],
+  "roles": {
+    "arp": {
+      "initiator": "std-arp",
+      "responder": "std-arp"
+    },
+    "bridge": {
+      "forward": "std-bridge"
+    },
+    "rip": {
+      "send": "std-rip-send",
+      "receive": "std-rip-receive"
+    },
+    "ethernet": {
+      "send": "std-ethernet",
+      "receive": "std-ethernet"
+    },
+    "ppp": {
+      "send": "std-ppp",
+      "receive": "std-ppp"
+    },
+    "udp": {
+      "send": "std-udp",
+      "receive": "std-udp"
+    },
+    "icmp": {
+      "send": "std-icmp",
+      "receive": "std-icmp"
+    },
+    "ipv4": {
+      "send": "std-ipv4-v2",
+      "forward": "std-ipv4-v2",
+      "receive": "std-ipv4-v2"
+    }
+  }
+}
