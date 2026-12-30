@@ -1,3 +1,4 @@
+import { openSteps, inSteps } from './steps.js';
 import { html, render, nothing, icon, button, toast, confirmAction, detail } from './ui.js';
 import { Issue } from './contract.js';
 import { Draft, addNodes, affected, byId, endpoint, problems, remove } from './project.js';
@@ -80,6 +81,8 @@ function header(ui) {
         @click=${() => openStudy(ui)}>${icon('FlaskConical', 17)}<span>实验方案</span></button>
       ${ui.view !== 'layers' ? html`<button class="lab-tool" title="分层仪表" aria-label="分层仪表"
         @click=${() => ui.openMeter()}>${icon('Activity', 17)}<span>分层仪表</span></button>` : nothing}
+      <button class="lab-tool step-entry" title="分步动画" aria-label="分步动画" ?disabled=${!!ui.session.active}
+        @click=${() => openSteps(ui)}>${icon('Layers3', 17)}<span>分步动画</span></button>
       <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
         ${icon('BookOpen', 17)}<span>协议库</span></button>
       ${graph && (draft.undoStack.length || draft.redoStack.length) ? html`<div class="row undo-tools">
@@ -629,6 +632,7 @@ class Studio {
 
 const ui = new Studio();
 ui.changed();
+if (location.hash === '#steps') openSteps(ui);
 if (location.origin === SERVICE) ui.connect();
 picker.onchange = () => {
   const file = picker.files[0];
@@ -654,6 +658,7 @@ window.addEventListener('pageshow', e => {
   if (e.persisted && location.origin === SERVICE) ui.connect();
 });
 document.addEventListener('keydown', e => {
+  if (inSteps()) return;
   if (modal.open || e.target.closest('input,textarea,select,[contenteditable]') || e.isComposing) return;
   const key = e.key.toLowerCase();
   const command = e.ctrlKey || e.metaKey;
