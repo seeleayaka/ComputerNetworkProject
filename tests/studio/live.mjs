@@ -348,6 +348,7 @@ async function suite(ctx) {
   const direct = await run();
   assert.equal(direct.metrics.delivered, 1);
   await click('实验编排');
+  await click('实验输入');
   await click('选择实验目标');
   await click('应用目标');
   await fill('TTL', 1);

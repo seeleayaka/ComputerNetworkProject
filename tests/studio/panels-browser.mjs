@@ -69,7 +69,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   assert.equal(await name.textContent(), '校园交换学习');
   const center = rect => rect.x + rect.width / 2;
   await resize(320, 760);
-  assert.ok(Math.abs(center(await box('.brand-home img')) - center(await btn('设备库').boundingBox())) < 1);
+  assert.ok(Math.abs(center(await box('.brand-home > svg:first-child')) - center(await btn('设备库').boundingBox())) < 1);
   await click('重命名工程');
   await field.fill('窄屏下的网络实验');
   const snapshot = page.waitForEvent('download');
@@ -165,7 +165,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   const fold = await btn('收起左栏').boundingBox();
   const folder = await btn('实验目录').boundingBox();
   assert.ok(fold.y > folder.y + folder.height && Math.abs(center(fold) - center(folder)) < 1);
-  assert.ok(Math.abs(center(fold) - center(await box('.brand-home img'))) < 1);
+  assert.ok(Math.abs(center(fold) - center(await box('.brand-home > svg:first-child'))) < 1);
   await click('收起左栏');
   const unfold = await btn('展开左栏').boundingBox();
   assert.ok(Math.abs(fold.y - unfold.y) < 1 && Math.abs(fold.x - unfold.x) < 1);

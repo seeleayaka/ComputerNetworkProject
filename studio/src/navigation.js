@@ -12,14 +12,16 @@ const pages = [
 ];
 
 function switchMode(ui) {
+  const teaching = !!ui.practice;
+  const glyph = teaching ? 'BookOpen' : 'Network';
   return choiceMenu({
-    id: 'modes', label: 'NetLab 切换模式', title: '切换模式', className: 'brand-home',
-    trigger: html`<img src="./mark.svg" width="24" height="24" alt=""><b>NetLab</b>${icon('ChevronDown', 14)}`,
+    id: 'modes', label: 'NetLab 切换模式', title: teaching ? '教学实验 · 切换模式' : '自由实验 · 切换模式', className: 'brand-home',
+    trigger: html`${icon(glyph, 24)}<b>NetLab</b>${icon('ChevronDown', 14)}`,
     choices: [
       { key: 'free', name: '自由实验', graphic: icon('Network'), hint: '自己搭网、设计实验' },
       { key: 'teach', name: '教学实验', graphic: icon('BookOpen'), hint: '学原理，跟着步骤搭网' },
     ],
-    selected: ui.practice ? 'teach' : 'free',
+    selected: teaching ? 'teach' : 'free',
     disabled: !!ui.session.active,
     choose: id => id === 'free' ? ui.switchMode(id) : openSteps(ui),
   });

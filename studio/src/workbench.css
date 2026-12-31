@@ -169,7 +169,7 @@
   .tools-rail .icon-button { height: 33px; }
   .page-links .text { padding-inline: 8px; }
   .topbar.navigation { padding-left: 10.5px; }
-  .navigation .brand-home img { width: 20px; height: 20px; }
+  .navigation .brand-home .icon:first-child { width: 20px; height: 20px; }
   .planner { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 40%) minmax(0,1fr); }
   .plan-head { gap: 3px; }
   .plan-head h2 { font-size: .875rem; flex-basis: 60px; }

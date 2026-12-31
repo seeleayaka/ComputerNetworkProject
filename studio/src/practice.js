@@ -32,8 +32,6 @@ export function practiceBar(ui) {
       html`<span class="practice-current">${active ? active.title : '已完成核对'}</span>`}
     <button class="text right" ?disabled=${!!ui.session.active} @click=${() => openSteps(ui)}>
       ${icon('Play', 13)}重看原理</button>
-    <button class="text" ?disabled=${!!ui.session.active} @click=${() => ui.switchMode('free')}>
-      ${icon('ArrowLeft', 14)}返回自由实验</button>
   </div>`;
 }
 

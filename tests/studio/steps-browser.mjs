@@ -19,6 +19,14 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await router.press('Enter');
   assert.equal(await router.getAttribute('aria-pressed'), 'true');
   await click('分步动画');
+  async function onlyRun() {
+    assert.equal(await page.locator('.school .lesson-nav, .school .lesson-mobile, .school .lesson-progress, .school .topic').count(), 0);
+    assert.doesNotMatch(await page.locator('.school').textContent(), /教学案例|开始搭建/);
+    assert.ok(await btn('返回工作台').isVisible());
+    assert.equal(await page.locator('.lesson-stage').evaluate(el => el.getBoundingClientRect().left), 0);
+    assert.ok(await page.locator('.lesson-title').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await onlyRun();
   assert.equal(await page.locator('.scene-map use').count(), 8);
   assert.equal(await label('跟踪对象').inputValue(), 'packet:packet-13');
   assert.match(await page.locator('.lesson-item.picked').innerText(), /#1040/);
@@ -38,6 +46,9 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('NetLab 切换模式');
   await click('教学实验');
   const topics = page.locator('.school .topic');
+  assert.equal(await page.locator('.school .scene-entry, .school .scene-choice').count(), 0);
+  assert.equal(await page.locator('select.lesson-mobile option').count(), courses.length);
+  assert.doesNotMatch(await page.locator('.school').textContent(), /当前实验|定位到工作台/);
   assert.equal(await topics.count(), courses.length);
   for (const course of courses) {
     await topics.filter({ hasText: course.name }).click();
@@ -87,16 +98,26 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('新建工程');
   await click('NetLab 切换模式');
   await click('教学实验');
-  await click('当前实验');
-  assert.equal(await page.locator('.scene-map').count(), 0);
-  assert.equal(await page.locator('.lesson-item').count(), 0);
+  assert.match(await page.locator('.topic.picked').innerText(), /分片与重组/);
+  await resize(390, 844);
+  assert.equal(await page.locator('select.lesson-mobile option').count(), courses.length);
+  await label('选择课程').selectOption('0');
+  assert.match(await page.locator('.lesson-title h2').textContent(), /IPv4/);
+  assert.ok(await page.locator('.lesson-item').count() > 0);
+  await resize(1280, 720);
   await click('返回工作台');
   if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
   await page.locator('#files-record').getByRole('button', { name: '三主机 · 合成记录', exact: true }).click();
   await resize(1280, 720);
   await click('分步动画');
   assert.equal(await page.locator('.scene-map use').count(), await page.locator('#surface [data-node]').count());
-  await page.keyboard.press('Escape');
+  for (const width of [320, 390, 768]) {
+    await resize(width, 844);
+    await onlyRun();
+    assert.ok((await label('跟踪对象').boundingBox()).height < 45, '小屏跟踪对象保持单行');
+  }
+  await click('返回工作台');
+  await resize(1280, 720);
   assert.equal(await page.locator('.school').count(), 0);
   assert.equal(await time.inputValue(), '0');
   const bottom = await page.locator('[data-node="B"] .ip').boundingBox();
@@ -107,14 +128,14 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await fill('出口 MTU', '900');
   await click('NetLab 切换模式');
   await click('教学实验');
-  await click('当前实验');
-  assert.equal(await page.locator('.scene-map use').count(), 4);
-  assert.equal(await page.locator('.lesson-item').count(), 0);
-  assert.match(await page.locator('.lesson-note').innerText(), /重新运行/);
+  assert.equal(await topics.count(), courses.length);
+  assert.ok(await page.locator('.lesson-item').count() > 0);
+  assert.equal(await page.locator('.scene-choice').count(), 0);
   await click('返回工作台');
   await click('回放上次结果');
   await click('分步动画');
   assert.ok(await page.locator('.lesson-item').count() > 0);
+  await onlyRun();
   assert.match(await page.locator('.lesson-title h2').innerText(), /上一轮/);
   await page.keyboard.press('Escape');
 });

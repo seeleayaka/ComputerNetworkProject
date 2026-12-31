@@ -507,7 +507,14 @@ export async function teachingMode(ctx) {
     await click('开始搭建');
   };
   const step = () => page.locator('[aria-current=step]').getAttribute('data-step');
+  const modeGlyph = () => page.locator('button.brand-home > svg:first-child').innerHTML();
+  const freeGlyph = await modeGlyph();
   await exercise('lan');
+  assert.notEqual(await modeGlyph(), freeGlyph);
+  assert.equal(await ctx.btn('返回自由实验').count(), 0);
+  await click('重看原理');
+  assert.match(await page.locator('.topic.picked').innerText(), /交换机学习/);
+  await click('返回工作台');
   assert.equal(await page.locator('[data-node]').count(), 0);
   assert.equal(await page.locator('[aria-label=尚未保存]').count(), 0);
   await shot('practice-switch');
@@ -532,7 +539,10 @@ export async function teachingMode(ctx) {
   await click('实验记录');
   assert.equal(await page.locator('.record-row').count(), 1);
   await click('网络工作台');
-  await click('返回自由实验');
+  await click('NetLab 切换模式');
+  assert.equal(await ctx.btn('教学实验').getAttribute('aria-current'), 'true');
+  await click('自由实验');
+  assert.equal(await modeGlyph(), freeGlyph);
   assert.equal(await label('出口 MTU').inputValue(), '1400');
   assert.equal(await page.locator('[aria-label=尚未保存]').count(), 1);
   await click('仪表查看');

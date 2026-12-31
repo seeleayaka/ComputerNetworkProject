@@ -53,7 +53,6 @@ function loadScene(id, anchor, expanded){
   refresh();host.querySelector('.lesson-content').scrollTop=0;
 }
 function load(i,reset=false){
-  if(i===current)return loadScene();
   stop();index=lastTopic=i;
   lab=experiments[courses[i].id](options[i]);
   const mark = bookmarks[i];
@@ -153,15 +152,16 @@ function refresh(){
 <path d="M-27 5h42" stroke-width="6" stroke-dasharray="5 2"/><path d="M20 4h7M20 7h7M-11-9H11m-3-2 3 2-3 2m-16 0-3-2 3-2" fill="none"/></g>
 <g id="pcIcon" stroke="#313131" stroke-width="1.6" fill="#dfdfdf"><path d="M-5 13h10l2 11h-14Z"/><path d="M-16 25H16" stroke-width="2.4"/><rect x="-32" y="-23" width="64" height="39" rx="4"/><rect x="-32" y="-24" width="64" height="34" rx="3" fill="#393939"/><path d="M-22-16l6 5-6 5m9 0h9" fill="none" stroke="white" stroke-width="2"/></g>
 </defs></svg>
-  <div class="lesson-nav">
+  ${index===current ? nothing : html`<nav class="lesson-nav" aria-label="教学案例">
     <button class="text leave" @click=${close}>${icon('ArrowLeft')}返回工作台</button>
-    <button class="text scene-entry ${index===current?'picked':''}" @click=${()=>loadScene()}>${icon('Network')}当前实验</button>
     <h3>教学案例</h3>
     ${names.map((n,i)=>html`<button class="text topic ${i===index?'picked':''}" @click=${()=>load(i)}><span>${pad(i)}</span>${n}</button>`)}
-
-  </div>
+  </nav>`}
   <header class="lesson-title">
-    <select class="lesson-mobile" aria-label="选择实验" @change=${e=>load(+e.target.value)}>${[...names,"当前实验"].map((n,i)=>html`<option class=${i===current?'group-start':nothing} .selected=${i===index} value=${i}>${n}</option>`)}</select>
+    ${index===current ? html`<button class="text leave-scene" @click=${close}>${icon('ArrowLeft')}返回工作台</button>` : html`
+      <select class="lesson-mobile" aria-label="选择课程" @change=${e=>load(+e.target.value)}>
+        ${names.map((n,i)=>html`<option .selected=${i===index} value=${i}>${n}</option>`)}
+      </select>`}
     <h2>${index===current?scene.name:names[index]}</h2>
     ${index===current&&!lab.empty?html`
       <select class="scene-choice" aria-label="跟踪对象" @change=${e=>loadScene(e.target.value,0)}>
@@ -170,7 +170,7 @@ function refresh(){
       <button class="text" @click=${()=>{const target=scene;close();target.locate(s.event.seq)}}>定位到工作台</button>`:null}
     ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index,true)}}>
     ${c.list.map(([v,name],j)=>html`<option value=${j} .selected=${options[index][c.key]===v}>${name}</option>`)}</select></label>`)}
-    <button class="text lesson-mobile" @click=${close}>返回工作台</button>
+    ${index===current ? nothing : html`<button class="text lesson-mobile" @click=${close}>返回工作台</button>`}
   </header>
   <div class="lesson-stage ${index === current ? '' : 'teaching'}">
     ${index === current ? nothing : html`<div class="lesson-concept"><b>原理</b>${courses[index].concept}</div>`}
@@ -179,7 +179,7 @@ function refresh(){
     <p class="lesson-note">${s.desc}</p>
   </div>
   <div class="lesson-steps">
-    ${lab.empty?html`<button class="text" @click=${close}>返回工作台配置实验</button>`:html`
+    ${lab.empty ? nothing : html`
     <div class="lesson-check"><b>分步讲解</b><label>${all(ids)}全部慢放</label></div>
     ${courses[index]?.id==='dual'?html`<div class="categories">${Object.entries(dual.options).map(([key,title])=>html`<label>${all(ids.filter(j=>lab.stages[j].category===key))}${title}</label>`)}</div>`:null}
     ${lab.optional?html`<label class="scene-protocol"><input type="checkbox" .checked=${lab.full}
@@ -211,7 +211,7 @@ export function openSteps(ui, follow=false){
   if(host)return;
   enterPractice=ui.switchMode;
   ui.pause();ui.space=false;ui.draw();previous=document.activeElement;
-  host=document.createElement('div');host.className='school';host.tabIndex=-1;
+  host=document.createElement('div');host.className=follow?'school run-steps':'school';host.tabIndex=-1;
   document.body.append(host);document.querySelector('#app').inert=true;
   host.onkeydown=e=>{
     if(host.querySelector(':popover-open') || (e.code==='Space' && e.target.closest('[popovertarget]')))return;
@@ -223,8 +223,9 @@ export function openSteps(ui, follow=false){
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
     if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(stage+(e.key==='ArrowLeft'?-1:1))}
   };
-  scene=sceneFor(ui);flags[current]=scene.flags;
   host.focus();
-  if(follow)loadScene();
-  else load(ui.practice ? courses.findIndex(c => c.id === ui.practice) : lastTopic);
+  if(follow){
+    scene=sceneFor(ui);flags[current]=scene.flags;
+    loadScene();
+  }else load(ui.practice ? courses.findIndex(c => c.id === ui.practice) : lastTopic);
 }

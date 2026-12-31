@@ -57,7 +57,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   const frozen = await cursor.inputValue();
   const paused = await readings();
   await resize(390, 844);
-  await label('选择实验').selectOption({ label: '分片与重组' });
+  await label('选择课程').selectOption({ label: '分片与重组' });
   await page.locator('.start-steps').click();
   await page.waitForFunction(() => Number(document.querySelector('.lesson-seek').value) > 0);
   await click('返回工作台');

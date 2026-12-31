@@ -135,6 +135,7 @@ export async function courseBrowser(ctx, run) {
     assert.equal(await ctx.events(), seq);
     await click('回到初态');
     assert.equal(await guide.locator('[data-step=observe].done').count(), 0);
-    await click('返回自由实验');
+    await click('NetLab 切换模式');
+    await click('自由实验');
   }
 }
