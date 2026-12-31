@@ -8,6 +8,7 @@ from netsim.service import files, planning, versions
 from netsim.wire import WireError
 from tests.core.lab_cases import cases
 from tests.core.test_controls import with_commands
+from tests.core.test_custom_lan import FLOOD
 from tests.core.test_explicit import campus
 from tests.core.test_lab import lab, rows
 from tests.core.test_protocol_chain import marker, steps
@@ -146,6 +147,43 @@ def test_plan_import_validates_named_port_peer_and_is_order_independent():
     with pytest.raises(WireError, match="端点"):
         files.import_plan(args)
     assert not target["plans"]
+
+
+def test_plan_preview_locates_different_inherited_versions_without_replacing_them():
+    source = files.migrate(lab())
+    target = dict(deepcopy(source), plans=[])
+    target["project"]["programs"] = [FLOOD]
+    target["project"]["nodes"][-1]["bindings"] = dict(bridge="flood")
+    original = deepcopy(target)
+    args = dict(snapshot=target, source=source, planId="current")
+    with loopback(False):
+        preview = post("plans/import", args)
+    assert preview["snapshot"]["project"] == target["project"] and target == original
+    change, = preview["bindingChanges"]
+    assert (change["nodeId"], change["protocol"], change["role"]) == ("S1", "bridge", "forward")
+    assert change["missingVersion"] == change["source"]["programId"] == "bridge-learn-v1"
+    assert change["target"] == dict(mode="program", programId="flood")
+    assert any("bridge-learn-v1" in warning for warning in preview["warnings"])
+    target["project"]["programs"].extend(deepcopy(source["project"]["programs"]))
+    available, = files.import_plan(args)["bindingChanges"]
+    assert available == dict(change, missingVersion=None)
+    target["project"]["nodes"][-1]["bindings"]["bridge"] = "bridge-learn-v1"
+    assert not files.import_plan(args)["bindingChanges"]
+
+
+@pytest.mark.parametrize("change", [dict(revision=2), dict(name="同编号不同说明")])
+def test_plan_and_version_import_agree_on_revision_identity(change):
+    source = files.migrate(lab())
+    target = dict(deepcopy(source), plans=[])
+    entry = target["project"]["programs"][0]
+    entry.update(change)
+    original = deepcopy(target)
+    with pytest.raises(WireError, match="修订"):
+        files.import_plan(dict(snapshot=target, source=source, planId="current"))
+    lib = versions.export_version(dict(snapshot=source, programId=entry["id"]))
+    with pytest.raises(WireError, match="修订"):
+        versions.import_version(dict(snapshot=target, library=lib, programId=entry["id"]))
+    assert target == original
 
 
 @pytest.mark.parametrize("bad", [dict(nodeId="missing"), dict(programId="unknown"), dict(role="forward"),

@@ -2,9 +2,10 @@
 from copy import deepcopy
 
 from netsim.hardware.observe import verify_project
+from netsim.hardware.signals import programs
 from netsim.wire import (WireError, validate_experiment, validate_library, validate_message,
                          validate_project, validate_study)
-from netsim.wire.calls import annotated_digest, source_digests
+from netsim.wire.calls import annotated_digest
 from netsim.wire.common import check_size
 from netsim.wire.project import Project
 from netsim.wire.release import check_eligibility
@@ -272,6 +273,28 @@ def _check_targets(plan, before, after):
                     check_device(ref["nodeId"], ref.get("portId"))
 
 
+def version_identities(project):
+    """Compare the same version across device slots, libraries and extension packs."""
+    owners = {p["id"]: item["id"] for item in project.get("extensions", []) for p in item["programs"]}
+    return {key: (owners.get(key) or p.get("protocol") or p.get("slot"), p["revision"], p["name"], p["source"])
+            for key, p in programs(project).items()}
+
+
+def _binding_changes(origin, result, installed):
+    def index(rows):
+        return {(row["nodeId"], row["protocol"], row["role"]): dict(mode=row["mode"], programId=row["programId"])
+                for row in rows}
+
+    before, after = index(origin["bindings"]), index(result["bindings"])
+    for key in sorted(before.keys() | after.keys()):
+        source, target = before.get(key), after.get(key)
+        if source == target:
+            continue
+        version = source and source["programId"]
+        yield dict(nodeId=key[0], protocol=key[1], role=key[2], source=source, target=target,
+                   missingVersion=version if version and version not in installed else None)
+
+
 def import_plan(body):
     fields(body, ["snapshot", "source", "planId"])
     source, snapshot = body["source"], deepcopy(body["snapshot"])
@@ -286,15 +309,21 @@ def import_plan(body):
         raise WireError("/planId", "编排标识或名称冲突，请另存后再导入")
     before, after = source["project"], snapshot["project"]
     _check_targets(candidate, before, after)
-    dest = source_digests(after)
-    for version, digest in source_digests(before).items():
-        if version in dest and digest != dest[version]:
-            raise WireError("/source/project", f"版本 {version} 同名异码，请先另存为新版本")
+    dest = version_identities(after)
+    for version, identity in version_identities(before).items():
+        if version in dest and identity != dest[version]:
+            raise WireError("/source/project", f"版本 {version} 同名异码或修订信息冲突，请先另存为新版本")
     origin = prepare(dict(snapshot=source, planId=key))
     plans.append(deepcopy(candidate))
     result = prepare(dict(snapshot=snapshot, planId=key))
     warnings = list(result["warnings"])
+    changes = list(_binding_changes(origin, result, dest))
+    missing = sorted({item["missingVersion"] for item in changes if item["missingVersion"]})
+    if changes:
+        warnings.append(f"{len(changes)} 个设备角色的绑定不同，请核对后决定是否采用该编排")
+    if missing:
+        warnings.append("目标网络缺少来源版本 " + "、".join(missing) + "，可取消或先导入对应版本")
     if origin["inputDigest"] != result["inputDigest"]:
         warnings.append("目标网络与来源网络的有效配置不同，请检查设备绑定、地址和运行设置")
-    return dict(snapshot=snapshot, warnings=warnings, sourceBindings=origin["bindings"],
+    return dict(snapshot=snapshot, warnings=warnings, bindingChanges=changes, sourceBindings=origin["bindings"],
                 targetBindings=result["bindings"])

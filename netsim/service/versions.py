@@ -12,7 +12,7 @@ from netsim.wire.library import DEVICE_ROLES
 from netsim.wire.release import check_eligibility
 from netsim.wire.workspace import fields, parse
 
-from .files import _legacy_library
+from .files import _legacy_library, version_identities
 from .planning import check_snapshot
 
 
@@ -87,13 +87,10 @@ def import_version(body):
     key = choice.asId or choice.programId
     project = snapshot["project"]
     updated = dict(program, id=key)
-    existing = programs(project).get(key)
+    existing = version_identities(project).get(key)
     protocol = item["id"] if item else program["protocol"]
     if existing:
-        old, owner = _find(project, key)
-        current = owner["id"] if owner else old.get("protocol", old.get("slot"))
-        if (current != protocol or old["source"] != program["source"] or old["revision"] != program["revision"]
-                or old.get("name") != program.get("name")):
+        if existing != version_identities(source)[choice.programId]:
             raise WireError("/asId", f"版本 {key} 同名异码或修订不同，请另存为新标识")
     elif item:
         target = next((x for x in project.get("extensions", []) if x["id"] == protocol), None)
