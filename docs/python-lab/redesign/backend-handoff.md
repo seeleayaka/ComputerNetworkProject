@@ -317,3 +317,23 @@ VLAN 双向检查用两个不同 ID 的 ethernet 输入，分别填源端口与�
 - 例 `{project,message,linkId:"L14",route:{nodeId:"R1",prefix:"192.168.20.0/24"}}`。linkId 可省，windows 按真实状态改变分段，同状态重复操作不另开窗口，按原报发出时刻归组。route 可省，routes 按前缀列出实际表项变化。firstRouteSeq 与 routeDelayMs 仅表示对应窗口内该路由首次变更为有效路径，不代表全网收敛。
 - conditions 含选配、采集、设置、绑定、配置及可取得的版本摘要。units 约定时间 ms、长度 B、路由度量为跳。metrics.packets 含原报序号和实际路径。未到终态为 pending，截止未交付为 unfinished，不并入真实丢失。echoes 和 dns 的 rttMs 只有收到返回后才有值。splits、reassembled、fragmentRx、losses、evidence、communication 可回查事件。没有原工程时 verifiedInput 为 false，不推断缺失条件。
 - 对比 PDF 用 compare 的 differences 和单变量判断，左右分别取 report，曲线用同一 runId 和 seq 的 observe 分页读数。由 A 排版、分页和导出 PDF，输出范围与证据序号应同时标明。
+
+## A 接入前需要处理的基准回放校验
+
+先用 [backend_examples.py](../../../tests/core/backend_examples.py) 输出下列 9 组样例。每次指定新目录。第一条只生成可直接交给 prepare 的请求。第二条适用于已审阅的本地仓库，另外执行样例并导出记录。请求里不包含执行授权。
+
+```powershell
+python -m tests.core.backend_examples --out build/prob-requests
+python -m tests.core.backend_examples --trusted-local --out build/prob-examples
+```
+
+用 `POST /api/v2/files/open` 读取 `{file: 记录对象}`，取返回的 project 和 message。9 组均通过服务配对和只读观察。在 `f94e3a6` 的隔离副本中，将这一对值交给 `new Replay(project, message)`。旧版 checkDraft 和 checkMessage 都接受，但 Replay 只通过 first、direction、flush、rip。另 5 份触发下表 4 类旧校验。不能把 v2 的记录外壳直接当作 v1 工程，也不要删除校验或用旧算法重推结果。
+
+| 样例名与输入 | 基准版问题与位置 | A 应核对的实际事件 |
+| --- | --- | --- |
+| blocked，无地址时三帧与 UDP 同轮 | [replay.js](../../../studio/src/replay.js#L343) 以计划数量等于 SEND 数校验，报「整轮统计与事件不一致」 | 第 28 条 BLOCKED 在 250 ms，A.eth 缺地址。sent、lost 都是 0，blocked 为 1，nativeOutputs 为 3 |
+| port，0 ms 停用 S1.p2 | [replay.js](../../../studio/src/replay.js#L57) 只核对原 actions，报「回放中存在工程未配置的通断动作」 | 第 1 条 CONTROL 使第 2 条 LINK 生效。按父序号验证生效链路，保留物理接线 |
+| off、recovery，200 ms 停用 B 的 UDP，后者在 450 ms 恢复 | [replay.js](../../../studio/src/replay.js#L289) 只接受设备静态关闭，报「角色未在本机关闭，或关闭事件修改了协议表」 | 第 46 条 PROTOCOL_OFF 的 controlSeq 为 1。恢复后第 48 条 CONTROL 解除停用。两例分别交付 0、1 个原报，绑定未被删除 |
+| timed，首个 DELIVER 后 10 ms 停用 B 的 UDP | [lab-evidence.js](../../../studio/src/lab-evidence.js#L92) 缺少 controls 分组，报「存在未经设置的条件触发」 | 第 46 条交付，47 条 TRIGGER 在 264 ms 命中，48 条 CONTROL 在 274 ms 生效，64 条 PROTOCOL_OFF 引用 48 |
+
+新版优先消费 observe 提供的 cursor、state、activeControls、actions、evidence 和 totals。离线读取也应保留原始事件、输入与来源。无法验证时只读并提示限制。以上给出的是基准网页适配位置，不代表新版页面已完成联调。
