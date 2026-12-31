@@ -53,7 +53,7 @@ export async function switchTopology(ui) {
     if (extensions) p.extensions = extensions;
   }, () => {
     ui.view = 'topology';
-    ui.name = names[key];
+    if (ui.name === '未命名工程') ui.draft.name = names[key];
     ui.challenge = null;
     ui.gallery = null;
     ui.panel = '';
@@ -149,7 +149,8 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
   if (!choice || !current()) return false;
   ui.pause();
-  ui.draft.reset(lesson ? lessonLayout(p) : p);
+  ui.draft.reset(lesson ? lessonLayout(p) : p, name);
+  ui.renaming = false;
   ui.importedKey = importing && p.lab?.goal ? ui.draft.key : null;
   if (ui.chain) ui.chain.captureOrigin = null;
   ui.documentId++;
@@ -162,7 +163,6 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.contrastEdit = ui.comparison = null;
   ui.gallery = null;
   ui.draft.trusted = choice === 'trust';
-  ui.name = name;
   ui.lesson = lesson;
   document.querySelector('.left .scroll')?.scrollTo(0, 0);
   ui.palette = !p.nodes.length || !message;
@@ -263,27 +263,15 @@ export const sample = ui => load(ui, presets.lan3, '三主机 · 教学回放', 
 export async function save(ui, type = 'snapshot') {
   try {
     const draft = ui.draft, current = draft.data, name = ui.name;
-    if (current.runtime) {
-      const file = await workspaceFile(ui, type, current);
-      if (draft !== ui.draft || current !== draft.data) return toast('保存期间草稿已改变，请重新保存');
-      download(name + (type === 'wiring' ? '.project.json' : '.snapshot.json'), file);
-      if (type !== 'wiring') {
-        draft.markSaved();
-        ui.draw();
-      }
-      toast(type === 'wiring' ? '已保存接线工程' : '已保存网络快照及编排');
-      return;
-    }
-    if (type === 'wiring') {
-      download(ui.name + '.project.json', wiring(ui.draft.data));
-      toast('已保存接线，配置与编排仍在当前草稿中');
-      return;
-    }
-    const p = checkDraft(ui.draft.data);
-    download(ui.name + '.snapshot.json', p);
-    ui.draft.markSaved();
+    const wiringOnly = type === 'wiring';
+    const file = current.runtime ? await workspaceFile(ui, type, current) :
+      wiringOnly ? wiring(current) : checkDraft(current);
+    if (draft !== ui.draft || current !== draft.data || name !== ui.name)
+      return toast('保存期间草稿已改变，请重新保存');
+    download(name + (wiringOnly ? '.project.json' : '.snapshot.json'), file);
+    draft.markSaved(type);
     ui.draw();
-    toast('网络快照已保存，包括配置、程序版本和编排');
+    toast(wiringOnly ? '已保存接线，配置与编排仍在当前草稿中' : '网络快照已保存，包括配置、程序版本和编排');
   } catch (err) { ui.error(err); }
 }
 

@@ -18,6 +18,7 @@ export async function v2Browser(ctx, run) {
     await upload(file, name + '.record.json');
     await btn('返回草稿').waitFor();
     assert.equal(await page.locator('.project-heading h1').innerText(), file.name);
+    assert.equal(await btn('重命名工程').count(), 0, '只读实验记录不能改写草稿标题');
     assert.match(await page.locator('.objective-line').innerText(), /实验配置|研究重点/);
     await click('跳到终点');
     await click('更多');

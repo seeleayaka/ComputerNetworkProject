@@ -1,4 +1,5 @@
-import { html, icon, button, choiceMenu, nothing } from './ui.js';
+import { html, icon, button, choiceMenu, nothing, toast } from './ui.js';
+import { save } from './actions.js';
 import { objectiveHeading } from './objective.js';
 import { zoomTools } from './canvas.js';
 import { openSteps } from './steps.js';
@@ -43,17 +44,63 @@ function panelToggle(ui, side) {
     @click=${toggle}>${icon(left ? 'PanelLeft' : 'PanelRight', 17)}</button>`;
 }
 
-export function navigation(ui, files, commands) {
+function projectTitle(ui) {
   const title = ui.recordPreview && ui.runName || ui.name;
-  const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
+  if (ui.old) return html`<h1 title=${title}>${title}</h1>`;
+
+  function start() {
+    ui.renaming = true;
+    ui.draw();
+    const input = document.querySelector('.project-name-input');
+    input.focus();
+    input.select();
+  }
+
+  function finish(input, key) {
+    if (!ui.renaming || !input.isConnected) return;
+    const name = input.value.trim();
+    const commit = key !== 'Escape' && name && name !== ui.name;
+    if (commit && /[\\/:*?"<>|]|[.]$|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)/i.test(name)) {
+      toast('工程名无法用作文件名，请换一个名称', true);
+      if (key) { input.select(); return; }
+    } else if (commit) {
+      ui.draft.rename(name);
+      if (!ui.stale) ui.runName = name;
+    }
+    ui.renaming = false;
+    ui.draw();
+    if (key) document.querySelector('.project-name')?.focus({ preventScroll: true });
+    if (key === 'save') save(ui);
+  }
+
+  function keydown(e) {
+    if (e.isComposing || e.keyCode === 229) return;
+    const key = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' ? 'save' : e.key;
+    if (!['Enter', 'Escape', 'save'].includes(key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finish(e.currentTarget, key);
+  }
+
+  return html`<h1>${ui.renaming ? html`
+    <input class="project-name-input" aria-label="工程名称" maxlength="64" autocomplete="off"
+      .value=${ui.name} @keydown=${keydown} @blur=${e => finish(e.currentTarget)}>` : html`
+    <button class="project-name" type="button" aria-label="重命名工程" title=${title + ' · 单击重命名'}
+      @click=${start}>${title}</button>
+    ${ui.draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}`}
+  </h1>`;
+}
+
+export function navigation(ui, files, commands) {
   const { draft } = ui;
+  const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
   return html`<header class="topbar navigation">
     <div class="brand">
       ${graph && !ui.mobile.matches ? panelToggle(ui, 'left') : nothing}
       ${switchMode(ui)}${files}
     </div>
     <div class="project-heading">
-      <h1 title=${title}>${title}${!ui.old && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
+      ${projectTitle(ui)}
       ${objectiveHeading(ui)}
     </div>
     ${pageLinks(ui)}

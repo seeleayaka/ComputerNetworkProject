@@ -7,6 +7,36 @@ import { runtimeOf, putCommand } from '../../studio/src/runtime-model.js';
 import { carrierActions, trackControl } from '../../studio/src/runtime-evidence.js';
 import { reschedule, stepsOf } from '../../studio/src/plan-model.js';
 
+test('工程改名与拓扑共享撤销顺序，同时保持回放、源码信任与快照内容不变', () => {
+  const draft = new Draft();
+  const { data, key } = draft;
+  draft.trusted = true;
+  draft.rename('局域网练习');
+  draft.rename('局域网练习');
+  assert.equal(draft.undoStack.length, 1);
+  assert.equal(draft.dirty, true);
+  assert.equal(draft.data, data);
+  assert.equal(draft.key, key);
+  draft.edit(p => addNodes(p, { host: 1 }));
+  draft.rename('主机配置');
+  draft.markSaved('wiring');
+  assert.equal(draft.dirty, true, '仅保存接线无法代替完整快照');
+  draft.markSaved();
+  assert.equal(draft.dirty, false);
+  draft.undo();
+  assert.equal(draft.name, '局域网练习');
+  assert.equal(draft.data.nodes.length, 1);
+  draft.undo();
+  assert.equal(draft.data, data);
+  draft.undo();
+  assert.equal(draft.name, '未命名工程');
+  assert.equal(draft.trusted, true);
+  for (let i = 0; i < 3; ++i) draft.undo(true);
+  assert.equal(draft.name, '主机配置');
+  assert.equal(draft.dirty, false);
+  assert.equal(draft.trusted, true);
+});
+
 function setup() {
   const p = new Draft().data;
   addNodes(p, { host: 2 });

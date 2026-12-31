@@ -4,9 +4,55 @@ import { pathToFileURL } from 'node:url';
 import { root, withBrowser } from './helpers.mjs';
 
 const url = pathToFileURL(join(root, 'studio/dist/index.html')).href;
-await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait }) => {
+await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, label, save, upload }) => {
   const box = selector => page.locator(selector).boundingBox();
   const width = async selector => (await box(selector)).width;
+  const name = btn('重命名工程'), field = label('工程名称');
+  await page.getByText('未命名工程', { exact: true }).click();
+  assert.ok(await field.evaluate(n => n === document.activeElement &&
+    n.selectionStart === 0 && n.selectionEnd === n.value.length));
+  await field.fill('  交换学习  ');
+  await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  assert.equal(await field.isVisible(), true);
+  await field.press('Enter');
+  assert.equal(await name.textContent(), '交换学习');
+  await page.keyboard.press('Control+z');
+  assert.equal(await name.textContent(), '未命名工程');
+  await page.keyboard.press('Control+y');
+  await click('重命名工程');
+  await field.fill('不保存');
+  await field.press('Escape');
+  assert.equal(await name.textContent(), '交换学习');
+  await click('重命名工程');
+  await field.fill('  ');
+  await field.press('Tab');
+  assert.equal(await name.textContent(), '交换学习');
+  await click('重命名工程');
+  await field.fill('转发/学习');
+  await field.press('Enter');
+  assert.equal(await field.isVisible(), true);
+  await field.fill('校园交换学习');
+  await click('保存');
+  const saved = page.waitForEvent('download');
+  const data = JSON.parse(await save('保存工程'));
+  const filename = (await saved).suggestedFilename();
+  assert.equal(filename, '校园交换学习.project.json');
+  assert.equal('name' in data, false);
+  await click('新建工程');
+  await upload(data, filename);
+  await click('仅导入草稿');
+  assert.equal(await name.textContent(), '校园交换学习');
+  await resize(320, 760);
+  await click('重命名工程');
+  await field.fill('窄屏下的网络实验');
+  const snapshot = page.waitForEvent('download');
+  await field.press('Control+s');
+  assert.equal((await snapshot).suggestedFilename(), '窄屏下的网络实验.snapshot.json');
+  await resize(1440, 900);
+  await click('新建工程');
+  assert.equal(await name.textContent(), '未命名工程');
+  console.log('单击工程名、中文选字、取消、撤销、点外确认、保存重开和窄屏快捷保存通过');
+
   const checkMode = async name => {
     await click('NetLab 切换模式');
     assert.equal(await page.locator('#modes [aria-current]').count(), 1);
@@ -44,6 +90,13 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait }) 
   await page.locator('[data-node="R1"]').press('Enter');
   await click('数据报');
   const seq = await events();
+  await click('重命名工程');
+  await field.fill('观察丢片');
+  await field.press('Enter');
+  assert.equal(await events(), seq);
+  await page.keyboard.press('Control+z');
+  assert.equal(await name.textContent(), '校园网故障切换');
+  assert.equal(await events(), seq);
   const drag = async (side, dx) => {
     const { x, y, width, height } = await box(side);
     const start = x + width / 2, center = y + height / 2;

@@ -117,7 +117,7 @@ class Studio {
   lab = labState();
   session = connection;
   switchMode = switchMode;
-  name = '未命名工程';
+  get name() { return this.draft.name; }
   documentId = 0;
   view = 'topology';
   left = 'devices';
@@ -470,8 +470,8 @@ class Studio {
   }
 
   rememberDraft() {
-    const { name, lesson, contrastEdit } = this;
-    this.draftLabels.set(this.draft.data, { name, lesson, contrastEdit });
+    const { lesson, contrastEdit } = this;
+    this.draftLabels.set(this.draft.data, { lesson, contrastEdit });
   }
 
   edit(fn, after, workspace) {
@@ -525,7 +525,10 @@ class Studio {
   undo(redo) {
     if (this.old) return;
     this.rememberDraft();
+    const previous = this.draft.data;
     this.draft.undo(redo);
+    if (!this.stale) this.runName = this.name;
+    if (previous === this.draft.data) return this.draw();
     Object.assign(this, this.draftLabels.get(this.draft.data));
     this.changed();
   }
@@ -812,8 +815,7 @@ function switchMode(id) {
     if (!Object.hasOwn(exercises, id)) return;
     const exercise = new Studio();
     exercise.practice = id;
-    exercise.name = exercises[id].name;
-    exercise.draft.reset(practiceProject(id));
+    exercise.draft.reset(practiceProject(id), exercises[id].name);
     exercise.lastKey = exercise.draft.key;
     workspaces.set(id, exercise);
   }

@@ -47,7 +47,8 @@ export class Draft {
     this.reset(data);
   }
 
-  reset(data) {
+  reset(data, name = '未命名工程') {
+    this.name = this.savedName = name;
     this.workspace = this.savedSnapshot = null;
     this.data = structuredClone(checkDraft(data));
     this.saved = JSON.stringify(data);
@@ -58,17 +59,21 @@ export class Draft {
 
   // Share immutable workspace metadata between undo entries. Large libraries and
   // inactive plans do not need a copy on every small topology edit.
-  markSaved() {
+  markSaved(type = 'snapshot') {
+    this.savedName = this.name;
+    if (type === 'wiring') return;
     this.saved = JSON.stringify(this.data);
     this.savedSnapshot = this.workspace?.request.snapshot ?? null;
     this.update();
   }
 
-  entry() { return { data: this.data, workspace: this.workspace }; }
+  entry() { return { data: this.data, workspace: this.workspace, name: this.name }; }
+
+  get dirty() { return this.name !== this.savedName || this.contentDirty; }
 
   update() {
     this.key = keyOf(this.data);
-    this.dirty = (this.workspace?.request.snapshot ?? null) !== this.savedSnapshot || JSON.stringify(this.data) !== this.saved;
+    this.contentDirty = (this.workspace?.request.snapshot ?? null) !== this.savedSnapshot || JSON.stringify(this.data) !== this.saved;
   }
 
   replace(data) {
@@ -77,15 +82,26 @@ export class Draft {
     this.update();
   }
 
+  checkpoint() {
+    this.undoStack.push(this.entry());
+    if (this.undoStack.length > 60) this.undoStack.shift();
+    this.redoStack.length = 0;
+  }
+
+  // A title belongs to the file. Renaming must not change the simulator input.
+  rename(name) {
+    if (name === this.name) return;
+    this.checkpoint();
+    this.name = name;
+  }
+
   edit(fn, workspace = this.workspace) {
     const next = structuredClone(this.data);
     fn(next);
     checkDraft(next);
     if (workspace === this.workspace && JSON.stringify(next) === JSON.stringify(this.data)) return;
-    this.undoStack.push(this.entry());
+    this.checkpoint();
     this.workspace = workspace;
-    if (this.undoStack.length > 60) this.undoStack.shift();
-    this.redoStack.length = 0;
     this.replace(next);
   }
 
@@ -93,7 +109,8 @@ export class Draft {
     const [from, to] = redo ? [this.redoStack, this.undoStack] : [this.undoStack, this.redoStack];
     if (!from.length) return;
     to.push(this.entry());
-    const { data, workspace } = from.pop();
+    const { data, workspace, name } = from.pop();
+    this.name = name;
     this.workspace = workspace;
     this.replace(data);
   }
