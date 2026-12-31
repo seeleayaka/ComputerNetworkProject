@@ -1,5 +1,7 @@
+import { controlSummary } from './runtime-model.js';
+import { renameWorkspace } from './workspace-model.js';
 import { preview, clearPreview } from './topology-select.js';
-import { html, icon, button, field, toggle, select, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
+import { html, icon, toast, button, field, toggle, select, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
@@ -137,10 +139,17 @@ function nodePanel(ui, node) {
       ${!ui.old ? button('PencilLine', '修改设备编号', async () => {
         const id = await showDialog('修改设备编号', html`<p class="muted">以字母开头，支持字母、数字、下划线和连字符，最多 32 个字符。</p>
           ${field('设备编号', node.id)}`, done => html`<button class="primary" @click=${() => done(document.querySelector('#modal input').value)}>确定</button>`);
-        if (id !== null) ui.edit(p => renameNode(p, node.id, id), () => { ui.selected = [id]; });
+        if (id !== null) {
+          try {
+            const workspace = renameWorkspace(ui.draft.workspace, node.id, id, renameNode);
+            ui.edit(p => renameNode(p, node.id, id), () => { ui.selected = [id]; }, workspace);
+          } catch (error) { toast(error.message, true); }
+        }
       }) : nothing}
       ${button('X', '取消选择', () => ui.clear())}
     </div>
+    ${ui.live ? Array.from(ui.live.state.controls.values()).filter(e => e.nodeId === node.id).map(e =>
+      html`<button class="text bad" @click=${() => ui.seek(e.seq)}>#${e.seq} · ${controlSummary(e.data.command)}</button>`) : nothing}
     ${deviceActions(ui, node)}
     ${protocols?.length ? html`<small>${protocols.join(' / ')}</small>` : nothing}
     ${roleButton(ui, node)}

@@ -1,9 +1,11 @@
 import { html, button, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { Issue, limits, parseJSON } from './contract.js';
+import { workspacePlans } from './workspace-plans.js';
+import { keepWorkspacePlan } from './workspace-model.js';
 import { extractPlan } from './snapshot.js';
 import { inputKinds } from './scope.js';
 import { configureRoles } from './role-view.js';
-import { addNative, adjustedPlan, broadcast, choices, endpoints, dependencies, inScope, layerNames, layerOf, names, priorPlan, purposes, protocolsAt as available,
+import { hasPlan, participates, addNative, adjustedPlan, broadcast, choices, endpoints, dependencies, inScope, layerNames, layerOf, names, priorPlan, purposes, protocolsAt as available,
   recall, saveScene, setGoal, snapshot, sources } from './lab-model.js';
 import { equalJSON } from './report.js';
 import { objectiveSummary, objectiveText } from './objective.js';
@@ -34,7 +36,7 @@ function reveal(ui, inputs = false) {
 export function openInputs(ui) {
   if (ui.old) return;
   ui.pause();
-  if (!ui.data.lab?.goal) return chooseGoal(ui, { inputs: true });
+  if (!hasPlan(ui.data)) return chooseGoal(ui, { inputs: true });
   reveal(ui, true);
 }
 
@@ -116,10 +118,27 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
     <button class="primary" @click=${() => done('apply')}>应用目标</button>`);
   if (!picked || p !== ui.draft.data || ui.old || ui.session.active) return;
   if (picked === 'original' && original()) return 'original';
+  const changedGoal = p.lab?.goal ? p.lab.goal !== goal : p.lab?.layer !== layerOf(goal);
+  const controls = p.runtime?.controls;
+  const compatibleControls = controls?.filter(c => c.kind === 'arpClear' ? enabled.includes('arp') :
+    c.kind !== 'protocol' || participates({ enabled }, c.protocol));
+  const retain = changedGoal || adjustedPlan(p, enabled).changed || compatibleControls?.length !== controls?.length;
+  let workspace;
+  if (p.runtime && retain) {
+    try {
+      workspace = keepWorkspacePlan(p, ui.draft.workspace, layerNames[p.lab?.layer] || '原编排');
+      if ((workspace?.request.snapshot.plans.length || 0) > (ui.session.workspace?.limits.maxPlans ?? 25))
+        return toast('编排数量已达上限，请先移除一份', true);
+    } catch (e) { return toast(e.message, true); }
+  }
   ui.edit(next => {
-    if (next.lab?.goal !== goal || adjustedPlan(next, enabled).changed) keep(next);
+    if (!next.runtime && (retain || next.lab?.goal !== goal)) keep(next);
+    if (controls) {
+      if (changedGoal || !compatibleControls.length) delete next.runtime.controls;
+      else next.runtime.controls = structuredClone(compatibleControls);
+    }
     setGoal(next, goal, enabled, end);
-  }, () => reveal(ui, inputs));
+  }, () => reveal(ui, inputs), workspace);
   return ui.draft.data.lab?.goal === goal ? goal : undefined;
 }
 
@@ -158,6 +177,7 @@ async function importPlan(ui, file) {
 }
 
 export async function scenes(ui) {
+  if (ui.draft.data.runtime) return workspacePlans(ui, reveal);
   ui.pause();
   const p = ui.draft.data;
   let name = '', error = '';

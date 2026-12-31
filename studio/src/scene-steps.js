@@ -3,10 +3,11 @@ import { labels, summary } from './report.js';
 
 const preferences = new WeakMap();
 const icons = { host: '#pcIcon', switch: '#swIcon', router: '#rtIcon' };
-const fault = e => ['DROP','LOST','WIRE_DROP'].includes(e.kind) || (e.kind === 'LINK' && !e.data.up);
+const fault = e => ['DROP','LOST','WIRE_DROP','BLOCKED','PROTOCOL_OFF'].includes(e.kind) || (e.kind === 'LINK' && !e.data.up);
 
 function title(e) {
   const d = e.data;
+  if (e.kind === 'CONTROL' || e.kind === 'BLOCKED') return summary(e);
   if (e.kind === 'LINK') return d.linkId + (d.up ? ' 接通' : ' 断开');
   if (e.kind === 'TX') return d.from.nodeId + ' → ' + d.to.nodeId + ' · ' + d.frameBytes + ' B';
   if (e.kind === 'PROTOCOL') return e.nodeId + ' · ' + d.protocol + ' ' + d.role;
@@ -17,7 +18,7 @@ function title(e) {
 export function sceneFor(ui) {
   const run = ui.live;
   // The visible draft may have newer node positions without invalidating the run.
-  const project = ui.data;
+  const project = run ? { ...run.project, nodes: ui.data.nodes } : ui.data;
   const events = run?.events ?? [];
   const packets = events.filter(e => e.kind === 'SEND');
   const packetIds = new Set(packets.map(e => e.traceId));
@@ -44,7 +45,7 @@ export function sceneFor(ui) {
     add('packet:' + e.traceId, e.data.flowId + ' · 原报 #' + e.data.ordinal +
       (flow ? '   ' + flow.source + ' → ' + flow.target : ''), run.traces.get(e.traceId));
   }
-  add('links', '链路通断与异常', events.filter(e => fault(e) || e.kind === 'LINK'));
+  add('links', '链路通断与异常', events.filter(e => fault(e) || e.kind === 'LINK' || e.kind === 'CONTROL'));
   add('routes', 'RIP 与路由更新', events.filter(e => ['ROUTE','RIP_RX','RIP_TX','LINK'].includes(e.kind)));
   add('all', '整网事件', events);
   if (run && !preferences.has(run)) preferences.set(run, new Map());

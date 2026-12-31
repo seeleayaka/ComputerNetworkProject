@@ -84,12 +84,26 @@ export async function importWorkspace(ui, file, name, current, load, openRecord)
   const project = checkDraft(plain ? structuredClone(snapshot.project) : (await workspaceAPI('prepare', request)).project);
   project.runtime ??= { addressing: 'explicit' };
   if (!current()) return;
+  const workspace = importedWorkspace(project, incomplete ? { snapshot } : request);
   if (await load(ui, project, name, true, null, null, current)) {
-    ui.draft.workspace = { request: incomplete ? { snapshot } : request, project: structuredClone(project) };
+    ui.draft.workspace = workspace;
+    ui.draft.markSaved();
     ui.draw();
     if (incomplete) toast('已打开网络，原编排保留。' + check.message, true);
     else if (opened.warnings.length) toast(opened.warnings[0]);
   }
+}
+
+// Keep one-off inputs in an independent plan when promoting a run to a
+// draft. A plain record remains read-only until the user explicitly copies it.
+export function importedWorkspace(project, request) {
+  let saved = request;
+  if (request.temporary || request.variation) {
+    const { snapshot } = request;
+    saved = splitWorkspace(project, { request: { snapshot }, project: null });
+    if (saved.snapshot.plans.length > 25) throw new Issue('临时操作需要单独保存为编排，原快照的编排已满');
+  }
+  return { request: saved, project: structuredClone(project) };
 }
 
 export async function workspaceFile(ui, type, project) {

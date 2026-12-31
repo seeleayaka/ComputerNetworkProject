@@ -1,4 +1,6 @@
-import { hasPlan } from './workspace-model.js';
+import { hasPlan } from './lab-model.js';
+import { runtimeControls, addressOptions } from './runtime-controls.js';
+import { explicitNetwork } from './runtime-model.js';
 import { topologySelect } from './topology-select.js';
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
@@ -247,7 +249,8 @@ export function clock(ui) {
   return html`<section><details class="time-setup"><summary>实验准备与记录设置</summary><div class="stack">
     ${inScope(p, 'rip') ? field('RIP 周期', s.periodMs, set('periodMs'), { min: 1000, max: 4000, unit: 'ms', required: true }) : nothing}
     ${lowerOnly(p) ? nothing : field('预热时长', s.warmupMs, set('warmupMs'), { min: 0, max: 10000, unit: 'ms', required: true })}
-    ${inScope(p, 'arp') ? toggle('冷启动 ARP', s.coldArp, set('coldArp')) : nothing}
+    ${addressOptions(ui)}
+    ${inScope(p, 'arp') ? toggle('冷启动 ARP', s.coldArp, set('coldArp'), explicitNetwork(p)) : nothing}
     ${toggle('记录协议输入', !!s.captureInputs, value => ui.edit(q => {
       q.settings.captureInputs = value;
       if (!value) q.settings.captureBuiltins = false;
@@ -274,6 +277,7 @@ export function clock(ui) {
     })}
     <button class="full" @click=${add}>${icon('Plus')}新增动作</button>
   </section>
+  ${runtimeControls(ui, condition)}
   ${tcpFaults(ui, p)}
   ${inScope(p, 'ipv4') ? html`<section><h3>单次丢片</h3>
     ${drop ? html`<p>${drop.flowId} · 原报 #${drop.ordinal}</p>

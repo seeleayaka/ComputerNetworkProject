@@ -1,4 +1,5 @@
-import { hasPlan } from './workspace-model.js';
+import { explicitNetwork } from './runtime-model.js';
+import { hasPlan } from './lab-model.js';
 import { runWorkspace } from './workspace-api.js';
 import { networkInputIssue } from './network-inputs.js';
 import { discardPreview } from './version-preview.js';
@@ -101,7 +102,7 @@ function notice(ui) {
       ui.recordPreview ? ui.runName + ' · 实验记录（只读）' : ui.beforePreview ? '正在查看参数对比的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
       <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
     ${ui.recordPreview && !run.unverified ? html`<button class="text"
-      @click=${() => actions.load(ui, run.project, ui.runName + ' 副本', true)}>用快照新建</button>` : nothing}
+      @click=${() => actions.recordCopy(ui, run)}>用快照新建</button>` : nothing}
     ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
       ${icon('TriangleAlert')}${warnings[0]} ${warnings.length > 1 ? '等 ' + warnings.length + ' 项' : ''}</button>` : nothing}
@@ -433,7 +434,7 @@ class Studio {
       if (await chooseGoal(this, { start: true, inputs: true }) !== 'original') return;
     }
     const project = this.draft.data;
-    const issue = project.runtime?.addressing === 'explicit' ? null : networkInputIssue(project);
+    const issue = explicitNetwork(project) ? null : networkInputIssue(project);
     if (issue && this.importedKey !== this.draft.key) return this.error(issue);
     if (!this.draft.trusted) return this.trust();
     if (issue) {
@@ -467,11 +468,11 @@ class Studio {
     this.draftLabels.set(this.draft.data, { name, lesson, contrastEdit });
   }
 
-  edit(fn, after) {
+  edit(fn, after, workspace) {
     if (this.old) return;
     try {
       this.rememberDraft();
-      this.draft.edit(fn);
+      this.draft.edit(fn, workspace);
       after?.();
       this.changed();
     } catch (error) {

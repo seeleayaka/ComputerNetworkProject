@@ -48,7 +48,7 @@ export class Draft {
   }
 
   reset(data) {
-    this.workspace = null;
+    this.workspace = this.savedSnapshot = null;
     this.data = structuredClone(checkDraft(data));
     this.saved = JSON.stringify(data);
     this.undoStack.length = this.redoStack.length = 0;
@@ -56,9 +56,19 @@ export class Draft {
     this.update();
   }
 
+  // Share immutable workspace metadata between undo entries. Large libraries and
+  // inactive plans do not need a copy on every small topology edit.
+  markSaved() {
+    this.saved = JSON.stringify(this.data);
+    this.savedSnapshot = this.workspace?.request.snapshot ?? null;
+    this.update();
+  }
+
+  entry() { return { data: this.data, workspace: this.workspace }; }
+
   update() {
     this.key = keyOf(this.data);
-    this.dirty = JSON.stringify(this.data) !== this.saved;
+    this.dirty = (this.workspace?.request.snapshot ?? null) !== this.savedSnapshot || JSON.stringify(this.data) !== this.saved;
   }
 
   replace(data) {
@@ -67,12 +77,13 @@ export class Draft {
     this.update();
   }
 
-  edit(fn) {
+  edit(fn, workspace = this.workspace) {
     const next = structuredClone(this.data);
     fn(next);
     checkDraft(next);
-    if (JSON.stringify(next) === JSON.stringify(this.data)) return;
-    this.undoStack.push(this.data);
+    if (workspace === this.workspace && JSON.stringify(next) === JSON.stringify(this.data)) return;
+    this.undoStack.push(this.entry());
+    this.workspace = workspace;
     if (this.undoStack.length > 60) this.undoStack.shift();
     this.redoStack.length = 0;
     this.replace(next);
@@ -81,8 +92,10 @@ export class Draft {
   undo(redo = false) {
     const [from, to] = redo ? [this.redoStack, this.undoStack] : [this.undoStack, this.redoStack];
     if (!from.length) return;
-    to.push(this.data);
-    this.replace(from.pop());
+    to.push(this.entry());
+    const { data, workspace } = from.pop();
+    this.workspace = workspace;
+    this.replace(data);
   }
 }
 
@@ -95,12 +108,13 @@ export function nextId(list, prefix, reserved = []) {
 
 // A missing object can still be referenced by an imported or saved draft.
 const referencedNodes = p => [p, ...(p.scenes || [])].flatMap(scene => [
+  ...Object.keys(scene.runtime?.devices || {}), ...(scene.runtime?.controls || []).flatMap(c => [c.nodeId, c.when?.nodeId]),
   ...scene.flows.flatMap(f => [f.source, f.target]), scene.settings.dropOnce?.nodeId,
   ...(scene.lab?.inputs || []).map(t => t.nodeId), ...Object.keys(scene.devices || {}),
   ...[...scene.flows, ...scene.actions, ...(scene.lab?.inputs || [])].map(t => t.when?.nodeId),
 ]);
 export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId, ...(p.lab?.inputs || []).map(t => t.id),
-  ...[...p.actions, ...p.flows, ...(p.lab?.inputs || [])].map(t => t.when?.flowId)]);
+  ...[...p.actions, ...p.flows, ...(p.lab?.inputs || []), ...(p.runtime?.controls || [])].map(t => t.when?.flowId)]);
 
 export function setFlow(p, index, key, value) {
   const flow = p.flows[index];
@@ -220,6 +234,15 @@ export function renameNode(p, id, next) {
   }
   byId(p.nodes, id).id = next;
   for (const end of p.links.flatMap(ends)) if (end.nodeId === id) end.nodeId = next;
+  const runtime = p.runtime;
+  if (id !== next && runtime?.devices?.[id]) {
+    runtime.devices[next] = runtime.devices[id];
+    delete runtime.devices[id];
+  }
+  for (const control of runtime?.controls || []) {
+    if (control.nodeId === id) control.nodeId = next;
+    if (control.when?.nodeId === id) control.when.nodeId = next;
+  }
   for (const scene of [p, ...(p.scenes || [])]) {
     const inputs = scene.lab?.inputs || [];
     for (const flow of scene.flows) {
@@ -302,8 +325,11 @@ export function remove(p, target) {
   const lost = new Set(affected(p, target));
   p.links = p.links.filter(link => !lost.has(link));
   p.nodes = p.nodes.filter(n => !target.nodes?.includes(n.id));
+  if (p.runtime?.devices) for (const key of target.nodes || []) delete p.runtime.devices[key];
   if (target.port) {
     const { nodeId, portId } = target.port;
+    const ports = p.runtime?.devices?.[nodeId]?.rip?.interfaces;
+    if (ports) delete ports[portId];
     const node = byId(p.nodes, nodeId);
     node.ports = node.ports.filter(item => item.id !== portId);
     if (node.vlan) delete node.vlan.ports[portId];

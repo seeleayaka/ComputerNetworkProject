@@ -1,4 +1,4 @@
-import { controlSummary } from './runtime-evidence.js';
+import { controlSummary } from './runtime-model.js';
 
 export const tcpFaultNames = { first_data: '丢首个数据段', first_ack: '丢首个数据确认' };
 

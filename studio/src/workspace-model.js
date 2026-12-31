@@ -1,13 +1,15 @@
 import { checkDraft, Issue } from './contract.js';
 import { equalJSON } from './report.js';
 
-export const hasPlan = p => !!(p.lab?.goal || (p.runtime && p.lab?.layer));
 export const isWorkspaceFile = file => ['netlab-topology', 'netlab-snapshot', 'netlab-record'].includes(file?.format)
   || (!file?.format && file?.snapshot?.format === 'netlab-snapshot');
 
 // A workspace contains one wiring diagram and references shared program
 // versions. Command overlays must never leak into another plan.
 function detach(plan) {
+  plan.lab ??= null;
+  plan.objective ??= null;
+  plan.roles ??= {};
   if (plan.lab) {
     plan.inputs = plan.lab.inputs;
     plan.lab.inputs = [];
@@ -49,7 +51,7 @@ export function splitWorkspace(p, original = null) {
   // Preserve inherited settings and bindings of inactive plans when editing
   // the active plan. Project-wide topology and installed sources remain shared.
   const before = original?.request.snapshot.project;
-  if (before && others.length > 1) {
+  if (before && (others.length > 1 || (pos < 0 && others.length))) {
     for (const key of ['settings', 'lab', 'objective']) {
       plan[key] = base[key] ?? null;
       if (before[key] === undefined) delete base[key];
@@ -67,9 +69,10 @@ export function splitWorkspace(p, original = null) {
       }
       plan.devices[node.id] = overrides;
     }
-    if (base.protocols && before.protocols) {
-      plan.roles = base.protocols.roles;
-      base.protocols.roles = structuredClone(before.protocols.roles);
+    if (base.protocols && before.protocols && !equalJSON(base.protocols.roles, before.protocols.roles)) {
+      plan.roles = base.protocols.roles || {};
+      if (before.protocols.roles) base.protocols.roles = structuredClone(before.protocols.roles);
+      else delete base.protocols.roles;
     }
     plan.versions = {};
     for (const x of base.extensions || []) {
@@ -83,7 +86,7 @@ export function splitWorkspace(p, original = null) {
     plan.inputs.length || base.lab || p.lab;
   if (pos >= 0) others.splice(pos, 1, plan);
   else if (active) others.unshift(plan);
-  for (const [index, scene] of (base.scenes || []).entries())
+  for (const [index, scene] of (original?.project?.scenes ? [] : base.scenes || []).entries())
     others.push(detach({ ...scene, id: unique('scene' + (index + 1)) }));
   delete base.scenes;
   return { snapshot: { format: 'netlab-snapshot', version: 2, project: base, plans: others },
@@ -94,6 +97,7 @@ export function verifyPrepared(p, ready) {
   const source = structuredClone(p);
   delete source.scenes;
   const actual = checkDraft(ready.project);
+  if (source.runtime?.controls?.length === 0 && !actual.runtime?.controls) delete source.runtime.controls;
   // The service may infer a task for a wiring-only snapshot. Never accept
   // different code, controls or addresses after the user has reviewed them.
   if (!source.lab && actual.lab) source.lab = actual.lab;
@@ -103,4 +107,45 @@ export function verifyPrepared(p, ready) {
   }
   if (!equalJSON(source, actual)) throw new Issue('预检结果改变了本轮配置，请重新核对编排和协议版本');
   return actual;
+}
+
+// Duplicate only the active overlay. Inherited values are frozen in the
+// shared base the next time splitWorkspace writes a different active plan.
+export function uniquePlan(plans, item, name) {
+  name = name.trim();
+  if (!name || name.length > 80 || /[\x00-\x1f\x7f]/.test(name)) throw new Issue('编排名称需要 1 至 80 个可见字符');
+  if (plans.some(p => p.name === name)) throw new Issue('编排名称已使用，请换一个名称');
+  let n = 1;
+  while (plans.some(p => p.id === 'plan' + n)) n++;
+  return { ...structuredClone(item), name, id: 'plan' + n };
+}
+
+export function keepWorkspacePlan(project, original, label) {
+  const request = splitWorkspace(project, original);
+  const plans = request.snapshot.plans ??= [];
+  const active = plans.find(p => p.id === request.planId);
+  if (!active) return original;
+  let name = label || '原编排', n = 1;
+  while (plans.some(p => p.name === name)) name = (label || '原编排') + ' ' + ++n;
+  plans.push(uniquePlan(plans, active, name));
+  return { request, project };
+}
+
+export function renameWorkspace(workspace, id, next, rename) {
+  if (!workspace || id === next) return workspace;
+  const copy = structuredClone(workspace);
+  const { project, plans = [] } = copy.request.snapshot;
+  if (project.nodes.some(n => n.id === id)) rename(project, id, next);
+  if (copy.project.nodes.some(n => n.id === id)) rename(copy.project, id, next);
+  for (const plan of plans) {
+    if (plan.devices?.[id]) {
+      plan.devices[next] = plan.devices[id];
+      delete plan.devices[id];
+    }
+    for (const item of [...(plan.inputs || []), ...(plan.flows || []), ...(plan.controls || []), ...(plan.actions || [])]) {
+      for (const field of ['source','target','nodeId']) if (item[field] === id) item[field] = next;
+      if (item.when?.nodeId === id) item.when.nodeId = next;
+    }
+  }
+  return copy;
 }

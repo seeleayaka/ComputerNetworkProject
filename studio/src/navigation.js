@@ -37,12 +37,13 @@ function pageLinks(ui) {
 }
 
 export function navigation(ui, files, commands) {
+  const title = ui.recordPreview && ui.runName || ui.name;
   const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
   const { draft } = ui;
   return html`<header class="topbar navigation">
     <div class="brand">${switchMode(ui)}${files}</div>
     <div class="project-heading">
-      <h1 title=${ui.name}>${ui.name}${draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
+      <h1 title=${title}>${title}${!ui.old && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
       ${objectiveHeading(ui)}
     </div>
     ${pageLinks(ui)}

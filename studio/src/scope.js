@@ -1,7 +1,7 @@
 // One projection of the release and the lab selection. Hiding an inactive
 // service must never erase a version assigned by another scene.
 import { capabilities } from './roles.js';
-import { entries, isExtension, inScope, participates, names, trafficId, layerOf } from './lab-model.js';
+import { hasPlan, entries, isExtension, inScope, participates, names, trafficId, layerOf } from './lab-model.js';
 
 export function deviceScope(p, node) {
   const groups = capabilities[node.type];
@@ -42,17 +42,17 @@ export function flowScope(p, t) {
 }
 
 export function activeFlows(p) {
-  if (!p.lab?.goal || entries[p.lab.goal]?.input !== 'flow') return [];
+  if (!hasPlan(p) || p.lab.goal && entries[p.lab.goal]?.input !== 'flow') return [];
   return p.lab.enabled.filter(id => layerOf(id) === p.lab.layer && entries[id]?.input === 'flow' &&
     (!isExtension(id) || p.extensions?.some(x => x.id === id)));
 }
 
 export function inputKinds(p) {
-  if (!p.lab?.goal) return { kinds: [], primary: undefined };
+  if (!hasPlan(p)) return { kinds: [], primary: undefined };
   const kinds = [...new Set(p.lab.enabled.filter(id => layerOf(id) === p.lab.layer)
-    .map(id => entries[id].input).filter(kind => kind !== 'flow' && kind !== 'timer'))];
+    .map(id => entries[id]?.input).filter(kind => kind && kind !== 'flow' && kind !== 'timer'))];
   if (kinds.includes('ethernet') || kinds.includes('ppp')) kinds.push('raw');
-  const primary = entries[p.lab.goal]?.input;
+  const primary = entries[p.lab.goal]?.input ?? kinds[0];
   if (primary === 'timer') return { kinds: [], primary };
   return { kinds, primary };
 }

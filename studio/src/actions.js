@@ -1,4 +1,4 @@
-import { importWorkspace, workspaceFile } from './workspace-api.js';
+import { importedWorkspace, importWorkspace, workspaceFile } from './workspace-api.js';
 import { isWorkspaceFile } from './workspace-model.js';
 import { networkInputIssue } from './network-inputs.js';
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
@@ -202,6 +202,19 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   return true;
 }
 
+export async function recordCopy(ui, run) {
+  try {
+    const workspace = run.request && importedWorkspace(run.project, run.request);
+    const current = () => ui.run === run && !!ui.recordPreview && !ui.session.active;
+    if (!await load(ui, run.project, ui.runName + ' 副本', true, null, null, current)) return;
+    if (workspace) {
+      ui.draft.workspace = workspace;
+      ui.draft.markSaved();
+      ui.draw();
+    }
+  } catch (error) { toast(error.message, true); }
+}
+
 export async function importFile(ui, file) {
   if (!file) return;
   if (ui.session.active) return toast('请等待本轮结束或先取消', true);
@@ -255,8 +268,7 @@ export async function save(ui, type = 'snapshot') {
       if (draft !== ui.draft || current !== draft.data) return toast('保存期间草稿已改变，请重新保存');
       download(name + (type === 'wiring' ? '.project.json' : '.snapshot.json'), file);
       if (type !== 'wiring') {
-        draft.saved = JSON.stringify(current);
-        draft.update();
+        draft.markSaved();
         ui.draw();
       }
       toast(type === 'wiring' ? '已保存接线工程' : '已保存网络快照及编排');
@@ -269,8 +281,7 @@ export async function save(ui, type = 'snapshot') {
     }
     const p = checkDraft(ui.draft.data);
     download(ui.name + '.snapshot.json', p);
-    ui.draft.saved = JSON.stringify(p);
-    ui.draft.update();
+    ui.draft.markSaved();
     ui.draw();
     toast('网络快照已保存，包括配置、程序版本和编排');
   } catch (err) { ui.error(err); }

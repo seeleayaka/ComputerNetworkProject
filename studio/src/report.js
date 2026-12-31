@@ -1,4 +1,4 @@
-import { controlSummary } from './runtime-evidence.js';
+import { controlSummary } from './runtime-model.js';
 import { Issue } from './contract.js';
 import { keyOf } from './project.js';
 import { phaseNames, service, dnsNames } from './traffic.js';

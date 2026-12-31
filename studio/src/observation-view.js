@@ -1,5 +1,5 @@
 import { html, nothing, table, showDialog, toast } from './ui.js';
-import { controlSummary } from './runtime-evidence.js';
+import { controlSummary } from './runtime-model.js';
 import { workspaceAPI } from './transport.js';
 import { labels } from './report.js';
 

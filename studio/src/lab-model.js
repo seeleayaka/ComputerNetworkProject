@@ -14,6 +14,7 @@ const labels = key => Object.fromEntries(Object.entries(entries).map(([id, entry
 export const names = labels('name'), purposes = labels('purpose');
 export const layerOf = id => catalog[id];
 export const trafficId = t => t?.kind === 'extension' ? t.protocol : t?.kind === 'echo' ? 'icmp' : t?.kind ?? 'udp';
+export const hasPlan = p => !!(p.lab?.goal || (p.runtime && p.lab?.layer));
 export const inScope = (p, id) => !p.lab || p.lab.enabled.includes(id);
 export const lowerOnly = p => ['physical', 'link'].includes(p.lab?.layer);
 export const protocolsAt = layer => Object.keys(catalog).filter(id => catalog[id] === layer);
@@ -250,6 +251,18 @@ export function labProblems(p, issue) {
     if (lab && (a.tMs > lab.endMs || a.when && a.tMs < 0)) issue('请检查通断时刻或触发延时', '/actions/' + i);
   });
   p.flows.forEach((flow, i) => condition(flow, '/flows/' + i));
+  for (const [index, c] of (p.runtime?.controls || []).entries()) {
+    const path = '/runtime/controls/' + index;
+    condition(c, path);
+    if (!lab || c.tMs > lab.endMs) issue('请核对动态操作的执行时刻或触发延时', path);
+    const node = p.nodes.find(n => n.id === c.nodeId);
+    if (!node || c.portId && !node.ports.some(e => e.id === c.portId)) {
+      issue('动态操作引用了不存在的设备或端口', path);
+    } else if (['port','direction'].includes(c.kind) && !p.links.some(l =>
+      (!c.linkId || l.id === c.linkId) && [l.a,l.b].some(e => e.nodeId === c.nodeId && e.portId === c.portId))) {
+      issue('动态操作的端口已断开接线，请重新选择操作对象', path);
+    }
+  }
   if (!lab) return;
   const layers = Object.keys(layerNames), ids = new Set();
   const need = id => {

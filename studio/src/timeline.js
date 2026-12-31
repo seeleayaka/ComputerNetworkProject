@@ -1,5 +1,5 @@
 import { openSteps } from './steps.js';
-import { hasPlan } from './workspace-model.js';
+import { hasPlan } from './lab-model.js';
 import { finishControls, reportMenu } from './record-actions.js';
 import { ref } from 'lit-html/directives/ref.js';
 import { preview, clearPreview, topologySelect } from './topology-select.js';
@@ -271,7 +271,7 @@ function ruler(ui, run, byEvent, limit) {
   const packets = new Map(run.result.metrics.packets.map(p => [p.traceId, p]));
   const delivered = new Set();
   const markers = run.events.filter(e => {
-    if (e.kind !== 'DELIVER') return ['DROP', 'WIRE_DROP', 'LOST'].includes(e.kind) ||
+    if (e.kind !== 'DELIVER') return ['DROP', 'WIRE_DROP', 'LOST', 'BLOCKED', 'PROTOCOL_OFF'].includes(e.kind) ||
       (e.kind === 'LINK' && !e.data.up);
     const packet = packets.get(e.traceId);
     if (!packet || delivered.has(packet.flowId)) return false;

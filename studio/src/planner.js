@@ -1,3 +1,4 @@
+import { hasPlan } from './lab-model.js';
 import { experiments } from './contrast-view.js';
 import { html, icon, nothing } from './ui.js';
 import { flows, clock } from './setup.js';
@@ -8,9 +9,9 @@ import { layerNames, names } from './lab-model.js';
 
 function focusStep(ui, item) {
   ui.planSelection = item.key;
-  ui.planTab = item.kind === 'action' ? 'clock' : 'flows';
+  ui.planTab = ['action', 'control'].includes(item.kind) ? 'clock' : 'flows';
   ui.draw();
-  const selector = { action: '[data-action]', native: '[data-native]', flow: '[data-flow]' }[item.kind];
+  const selector = { control: '[data-control]', action: '[data-action]', native: '[data-native]', flow: '[data-flow]' }[item.kind];
   const row = document.querySelectorAll('.plan-fields ' + selector)[item.index];
   if (!row) return;
   const detail = row.closest('details');
@@ -46,6 +47,8 @@ function ruler(ui, steps, current) {
 
 export function planner(ui) {
   const p = ui.data, busy = !!ui.session.active;
+  const request = ui.draft.workspace?.request;
+  const name = request?.snapshot.plans?.find(item => item.id === request.planId)?.name;
   const all = stepsOf(p), term = ui.stepSearch?.trim().toLowerCase() || '';
   const rows = all.filter(t => (t.title + ' ' + t.detail).toLowerCase().includes(term));
   const current = all.find(t => t.key === ui.planSelection);
@@ -53,7 +56,7 @@ export function planner(ui) {
   return html`<div class="planner">
     <section class="plan-main" aria-label="实验步骤">
       <div class="row plan-head">
-        <h2>${p.lab?.goal ? layerNames[p.lab.layer] + ' · ' + names[p.lab.goal] : '当前编排'}</h2>
+        <h2>${p.lab ? layerNames[p.lab.layer] + (p.lab.goal ? ' · ' + names[p.lab.goal] : '') : '当前编排'}${name ? ' · ' + name : ''}</h2>
         <button @click=${() => scenes(ui)} ?disabled=${busy}>${icon('FolderOpen')}管理编排</button>
         <button @click=${() => openStudy(ui)} ?disabled=${!canStudy}
           title=${canStudy ? '改变一个参数，逐组实验' : '连接本机服务并搭好网络后可用'}>${icon('GitCompareArrows')}批量实验</button>
@@ -84,7 +87,7 @@ export function planner(ui) {
           aria-pressed=${ui.planTab === key} @click=${() => ui.openPlan(key)}>${title}</button>`)}
       </nav>
       <div class="scroll">${ui.planTab === 'clock' ? html`${clock(ui)}${experiments(ui)}` : flows(ui)}
-        ${!p.lab?.goal && ui.planTab === 'clock' ? html`<button @click=${() => chooseGoal(ui)}>选择实验目标</button>` : nothing}
+        ${!hasPlan(p) && ui.planTab === 'clock' ? html`<button @click=${() => chooseGoal(ui)}>选择实验目标</button>` : nothing}
       </div>
     </aside>
   </div>`;

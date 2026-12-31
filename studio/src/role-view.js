@@ -1,4 +1,5 @@
 import { html, icon, nothing, select, showDialog, toast, field, toggle } from './ui.js';
+import { deviceParameters, countParameters } from './device-parameters.js';
 import { byId } from './project.js';
 import { roleEntries, roleNames, roleTitle, titles, templatesFor, useTemplate, program, selectedId } from './library.js';
 import { capabilities, setRole, sourceFor, supportsRole } from './roles.js';
@@ -110,6 +111,7 @@ export async function configureRoles(ui, original, initial) {
   let protocol = [initial, project.lab?.goal, ...ids.filter(k => node.protocolRoles?.[k]), ...ids]
     .find(k => ids.includes(k));
   const readonly = ui.old || !!ui.session.active;
+  const parameters = deviceParameters(project, node, ui.session.workspace, readonly);
   const result = await showDialog(node.id + ' · 本机协议', (done, refresh) => {
     const programs = (localLibrary.protocols?.programs ?? []).filter(v => v.protocol === protocol);
     const versions = programs.map(v => [v.id, v.name + ' · v' + v.revision + ' · ' + v.id]);
@@ -138,7 +140,7 @@ export async function configureRoles(ui, original, initial) {
             <button ?disabled=${readonly} @click=${() => set(roles, off)}>整组关闭</button>
           </div></div>
         <p class="muted">${descriptions[protocol]}</p>
-        ${advanced(protocol, node, settings, refresh, readonly)}
+        ${parameters.render(protocol, settings, refresh) ?? advanced(protocol, node, settings, refresh, readonly)}
         ${roles.map(role => {
           const local = node.protocolRoles?.[protocol]?.[role];
           const inherited = sourceFor(project, node, protocol, role, true);
@@ -170,14 +172,15 @@ export async function configureRoles(ui, original, initial) {
     </div>`;
   }, (done, back, refresh) => html`
     ${readonly ? html`<span class="muted push">只读查看</span>` : html`
-      <button class="text push" @click=${() => { clearVisibleRoles(node, ids); refresh(); }}>${project.lab ? '本次选配全部继承' : '本机全部继承'}</button>
-      <small role="status">${count()} 项本机选择</small>`}
+      <button class="text push" @click=${() => { clearVisibleRoles(node, ids); refresh(); }}>${project.lab ? '本次选配角色全部继承' : '本机角色全部继承'}</button>
+      <small role="status">${count()} 项角色 · ${parameters.count()} 项本机参数</small>`}
     <button @click=${back}>${readonly ? '返回' : '取消'}</button>
     ${readonly ? nothing : html`<button class="primary" @click=${() => done(true)}>${globalChange() ? '应用本机与全网设置' : '应用到本机'}</button>`}`, 'wide role-dialog');
   if (!result || readonly || ui.data !== project || ui.session.active) return;
   if (result !== true) return ui.testRole(node, result);
   ui.edit(q => {
     if (globalChange()) q.settings = settings;
+    parameters.apply(q);
     const target = byId(q.nodes, node.id);
     const selected = new Set(roleEntries(node.protocolRoles).map(v => v.id));
     const added = localLibrary.protocols?.programs.filter(v => selected.has(v.id) && !program(q.protocols, v.id)) || [];
@@ -198,7 +201,8 @@ export function roleButton(ui, node) {
   const { ids } = deviceScope(ui.data, node);
   if (!ids.length) return nothing;
   const local = [...roleEntries(node.protocolRoles), ...roleEntries(node.extensionRoles)].filter(v => ids.includes(v.protocol));
+  const params = countParameters(ui.data.runtime?.devices?.[node.id]);
   return html`<button class="full role-open" aria-label="本机协议" @click=${() => configureRoles(ui, node)}>
-    ${icon('Layers3')}本机协议<small class="right">${local.length ? local.length + ' 项自定' : '全部继承'}</small>
+    ${icon('Layers3')}本机协议<small class="right">${local.length + params ? local.length + params + ' 项自定' : '全部继承'}</small>
     ${icon('ChevronRight', 14)}</button>`;
 }
