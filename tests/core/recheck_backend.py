@@ -7,11 +7,12 @@ from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 
 from netsim.service import app
+from netsim.service.observations import observe
 from tests.core.lab_cases import cases
 from tests.core.recheck_service import desktop
 from tests.core.test_device_endpoints import traffic
 from tests.core.test_explicit import campus
-from tests.core.test_lab import lab, rows
+from tests.core.test_lab import lab, rows, run
 from tests.core.test_service import get, read, session
 from tests.core.test_workspace import example, post, run_live
 
@@ -221,16 +222,66 @@ def capacity():
     return dict(rejected=len(checks), legacyActions=len(old["actions"]))
 
 
+def _samples(first, load):
+    readings = list(first["readings"])
+    page = first
+    while (offset := page["page"]["nextOffset"]) is not None:
+        assert offset == len(readings) < first["page"]["total"]
+        page = load(offset)
+        assert page["cursor"] == first["cursor"] and page["readings"]
+        readings.extend(page["readings"])
+    assert len(readings) == first["page"]["total"]
+    return readings
+
+
+def capture_matrix():
+    """Compare explicit runs, archived inputs and paged readings against reviewed source."""
+    totals = dict(cases=0, rounds=0, events=0, readings=0)
+    with session() as ws:
+        for name, project in cases():
+            project["runtime"] = dict(addressing="explicit")
+            for level, (inputs, builtins) in enumerate(((False, False), (True, False), (True, True))):
+                key = f"{name}-{level}"
+                project["settings"].update(captureInputs=inputs, captureBuiltins=builtins)
+                snapshot = post("files/open", dict(file=project))["snapshot"]
+                request = dict(snapshot=snapshot, planId="current")
+                body = _run(ws, request, key)
+                payload = body["message"]["payload"]
+                expected = run(project)
+                assert expected["build"] == "test-extensions" and payload["build"] == "protocols-v1"
+                assert dict(expected, build=payload["build"]) == payload, key
+                _save(request, body, key)
+                report = post("report", body)
+                point = post("observe", dict(body, limit=100))
+                assert point["capture"]["inputs"] == inputs and point["capture"]["builtins"] == builtins, key
+                assert point["cursor"]["seq"] == report["seq"] == len(payload["events"]), key
+                for field in ("sent", "delivered", "lost", "unfinished", "fragments"):
+                    assert point["totals"][field] == report["metrics"][field], key
+                # Compare all samples in order across different page boundaries.
+                readings = _samples(point, lambda i: post("observe", dict(body, offset=i, limit=100)))
+                assert readings == _samples(observe(body), lambda i: observe(dict(body, offset=i))), key
+                totals["rounds"] += 1
+                totals["events"] += report["seq"]
+                totals["readings"] += len(readings)
+            totals["cases"] += 1
+            print(name, totals, flush=True)
+    return totals
+
+
 def main():
     parser = argparse.ArgumentParser(description="在独立端口核对 Windows 版的全部 v2 接口和本机执行")
     parser.add_argument("--exe", type=Path, required=True)
     parser.add_argument("--trusted-local", action="store_true", required=True)
     parser.add_argument("--port", type=int, default=59481)
+    parser.add_argument("--matrix", action="store_true", help="追加全部分层场景的三种采集组合和分页读数核对")
     args = parser.parse_args()
     if not __debug__ or not 49152 <= args.port <= 65535:
         parser.error("请使用未关闭断言的 Python 和独立测试端口")
     with TemporaryDirectory() as work, desktop(args.exe.resolve(), Path(work), args.port):
-        for check in (first_frame, routing, batch, capacity):
+        checks = [first_frame, routing, batch, capacity]
+        if args.matrix:
+            checks.append(capture_matrix)
+        for check in checks:
             print(check.__name__, json.dumps(check(), ensure_ascii=False), flush=True)
 
 

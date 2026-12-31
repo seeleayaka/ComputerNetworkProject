@@ -183,6 +183,8 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 
 联调入口为 [recheck_backend.py](../../../tests/core/recheck_backend.py)。源码运行 `python -m pytest -q tests/core/test_backend_rounds.py`。在已审阅的 Windows 解压包上可运行 `python -m tests.core.recheck_backend --trusted-local --exe <NetworkLab.exe> --port 59481`。使用空闲本地端口，依次覆盖三帧学习与带入独测、版本交换与重连拒绝执行、空载 RIP 到条件断链、批量修改 MTU 和仅保存选中轮次。脚本不替 A 执行界面操作。
 
+加 `--matrix` 可复测 38 个显式网络，每个网络分别关闭采集、只采集协议输入、同时采集内置处理。每轮核对执行结果、记录重开、报告及仪表统计。服务端每页取 100 条，源码按默认页长取数，逐条核对顺序和内容。该项只使用测试库提供的工程。
+
 | 阶段 | 路径 | 目标与验证 |
 | --- | --- | --- |
 | 1 | netsim/wire、netsim/service、contracts | 先固定三类对象、编排选取与合并、只读预检和旧数据迁移，覆盖 F01、F10、F16 |
