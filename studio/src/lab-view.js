@@ -138,7 +138,12 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
       else next.runtime.controls = structuredClone(compatibleControls);
     }
     setGoal(next, goal, enabled, end);
-  }, () => reveal(ui, inputs), workspace);
+  }, () => {
+    if (ui.practice && ui.view === 'topology' && !inputs && !start) {
+      ui.left = 'guide';
+      ui.setPanel('left');
+    } else reveal(ui, inputs);
+  }, workspace);
   return ui.draft.data.lab?.goal === goal ? goal : undefined;
 }
 

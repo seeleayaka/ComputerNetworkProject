@@ -173,6 +173,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.recordPreview = null;
   ui.editing = false;
   ui.run = replay;
+  ui.practiceRun = null;
   ui.beforePreview = null;
   ui.runName = name;
   if (lesson) {
@@ -187,7 +188,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.drag = null;
   ui.logs = true;
   ui.panel = '';
-  ui.left = 'devices';
+  ui.left = ui.practice ? 'guide' : 'devices';
   ui.leftCollapsed = false;
   ui.view = 'topology';
   ui.selected = [];

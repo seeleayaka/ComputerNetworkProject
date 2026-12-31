@@ -36,7 +36,7 @@ npm.cmd --prefix studio run build
 ```
 
 1. 点左侧「示例和回放」→「校园网故障切换」→「播放」，或从空白网络开始。示例回放不会执行工程源码。
-2. 点左上角「NetLab」→「教学场景」查看十个教学案例和动手练习。返回时保留自由实验草稿。
+2. 点左上角「NetLab → 教学场景」，在 11 个课题中选一课。看完分步讲解后点「开始搭建」，从空白画布按提示接线、配置、运行并核对结果。切回自由实验可继续原草稿。
 3. 新工程默认开启完整记录。要补采旧工程，在「实验编排 → 时序与故障 → 实验准备与记录设置」开启「完整记录（含内置处理）」，重新运行。
 
 **[当前工作台与联调验收](docs/python-lab/redesign/workbench-integration.md)** · [从源码复测](docs/python-lab/source.md) · [整版联调和打包](docs/python-lab/integration.md) · [旧版逐键手册与八个实验](docs/python-lab/web-guide.md)

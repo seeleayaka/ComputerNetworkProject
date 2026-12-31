@@ -129,8 +129,9 @@ export function toolsRail(ui, status) {
     else { ui.leftCollapsed = same; ui.draw(); }
     document.querySelector('.left .scroll')?.scrollTo(0, 0);
   };
+  const tools = ui.practice ? [['guide', 'BookOpen', '本课步骤'], ...panels] : panels;
   return html`<nav class="tools-rail" aria-label="网络工具">
-    ${panels.map(([id, glyph, label]) => html`<button class="icon-button" title=${label} aria-label=${label}
+    ${tools.map(([id, glyph, label]) => html`<button class="icon-button" title=${label} aria-label=${label}
       aria-expanded=${ui.sidebarVisible && id === ui.left} @click=${() => select(id)}>${icon(glyph, 18)}</button>`)}
     ${ui.mobile.matches ? nothing : panelToggle(ui, 'left')}
     ${status}

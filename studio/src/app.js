@@ -12,7 +12,8 @@ import { labLayer } from './task.js';
 import { Session, SERVICE } from './transport.js';
 import { setupPanel, batch } from './setup.js';
 import { chooseGoal } from './lab-view.js';
-import { practiceBar, practiceProject, exercises } from './practice.js';
+import { practiceBar, practiceState } from './practice.js';
+import { courseById } from './course-catalog.js';
 import { navigation, toolsRail } from './navigation.js';
 import { sidePanels } from './panel-layout.js';
 import { pickDestination, stopPicking } from './quick.js';
@@ -188,6 +189,7 @@ class Studio {
   draw() {
     if (this !== ui) return;
     const library = this.view === 'library', network = this.view === 'topology';
+    this.guide = practiceState(this);
     const panels = sidePanels(this);
     const close = button('X', '收起工具栏', () => this.toggleSidebar(), 'mobile');
     render(html`${navigation(this, fileTools(this), commands(this))}
@@ -316,6 +318,7 @@ class Studio {
     } else if (type === 'cancelled') {
       toast('本轮已取消，保留上次成功回放');
     } else if (type === 'completed') {
+      if (this.practice) this.practiceRun = data.replay;
       return this.openReplay(data.replay, '计算完成');
     }
     this.draw();
@@ -788,7 +791,7 @@ class Studio {
   }
 
   batch() { return batch(this); }
-  chooseGoal() { return chooseGoal(this); }
+  chooseGoal(options) { return chooseGoal(this, options); }
   experiments() { return experiments(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
   testRole(node, result) { openDeviceTrial(this, node, result); }
@@ -812,10 +815,11 @@ const workspaces = new Map([['free', ui]]);
 function switchMode(id) {
   if (ui.session.active || modal.open || ui.studyBatch || id === (ui.practice || 'free')) return;
   if (!workspaces.has(id)) {
-    if (!Object.hasOwn(exercises, id)) return;
+    if (!courseById.has(id)) return;
     const exercise = new Studio();
     exercise.practice = id;
-    exercise.draft.reset(practiceProject(id), exercises[id].name);
+    exercise.left = 'guide';
+    exercise.draft.reset(exercise.draft.data, courseById.get(id).name);
     exercise.lastKey = exercise.draft.key;
     workspaces.set(id, exercise);
   }

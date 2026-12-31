@@ -1,3 +1,4 @@
+import { practiceWelcome } from './practice.js';
 import { html, svg, icon, deviceShape, nothing, button, showDialog, toast } from './ui.js';
 import { primaryLink } from './lessons.js';
 import { packetView, sentHeader } from './trace.js';
@@ -332,7 +333,7 @@ export function canvas(ui) {
       </g>
     </svg>
     ${!ui.live || ui.palette || ui.tool !== 'pick' || ui.panel === 'right' ? editTools(ui) : nothing}
-    ${empty && !instruction ? html`<section class="welcome">
+    ${empty && !instruction ? ui.guide ? practiceWelcome(ui) : html`<section class="welcome">
       <svg viewBox="0 0 232 56" aria-hidden="true">
         <path d="M50 28H181" stroke="#898989" stroke-width="1.5" stroke-dasharray="4 4"/>
         ${['host', 'switch', 'router'].map((type, i) => svg`<g transform="translate(${32 + i * 84} 28) scale(.81)">${deviceShape(type)}</g>`)}

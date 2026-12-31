@@ -274,28 +274,11 @@
 .quick-form.stack { width: 100%; }
 
 .welcome .start-goal { pointer-events: auto; }
-.school .lesson-title .practice-select { margin-left: auto; flex: none; padding: 5px 9px; }
-.practice-select .icon:last-child, .brand-home .icon:last-child { color: var(--muted); }
-.practice-select:has(+ :popover-open), .brand-home:has(+ :popover-open) { background: var(--soft); }
-#practice-menu { inset: 54px 16px auto auto; width: 195px; }
-#practice-menu .row-link { margin: 0; min-height: 40px; }
-@media (max-width: 780px) {
-  #practice-menu { inset: 94px 10px auto auto; }
-  .school .lesson-title .practice-select { margin-left: 0; }
-}
+.brand-home .icon:last-child { color: var(--muted); }
+.brand-home:has(+ :popover-open) { background: var(--soft); }
 @supports (top: anchor(bottom)) {
   .brand-home { anchor-name: --mode-anchor; }
-  .practice-select { anchor-name: --practice-anchor; }
-  #modes { position-anchor: --mode-anchor; left: clamp(8px, anchor(left), calc(100vw - 218px)); }
-  #practice-menu { position-anchor: --practice-anchor; right: clamp(8px, anchor(right), calc(100vw - 203px)); }
-  #modes, #practice-menu { top: calc(anchor(bottom) + 6px); }
-}
-.practice-bar { flex: none; padding: 7px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
-.practice-bar span { min-width: 0; color: var(--muted); }
-.practice-bar strong, .practice-bar button { flex-shrink: 0; }
-@media (max-width: 760px) {
-  .practice-bar { flex-wrap: wrap; gap: 3px 8px; }
-  .practice-bar span { order: 1; flex-basis: 100%; }
+  #modes { position-anchor: --mode-anchor; left: clamp(8px, anchor(left), calc(100vw - 218px)); top: calc(anchor(bottom) + 6px); }
 }
 
 .device-readings { min-height: 0; display: flex; flex-direction: column; flex: 1; }

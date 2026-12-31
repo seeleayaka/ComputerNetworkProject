@@ -44,7 +44,8 @@ async function send(ctx, from, to) {
   await page.locator('.quick-result').getByText('已交付').waitFor();
   assert.ok(result.input.nodes.every(n => n.ports.every(port => !port.ip)));
   assert.deepEqual(result.input.flows, []);
-  assert.deepEqual(result.input.lab.enabled, ['line', 'ethernet', 'bridge']);
+  assert.deepEqual(result.input.lab.enabled, result.input.lab.goal === 'bridge' ?
+    ['ethernet', 'bridge'] : ['line', 'ethernet', 'bridge']);
   return result;
 }
 
@@ -491,15 +492,32 @@ export async function teachingMode(ctx) {
   const exercise = async id => {
     await click('NetLab 切换模式');
     await click('教学场景');
-    await click('动手练习');
-    await click(id === 'lan' ? '交换机学习' : 'RIP 路由收敛');
+    await page.locator('.topic').filter({ hasText: id === 'lan' ? '交换机学习' : 'RIP 路由学习' }).click();
+    if (await ctx.btn('继续练习').count()) return click('继续练习');
+    for (const button of await page.locator('.lesson-item button').all()) await button.click();
+    await click('开始搭建');
   };
+  const step = () => page.locator('[aria-current=step]').getAttribute('data-step');
   await exercise('lan');
-  assert.equal(await page.locator('[data-node]').count(), 4);
+  assert.equal(await page.locator('[data-node]').count(), 0);
   assert.equal(await page.locator('[aria-label=尚未保存]').count(), 0);
   await shot('practice-switch');
-  await send(ctx, 'A', 'B');
+  await wireLan(ctx, 3);
+  assert.equal(await step(), 'goal');
+  await click('选择本课目标');
+  assert.equal(await label('测试目标').inputValue(), 'bridge');
+  await click('应用目标');
+  assert.equal(await step(), 'first');
+  await send(ctx, 'H1', 'H2');
+  assert.equal(await step(), 'test');
+  await send(ctx, 'H2', 'H1');
+  assert.equal(await step(), 'observe');
+  assert.match(await page.locator('.guide-task').innerText(), /泛洪.*回复只从 p1/);
   const cursor = await events();
+  await click('回到初态');
+  assert.doesNotMatch(await page.locator('.guide-task').innerText(), /回复只从 p1/);
+  await click('跳到终点');
+  assert.equal(await events(), cursor);
   await save('保存实验记录');
   await click('仪表查看');
   await click('实验记录');
@@ -513,15 +531,24 @@ export async function teachingMode(ctx) {
   assert.equal(await page.locator('.record-row').count(), saved);
   await exercise('lan');
   assert.equal(await events(), cursor);
-  assert.equal(await page.locator('#inspector h2').innerText(), 'A');
+  assert.equal(await page.locator('#inspector h2').innerText(), 'H2');
+  const snapshot = JSON.parse(await save());
+  await click('新建工程');
+  if (await ctx.btn('替换草稿').count()) await click('替换草稿');
+  assert.equal(await step(), 'place');
+  await ctx.upload(snapshot);
+  await click('仅导入草稿');
+  assert.equal(await step(), 'first', '重开快照保留接线与配置，但旧帧不能充当本轮结果');
   await exercise('rip');
   const route = JSON.parse(await save());
   assert.equal(route.flows.length, 0);
-  assert.equal(route.lab.goal, 'rip');
+  assert.equal(route.nodes.length, 0);
+  assert.equal(route.lab, undefined);
+  assert.equal(await step(), 'place');
   await click('NetLab 切换模式');
   await click('自由实验');
   assert.equal(await page.locator('.record-row').count(), saved);
-  assert.equal(messages.slice(index).filter(m => m.type === 'run.start').length, 1);
+  assert.equal(messages.slice(index).filter(m => m.type === 'run.start').length, 2);
   console.log('交换机、RIP 两个独立练习与自由实验之间互不改变草稿、设备、游标和保存记录');
 }
 

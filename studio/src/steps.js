@@ -1,17 +1,25 @@
-import {html,render,icon,deviceIcon,choiceMenu} from './ui.js';
+import {html,render,icon,nothing} from './ui.js';
 
-import {exercises} from './practice.js';
+import { courses } from './course-catalog.js';
+import { switchingLesson } from './switch-lesson.js';
 import { sceneFor } from './scene-steps.js';
 import C from './lesson-model.js';
 
-const {names,experiments}=C.lessons;
+const names = courses.map(c => c.name);
+// The original lesson engine publishes a fixed positional array. Only this
+// adapter needs its order. Courses and the teaching sidebar use stable IDs.
+const [ipv4, checksum, mask, arp, rip, failover, forward, fragments, queue] = C.lessons.experiments;
+const experiments = { ipv4, checksum, mask, arp, rip, failover, forward, fragments, queue,
+  dual: combined, lan: switchingLesson };
+const bookmarks = courses.map(() => ({ stage: 0, q: 0, seen: new Set() }));
+let lastTopic = 0;
 const dual=C.dualLesson;
 const pad=n=>String(n+1).padStart(2,'0');
 const current=names.length;
-let host,previous,enterPractice,activePractice,scene;
+let host,previous,enterPractice,scene;
 const options=names.map(()=>({ttl:64,size:1500,bits:24,reverse:false,lose:false,rate:1,capacity:4,gap:3}));
 const flags=names.map(()=>new Map());
-let index=4,lab,stage=1,q=.55,playing=false,frame,last,rate=1;
+let index=0,lab,stage=0,q=0,playing=false,frame,last,rate=1;
 const key=i=>lab.stages[i].event?.seq ?? (i+'-'+lab.stages[i].name);
 const checked=i=>flags[index].get(key(i))??true;
 const detailed=()=>checked(stage);
@@ -37,25 +45,27 @@ function combined(){
     <table><thead><tr><th>路由器</th><th>下一跳</th><th>度量</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }};
 }
-names[9]='七路由器双故障';
+
 function stop(){playing=false;cancelAnimationFrame(frame)}
 function loadScene(id, anchor, expanded){
   stop();index=current;lab=scene.lesson(id, anchor, expanded);
   stage=lab.start;q=lab.progress;
   refresh();host.querySelector('.lesson-content').scrollTop=0;
 }
-function load(i,reset=true){
+function load(i,reset=false){
   if(i===current)return loadScene();
-  stop();index=i;
-  lab=i===9?combined():experiments[i](options[i]);
-  if(reset){stage=0;q=0}
+  stop();index=lastTopic=i;
+  lab=experiments[courses[i].id](options[i]);
+  const mark = bookmarks[i];
+  if (reset) { mark.stage = mark.q = 0; mark.seen.clear(); }
+  stage=mark.stage;q=mark.q;
   refresh();host.querySelector('.lesson-content').scrollTop=0;
 }
 function go(i,f){
   stop();stage=Math.max(0,Math.min(i,lab.stages.length-1));
   const s=lab.stages[stage];
   if(index===current)host.querySelector('.lesson-content').scrollTop=0;
-  q=f??(s.event?.kind==='TX' ? .5 : index === 2 ? .98 : s.b > s.a ? .50 : .95);
+  q=f??(s.event?.kind==='TX' ? .5 : courses[index]?.id === 'mask' ? .98 : s.b > s.a ? .50 : .95);
   refresh()
 }
 function tick(now){
@@ -85,9 +95,10 @@ function close(){
 function paint(){
   const s=lab.stages[stage];
   const t=lab.time?lab.time(stage,q):s.a+Math.floor((s.b-s.a)*q);
-  if(index===current){
+  if (index !== current) bookmarks[index].q = q;
+  if(index===current || lab.picture){
     const el=host.querySelector('.scene-picture');
-    if(['TX','SPLIT'].includes(s.event?.kind) || el.stage!==s || el.full!==detailed()){
+    if(index!==current || ['TX','SPLIT'].includes(s.event?.kind) || el.stage!==s || el.full!==detailed()){
       render(lab.picture(stage,q,detailed()),el);el.stage=s;el.full=detailed();
     }
   }else{
@@ -97,21 +108,37 @@ function paint(){
     if(text!==el.lastPicture){el.innerHTML=text;el.lastPicture=text}
   }
   host.querySelector('.lesson-seek').value=Math.round((stage+q)*1000);
-  host.querySelector('.lesson-time').textContent=index<3||lab.empty?'':t<0?'启动前':(t/1000).toFixed(3)+' s';
+  const untimed = ['ipv4', 'checksum', 'mask'].includes(courses[index]?.id);
+  host.querySelector('.lesson-time').textContent=untimed||lab.empty?'':t<0?'启动前':(t/1000).toFixed(3)+' s';
 }
-function practiceMenu() {
-  return choiceMenu({
-    id: 'practice-menu', label: '动手练习', className: 'practice-select',
-    trigger: html`${icon('FlaskConical', 15)}动手练习${icon('ChevronDown', 14)}`,
-    choices: Object.entries(exercises).map(([key, item]) => ({
-      key, name: item.name, graphic: deviceIcon(item.device, 22),
-    })),
-    selected: activePractice,
-    choose: id => { close(); enterPractice(id); },
-  });
+function lessonProgress(ids) {
+  if (index === current) return nothing;
+  const mark = bookmarks[index], course = courses[index];
+  const unread = ids.find(i => !mark.seen.has(i));
+  const ready = mark.started || unread === undefined;
+  function start() {
+    if (!ready) return;
+    mark.started = true;
+    close();
+    enterPractice(course.id);
+  }
+  return html`<div class="lesson-progress">
+    <div class="row"><span>已看 ${mark.seen.size} / ${ids.length} 步</span>
+      ${unread === undefined ? icon('Check', 15) : html`
+        <button class="text" @click=${() => go(unread)}>看第 ${unread + 1} 步</button>`}
+    </div>
+    <button class="primary full" ?disabled=${!ready}
+      title=${ready ? course.name : '播放或逐步查看上面的原理，再进入搭建'} @click=${start}>
+      ${mark.started ? '继续练习' : '开始搭建'}${icon('ArrowRight', 15)}
+    </button>
+  </div>`;
 }
 function refresh(){
   const s=lab.stages[stage],ids=lab.stages.map((_,j)=>j);
+  if (index !== current) {
+    bookmarks[index].stage = stage;
+    bookmarks[index].seen.add(stage);
+  }
   const page=Math.floor(stage/120)*120;
   const all=ids=>html`<input type="checkbox" .checked=${ids.every(checked)} .indeterminate=${ids.some(checked)&&!ids.every(checked)} @change=${e=>setFlags(ids,e.target.checked)}>`;
   render(html`
@@ -134,33 +161,34 @@ function refresh(){
 
   </div>
   <header class="lesson-title">
-    <select class="lesson-mobile" aria-label="选择实验" @change=${e=>load(+e.target.value)}>${[...names,"当前实验"].map((n,i)=>html`<option .selected=${i===index} value=${i}>${n}</option>`)}</select>
+    <select class="lesson-mobile" aria-label="选择实验" @change=${e=>load(+e.target.value)}>${[...names,"当前实验"].map((n,i)=>html`<option class=${i===current?'group-start':nothing} .selected=${i===index} value=${i}>${n}</option>`)}</select>
     <h2>${index===current?scene.name:names[index]}</h2>
     ${index===current&&!lab.empty?html`
       <select class="scene-choice" aria-label="跟踪对象" @change=${e=>loadScene(e.target.value,0)}>
         ${scene.choices.map(c=>html`<option value=${c.id} .selected=${c.id===lab.id}>${c.label}</option>`)}
       </select>
       <button class="text" @click=${()=>{const target=scene;close();target.locate(s.event.seq)}}>定位到工作台</button>`:null}
-    ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index)}}>
+    ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index,true)}}>
     ${c.list.map(([v,name],j)=>html`<option value=${j} .selected=${options[index][c.key]===v}>${name}</option>`)}</select></label>`)}
-    ${practiceMenu()}
     <button class="text lesson-mobile" @click=${close}>返回工作台</button>
   </header>
-  <div class="lesson-stage">
+  <div class="lesson-stage ${index === current ? '' : 'teaching'}">
+    ${index === current ? nothing : html`<div class="lesson-concept"><b>原理</b>${courses[index].concept}</div>`}
     <div class="lesson-caption"><b>${s.name}</b><output class="lesson-time"></output></div>
-    <div class="lesson-content">${index===current?html`<div class="scene-picture"></div>`:html`<div class="example-picture"></div>`}</div>
+    <div class="lesson-content">${index===current || lab.picture?html`<div class="scene-picture"></div>`:html`<div class="example-picture"></div>`}</div>
     <p class="lesson-note">${s.desc}</p>
   </div>
   <div class="lesson-steps">
     ${lab.empty?html`<button class="text" @click=${close}>返回工作台配置实验</button>`:html`
-    <div class="lesson-check"><b>详细动画</b><label>${all(ids)}全部</label></div>
-    ${index===9?html`<div class="categories">${Object.entries(dual.options).map(([key,title])=>html`<label>${all(ids.filter(j=>lab.stages[j].category===key))}${title}</label>`)}</div>`:null}
+    <div class="lesson-check"><b>分步讲解</b><label>${all(ids)}全部慢放</label></div>
+    ${courses[index]?.id==='dual'?html`<div class="categories">${Object.entries(dual.options).map(([key,title])=>html`<label>${all(ids.filter(j=>lab.stages[j].category===key))}${title}</label>`)}</div>`:null}
     ${lab.optional?html`<label class="scene-protocol"><input type="checkbox" .checked=${lab.full}
       @change=${e=>loadScene(lab.id,s.event.seq,e.target.checked)}>显示协议调用</label>`:null}
     ${ids.length>120?html`<div class="scene-pages"><button ?disabled=${page===0} @click=${()=>go(page-1)}>上一页</button>
       ${page+1}–${Math.min(page+120,ids.length)}
       <button ?disabled=${page+120>=ids.length} @click=${()=>go(page+120)}>下一页</button></div>`:null}
-    <div class="lesson-list">${ids.slice(page,page+120).map(i=>{const st=lab.stages[i];return html`<div class="lesson-item ${stage===i?'picked':''}"><label><input aria-label="慢放 ${st.name}" type="checkbox" .checked=${checked(i)} @change=${e=>setFlags([i],e.target.checked)}></label><button class="text" @click=${()=>go(i)}><span>${st.event ? "#"+st.event.seq : pad(i)}</span>${st.name}</button></div>`})}</div>
+    <div class="lesson-list">${ids.slice(page,page+120).map(i=>{const st=lab.stages[i];return html`<div class="lesson-item ${stage===i?'picked':''}"><label title="慢放这一步"><input aria-label="慢放 ${st.name}" type="checkbox" .checked=${checked(i)} @change=${e=>setFlags([i],e.target.checked)}></label><button class="text" @click=${()=>go(i)}><span>${st.event ? "#"+st.event.seq : pad(i)}</span>${st.name}${bookmarks[index]?.seen.has(i) ? icon('Check', 13) : nothing}</button></div>`})}</div>
+    ${lessonProgress(ids)}
     `}
   </div>
   <footer class="lesson-player" ?inert=${!!lab.empty}>
@@ -181,7 +209,7 @@ function refresh(){
 }
 export function openSteps(ui, follow=false){
   if(host)return;
-  enterPractice=ui.switchMode;activePractice=ui.practice;
+  enterPractice=ui.switchMode;
   ui.pause();ui.space=false;ui.draw();previous=document.activeElement;
   host=document.createElement('div');host.className='school';host.tabIndex=-1;
   document.body.append(host);document.querySelector('#app').inert=true;
@@ -191,12 +219,12 @@ export function openSteps(ui, follow=false){
       // Closing removes the overlay before this key reaches the workbench listener.
       e.preventDefault();e.stopPropagation();return close();
     }
-    if(e.target.matches('select,input')||e.ctrlKey||e.altKey)return;
+    if(e.target.matches('select,input,option')||e.ctrlKey||e.altKey||e.code==='Space'&&e.target.closest('button'))return;
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
     if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(stage+(e.key==='ArrowLeft'?-1:1))}
   };
   scene=sceneFor(ui);flags[current]=scene.flags;
   host.focus();
   if(follow)loadScene();
-  else load(index===current?4:index)
+  else load(ui.practice ? courses.findIndex(c => c.id === ui.practice) : lastTopic);
 }

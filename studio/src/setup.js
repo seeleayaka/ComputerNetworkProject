@@ -1,3 +1,4 @@
+import { practiceGuide } from './practice.js';
 import { hasPlan } from './lab-model.js';
 import { runtimeControls, addressOptions } from './runtime-controls.js';
 import { explicitNetwork } from './runtime-model.js';
@@ -293,6 +294,7 @@ export function setupPanel(ui, close) {
     <div class="scroll">
       ${ui.old ? html`<section><p class="explain">正在查看只读快照。</p>
         <button class="full" @click=${() => ui.showDraft()}>继续编辑当前工程</button></section>` :
+        ui.guide && ui.left === 'guide' ? practiceGuide(ui, devices(ui)) :
         ui.left === 'objects' ? objects(ui) : ui.left === 'roles' ? roles(ui) :
           ui.left === 'examples' ? gallery(ui, true) : devices(ui)}
     </div>

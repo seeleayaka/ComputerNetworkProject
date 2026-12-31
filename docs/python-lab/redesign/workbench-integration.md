@@ -4,7 +4,9 @@
 
 ## 从哪里开始
 
-打开网页直接进入自由实验。点左上角「NetLab → 教学场景」，从「动手练习」选择「交换机学习」或「RIP 路由收敛」。返回自由实验后继续原草稿。教学案例的步骤和当前实验的事件各自保留。
+打开网页直接进入自由实验。点左上角「NetLab → 教学场景」选择课题。看完分步讲解后，点「开始搭建」。按左侧「本课步骤」在空白画布上放置设备、接线、配置和测试。点「重看原理 → 继续练习」可回到当前课题。返回自由实验后继续原草稿。每课进度在同一页面内保留，刷新前按需保存快照与记录。
+
+11 课都配有实操。首次建议选「交换机学习」，在 H1 与 H2 之间双向发帧。要看无业务实验可选「RIP 路由学习」。核对结果只使用本人本轮游标前的事件，点「定位事件」即可回查。原理动画和实操可使用不同的参数。例如「出口拥塞」用有限等待位演示丢帧，工作台实测只检查是否发生过排队。
 
 单击顶栏的工程名即可改名。回车或点别处确认，Esc 取消。可用 Ctrl+Z 撤销。保存工程或网络快照时使用新文件名，原文件不变。打开时从文件名恢复标题。查看只读记录时，先返回草稿或用快照新建。
 
@@ -64,6 +66,12 @@
 
 后续新增第 8 组离线检查 `panels-browser.mjs`，覆盖模式菜单对齐、练习选择、左右栏调宽与复位、整块底栏和详情独立收放，以及 320 到 1440 像素窗口下的回放位置保持。
 
+### 11 课和选项菜单复测
+
+新版前端 148 项单元测试和 8 组离线浏览器检查通过。使用 Edge 和本机服务从空白画布操作 11 课，核对接线、协议、地址、输入、故障及结果事件。重开交换机课的快照后，设备和连接保留，需重新发帧。双故障课实际观察到 R1 的下一跳按 R7、R2、R4、R2、R7 变化。回退后不显示尚未发生的核对结果。
+
+协议角色菜单支持用键盘切换和确认选项。设备和事件筛选只在“全部”后分隔，播放速度各项之间只留间距。以上为自动化操作，首次使用者能否独立完成仍需同学试用。
+
 各行可能复用同一轮运行，数量不相加。整版工具的 `browserStatus` 只描述工具内部步骤。浏览器另用 Edge 在独立端口运行，故障实验按预期的丢失、阻塞或恢复判定。
 
 ## 开发复测
@@ -78,8 +86,9 @@ $env:STUDIO_V2_EXAMPLES = Join-Path $PWD ("build\v2-" + [guid]::NewGuid().ToStri
 npm.cmd --prefix studio test
 npm.cmd --prefix studio run test:v2
 npm.cmd --prefix studio run test:workbench
+npm.cmd --prefix studio run test:courses
 npm.cmd --prefix studio run test:browser
-node tests/studio/lab-browser.mjs --duplex
+node tests/studio/lab-browser.mjs --routing --duplex
 node tests/studio/lab-browser.mjs
 node tests/studio/live.mjs --native-port
 node tests/studio/live.mjs --native-port --guards

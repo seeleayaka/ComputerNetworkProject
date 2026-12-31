@@ -13,7 +13,7 @@
 .school .lesson-caption,.school .lesson-check{justify-content:space-between;font-size:14px}
 .school .lesson-time{font-family:var(--mono)}
 .school .lesson-content{overflow:auto;display:flex;flex-direction:column;gap:16px;padding:6px 0 14px}
-.school .lesson-content>*{flex-shrink:0}
+.school .lesson-content>*,.school .example-picture>*{flex-shrink:0}
 .school .lesson-note{font-size:14px;color:var(--ink);line-height:1.75;min-height:84px;border-top:1px solid var(--line);padding:15px 0}
 .school .lesson-steps{grid-area:steps;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--line);padding:0 12px}
 .school .lesson-steps p{margin:0 8px 12px;font-size:12px}
@@ -97,3 +97,58 @@
 .school .lesson-item span { flex-shrink: 0; }
 .school .scene-picture td, .school .scene-picture th { padding-block: 5px; }
 .school .scene-picture .scene-meta + .scene-meta { padding-top: 0; border: none; }
+
+/* Teaching uses the same canvas, device panels, editor and replay as free work. */
+.school .lesson-stage.teaching { grid-template-rows: auto 48px minmax(0,1fr) auto; }
+.school .lesson-concept { padding: 15px 0; border-bottom: 1px solid var(--rule); line-height: 1.7; }
+.school .lesson-concept b { margin-right: 12px; }
+.school .lesson-progress { margin-top: auto; flex: none; padding: 10px 6px 17px; border-top: 1px solid var(--line); }
+.school .lesson-progress .row { justify-content: space-between; margin-bottom: 8px; color: var(--muted); min-height: 31px; }
+.school .lesson-progress .row button { padding: 3px 6px; font-size: .75rem; min-height: 28px; }
+.school .lesson-item button .icon { margin-left: auto; color: var(--muted); }
+.school .lesson-steps .lesson-list { min-height: 0; }
+.school .lesson-item button { min-width: 0; }
+.practice-bar {
+  flex: none; min-width: 0; padding: 5px 12px; gap: 10px; border-bottom: 1px solid var(--line);
+}
+.practice-bar button { flex: none; padding-inline: 6px; }
+.practice-bar button:first-child { font-weight: 600; }
+.practice-bar button span { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.practice-current { min-width: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.practice-current.guide-prompt { flex: 1; }
+.reference-paths { display: none; }
+.practice-guide ol { margin: 6px 0; padding: 0; list-style: none; }
+.practice-guide li { padding: 6px; color: var(--muted); }
+.practice-guide .guide-title { display: flex; gap: 8px; align-items: center; }
+.practice-guide .guide-title > span { width: 17px; display: flex; justify-content: center; }
+.practice-guide .guide-title small { margin-left: auto; font-weight: 400; }
+.practice-guide li[aria-current] { color: var(--ink); }
+.practice-guide li[aria-current] .guide-title { font-weight: 650; }
+.guide-task { padding: 5px 0 4px 25px; overflow-wrap: anywhere; }
+.guide-task p { margin: 0; line-height: 1.65; color: var(--muted); }
+.guide-action, .guide-paths, .guide-values { margin-top: 7px; }
+.guide-values { font-size: .75rem; }
+.guide-values button.text { display: flex; width: 100%; padding: 5px 0; text-align: left; justify-content: start; white-space: normal; }
+.guide-values button.text:disabled { opacity: 1; cursor: default; }
+.guide-values button + button { border-top: 1px solid var(--line); border-radius: 0; }
+.guide-paths { font-family: var(--mono); font-size: .75rem; line-height: 1.8; }
+.practice-welcome > svg { max-width: 88%; max-height: 37%; display: block; margin-bottom: 5px; }
+.practice-welcome h2 { font-size: 1.0625rem; }
+@media(max-width:1080px) {
+  .practice-bar { gap: 4px; flex-wrap: wrap; padding-inline: 6px; }
+  .practice-current:not(.guide-prompt) { display: none; }
+  .practice-current.guide-prompt { order: 1; flex-basis: 100%; padding: 0 4px 4px; }
+}
+@media(max-width:780px) {
+  .school .lesson-stage.teaching { grid-template-rows: auto 46px auto auto; }
+  .school .lesson-steps:has(.lesson-progress) { min-height: 360px; }
+  .practice-bar button { padding-inline: 3px; gap: 3px; font-size: .75rem; }
+  .practice-bar button .icon { display: none; }
+  .practice-welcome h2 { font-size: .95rem; }
+  .practice-welcome > svg { display: block; }
+  .reference-paths { display: block; font-family: var(--mono); font-size: .75rem; line-height: 1.65; }
+}
+@media (max-height: 560px) {
+  .practice-welcome .reference-paths, .practice-welcome > svg { display: none; }
+  .practice-welcome p { margin-bottom: 4px; }
+}

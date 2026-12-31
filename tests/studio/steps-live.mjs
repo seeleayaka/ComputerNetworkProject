@@ -31,7 +31,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   await shot('unified-live');
   await click('NetLab 切换模式');
   await click('教学场景');
-  await page.locator('.school .topic').last().click();
+  await page.locator('.school .topic').filter({ hasText: '七路由器双故障' }).click();
   await wait('svg[aria-label="七路由器双故障"]');
   await label('RIP 选路').uncheck();
   await page.keyboard.press('ArrowRight');
@@ -56,7 +56,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   const frozen = await cursor.inputValue();
   const paused = await readings();
   await resize(390, 844);
-  await label('选择实验').selectOption('7');
+  await label('选择实验').selectOption({ label: '分片与重组' });
   await page.locator('.start-steps').click();
   await page.waitForFunction(() => Number(document.querySelector('.lesson-seek').value) > 0);
   await click('返回工作台');

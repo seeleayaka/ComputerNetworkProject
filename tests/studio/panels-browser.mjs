@@ -89,20 +89,25 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   };
   await checkMode('自由实验');
   await click('教学场景');
-  await btn('动手练习').press('ArrowDown');
-  assert.ok(await btn('交换机学习').evaluate(el => el === document.activeElement));
-  await page.keyboard.press('End');
-  assert.ok(await btn('RIP 路由收敛').evaluate(el => el === document.activeElement));
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#practice-menu').isVisible(), false);
-  await click('动手练习');
+  await page.locator('.topic').filter({ hasText: '交换机学习' }).click();
+  assert.equal(await btn('开始搭建').isDisabled(), true);
+  await page.locator('.lesson-item button').last().click();
+  assert.equal(await btn('开始搭建').isDisabled(), true, '拖到末尾不能替代中间步骤');
+  await click('看第 2 步');
+  await click('看第 3 步');
   for (const w of [320, 760, 1080, 1440]) {
     await resize(w, 900);
-    const popup = await box('#practice-menu');
-    assert.ok(popup.x >= 0 && popup.x + popup.width <= w && popup.y >= 0 && popup.y + popup.height <= 900);
+    await btn('开始搭建').scrollIntoViewIfNeeded();
+    const entry = await btn('开始搭建').boundingBox();
+    assert.ok(entry.x >= 0 && entry.x + entry.width <= w);
   }
-  await shot('exercise-menu');
-  await click('交换机学习');
+  await shot('lesson-to-practice');
+  await click('开始搭建');
+  assert.equal(await page.locator('#surface [data-node]').count(), 0);
+  assert.equal(await page.locator('[aria-current=step]').getAttribute('data-step'), 'place');
+  await click('重看原理');
+  assert.match(await page.locator('.lesson-caption').innerText(), /H2 向 H1 发帧/);
+  await click('继续练习');
   await checkMode('教学场景');
   await shot('teaching-menu');
   await click('自由实验');
@@ -193,6 +198,15 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await click('展开详情');
   assert.equal(await events(), seq);
   await click('事件记录');
+  if (await page.evaluate(() => CSS.supports('appearance', 'base-select'))) {
+    for (const [name, dividers] of [['筛选设备', [1]], ['筛选事件类型', [1]], ['播放速度', []]]) {
+      const select = label(name);
+      await select.click();
+      assert.deepEqual(await select.evaluate(el => Array.from(el.options).flatMap((opt, i) =>
+        getComputedStyle(opt, '::before').height === '1px' ? [i] : [])), dividers);
+      await page.keyboard.press('Escape');
+    }
+  }
   for (const w of [1440, 1041, 821, 761, 760, 390, 320]) {
     await resize(w, 800);
     await click('收起底栏');
