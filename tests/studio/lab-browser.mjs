@@ -109,7 +109,16 @@ async function suite(ctx, mode = 'lab') {
   assert.equal(cut.parentSeq, cause.seq);
   assert.ok(changed.events.some(e => e.data.reason === 'fdb_link_down'));
   assert.equal(changed.events.filter(e => e.kind === 'LAB_OUTPUT').length, 2);
-  console.log('条件断链与表项清除', cause.tMs, cut.tMs);
+  await click('跳到终点');
+  await click('故障与触发记录');
+  const evidence = page.locator('#modal .fault-row');
+  assert.equal(await evidence.count(), 1);
+  assert.ok((await evidence.innerText()).includes('触发 #' + cause.seq));
+  assert.ok((await evidence.innerText()).includes('定位 #' + cut.seq));
+  await evidence.getByRole('button', { name: /触发 #/ }).click();
+  assert.equal(await label('事件序号').inputValue(), String(cause.seq));
+  assert.equal(await btn('故障与触发记录').count(), 0);
+  console.log('条件断链与表项清除，回放可定位触发与执行', cause.tMs, cut.tMs);
   await click('实验编排');
   await click('实验输入');
   await click('管理编排');
