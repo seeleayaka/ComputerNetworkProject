@@ -50,12 +50,14 @@ def migrate(project):
     if base.get("runtime") is None:
         base["runtime"] = dict(addressing="legacy")
     active = dict(id="current", name="原工程输入")
+    if "controls" in base["runtime"]:
+        active["controls"] = base["runtime"].pop("controls")
     for key in ("flows", "actions"):
         active[key], base[key] = base[key], []
     if base.get("lab"):
         active["inputs"], base["lab"]["inputs"] = base["lab"]["inputs"], []
     if "dropOnce" in base["settings"]:
-        active["controls"] = [dict(kind="fragment", **base["settings"].pop("dropOnce"))]
+        active.setdefault("controls", []).append(dict(kind="fragment", **base["settings"].pop("dropOnce")))
     plans = [active]
     for i, scene in enumerate(scenes, 1):
         # A v1 scene without lab/objective clears the corresponding project fields.

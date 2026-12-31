@@ -1,13 +1,14 @@
 """Initial state, allowed replacements, and the payload for every v1 event."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveInt, model_validator
 
 from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
-from .lab import Body
+from .lab import Body, CatalogId
+from .runtime import Control
 from .library import ProtocolName
 from .extensions import Layer, Values, Label, Observations
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
@@ -148,9 +149,14 @@ class LabOutput(Data):
 
 
 class Trigger(Data):
-    group: Literal["inputs", "flows", "actions"]
+    group: Literal["inputs", "flows", "actions", "controls"]
     index: NonNegativeInt
     dueMs: NonNegativeInt
+
+
+class ControlEvent(Data):
+    index: NonNegativeInt
+    command: Control
 
 
 class LinkChange(Data):
@@ -209,12 +215,16 @@ class WireDrop(Frame):
 
 
 class ProtocolOff(Data):
-    protocol: ProtocolName
+    protocol: CatalogId
+    controlSeq: PositiveInt | None = None
     role: Literal["initiator", "responder", "send", "forward", "receive"]
 
     @model_validator(mode="after")
     def check_stop(self):
-        callbacks(self.protocol, self.role)
+        if self.protocol in get_args(ProtocolName):
+            callbacks(self.protocol, self.role)
+        elif not self.controlSeq or self.role not in ("send", "receive"):
+            raise ValueError("动态停用的扩展需要明确角色和操作来源")
         if self.patch:
             raise ValueError("关闭协议不能更新设备状态")
         return self
@@ -414,6 +424,7 @@ Event = Annotated[
     | Record[Literal["LAB_INPUT"], LabInput]
     | Record[Literal["LAB_OUTPUT"], LabOutput]
     | Record[Literal["TRIGGER"], Trigger]
+    | Record[Literal["CONTROL"], ControlEvent]
     | Record[Literal["LINK"], LinkChange]
     | Record[Literal["PROTOCOL"], ProtocolDecision]
     | Record[Literal["PROTOCOL_OFF"], ProtocolOff]

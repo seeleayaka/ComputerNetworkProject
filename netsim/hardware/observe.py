@@ -71,6 +71,7 @@ def _check_events(project, result, links):
         # Legacy registries can advertise extra global codecs. Enforce the
         # physical device matrix for device-specific choices and observations.
         if ((native or node in result.get("deviceRoles", {})) and kind in ("PROTOCOL", "PROTOCOL_OFF")
+                and not (data.get("controlSeq") and data["protocol"] in readings.items)
                 and data["role"] not in supported.get(node, {}).get(data["protocol"], ())):
             raise WireError(f"/payload/events/{event['seq'] - 1}", "设备不支持记录中的协议角色", nodeId=node)
         if (kind == "PROTOCOL" and data["protocol"] == "arp" and data.get("inputs")

@@ -3,7 +3,42 @@ from typing import Annotated, Literal, TypedDict
 
 from pydantic import Field
 
-from .common import Id, WireError
+from .common import Id, IPv4, Model, WireError
+from .lab import CatalogId, Time, When, _condition, participants
+
+
+class Timed(Model):
+    tMs: Time
+    nodeId: Id
+    when: When | None = None
+
+
+class ArpClear(Timed):
+    kind: Literal["arpClear"]
+    portId: Id
+    targetIp: IPv4 | None = None
+
+
+class PortSwitch(Timed):
+    kind: Literal["port"]
+    portId: Id
+    up: bool
+
+
+class DirectionSwitch(Timed):
+    kind: Literal["direction"]
+    portId: Id
+    linkId: Id
+    up: bool
+
+
+class ProtocolSwitch(Timed):
+    kind: Literal["protocol"]
+    protocol: CatalogId
+    enabled: bool
+
+
+Control = Annotated[ArpClear | PortSwitch | DirectionSwitch | ProtocolSwitch, Field(discriminator="kind")]
 
 
 class Routing(TypedDict, total=False):
@@ -25,6 +60,7 @@ class DeviceOptions(TypedDict, total=False):
 class Runtime(TypedDict, total=False):
     addressing: Literal["explicit", "legacy"]
     devices: dict[Id, DeviceOptions]
+    controls: Annotated[list[Control], Field(max_length=512)]
 
 
 def options(project, node):
@@ -51,6 +87,7 @@ def check_runtime(project, nodes, ports):
         for pid in device["rip"].get("interfaces", {}):
             if pid not in ports[key] or ports[key][pid].medium != "ppp":
                 raise WireError(f"{path}/rip/interfaces/{pid}", "RIP 收发需要已有 PPP 接口", nodeId=key)
+    _check_controls(project, nodes, ports)
     if not explicit(project):
         return
     if not project.settings["coldArp"]:
@@ -64,3 +101,56 @@ def check_runtime(project, nodes, ports):
         key = action.linkId, action.tMs
         if slots.setdefault(key, action.up) != action.up:
             raise WireError(f"/actions/{i}/up", "同一时刻不能对同一链路安排相反动作")
+
+
+def _check_controls(project, nodes, ports):
+    from .library import DEVICE_ROLES
+
+    controls = project.runtime.get("controls", [])
+    if not controls:
+        return
+    if not project.lab:
+        raise WireError("/runtime/controls", "动态操作需要指定实验协议与截止时间")
+    enabled = participants(project.lab.enabled)
+    links = {link.id: link for link in project.links}
+    cables = {(end.nodeId, end.portId): link.id for link in project.links for end in (link.a, link.b)}
+    extensions = {item.id: item for item in project.extensions}
+    flow_ids = {flow.id for flow in project.flows}
+    slots = {}
+    for i, cmd in enumerate(controls):
+        path = f"/runtime/controls/{i}"
+        key = cmd.nodeId
+        if key not in nodes:
+            raise WireError(path + "/nodeId", "操作目标设备不存在", nodeId=key)
+        if cmd.tMs > project.lab.endMs:
+            raise WireError(path + "/tMs", "操作超过实验截止时间", nodeId=key)
+        if rule := cmd.when:
+            _condition(rule, path + "/when", ports, links)
+            if rule["event"] == "reply":
+                if rule.get("flowId") not in flow_ids or rule.keys() - {"event", "nth", "flowId"}:
+                    raise WireError(path + "/when", "请指定接收响应的业务")
+            elif "flowId" in rule:
+                raise WireError(path + "/when/flowId", "业务条件仅适用于收到响应")
+        if cmd.kind == "protocol":
+            protocol = cmd.protocol
+            ext = extensions.get(protocol)
+            supported = protocol in DEVICE_ROLES[nodes[key].type]
+            if ext:
+                supported = bool(nodes[key].vlan) if ext.lower == "bridge" else nodes[key].type == "host"
+            if protocol not in enabled or not supported:
+                raise WireError(path + "/protocol", "请选择本次选配且设备支持的协议", nodeId=key)
+            slot, value = (cmd.kind, key, protocol, cmd.tMs), cmd.enabled
+        else:
+            pid = cmd.portId
+            if pid not in ports[key]:
+                raise WireError(path + "/portId", "目标端口不存在", nodeId=key)
+            if cmd.kind == "arpClear":
+                if ("arp" not in enabled or nodes[key].type == "switch" or ports[key][pid].medium != "ethernet"):
+                    raise WireError(path, "清表需要已选配 ARP 的主机或路由器以太网口", nodeId=key)
+                continue
+            cable = cables.get((key, pid))
+            if not cable or cmd.kind == "direction" and cmd.linkId != cable:
+                raise WireError(path, "请核对目标端口与接线", nodeId=key)
+            slot, value = (cmd.kind, key, pid, cmd.tMs), cmd.up
+        if not cmd.when and slots.setdefault(slot, value) != value:
+            raise WireError(path, "同一时刻不能对同一对象安排相反操作", nodeId=key)

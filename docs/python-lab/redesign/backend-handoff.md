@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**接入状态**　已开放 catalog、prepare、batch、files 下三项及 plans/import，执行沿用 v1 WS。观察、记录对比与新增动态控制尚待接入。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　已开放 catalog、prepare、batch、files 下三项、plans/import 和七种 controls，执行沿用 v1 WS。观察和记录对比待接入。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -182,3 +182,10 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 - [v2 契约](../../../contracts/v2)随 `python -m netsim.wire --check` 核对。浏览器同源路径为 `/contracts/v2/` 加文件名。新网无 lab 时，prepare 从输入推导参与协议，返回实际选配供审阅。指定 lab 时保留原有选择。快照可含 0–25 套编排。新快照可直接按 schema 保存，文件和预检内容不带 trusted。
 - 旧工程打开后选择 `planId:"current"`，其他场景依次为 scene1、scene2 等。编排里原生输入统一放 inputs，覆盖 lab 时其 inputs 必须为空。大文件建议用紧凑 JSON。prepare 上限 2 MiB，编译后运行消息仍限 1 MiB。
 - `python -m pytest -q tests/core/test_workspace.py` 首轮 47 项通过，含真实 HTTP 预检、WS 发送和只读重开。38 组迁移后摘要与完整运行结果逐项相等。旧演示目录四份无摘要回放与一份独测文件另作只读检查，均可读取，无摘要不推定可重跑。
+
+### 动态控制与回放事件
+
+- `prepare` 将 link、fragment、tcp 分别映射到旧 actions、settings.dropOnce、traffic.fault。其余按编排、临时操作的先后写入 `project.runtime.controls`。事件索引指向 **prepare 返回的 project** 中对应数组，均从 0 开始。
+- 冷启动时先执行零时刻的链路和管理动作，再启动显式网络。常规时刻依次处理链路与管理、帧、定时器、主动输入。条件命中后，在当前回调结束后按同一优先级规则入队。没有触发就没有 TRIGGER。已命中而偏移超出窗口时保留 TRIGGER，未执行操作。
+- 动态操作记录 `CONTROL`，例如 `{"index":0,"command":{"kind":"port","nodeId":"A","portId":"e0","up":false,"tMs":300}}`。若带条件，其 parentSeq 指向 `TRIGGER`，group 为 controls。链路状态仅在物理接线与两端管理状态的合成结果变化时出现 LINK。单端开启不能恢复仍断开的接线。
+- direction 指定**发出**方向，在实际出队时取状态，仍消耗线路时间，到达时可见 `WIRE_DROP.reason="direction_down"`。协议恢复只解除动态停用，保留角色绑定与配置，发生调用时的 `PROTOCOL_OFF.controlSeq` 指向停用操作。ARP 手动清除每个已有条目产生 `ARP` 的 `op="flush",outcome="manual"` 及表更新。空表只记操作，不改变在途查询。

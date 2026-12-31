@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
+from .control_history import ControlHistory
 from .dns import DnsExchange
 from .evidence import (ExchangeState, RouteHistory, check_arp_input, check_arp_send, check_echo, check_echo_body,
                        check_headers, check_routes, check_split)
@@ -269,7 +270,7 @@ def _role_choices(result):
     return chosen
 
 
-def _check_selection(event, result, selections, path):
+def _check_selection(event, result, selections, path, suspended):
     node, data = event.nodeId, event.data
     if node is None:
         raise WireError(path, "协议事件缺少设备")
@@ -277,6 +278,8 @@ def _check_selection(event, result, selections, path):
     active = selections.get(node, result.protocolRoles)
     if event.kind in ("SWITCH", "RIP_RX"):
         protocol, role = ("bridge", "forward") if event.kind == "SWITCH" else ("rip", "receive")
+        if (node, protocol) in suspended:
+            raise WireError(path, "已停用的决策不能继续执行")
         choices = active.get(protocol, {})
         rows = (data,) if event.kind == "SWITCH" else data.entries
         if role in choices and (choices[role] is None or any(row.programId != choices[role] for row in rows)):
@@ -284,12 +287,13 @@ def _check_selection(event, result, selections, path):
         return
     overrides = local.get(data.protocol, {})
     disabled = data.role in overrides and overrides[data.role] is None
+    control = suspended.get((node, data.protocol))
     if event.kind == "PROTOCOL_OFF":
-        if not disabled:
+        if (not disabled and control is None) or control != data.controlSeq:
             raise WireError(path, "协议关闭记录与本机选择不符")
         return
     versions = active.get(data.protocol, {})
-    if disabled:
+    if disabled or control is not None:
         raise WireError(path, "本机已关闭的角色不得运行")
     if data.builtin:
         if not result.captureBuiltins or (data.role in versions and data.callback != "on_reply"):
@@ -304,6 +308,8 @@ def check_completed(result: Completed):
     sends, terminals = {}, {}
     arrivals, echoes, queries = {}, {}, {}
     control = set()
+    changes = ControlHistory(result)
+    suspended = changes.suspended
     transport = _Transport(result.initial)
     routes = RouteHistory(result.initial)
     originals = set()
@@ -317,12 +323,13 @@ def check_completed(result: Completed):
             raise WireError(path + "/parentSeq", "父事件须早于当前事件")
         previous = event.tMs
         _references(event, result.initial, path)
+        changes.apply(event, path)
         lab.check(event, path)
         if event.kind == "ROUTE" or event.data.patch:
             routes.apply(event, path)
         check_record(event, result.sourceDigests, path)
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF", "SWITCH", "RIP_RX"):
-            _check_selection(event, result, selections, path)
+            _check_selection(event, result, selections, path, suspended)
         trace, data = event.traceId, event.data
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
             check_line_call(event, result, path, from_send=trace in sends)
@@ -382,6 +389,8 @@ def check_completed(result: Completed):
             if data.traffic and data.traffic["kind"] == "dns":
                 queries[trace] = DnsExchange(event, path)
         elif event.kind == "EXTENSION":
+            if (event.nodeId, data.protocol) in suspended:
+                raise WireError(path, "已停用的协议不能继续调用")
             if (event.nodeId is None or event.portId is None
                     or (data.inputs is not None) != (result.sourceDigests is not None)
                     or data.programId and result.sourceDigests is not None and data.programId not in result.sourceDigests):
@@ -434,6 +443,7 @@ def check_completed(result: Completed):
         elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
             raise WireError(path, "DNS 事件没有对应业务")
 
+    changes.finish()
     lab.finish()
     transport.finish(result.endMs)
     metrics = result.metrics

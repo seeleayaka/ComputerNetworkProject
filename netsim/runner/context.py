@@ -26,6 +26,7 @@ class Context:
         self._enabled = participants(project["lab"]["enabled"]) if project.get("lab") else None
         self._id = node["id"]
         self.configuration = options(project, self._id)
+        self.suspended = {}
         self.explicit_network = ((project.get("runtime") or {}).get("addressing", "explicit") == "explicit"
                                  and project.get("runtime") is not None)
         self._versions = effective_bindings(project, node)
@@ -145,11 +146,17 @@ class Context:
             raise ValueError(f"未选配的协议被调用 {protocol}")
         if role not in self._supported.get(protocol, ()):
             raise ValueError("设备不支持该协议角色")
-        if (protocol, role) not in self._disabled:
+        if (protocol, role) not in self._disabled and protocol not in self.suspended:
             return True
         port = self._ingress if port_id is None else self._port(port_id).id
-        self._record_service("PROTOCOL_OFF", port, dict(protocol=protocol, role=role))
+        self.record_off(protocol, role, port)
         return False
+
+    def record_off(self, protocol, role, port):
+        data = dict(protocol=protocol, role=role)
+        if protocol in self.suspended:
+            data["controlSeq"] = self.suspended[protocol]
+        self._record_service("PROTOCOL_OFF", port, data)
 
     def observe_builtin(self, protocol, role, callback, *, inputs, result, port_id=None):
         if not self.capture_builtins:

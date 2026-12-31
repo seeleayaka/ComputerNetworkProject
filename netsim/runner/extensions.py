@@ -180,6 +180,10 @@ class LocalExtensions(Programs):
 
     def call(self, protocol, role, callback, port_id, *, values=None, raw=b"", key=None, **context):
         ctx = self.ctx
+        if protocol in getattr(ctx, "suspended", {}):
+            ctx.record_off(protocol, role, port_id)
+            yield dict(action="drop", note=f"disabled_{protocol}_{role}")
+            return
         meta = dict(context, now_ms=ctx.now_ms, node_id=self.node, port_id=port_id, role=role)
         # A single receive callback can both acknowledge the peer and pass
         # data upward. The ACK and its encoders are siblings of that delivery.

@@ -22,6 +22,22 @@ def test_checked_in_schemas_and_standalone_consumers():
         schema = loads_json(generated)
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
+        if path.parent.name == "v2":
+            from netsim.service.files import topology
+            from tests.core.test_workspace import archive, example as frame
+
+            request = frame()
+            snapshot = request["snapshot"]
+            samples = {
+                "topology": lambda: topology({"project": snapshot["project"]}),
+                "snapshot": lambda: snapshot,
+                "prepare": lambda: request,
+                "record": lambda: archive(request),
+            }
+            value = samples[path.name.split(".")[0]]()
+            validator.validate(value)
+            assert not validator.is_valid(dict(value, trusted=True))
+            continue
         if path.name == "interface.schema.json":
             field = {"key": "seq", "name": "序号", "type": "u16", "initial": 0}
             validator.validate({"fields": [field], "signals": [{"key": "sample", "name": "读数"}]})

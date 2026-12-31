@@ -125,6 +125,58 @@
       "title": "Arp",
       "type": "object"
     },
+    "ArpClear": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "arpClear",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "targetIp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId"
+      ],
+      "title": "ArpClear",
+      "type": "object"
+    },
     "ArpPatch": {
       "additionalProperties": false,
       "properties": {
@@ -410,6 +462,7 @@
               "mapping": {
                 "ARP": "#/$defs/Record_Literal__ARP___Arp_",
                 "BLOCKED": "#/$defs/Record_Literal__BLOCKED___Blocked_",
+                "CONTROL": "#/$defs/Record_Literal__CONTROL___ControlEvent_",
                 "DELIVER": "#/$defs/Record_Literal__DELIVER___Deliver_",
                 "DNS": "#/$defs/Record_Literal__DNS___Dns_",
                 "DROP": "#/$defs/Record_Literal__DROP____LOST___Reason_",
@@ -451,6 +504,9 @@
               },
               {
                 "$ref": "#/$defs/Record_Literal__TRIGGER___Trigger_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__CONTROL___ControlEvent_"
               },
               {
                 "$ref": "#/$defs/Record_Literal__LINK___LinkChange_"
@@ -553,6 +609,74 @@
         "warnings"
       ],
       "title": "Completed",
+      "type": "object"
+    },
+    "ControlEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FdbPatch"
+              },
+              {
+                "$ref": "#/$defs/ArpPatch"
+              },
+              {
+                "$ref": "#/$defs/RoutePatch"
+              },
+              {
+                "$ref": "#/$defs/ReassemblyPatch"
+              },
+              {
+                "$ref": "#/$defs/UpPatch"
+              },
+              {
+                "$ref": "#/$defs/EpochPatch"
+              }
+            ]
+          },
+          "title": "Patch",
+          "type": "array"
+        },
+        "index": {
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "command": {
+          "discriminator": {
+            "mapping": {
+              "arpClear": "#/$defs/ArpClear",
+              "direction": "#/$defs/DirectionSwitch",
+              "port": "#/$defs/PortSwitch",
+              "protocol": "#/$defs/ProtocolSwitch"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ArpClear"
+            },
+            {
+              "$ref": "#/$defs/PortSwitch"
+            },
+            {
+              "$ref": "#/$defs/DirectionSwitch"
+            },
+            {
+              "$ref": "#/$defs/ProtocolSwitch"
+            }
+          ],
+          "title": "Command"
+        }
+      },
+      "required": [
+        "index",
+        "command"
+      ],
+      "title": "ControlEvent",
       "type": "object"
     },
     "Decision": {
@@ -918,6 +1042,56 @@
         }
       },
       "title": "DeviceRoles",
+      "type": "object"
+    },
+    "DirectionSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "direction",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId",
+        "linkId",
+        "up"
+      ],
+      "title": "DirectionSwitch",
       "type": "object"
     },
     "Dns": {
@@ -3964,6 +4138,52 @@
       "title": "PortState",
       "type": "object"
     },
+    "PortSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "port",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId",
+        "up"
+      ],
+      "title": "PortSwitch",
+      "type": "object"
+    },
     "Prefix": {
       "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(?:[0-9]|[12][0-9]|3[0-2])$",
       "type": "string"
@@ -4411,19 +4631,38 @@
         },
         "protocol": {
           "enum": [
-            "arp",
-            "bridge",
-            "rip",
+            "line",
             "ethernet",
             "ppp",
+            "bridge",
+            "vlan",
+            "arp",
             "ipv4",
             "icmp",
+            "rip",
             "udp",
-            "line",
-            "dns"
+            "tcp",
+            "dns",
+            "http",
+            "mail",
+            "temperature",
+            "water"
           ],
           "title": "Protocol",
           "type": "string"
+        },
+        "controlSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Controlseq"
         },
         "role": {
           "enum": [
@@ -4489,6 +4728,71 @@
         "source"
       ],
       "title": "ProtocolProgram",
+      "type": "object"
+    },
+    "ProtocolSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "protocol",
+          "title": "Kind",
+          "type": "string"
+        },
+        "protocol": {
+          "enum": [
+            "line",
+            "ethernet",
+            "ppp",
+            "bridge",
+            "vlan",
+            "arp",
+            "ipv4",
+            "icmp",
+            "rip",
+            "udp",
+            "tcp",
+            "dns",
+            "http",
+            "mail",
+            "temperature",
+            "water"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "protocol",
+        "enabled"
+      ],
+      "title": "ProtocolSwitch",
       "type": "object"
     },
     "RawFrame": {
@@ -4888,6 +5192,76 @@
         "data"
       ],
       "title": "Record[Literal['BLOCKED'], Blocked]",
+      "type": "object"
+    },
+    "Record_Literal__CONTROL___ControlEvent_": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "exclusiveMinimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "tMs": {
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "CONTROL",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "$ref": "#/$defs/Text"
+        },
+        "parentSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentseq"
+        },
+        "data": {
+          "$ref": "#/$defs/ControlEvent"
+        }
+      },
+      "required": [
+        "seq",
+        "tMs",
+        "kind",
+        "nodeId",
+        "portId",
+        "traceId",
+        "parentSeq",
+        "data"
+      ],
+      "title": "Record[Literal['CONTROL'], ControlEvent]",
       "type": "object"
     },
     "Record_Literal__DELIVER___Deliver_": {
@@ -7154,6 +7528,36 @@
           },
           "title": "Devices",
           "type": "object"
+        },
+        "controls": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "arpClear": "#/$defs/ArpClear",
+                "direction": "#/$defs/DirectionSwitch",
+                "port": "#/$defs/PortSwitch",
+                "protocol": "#/$defs/ProtocolSwitch"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ArpClear"
+              },
+              {
+                "$ref": "#/$defs/PortSwitch"
+              },
+              {
+                "$ref": "#/$defs/DirectionSwitch"
+              },
+              {
+                "$ref": "#/$defs/ProtocolSwitch"
+              }
+            ]
+          },
+          "maxItems": 512,
+          "title": "Controls",
+          "type": "array"
         }
       },
       "title": "Runtime",
@@ -8079,7 +8483,8 @@
           "enum": [
             "inputs",
             "flows",
-            "actions"
+            "actions",
+            "controls"
           ],
           "title": "Group",
           "type": "string"

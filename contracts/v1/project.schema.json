@@ -37,6 +37,58 @@
       "title": "Action",
       "type": "object"
     },
+    "ArpClear": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "arpClear",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "targetIp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId"
+      ],
+      "title": "ArpClear",
+      "type": "object"
+    },
     "ArpRoles": {
       "additionalProperties": false,
       "properties": {
@@ -301,6 +353,56 @@
         }
       },
       "title": "DeviceRoles",
+      "type": "object"
+    },
+    "DirectionSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "direction",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId",
+        "linkId",
+        "up"
+      ],
+      "title": "DirectionSwitch",
       "type": "object"
     },
     "DnsRoles": {
@@ -1279,6 +1381,52 @@
       "title": "Port",
       "type": "object"
     },
+    "PortSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "port",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "portId",
+        "up"
+      ],
+      "title": "PortSwitch",
+      "type": "object"
+    },
     "Program": {
       "additionalProperties": false,
       "properties": {
@@ -1394,6 +1542,71 @@
         "source"
       ],
       "title": "ProtocolProgram",
+      "type": "object"
+    },
+    "ProtocolSwitch": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "protocol",
+          "title": "Kind",
+          "type": "string"
+        },
+        "protocol": {
+          "enum": [
+            "line",
+            "ethernet",
+            "ppp",
+            "bridge",
+            "vlan",
+            "arp",
+            "ipv4",
+            "icmp",
+            "rip",
+            "udp",
+            "tcp",
+            "dns",
+            "http",
+            "mail",
+            "temperature",
+            "water"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "nodeId",
+        "kind",
+        "protocol",
+        "enabled"
+      ],
+      "title": "ProtocolSwitch",
       "type": "object"
     },
     "RawFrame": {
@@ -1617,6 +1830,36 @@
           },
           "title": "Devices",
           "type": "object"
+        },
+        "controls": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "arpClear": "#/$defs/ArpClear",
+                "direction": "#/$defs/DirectionSwitch",
+                "port": "#/$defs/PortSwitch",
+                "protocol": "#/$defs/ProtocolSwitch"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ArpClear"
+              },
+              {
+                "$ref": "#/$defs/PortSwitch"
+              },
+              {
+                "$ref": "#/$defs/DirectionSwitch"
+              },
+              {
+                "$ref": "#/$defs/ProtocolSwitch"
+              }
+            ]
+          },
+          "maxItems": 512,
+          "title": "Controls",
+          "type": "array"
         }
       },
       "title": "Runtime",

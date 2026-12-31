@@ -1,11 +1,14 @@
 """Non-executable v2 workspace envelopes around the single v1 execution model."""
 from typing import Annotated, Literal
 
-from pydantic import Field, FiniteFloat, ValidationError
+from pydantic import Field, FiniteFloat, SkipValidation, ValidationError
 
 from .common import LIMITS, Id, Mac, Model, WireError, model_error
 from .lab import LabPlan, NativeInput
+from .message import Envelope, RunId
 from .project import Action, DropOnce, Flow, Link, Medium, Mtu, Objective, Project, SceneDevice, Settings
+from .result import Completed
+from .runtime import Control
 
 MAX_PLANS = 25  # One active schedule and up to 24 legacy scenes.
 MAX_DRAFT = 2 * LIMITS["maxInputBytes"]
@@ -50,7 +53,7 @@ class TcpCommand(Model):
     fault: Literal["first_data", "first_ack"]
 
 
-Command = Annotated[LinkCommand | FragmentCommand | TcpCommand, Field(discriminator="kind")]
+Command = Annotated[LinkCommand | FragmentCommand | TcpCommand | Control, Field(discriminator="kind")]
 
 
 class Operations(Model):
@@ -96,7 +99,8 @@ class RecordFile(Model):
     name: Label
     note: str = Field(default="", max_length=1024)
     request: Prepare
-    message: dict
+    # The service calls validate_message once, including version, size and causal checks.
+    message: SkipValidation[Envelope[Literal["run.completed"], RunId, Completed]]
 
 
 def parse(model, raw):

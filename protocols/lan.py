@@ -30,6 +30,15 @@ class Endpoint:
         self.ctx.emit("ARP", dict(portId=port.id, targetIp=ip, op=op, outcome=outcome,
                                   patch=self.patch("arp", self.cache)))
 
+    def clear_arp(self, port_id, target_ip):
+        """Clear learned entries only. Existing queries still await live replies."""
+        for key in sorted(self.cache):
+            row = self.cache[key]
+            if row["portId"] == port_id and target_ip in (None, row["ip"]):
+                self.ctx.cancel("expire:" + key)
+                del self.cache[key]
+                self.arp_event(self.ctx.ports[port_id], row["ip"], "flush", "manual")
+
     def transmit(self, port, target, packet=None):
         if port.ip is None:
             self.drop("missing_ipv4")
@@ -49,6 +58,9 @@ class Endpoint:
                 services.send_ethernet(self.ctx, port.id, mac, port.mac, wire.IPV4, packet)
             return
         key = f"{port.id}:{target}"
+        if "arp" in getattr(self.ctx, "suspended", {}):
+            services.enabled(self.ctx, "arp", "initiator", port.id)
+            return
         if key in self.cache:
             self.arp_event(port, target, "lookup", "hit")
             if packet:
@@ -117,10 +129,10 @@ class Endpoint:
         try:
             if self.extended and self.extended.receive_wire(raw):
                 return
-            if port.ip is None:
-                self.drop("missing_ipv4")
-                return
             if port.medium == "ppp":
+                if port.ip is None:
+                    self.drop("missing_ipv4")
+                    return
                 self.receive_ip(port, services.receive_ppp(self.ctx, port_id, raw))
                 return
             frame = services.receive_ethernet(self.ctx, port_id, raw)
@@ -129,6 +141,9 @@ class Endpoint:
             if frame.ether_type == wire.ARP:
                 self.receive_arp(port, frame)
             elif frame.ether_type == wire.IPV4:
+                if port.ip is None:
+                    self.drop("missing_ipv4")
+                    return
                 self.receive_ip(port, frame.payload)
             elif self.extended and self.extended.receive_ethernet(frame):
                 return

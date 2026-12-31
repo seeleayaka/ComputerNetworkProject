@@ -7,8 +7,8 @@ from types import MappingProxyType
 
 from netsim.api import Registry
 from netsim.core import Clock, Link
-from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
-from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
+from netsim.core.clock import APPLICATION, FRAME, LINK_CHANGE, MAX_TIME_MS
+from netsim.core.plan import Carrier, UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 from netsim.wire.calls import input_digest, source_digests
@@ -89,12 +89,14 @@ class _Engine:
         self.lab = None
         self.ports = ports
         self.stacks = {}
+        self._started = False
         self.traffic = {}
         self.sessions = {}
         self._faults = set()
         self.contexts = {n["id"]: Context(self, n, ports[n["id"]], project)
                          for n in sorted(project["nodes"], key=lambda n: n["id"])}
         self.links, self.ends, self.cables = {}, {}, {}
+        self.carrier = Carrier(project)
         self._drop = project["settings"].get("dropOnce")
         self._marked = self._injected = False
         self._copies = 0
@@ -128,12 +130,12 @@ class _Engine:
 
     def _notify(self, endpoint, up):
         node, port = endpoint
-        if self.lab and not self.lab.uses_stack(node):
+        if not self._started or self.lab and not self.lab.uses_stack(node):
             return
         self.contexts[node]._call(self._change_trace, port, self.stacks[node].on_link, port, up)
 
     def _change(self, item, parent=None):
-        key, up = item["linkId"], item["up"]
+        key, up = self.carrier.apply(item)
         link = self.links[key]
         if link.up == up:
             return
@@ -216,6 +218,13 @@ class _Engine:
         self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
                                  number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
 
+    def _start(self):
+        self._started = True
+        for key, stack in self.stacks.items():
+            if self.lab and not self.lab.uses_stack(key):
+                continue
+            self.contexts[key]._call(self.replay.control(), None, stack.on_start)
+
     def run(self, project, build, warnings):
         for item in project["actions"]:
             if not item.get("when"):
@@ -224,10 +233,13 @@ class _Engine:
             self.clock.at(when, APPLICATION, partial(self._inject, flow, ordinal))
         if self.lab:
             self.lab.schedule()
-        for key, stack in self.stacks.items():
-            if self.lab and not self.lab.uses_stack(key):
-                continue
-            self.contexts[key]._call(self.replay.control(), None, stack.on_start)
+        # A cold start observes administrative changes at zero before advertising.
+        runtime = project.get("runtime")
+        if self.clock.now_ms == 0 and runtime is not None and (
+                runtime.get("addressing", "explicit") == "explicit" or runtime.get("controls")):
+            self.clock.at(0, FRAME, self._start)
+        else:
+            self._start()
         self.clock.run(observation_ms(project))
         # Periodic control traffic and aging timers must not extend the horizon.
         while not self.lab and (self._copies or any(ctx._waiting() for ctx in self.contexts.values())):

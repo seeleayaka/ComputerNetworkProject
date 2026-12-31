@@ -30,7 +30,7 @@ PARAMETERS = [
 def catalog():
     return dict(version=2, protocols=RELEASE["entries"], layers=CATALOG, requires=REQUIRED,
                 carriers=RELEASE["carriers"], deviceRoles=DEVICE_ROLES, meters=RELEASE["meters"],
-                parameters=PARAMETERS, controls=["link", "fragment", "tcp"],
+                parameters=PARAMETERS, controls=["link", "fragment", "tcp", "port", "direction", "protocol", "arpClear"],
                 limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=12))
 
 
@@ -40,7 +40,8 @@ def check_snapshot(raw, *, validated=False):
         parse(Snapshot, raw)
     project = raw["project"]
     if (project["actions"] or project["flows"] or (project.get("lab") or {}).get("inputs")
-            or project.get("scenes") or project["settings"].get("dropOnce")):
+            or project.get("scenes") or project["settings"].get("dropOnce")
+            or (project.get("runtime") or {}).get("controls")):
         raise WireError("/snapshot/project", "请将输入和故障放入编排或本轮临时操作")
     ids = set()
     for i, item in enumerate(raw.get("plans", [])):
@@ -101,7 +102,7 @@ def _controls(project, commands):
                 raise WireError(path, "需要已有 TCP 业务，且同一流不能重复设置故障")
             traffic["fault"] = data["fault"]
         else:
-            raise WireError(path, "此版本不支持该故障")
+            project["runtime"].setdefault("controls", []).append(deepcopy(command))
 
 
 def _minimum_lab(project, inputs):
@@ -130,6 +131,9 @@ def _minimum_lab(project, inputs):
             chosen.add("ipv4")
     if any(d.get("rip", {}).get("enabled") for d in project["runtime"].get("devices", {}).values()):
         chosen.add("rip")
+    commands = project["runtime"].get("controls", [])
+    if any(item["kind"] == "arpClear" for item in commands):
+        chosen.add("arp")
     if "ipv4" in chosen:
         if "ethernet" in ports.values():
             chosen.update(("arp", "ethernet"))
@@ -149,7 +153,8 @@ def _minimum_lab(project, inputs):
         raise WireError("/lab/enabled", "输入需要未发布的协议")
     layer = max((CATALOG[key] for key in chosen), key=LAYERS.index)
     last = max([0] + [item["startMs"] + (item["count"] - 1) * item["intervalMs"]
-                      for item in inputs + project["flows"]] + [item["tMs"] for item in project["actions"]])
+                      for item in inputs + project["flows"]] +
+               [item["tMs"] for item in project["actions"] + commands])
     return dict(layer=layer, enabled=[k for k in CATALOG if k in chosen], inputs=[],
                 endMs=min(90_000, max(3000, last + 2500)))
 
@@ -170,9 +175,9 @@ def materialize(body):
     inputs = [deepcopy(t) for op in operations for t in op.get("inputs", [])]
     for key in ("flows", "actions"):
         project[key] = [deepcopy(t) for op in operations for t in op.get(key, [])]
-    _controls(project, [t for op in operations for t in op.get("controls", [])])
     if project.get("runtime") is None:
         project["runtime"] = {"addressing": "explicit"}
+    _controls(project, [t for op in operations for t in op.get("controls", [])])
     if project["runtime"].get("addressing", "explicit") == "explicit":
         settings = project["settings"]
         settings.setdefault("captureInputs", True)

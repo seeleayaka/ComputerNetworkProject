@@ -1,7 +1,7 @@
 """Reconstruct one-shot schedules from the evidence, without executing a policy."""
 from collections import Counter
 
-from netsim.core.plan import transitions, transmissions
+from netsim.core.plan import Carrier, transitions, transmissions
 from netsim.wire import WireError
 from netsim.wire.lab import matches
 
@@ -27,10 +27,13 @@ def schedule(project, result):
     actions = []
     flows = []
     inputs = {}
-    for group, items in (("actions", project["actions"]), ("flows", project["flows"]), ("inputs", lab["inputs"])):
+    controls = {}
+    commands = (project.get("runtime") or {}).get("controls", [])
+    for group, items in (("actions", project["actions"]), ("flows", project["flows"]), ("inputs", lab["inputs"]),
+                         ("controls", commands)):
         for index, item in enumerate(items):
             when = item.get("when")
-            start = item["tMs" if group == "actions" else "startMs"]
+            start = item["tMs" if group in ("actions", "controls") else "startMs"]
             parent = None
             if when:
                 hits = (e for e in events if matches(when, e, sent.get(e["traceId"])))
@@ -46,7 +49,10 @@ def schedule(project, result):
             if start > end:
                 continue
             if group == "actions":
-                actions.append((start, parent or 0, index, dict(tMs=start, linkId=item["linkId"], up=item["up"])))
+                actions.append((start, parent or 0, 0, index, parent, item))
+                continue
+            if group == "controls":
+                controls[index] = start, parent, item
                 continue
             for ordinal in range(1, item["count"] + 1):
                 t = start + (ordinal - 1) * item["intervalMs"]
@@ -87,21 +93,32 @@ def schedule(project, result):
             else:
                 actual_flows.append((t, flow, ordinal))
             seq += 1
+        elif kind == "CONTROL":
+            index = data["index"]
+            if controls.pop(index, None) != (event["tMs"], event["parentSeq"], data["command"]):
+                raise WireError("/runtime/controls", "动态操作与实际配置不匹配")
+            if data["command"]["kind"] == "port":
+                actions.append((event["tMs"], event["parentSeq"] or 0, 1, index, event["seq"], data["command"]))
         elif kind == "LINK":
             actual_origins[event["tMs"], data["linkId"], data["up"], event["parentSeq"]] += 1
     if inputs:
         raise WireError("/lab/inputs", "回放缺少已到期的本层输入")
     if seq != len(ordered):
         raise WireError("/flows", "回放缺少已到期的发包或阻塞证据")
-    ordered_actions = sorted(actions)
-    effective = list(transitions(dict(project, actions=[row[-1] for row in ordered_actions])))
+    if controls:
+        raise WireError("/runtime/controls", "缺少已到期的动态操作")
+    effective = []
+    carrier = Carrier(project)
+    epochs = Counter()
     state = {link["id"]: link["up"] for link in project["links"]}
-    for time, parent, _, change in ordered_actions:
-        key = change["linkId"]
-        if state[key] != change["up"]:
-            state[key] = change["up"]
+    for time, _, _, _, parent, change in sorted(actions):
+        key, up = carrier.apply(change)
+        if state[key] != up:
+            state[key] = up
+            epochs[key] += 1
+            effective.append(dict(tMs=time, linkId=key, up=up, epoch=epochs[key]))
             if time >= 0:
-                actual_origins[time, key, change["up"], parent or None] -= 1
+                actual_origins[time, key, up, parent] -= 1
     if any(actual_origins.values()):
         raise WireError("/actions", "回放通断动作未对应指定的触发条件")
     return actual_flows, effective
