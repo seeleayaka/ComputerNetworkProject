@@ -11,7 +11,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   await click('仪表查看');
   await click('回放五层联动记录');
   await wait('[data-overview=line]');
-  await click('网络拓扑');
+  await click('网络工作台');
   const project = JSON.parse(await save());
   const { settings } = project.project;
   assert.ok(settings.captureInputs && settings.captureBuiltins);

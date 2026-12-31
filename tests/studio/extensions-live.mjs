@@ -45,10 +45,10 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
     assert.equal(await nodes(), 0);
   };
   await click('实验编排');
-  assert.ok(await btn('批量实验').isDisabled());
+  assert.equal(await btn('批量实验').count(), 0);
   assert.ok(await btn('选择实验目标').isVisible());
   await shot('experiment-actions');
-  await click('回到网络工作台');
+  await click('去搭建网络');
   assert.equal(await nodes(), 0);
   await click('协议库');
   await click('单层测试');
@@ -77,7 +77,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await shot('peer-basic-narrow');
   await resize(1440, 900);
   await save('导出实验');
-  await click('网络拓扑');
+  await click('网络工作台');
   await select('温度上报');
   assert.equal(starts(), 0);
   let calls = await trial();
@@ -132,7 +132,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await resize(1440, 900);
   await click('查看事件');
   assert.match(await page.locator('.meter-detail').innerText(), /接收温度/);
-  await click('网络拓扑');
+  await click('网络工作台');
   const p = JSON.parse(await save());
   assert.equal(p.instruments.application.kind, 'bars');
   const message = messages.findLast(m => m.type === 'run.completed');
@@ -154,7 +154,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await btn('审阅程序').waitFor();
   assert.equal(starts(), before);
   assert.equal((await trial()).at(-1).observations.celsius, 23.4);
-  await click('网络拓扑');
+  await click('网络工作台');
   console.log('统一入口、TTL 修改、两端版本、零读数、回退、保存与离线复看、协议库导入通过');
   await fresh();
   await click('协议库');
@@ -219,7 +219,7 @@ class Program:
   assert.match(await page.locator('.meter-detail [data-reading=input]').innerText(), /01 AA · 2 B/);
   assert.match(await page.locator('.meter-detail [data-reading=output]').innerText(), /液位 426/);
   assert.match(await page.locator('.measured').innerText(), /实际高度\s+42.6 cm/);
-  await click('网络拓扑');
+  await click('网络工作台');
   assert.doesNotMatch(await page.locator('body').innerText(), /载入 ARP 示例库/);
   await click('实验编排');
   await click('批量实验');
@@ -280,7 +280,7 @@ class Program:
       assert.equal(starts(), total);
     }
     await shot('ext-' + role + '-meter');
-    await click('网络拓扑');
+    await click('网络工作台');
     if (role === 'tcp') {
       await click('实验编排');
       await click('时序与故障');

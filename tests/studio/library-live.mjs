@@ -114,7 +114,7 @@ export async function librarySuite(ctx, live) {
   await click('协议库');
   await click('应答端');
   assert.equal((await trial()).result.action, 'reply');
-  await click('网络拓扑');
+  await click('网络工作台');
   assert.equal(await events(), String(firstRx));
   assert.deepEqual(await counters(ctx), ['1', '1', '0']);
   await save('保存实验记录');
@@ -164,7 +164,7 @@ export async function librarySuite(ctx, live) {
   await cleanShot('lab-quiet');
   await click('协议详情');
   await cleanShot('lab-quiet-fields');
-  await click('网络拓扑');
+  await click('网络工作台');
   await atEnd();
   assert.equal(await page.locator('[data-metric=lost]').textContent(), '1');
   await live.compareLast();
@@ -173,7 +173,7 @@ export async function librarySuite(ctx, live) {
   assert.match(difference, /arp-v1 · reply/);
   assert.match(difference, /quiet-v1 · ignore/);
   await cleanShot('lab-compare');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('仪表查看');
   await click('实验记录');
   await label('选择记录 1').uncheck();
@@ -339,7 +339,7 @@ export async function librarySuite(ctx, live) {
     await seek(r.events.find(e => e.kind === kind && predicate(e)).seq);
     assert.match(await display.innerText(), check);
   }
-  await click('网络拓扑');
+  await click('网络工作台');
   await atEnd();
   await click('逐包记录');
   assert.equal(await page.locator('[data-latency]').count(), r.metrics.delivered);
@@ -355,7 +355,7 @@ export async function librarySuite(ctx, live) {
   await click('收起详情');
   await cleanShot('lab-campus-fields');
   await click('展开详情');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('协议决策');
   await click('协议库');
   assert.deepEqual(await library(), standard);
@@ -378,7 +378,7 @@ export async function librarySuite(ctx, live) {
       evidence['lab-ipv4'] = { runId: requests(ctx).at(-1).runId, callback: c.callback, action: actual.result.action };
     }
   }
-  await click('网络拓扑');
+  await click('网络工作台');
   assert.equal(await events(), String(split.seq));
   for (const wh of [[1024, 768], [933, 889], [390, 844], [1440, 900]]) await resize(...wh);
   const report = { evidence, packets: r.metrics.packets, runs: messages.filter(m => m.type === 'run.completed').map(({ runId, payload: p }) =>

@@ -80,8 +80,3 @@
 }
 .test-options section button:hover, .test-options section [aria-current=true] { background: var(--tint); }
 .test-options section [aria-current=true] { font-weight: 600; }
-.topbar .workspace-heading .lab-tool[aria-label="实验"] span { display: inline; }
-@media (max-width: 380px) {
-  .topbar .workspace-heading .lab-tool[aria-label="实验"] .icon { display: none; }
-  .topbar .workspace-heading .lab-tool[aria-label="实验"] { padding-inline: 3px; }
-}

@@ -195,8 +195,9 @@ export async function workbenchBrowser(ctx) {
   console.log('真实服务 · 无 IP 三帧学习、游标回退、教学隔离、临时动作与编排结果一致');
 }
 
-async function checkPdf({ page, click }, count) {
-  await click('更多');
+async function checkPdf({ page, btn, click }, count) {
+  if (count > 1) assert.equal(await btn('更多').count(), 0, '单个报告命令不需菜单');
+  if (await btn('更多').count()) await click('更多');
   const result = page.waitForEvent('download');
   await click('导出报告');
   const file = await result;

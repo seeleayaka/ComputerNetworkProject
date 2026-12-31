@@ -96,7 +96,7 @@ await withBrowser(url, async ctx => {
   await page.waitForFunction(() => Number(document.querySelector('[data-observation]').dataset.observation) > 100);
   await click('网络层');
   await btn('暂停').waitFor();
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('仪表查看');
   await click('暂停');
   await click('物理层');
@@ -110,7 +110,7 @@ await withBrowser(url, async ctx => {
   assert.doesNotMatch(await page.locator('[data-arrival]').innerText(), /接收帧/);
   await checkLayout(390,844);
   await checkLayout(1440,900);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('新建工程');
   if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
   await page.locator('#files-record').getByRole('button', { name: '校园网故障切换', exact: true }).click();

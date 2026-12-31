@@ -177,8 +177,7 @@ function libraryHeader(ui) {
     ${button('PanelLeft', '协议与配置', () => ui.toggleSidebar())}
     ${origin ? html`<button class="back" aria-label="返回原回放" title=${'返回原回放 #' + origin.seq}
       ?disabled=${blocked(ui)} @click=${() => returnToCapture(ui, origin)}>
-      ${icon('ArrowLeft')}<span>返回原回放</span></button>` : html`<button class="back" aria-label="网络拓扑"
-      @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}<span>网络拓扑</span></button>`}
+      ${icon('ArrowLeft')}<span>返回原回放</span></button>` : nothing}
     <i class="divider"></i><h1>${ui.chainOpen && !ui.chain.simple ? '编辑步骤' : single ? '单层测试' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
       ${tool('FlaskConical', '单层测试', () => ui.experiments(), blocked(ui))}

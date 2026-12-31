@@ -60,7 +60,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
     assert.equal(await detail.locator('[data-input]').count(), Object.keys(event.data.inputs).length);
     assert.equal(await detail.locator('.capture-tools button').count(), 0);
   }
-  await click('网络拓扑');
+  await click('网络工作台');
   const p = await setup('lan');
   const result = await run();
   assert.equal(result.metrics.delivered, 4);
@@ -124,7 +124,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   await observe('transport', blocked);
   assert.match(await detail.innerText(), /已关闭，未执行/);
   assert.equal(await detail.locator('.capture-tools button, [data-input]').count(), 0);
-  await click('网络拓扑');
+  await click('网络工作台');
   await setup('rip');
   const rip = await run();
   assert.equal(rip.metrics.sent,0);
@@ -135,6 +135,6 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   assert.equal(await detail.locator('.capture-tools button').count(),1);
   assert.ok((await detail.innerText()).includes(advertised.data.entries[1].prefix));
   await shot('layers-rip');
-  assert.ok(await btn('网络拓扑').isVisible());
+  assert.ok(await btn('网络工作台').isVisible());
   console.log('五层观察 · 真实帧与游标、内置决策、逐设备版本与关闭、导出和复测、零业务 RIP 通过');
 }

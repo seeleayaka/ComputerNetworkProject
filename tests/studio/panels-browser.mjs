@@ -237,3 +237,72 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   }
   console.log('教学菜单、左右拖动与折叠、底栏整体收起、详情单独收起和游标保留通过');
 });
+
+await withBrowser(url, async ({ page, resize, click, btn, label, shot, save }) => {
+  const bar = () => page.locator('.plan-head').boundingBox();
+  const clean = async () => {
+    for (const item of ['添加定时动作', '新增动作', '批量实验']) assert.equal(await btn(item).count(), 0, item);
+    assert.equal(await page.getByText('单次丢片', { exact: true }).count(), 0);
+  };
+  assert.equal(await btn('批量').count(), 0);
+  for (const tab of ['协议库', '仪表查看']) {
+    await click(tab);
+    assert.equal(await btn('网络拓扑').count(), 0);
+    assert.equal(await btn('网络工作台').count(), 1);
+  }
+  await click('实验编排');
+  await click('时序与故障');
+  await clean();
+  await shot('plan-empty');
+  await click('去搭建网络');
+  await click('快速选择');
+  await page.locator('dialog [data-file="lan3"]').click();
+  await btn('交换机 S1').waitFor();
+  assert.equal(await page.locator('.error-strip').count(), 0);
+  await click('实验编排');
+  await click('时序与故障');
+  assert.equal(await btn('新增动作').count(), 1);
+  assert.equal(await btn('添加定时动作').count(), 0);
+  await click('新增动作');
+  assert.equal(await label('搜索步骤').count(), 0);
+  assert.equal(await page.locator('.step-line').count(), 1);
+  for (const width of [1464, 1024, 810, 761, 760, 390, 320]) {
+    await resize(width, 820);
+    const main = await bar(), side = await page.locator('.plan-fields > nav').boundingBox();
+    assert.ok(main.height <= 52 && main.height === side.height, '编排栏应与参数栏等高 ' + width);
+    assert.ok(await btn('管理编排').isVisible() && await btn('批量实验').isVisible());
+  }
+  await resize(1464, 820);
+  for (let i = 1; i < 6; i++) await click('新增动作');
+  await label('搜索步骤').fill('不存在');
+  assert.equal(await page.locator('.step-line').count(), 0);
+  await label('搜索步骤').fill('S1');
+  assert.equal(await page.locator('.step-line').count(), 6);
+  await label('搜索步骤').fill('');
+  for (let i = 6; i > 0; i--) await click('删除动作 ' + i);
+  await click('实验输入');
+  await click('选择实验目标');
+  const use = label('使用标准交换转发程序');
+  assert.ok(!await use.isChecked());
+  await use.check();
+  await click('取消');
+  await click('选择实验目标');
+  assert.ok(!await use.isChecked());
+  await click('应用目标');
+  assert.match(await page.locator('.error-strip').innerText(), /S1 未选交换转发程序/);
+  await click('设置实验目标');
+  await use.check();
+  await click('应用目标');
+  assert.equal(await page.locator('.error-strip').count(), 0);
+  await click('撤销 (Ctrl+Z)');
+  assert.ok(await page.locator('.error-strip').isVisible());
+  await click('重做 (Ctrl+Y)');
+  const p = JSON.parse(await save());
+  assert.equal(p.programs.length, 1);
+  assert.equal(p.lab.inputs.length + p.flows.length, 0);
+  assert.ok(p.nodes.every(n => n.ports.every(port => !port.ip && !port.gateway)));
+  await click('设置实验目标');
+  assert.equal(await use.count(), 0);
+  await click('取消');
+  console.log('编排栏紧凑对齐、按条件显示、目录纯拓扑手动绑定、取消与撤销通过');
+});

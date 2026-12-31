@@ -54,9 +54,9 @@ function devices(ui) {
             ${deviceIcon(type, 32)}<span>${name}</span></button>
           ${button('Plus', '添加' + name, () => ui.add({ [type]: 1 }))}
         </div>`)}
-        <div class="row">
+        ${ui.data.nodes.length || ui.guide || ui.tool !== 'pick' ? html`<div class="row">
           <button class="text" @click=${() => ui.batch()}>${icon('Plus', 14)}批量</button>
-        </div>
+        </div>` : nothing}
       </div>
     </section>`;
 }
@@ -263,7 +263,8 @@ export function clock(ui) {
     <small>新工程默认完整记录。超过 16 MiB 时可减少输入次数或缩小采集范围。</small>
     ${inScope(p, 'arp') && !s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></details></section>
-  <section><div class="section-title"><h3>${p.lab ? '通断与触发' : '定时动作'}</h3>${p.lab ? nothing : button('Plus', '添加定时动作', add, 'soft')}</div>
+  ${p.links.length || p.actions.length ? html`<section>
+    <h3>${p.lab ? '通断与触发' : '定时动作'}</h3>
     ${p.actions.map((a, i) => {
       const update = key => value => ui.edit(q => { q.actions[i][key] = value; });
       const options = p.links.map(l => [l.id, l.id + ' · ' + endpoint(l.a) + ' ↔ ' + endpoint(l.b)]);
@@ -276,11 +277,11 @@ export function clock(ui) {
           <label class="field">状态${select('通断', a.up, [['false', '断开'], ['true', '接通']], v => update('up')(v === 'true'))}</label>
         </div></div>`;
     })}
-    <button class="full" @click=${add}>${icon('Plus')}新增动作</button>
-  </section>
+    ${p.links.length ? html`<button class="full" @click=${add}>${icon('Plus')}新增动作</button>` : nothing}
+  </section>` : html`<p class="explain">连接设备后可安排链路断开和恢复。</p>`}
   ${runtimeControls(ui, condition)}
   ${tcpFaults(ui, p)}
-  ${inScope(p, 'ipv4') ? html`<section><h3>单次丢片</h3>
+  ${drop || p.flows.some(f => flowScope(p, f.traffic).network) ? html`<section><h3>单次丢片</h3>
     ${drop ? html`<p>${drop.flowId} · 原报 #${drop.ordinal}</p>
       <p>${endpoint(drop)} · 第 ${drop.fragmentIndex} 片</p>
       <button @click=${() => ui.edit(q => { delete q.settings.dropOnce; })}>${icon('Trash2')}清除条件</button>` :

@@ -78,7 +78,7 @@ await withBrowser(url, async ctx => {
   await text('二层转发 · bridge-learn-v1').waitFor();
   await click('跳到终点');
   assert.equal(await events(), '34');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('主机 A');
   await fill('出口 MTU', '900');
   await text('配置已变，需重算').waitFor();

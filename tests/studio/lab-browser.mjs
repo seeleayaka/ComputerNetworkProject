@@ -193,7 +193,7 @@ async function suite(ctx, mode = 'lab') {
   console.log('载入编排、选配线路、保存工程已核对');
 
   // Write a replacement in the library, then apply it only to S1.
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('协议库');
   await click('单层测试');
   await page.getByRole('dialog').getByRole('button', {name:'交换转发', exact:true}).click();
@@ -211,7 +211,7 @@ async function suite(ctx, mode = 'lab') {
   assert.ok(revision && !revision.startsWith('@'));
   await click('结束试用');
   assert.notEqual(await label('角色版本').inputValue(), revision);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('交换机 S1');
   if (!await page.locator('aside.inspector').isVisible()) await click('查看属性');
   await click('本机协议');
@@ -226,7 +226,7 @@ async function suite(ctx, mode = 'lab') {
   await fill('事件序号', decisions[2].seq);
   await click('仪表查看');
   await shot('lab-own-bridge');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('实验编排');
   await click('实验输入');
   await click('管理编排');

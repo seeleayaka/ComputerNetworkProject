@@ -64,7 +64,7 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open, compar
   assert.match(await cursor.locator('[data-echo]').innerText(), /RTT \d+ ms/);
   await cursor.getByRole('button', { name: '对照上一步' }).click();
   assert.doesNotMatch(await cursor.innerText(), /RTT \d+ ms/);
-  await click('网络拓扑');
+  await click('网络工作台');
   await open('traffic');
   const project = JSON.parse(await save());
   project.nodes.find(n => n.id === 'R3').ports.find(p => p.id === 'ppp23').mtu = 620;

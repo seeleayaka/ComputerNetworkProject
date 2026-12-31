@@ -43,7 +43,7 @@ export async function topicBrowser(ctx, run) {
   await page.locator('.physical-facts summary').first().click();
   assert.match(await page.locator('.physical-facts').first().innerText(), /电气.*数字电平/);
   await shot('p4-bits');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('查看任务统计');
   assert.match(await modal.innerText(), /端口输入与结果/);
   await page.keyboard.press('Escape');
@@ -67,7 +67,7 @@ export async function topicBrowser(ctx, run) {
   await jump(link.events.find(e => e.kind === 'TX').seq);
   await click('协议详情');
   assert.match(await page.locator('#protocol').innerText(), /SNAP · PID/);
-  await click('网络拓扑');
+  await click('网络工作台');
   console.log('同一拓扑切换 802.3，查看 LLC、SNAP 和设备适用角色通过');
 
   await goal('transport', 'tcp');
@@ -118,7 +118,7 @@ export async function topicBrowser(ctx, run) {
   await modal.getByRole('button', { name: /IPv4 出口流量/ }).click();
   assert.match(await modal.innerText(), /其中分片/);
   await page.keyboard.press('Escape');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('实验编排');
   await click('实验输入');
   await click('解析 IPv4 报文与判断子网');
@@ -197,7 +197,7 @@ export async function topicBrowser(ctx, run) {
   assert.deepEqual(path.map(d => d.protocol), ['http', 'tcp', 'ipv4', 'ethernet', 'line']);
   assert.ok(path.every(d => d.role === 'receive'), '收到应用响应时不应混入另一个方向的 ACK');
   await shot('p4-web');
-  await click('网络拓扑');
+  await click('网络工作台');
   console.log('用户自行编排 DNS、HTTP 页面、图片三项依次收到响应，分层读数联动通过');
 
   await goal('link', 'bridge');

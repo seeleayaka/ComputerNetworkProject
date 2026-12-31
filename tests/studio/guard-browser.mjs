@@ -64,7 +64,7 @@ await withBrowser(url, async ctx => {
     await click('取消');
     assert.ok(await btn('已信任').isVisible());
     assert.equal(await label('角色版本').inputValue(), '@off');
-    await click('网络拓扑');
+    await click('网络工作台');
     await click('回放上次结果');
     assert.equal(await events(), String(full.payload.events.length));
     await click('返回草稿');
@@ -73,7 +73,7 @@ await withBrowser(url, async ctx => {
   }
   const edited = await draft();
   assert.equal(edited.protocols.roles.arp.responder, null);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('新建工程');
   assert.deepEqual((await nameAndDraft('未命名工程.snapshot.json')).nodes, []);
   console.log('X-06 · 取消同一录制和其他录制后页面、游标、信任、角色与草稿不变');
@@ -110,7 +110,7 @@ await withBrowser(url, async ctx => {
     assert.match(text, /事件与统计一致/);
     assert.match(text, /输入差异 · 0 项/);
     assert.doesNotMatch(text, /实验输入不同/);
-    await click('网络拓扑');
+    await click('网络工作台');
   }
   console.log('X-05 · 单条和递归对象重排均不产生伪差异');
 
@@ -133,6 +133,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await btn('保存实验记录').count(), 0);
   await click('仪表查看');
   assert.equal(await btn('更多').count(), 0);
+  assert.equal(await btn('导出报告').count(), 0);
   await click('实验记录');
   assert.ok(await label('选择记录 1').isDisabled());
   await click('网络工作台');

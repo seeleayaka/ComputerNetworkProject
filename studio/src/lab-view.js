@@ -4,6 +4,7 @@ import { workspacePlans } from './workspace-plans.js';
 import { keepWorkspacePlan } from './workspace-model.js';
 import { extractPlan } from './snapshot.js';
 import { inputKinds } from './scope.js';
+import { unboundServices, bindSelectedDefaults } from './project.js';
 import { configureRoles } from './role-view.js';
 import { hasPlan, participates, addNative, adjustedPlan, broadcast, choices, endpoints, dependencies, inScope, layerNames, layerOf, names, priorPlan, purposes, protocolsAt as available,
   recall, saveScene, setGoal, snapshot, sources } from './lab-model.js';
@@ -51,16 +52,19 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
   const initial = suggested || existing || (p.nodes.length && !p.nodes.some(n => n.type === 'switch') ? 'ethernet' : 'bridge');
   let goal = initial, layer = layerOf(goal);
   let enabled = dependencies(p, goal === existing ? prior.enabled : suggested ? choices(p, goal) : [goal]);
+  const defaults = new Set();
   let showAll = false;
   let customEnd = goal === existing, end = customEnd ? prior.endMs : suggested ? Math.max(defaultEnd(enabled), 6000) : defaultEnd(enabled);
-  const original = () => start && !p.lab && !!prior && goal === existing &&
+  const original = () => start && !ui.errors.length && !p.lab && !!prior && goal === existing &&
     end === prior.endMs && equalJSON(enabled, prior.enabled);
   const selectProtocols = (ids, refresh) => {
     enabled = ids;
+    for (const id of defaults) if (!enabled.includes(id)) defaults.delete(id);
     if (!customEnd) end = defaultEnd(ids);
     refresh();
   };
   const set = (id, refresh) => {
+    defaults.clear();
     goal = id;
     layer = layerOf(id);
     enabled = dependencies(p, existing === goal ? prior.enabled : [goal]);
@@ -71,6 +75,7 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
   };
   const picked = await showDialog('设置实验目标', (done, refresh) => {
     const required = dependencies(p, [goal]);
+    const unbound = unboundServices(p, enabled);
     const optional = key => available(key).filter(id => !required.includes(id));
     const compatible = id => !p.nodes.length || enabled.includes(id) || (
       id === 'ppp' || id === 'rip' ? p.nodes.some(n => n.ports.some(port => port.medium === 'ppp')) :
@@ -86,6 +91,13 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
       </div>
       ${number('截止时间 (ms)', end, v => { end = v; customEnd = true; refresh(); }, 1)}
       <div class="lab-options"><span>必要协议</span><strong>${required.map(id => names[id]).join('、')}</strong></div>
+      ${[...unbound].map(([id, devices]) => html`<div class="lab-options">
+        <span>${devices.join('、')} 未选程序</span>
+        ${toggle('使用标准' + names[id] + '程序', defaults.has(id), checked => {
+          if (checked) defaults.add(id); else defaults.delete(id);
+        })}
+      </div>`)}
+      ${unbound.size ? html`<small>留空可稍后在设备上选择版本。地址和接线保持不变。</small>` : nothing}
       ${['application', 'transport', 'network'].includes(layer) && !['arp', 'rip'].includes(goal) ?
         html`<small>未选的下层采用透明交接。要沿设备和线路观察，可选“推荐组合”。</small>` : nothing}
       ${allowed.some(key => available(key).some(id => !required.includes(id))) ?
@@ -138,6 +150,7 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
       else next.runtime.controls = structuredClone(compatibleControls);
     }
     setGoal(next, goal, enabled, end);
+    if (defaults.size) bindSelectedDefaults(next, defaults);
   }, () => {
     if (ui.practice && ui.view === 'topology' && !inputs && !start) {
       ui.left = 'guide';

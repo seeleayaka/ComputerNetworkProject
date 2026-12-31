@@ -60,7 +60,9 @@ async function suite(ctx) {
       await page.waitForFunction(length => document.querySelector('.seq input')?.max === String(length) &&
         !document.querySelector('.notice-bar.error') && document.querySelector('.seq input')?.value === '0',
       msg.payload.events.length);
-      assert.equal(await page.locator('[data-metric=sent], [data-metric=inputs]').textContent(), '0');
+      const initialMetrics = await page.locator('.metrics [data-metric]').allTextContents();
+      assert.ok(initialMetrics.length > 0 && initialMetrics.every(value => value === '0'),
+        '初始计数应全部为零，包括只观察协议和无业务的实验');
       const m = msg.payload.metrics;
       console.log(msg.payload.build, msg.payload.events.length, '条事件', m.sent, m.delivered, m.lost, m.fragments);
     }
@@ -110,6 +112,11 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--team-files')) {
+    assert.ok(!existing && native && mode === 'protocols');
+    const { teamFiles } = await import('./team/fixtures.mjs');
+    return teamFiles(ctx, { run, trust });
+  }
   if (process.argv.includes('--catalog')) {
     const { catalogSuite } = await import('./directory-live.mjs');
     return catalogSuite(ctx, { starts, run, open, trust });
@@ -227,7 +234,7 @@ async function suite(ctx) {
     assert.ok(await btn('运行').isDisabled());
     const count = starts();
     await until(() => page.evaluate(async () => (await (await fetch('/api/v1/health')).json()).status === 'ready'));
-    await btn('本机已连接').waitFor();
+    await page.getByRole('status', { name: '本机已连接' }).waitFor();
     assert.equal(starts(), count);
     assert.equal(await events(), '6');
     const timeout = await run('run.error');
@@ -331,7 +338,7 @@ async function suite(ctx) {
   await label('比较原报').selectOption({ index: 1 });
   assert.match(await page.locator('.comparison').innerText(), /p2、p3/);
   await cleanShot('switch-compare');
-  await click('网络拓扑');
+  await click('网络工作台');
   await save();
   await open('lan3');
   verifyUdp(await run(), false);
@@ -439,7 +446,7 @@ async function suite(ctx) {
   assert.match(await page.locator('.receipts').innerText(), /\[600, 1200\)/);
   assert.match(await page.locator('.receipts').innerText(), /已超时/);
   await cleanShot('missing');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('实验编排');
   await click('时序与故障');
   await click('清除条件');
@@ -484,7 +491,7 @@ async function suite(ctx) {
   await click('试运行');
   await until(() => messages.slice(testIndex).some(m => m.type === 'protocol.completed'));
   assert.deepEqual(JSON.parse(await save()), staged);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('应用到所选设备');
   await trust();
   const edited = await run();
@@ -498,7 +505,7 @@ async function suite(ctx) {
   await click('协议详情');
   assert.match(await page.locator('#protocol').innerText(), /实验拒绝备用通告/);
   await cleanShot('rip-reject');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('撤销 (Ctrl+Z)');
   await click('撤销 (Ctrl+Z)');
   await trust();
@@ -511,7 +518,7 @@ async function suite(ctx) {
   await compareLast();
   await label('比较原报').selectOption({ index: delivered.ordinal - 1 });
   await cleanShot('compare');
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('查看属性');
   await binding();
   await label('绑定版本').selectOption('rip-v1');

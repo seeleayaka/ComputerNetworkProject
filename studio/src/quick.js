@@ -86,7 +86,7 @@ async function submit(ui, plan) {
     if (ui.session.active) ui.pendingTask = { ...task, runId: ui.session.active.runId, baseKey: ui.draft.key,
       count: form.restart ? 1 : (currentSequence(ui)?.count ?? 0) + 1 };
   } catch (e) {
-    if (ui.quick === form) change(ui, { error: e.message, errorNode: e.nodeId, errorPort: e.portId });
+    if (ui.quick === form) change(ui, { error: e.message, errorNode: e.nodeId, errorPort: e.portId, binding: e.path?.endsWith('/bindings') });
     else toast(e.message, true);
   }
 }
@@ -204,7 +204,11 @@ export function actionEditor(ui, node) {
       ${destination(ui, p, f)}
       ${content(ui, f, p, ports.find(e => e.portId === f.portId))}
       ${f.error ? html`<p role="alert" class="bad">${f.error}</p>
-        ${f.errorNode ? html`<button class="text" @click=${() => { ui.select(f.errorNode); ui.port = f.errorPort; ui.draw(); }}>配置 ${f.errorNode} 端口</button>` : nothing}` : nothing}
+        ${f.errorNode ? html`<button class="text" @click=${() => {
+          ui.select(f.errorNode);
+          if (f.binding) document.querySelector('.legacy-binding')?.scrollIntoView({ block: 'nearest' });
+          else if (f.errorPort) { ui.port = f.errorPort; ui.draw(); }
+        }}>配置 ${f.errorNode} ${f.binding ? '程序' : '端口'}</button>` : nothing}` : nothing}
       ${!ui.online ? html`<small>离线时可先加入编排。</small>` : nothing}
       ${f.restart ? html`<small>更换实验层将另起一轮，不带入先前的临时动作。</small>` :
         currentSequence(ui) ? html`<small>含前 ${ui.transient.count} 个临时动作。立即发送会从头重算。</small>` : nothing}

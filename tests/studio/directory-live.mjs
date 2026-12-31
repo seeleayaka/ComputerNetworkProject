@@ -108,7 +108,7 @@ export async function directorySuite(ctx, { starts, run }) {
 
   // A late directory response must not start off-screen thumbnail requests.
   await page.reload();
-  await btn('本机已连接').waitFor();
+  await page.getByRole('status', { name: '本机已连接' }).waitFor();
   let release;
   const blocked = new Promise(resolve => { release = resolve; });
   await page.route('**/api/v1/scenarios', async route => {

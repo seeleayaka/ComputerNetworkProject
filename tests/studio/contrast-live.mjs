@@ -135,7 +135,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
       packets.find(p => p.flowId + ' · ' + p.ordinal === packet));
     assert.ok(selected.every(Boolean));
     pairs.push({ id, field, packet, baseline: baseline.runId, current: current.runId, selected });
-    await click('网络拓扑');
+    await click('网络工作台');
   };
 
   for (const [dir, base, variants] of groups) {

@@ -21,7 +21,7 @@ export async function persistenceSuite(ctx, { starts, run }) {
   const restart = async () => {
     await page.goto('about:blank');
     await page.goto(url);
-    await btn('本机已连接').waitFor();
+    await page.getByRole('status', { name: '本机已连接' }).waitFor();
     await click('实验目录');
     assert.equal(await nodes(), 0);
   };

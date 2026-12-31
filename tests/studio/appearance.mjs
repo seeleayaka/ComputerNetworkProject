@@ -136,7 +136,7 @@ export async function checkAppearance(ctx) {
   assert.equal(await events(), String(chain.at(-2).seq));
   assert.equal(await trace.locator('button').count(), chain.length - 1);
   await ctx.fill('事件序号', split);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('事件记录');
   await wait(`.event-row.active[data-seq="${split}"]`);
   await click('仪表查看');
@@ -156,7 +156,7 @@ export async function checkAppearance(ctx) {
   await click('交换左右');
   assert.equal(await label('比较原报').inputValue(), 'data · 13');
   assert.match(await page.locator('.comparison').innerText(), /reassembly_timeout/);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('新建工程');
   assert.equal(await nodes(), 0);
   assert.equal(await links(), 0);

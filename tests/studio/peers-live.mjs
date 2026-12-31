@@ -75,7 +75,7 @@ export async function peerSuite(ctx, { until, starts }) {
       if (key === 'dns-peer') assert.equal(again.at(-1).result.action, 'ignore');
       await save('导出实验');
       assert.equal(starts(), 0);
-      await click('网络拓扑');
+      await click('网络工作台');
       assert.deepEqual(JSON.parse(await save()), before);
       console.log(title, key, rows.length, '步、改动后', again.at(-1).status, again.at(-1).result?.action);
     }
@@ -145,7 +145,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await shot('layers-dns');
   await seek(packet(first,'DNS','reply').seq);
   assert.doesNotMatch(await detail.innerText(), /RTT \d+ ms/);
-  await click('网络拓扑');
+  await click('网络工作台');
   const tampered = structuredClone(file);
   packet(tampered.message.payload,'DNS','returned').data.address = '192.0.2.12';
   await upload(tampered);
@@ -163,7 +163,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   assert.equal(second.metrics.delivered,1);
   await meter('app', packet(second,'DNS','returned'));
   assert.match(await detail.innerText(), /名称不存在 · RTT \d+ ms/);
-  await click('网络拓扑');
+  await click('网络工作台');
   const disabled = structuredClone(config);
   disabled.nodes.find(n => n.id === 'B').protocolRoles.dns.responder = null;
   await load(disabled);
@@ -181,7 +181,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await meter('app', packet(failed,'DNS','reply'));
   await click('跳到终点');
   assert.match(await detail.innerText(), /未收到应答/);
-  await click('网络拓扑');
+  await click('网络工作台');
   console.log('DNS 设备模板、域名与长度、返回、名称不存在、关闭接收、回程失败、篡改拒绝通过');
   if (process.argv.includes('--dns-only')) return;
   await load(basic);
@@ -192,7 +192,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await click('接收');
   await click('启用模板');
   await click('应用到全局');
-  await click('网络拓扑');
+  await click('网络工作台');
   const match = JSON.parse(await save());
   await review();
   const wave = await run();
@@ -213,7 +213,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await page.locator('.signal svg').waitFor();
   assert.equal(await page.locator('.signal svg').getAttribute('aria-label'), '电平样值 ' + signalBits(decoded.data.inputs.raw,0,32));
   await shot('layers-line');
-  await click('网络拓扑');
+  await click('网络工作台');
   const mismatch = structuredClone(match);
   delete mismatch.protocols.roles.line.receive;
   await load(mismatch);

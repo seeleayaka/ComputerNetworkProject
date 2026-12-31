@@ -59,7 +59,7 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('恢复示例输入');
   assert.match(await page.locator('.trial-origin').innerText(), /udp-local/);
   assert.deepEqual(JSON.parse(await save()), p);
-  await click('网络拓扑');
+  await click('网络工作台');
   await click('实验编排');
   await click('时序与故障');
   await page.locator('.time-setup summary').click();

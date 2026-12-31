@@ -3,12 +3,12 @@ import { fieldLabel, inputSummary } from '../../studio/src/comparison-labels.js'
 import { networkInputIssue } from '../../studio/src/network-inputs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
+import { addNodes, Draft, keyOf, sourceKey, problems, unboundServices, bindSelectedDefaults } from '../../studio/src/project.js';
 import { actionBase, actionForm, packetChanges, appendAction, appendLinkChange, chooseTarget, targets, sendTypes, payloadOf }
   from '../../studio/src/quick-model.js';
 import { firstDifference, firstEventDifference, singleVariable } from '../../studio/src/report.js';
 import { wiring, extractPlan } from '../../studio/src/snapshot.js';
-import { saveScene } from '../../studio/src/lab-model.js';
+import { saveScene, setGoal } from '../../studio/src/lab-model.js';
 import { pageDocument } from '../../studio/src/page-document.js';
 import { stepsOf, reschedule } from '../../studio/src/plan-model.js';
 
@@ -98,6 +98,34 @@ test('wiring never retains programs, network settings, annotations or scenes', (
   for (const k of ['protocols','lab','scenes','extensions','objective']) assert.ok(!(k in out));
   out.links[0].up = false;
   assert.ok(q.links[0].up);
+});
+
+test('空拓扑按已选服务明确绑定，保留已有程序、地址、连线和输入', () => {
+  const p = wiring(lan());
+  const before = structuredClone(p);
+  const pending = problems(p);
+  assert.equal(pending.length, 1);
+  assert.ok(pending[0].awaitingGoal);
+  assert.deepEqual([...unboundServices(p, ['line'])], []);
+  assert.deepEqual([...unboundServices(p, ['bridge'])], [['bridge', ['S1']]]);
+  assert.deepEqual(p, before);
+  setGoal(p, 'bridge', ['bridge'], 3000);
+  bindSelectedDefaults(p, new Set());
+  assert.equal(p.programs.length, 0);
+  assert.equal(problems(p)[0].awaitingGoal, false);
+  bindSelectedDefaults(p, new Set(['bridge']));
+  assert.deepEqual(problems(p), []);
+  assert.equal(p.programs.length, 1);
+  assert.deepEqual(wiring(p), before);
+  assert.deepEqual(p.lab.inputs, []);
+  assert.deepEqual(p.flows, []);
+  p.programs[0].source += '\n# 保留自写逻辑';
+  const custom = structuredClone(p);
+  bindSelectedDefaults(p, new Set(['bridge']));
+  assert.deepEqual(p, custom);
+  p.nodes[3].bindings.bridge = 'unknown';
+  assert.deepEqual([...unboundServices(p, ['bridge'])], []);
+  assert.ok(problems(p).some(e => !e.awaitingGoal && e.path.endsWith('/bindings')));
 });
 
 test('staged plan import checks actual wiring and exact implementation without altering target', () => {

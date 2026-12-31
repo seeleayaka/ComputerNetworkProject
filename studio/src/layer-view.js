@@ -148,7 +148,11 @@ export function layerView(ui) {
         '本工程未开启完整记录，可在“实验编排”的“时序与故障”中开启后运行。'}</p>
       <div class="row wrap">
         <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>回放五层联动记录</button>
-        <button @click=${() => { ui.openPlan('clock'); }}>配置采集</button>
+        ${ui.data.settings.captureBuiltins ? nothing : html`<button @click=${() => {
+          ui.openPlan('clock');
+          const settings = document.querySelector('.plan-fields .time-setup');
+          if (settings) { settings.open = true; settings.querySelector('summary')?.focus(); }
+        }}>配置采集</button>`}
       </div>
     </div>` : html`<div class="meter-filters">
       <button class="toggle-overview" aria-pressed=${!!m.task}

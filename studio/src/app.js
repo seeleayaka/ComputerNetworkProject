@@ -55,9 +55,10 @@ function commands(ui) {
   const { session } = ui;
   if (session.active) return html`<button class="danger" ?disabled=${session.active.phase === 'cancelling'}
     @click=${() => session.cancel()}>${icon('Square', 13)}取消</button>`;
+  const error = ui.visibleErrors[0];
   return html`<button class="primary run" aria-label="运行" title=${ui.online ?
-    ui.errors[0]?.message || '运行本轮工程' : '请连接本机 Python 服务'}
-    ?disabled=${!ui.online || !!ui.errors.length || ui.old} @click=${() => ui.start()}>${icon('Play', 13)}运行</button>`;
+    error?.message || (hasPlan(ui.data) ? '运行本轮工程' : '先选择实验目标') : '请连接本机 Python 服务'}
+    ?disabled=${!ui.online || !!error || ui.old} @click=${() => ui.start()}>${icon('Play', 13)}运行</button>`;
 }
 
 function statusTools(ui) {
@@ -68,18 +69,21 @@ function statusTools(ui) {
   return html`<div class="rail-status">
     ${button('CircleCheck', '检查', () => ui.check(), 'check', ui.old)}
     ${button(draft.trusted ? 'ShieldCheck' : 'ShieldQuestion', draft.trusted ? '已信任' : '待审阅', () => ui.trust(), 'trust', ui.old || !!session.active)}
-    ${button(ui.online ? 'Server' : 'WifiOff', status, () => ui.online ? ui.help() : ui.connect(), 'connection')}
+    ${ui.online || session.status === 'connecting' ? html`
+      <span class="connection" role="status" aria-label=${status} title=${ui.online ? status + ' · ' + session.build : status}>
+        ${icon('Server', 17)}
+      </span>` : button('WifiOff', status, () => ui.connect(), 'connection')}
     ${button('CircleHelp', '操作指南', () => ui.help())}
   </div>`;
 }
 
 function workspace(ui, panels) {
-  const error = ui.errors[0];
+  const errors = ui.visibleErrors, error = errors[0];
   return html`<main>
     ${practiceBar(ui)}
     ${notice(ui)}
     ${!ui.old && error && ui.data.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
-      ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
+      ${icon('CircleAlert')}${error.message} · 共 ${errors.length} 项</button>` : nothing}
     <div class="stage">
       ${ui.view === 'topology' ? canvas(ui, editActions(ui, commands(ui))) : ui.view === 'protocol' ? protocol(ui) :
         ui.view === 'planner' ? planner(ui, editActions(ui, commands(ui))) : meters(ui)}
@@ -154,6 +158,9 @@ class Studio {
   old = false;
   run = null;
   errors = problems(this.draft.data);
+  // An empty topology is editable before its goal is known. Explicit checks
+  // and the execution path still validate every binding.
+  get visibleErrors() { return this.errors.filter(e => !e.awaitingGoal); }
 
   layoutObserver = new ResizeObserver(entries => {
     for (const { target } of entries) {

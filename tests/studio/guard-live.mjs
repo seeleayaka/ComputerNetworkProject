@@ -100,7 +100,7 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   // Clear the in-memory directory. The manual pairing must stay exportable
   // without claiming the v2 input was verified when re-opened in a new tab.
   await page.reload();
-  await btn('本机已连接').waitFor();
+  await page.getByRole('status', { name: '本机已连接' }).waitFor();
   await open(saved);
   await click('仪表查看');
   await click('实验记录');

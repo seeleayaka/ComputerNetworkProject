@@ -66,9 +66,6 @@
 .school .lesson-item{min-height:42px}
 .school .lesson-player{z-index:2}
 }
-@media(max-width:360px){
-  .topbar:has(.workspace-heading .step-entry){padding-inline:3px;gap:0}
-}
 
 .school .scene-entry { margin-bottom: 20px; }
 .school .example-picture { display: contents; }

@@ -103,19 +103,21 @@ export async function saveRecord(ui, run = ui.run, name = ui.runName || ui.name)
 
 export function reportMenu(ui, runs) {
   const pdf = async e => {
-    e.currentTarget.closest('[popover]').hidePopover();
+    e.currentTarget.closest('[popover]')?.hidePopover();
     ui.pause();
     ui.draw();
     try { await exportReport(runs); }
     catch (err) { toast('报告生成失败 · ' + err.message, true); }
   };
+  const observations = runs.length === 1 && ui.live === runs[0].run && ui.session.workspace && runs[0].run.result.inputDigest;
+  if (!observations) return html`<button class="icon-button" aria-label="导出报告" title="导出报告（PDF）"
+    @click=${pdf}>${icon('FileText')}</button>`;
   return html`<button class="icon-button" aria-label="更多" title="更多" popovertarget="report-menu">${icon('FileText')}</button>
     <div id="report-menu" class="file-menu" popover>
-      ${runs.length === 1 && ui.live === runs[0].run && ui.session.workspace && runs[0].run.result.inputDigest ?
-        html`<button class="row-link" @click=${() => {
-          document.querySelector('#report-menu')?.hidePopover();
-          openObservations(ui, runs[0].run);
-        }}>${icon('Activity')}当前观测</button>` : nothing}
+      <button class="row-link" @click=${() => {
+        document.querySelector('#report-menu')?.hidePopover();
+        openObservations(ui, runs[0].run);
+      }}>${icon('Activity')}当前观测</button>
       <button class="row-link" @click=${pdf}>${icon('Download')}导出报告</button>
     </div>`;
 }

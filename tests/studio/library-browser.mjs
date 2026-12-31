@@ -24,7 +24,7 @@ await withBrowser(url, async ctx => {
   const empty = JSON.parse(await save());
   assert.deepEqual(empty.nodes, []);
   assert.deepEqual(empty.protocols, arp);
-  await click('网络拓扑');
+  await click('网络工作台');
   assert.equal(await nodes(), 0);
   await upload(empty);
   await click('仅导入草稿');

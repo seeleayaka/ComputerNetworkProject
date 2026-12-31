@@ -20,7 +20,7 @@ export const portAt = (p, end) => byId(byId(p.nodes, end.nodeId)?.ports ?? [], e
 export const linkAt = (p, end) => p.links.find(link => ends(link).some(e => same(e, end)));
 export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings || {}).includes(id));
 export const localBound = (p, node) => byId(p.programs, node.bindings?.[slots[node.type]]);
-import { inScope, lowerOnly, labProblems, dependencies } from './lab-model.js';
+import { inScope, lowerOnly, labProblems, dependencies, names } from './lab-model.js';
 
 export function bound(p, node) {
   const id = effectiveId(p, node, slots[node.type]);
@@ -170,6 +170,32 @@ export function bind(p, id, target) {
   const version = typeof target === 'string' ? byId(p.programs, target) : target;
   if (!slot || version?.slot !== slot) throw new Issue(`${id} 的程序槽不兼容`);
   node.bindings = { [slot]: typeof target === 'string' ? target : install(p, version) };
+}
+
+// Wiring carries no program choices. Offer the same implementation as a new
+// device only when the user selects its service and explicitly opts in.
+function vacantSlot(p, node) {
+  const slot = slots[node.type];
+  if (slot && !Object.keys(node.bindings || {}).length && effectiveId(p, node, slot) === undefined) return slot;
+}
+
+export function unboundServices(p, enabled) {
+  const groups = new Map();
+  for (const node of p.nodes) {
+    const slot = vacantSlot(p, node);
+    if (!slot || !enabled.includes(slot)) continue;
+    if (!groups.has(slot)) groups.set(slot, []);
+    groups.get(slot).push(node.id);
+  }
+  return groups;
+}
+
+export function bindSelectedDefaults(p, selected) {
+  for (const [slot, ids] of unboundServices(p, p.lab.enabled)) {
+    if (!selected.has(slot)) continue;
+    const template = templates.find(v => v.slot === slot);
+    for (const id of ids) bind(p, id, template);
+  }
 }
 
 export function saveVersion(p, nodeId, source, references = [nodeId]) {
@@ -373,7 +399,11 @@ export function problems(p, budget = limits) {
     const legacy = n.bindings?.[slot];
     if ((slot && inScope(p, slot) && (legacy || effectiveId(p, n, slot) === undefined) && localBound(p, n)?.slot !== slot) ||
         Object.keys(n.bindings || {}).some(k => k !== slot)) {
-      issue(`${n.id} · ${slot || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
+      if (vacantSlot(p, n)) {
+        const missing = new Issue(`${n.id} 未选${names[slot]}程序，请在实验目标或设备程序绑定中选择`, path + '/bindings', n.id);
+        missing.awaitingGoal = !p.lab && !p.flows.length;
+        list.push(missing);
+      } else issue(`${n.id} · ${names[slot] || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
     }
     if (n.type === 'host' && n.ports.length !== 1) issue(`${n.id} · 主机需要一张网卡`, path + '/ports', n.id);
     n.ports.forEach((port, j) => {

@@ -92,7 +92,6 @@ function projectTitle(ui) {
 }
 
 export function navigation(ui, files, commands) {
-  const back = !['topology', 'planner', 'library'].includes(ui.view);
   const cancel = ui.session.active && !['topology', 'planner'].includes(ui.view);
   return html`<header class="topbar navigation">
     <div class="brand">
@@ -102,11 +101,7 @@ export function navigation(ui, files, commands) {
       ${projectTitle(ui)}
       ${objectiveHeading(ui)}
     </div>
-    ${back || cancel ? html`<div class="workspace-heading">
-      ${back ? html`<button class="text back" aria-label="网络拓扑"
-        @click=${() => ui.navigate('topology')}>${icon('ArrowLeft')}<span>返回网络</span></button>` : nothing}
-      ${cancel ? commands : nothing}
-    </div>` : nothing}
+    ${cancel ? html`<div class="workspace-heading">${commands}</div>` : nothing}
     ${pageLinks(ui)}
   </header>`;
 }

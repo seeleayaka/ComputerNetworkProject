@@ -91,6 +91,7 @@
   content: ""; position: absolute; top: -11px; width: 22px; height: 1px; background: var(--line);
 }
 .rail-status { margin-top: auto; padding-top: 7px; color: var(--muted); }
+.rail-status [role="status"] { display: grid; place-items: center; width: 34px; height: 34px; }
 .left > .mobile { margin: 8px 8px 0 auto; }
 .left .link-row { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .left .link-row small { display: block; }
@@ -99,14 +100,32 @@
 .left .devices input[type=search] { width: 100%; margin-block: 4px 10px; }
 .lab-topbar { height: 47px; }
 .lab-topbar h1 { font-size: .9rem; }
-.planner { flex: 1; display: grid; grid-template-columns: minmax(0,1fr) clamp(325px,32vw,440px); min-width: 0; }
+.planner {
+  --plan-pad: clamp(12px, 1.6vw, 24px); --plan-bar: 49px;
+  flex: 1; display: grid; grid-template-columns: minmax(0,1fr) clamp(325px,32vw,440px); min-width: 0;
+}
 .plan-main, .plan-fields { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.plan-main { padding-inline: clamp(15px, 3vw, 48px); }
-.plan-head { padding-block: 20px; flex-wrap: wrap; }
-.plan-head h2 { margin-right: auto; font-size: 1.0625rem; }
-.plan-search { justify-content: space-between; margin-bottom: 12px; }
+.plan-main { padding-inline: var(--plan-pad); container: plan / inline-size; }
+.plan-head, .plan-fields > nav { min-height: var(--plan-bar); flex: none; border-bottom: 1px solid var(--line); }
+.plan-head { margin-inline: calc(-1 * var(--plan-pad)); padding: 6px var(--plan-pad); flex-wrap: wrap; gap: 6px; }
+.plan-head h2 { margin-right: auto; flex: 1 1 80px; font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-head > button.text { font-size: .8125rem; min-height: 32px; padding-inline: 8px; }
+.plan-head .action-strip { padding: 0 0 0 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.plan-head .edit-actions :is(.run,.danger) { min-height: 32px; }
+@container plan (max-width: 452px) {
+  .plan-head > button.text .icon { display: none; }
+  .plan-head > button.text { padding-inline: 4px; }
+  .plan-head { gap: 3px; }
+}
+@container plan (max-width: 356px) {
+  .plan-head > button.text span { display: none; }
+  .plan-head > button.text .icon { display: block; }
+  .plan-head > button.text { width: 31px; }
+  .plan-head .edit-actions { gap: 3px; }
+  .plan-head .edit-actions :is(.run,.danger) { min-width: 0; padding-inline: 7px; }
+}
+.plan-search { justify-content: space-between; padding-block: 9px; border-bottom: 1px solid var(--line); }
 .plan-search input { width: min(70%, 320px); }
-.plan-steps { border-top: 1px solid var(--line); }
 .plan-steps .empty-center { height: 100%; text-align: center; }
 .step-line { display: grid; grid-template-columns: 86px minmax(0,1fr) auto 20px; gap: 10px; width: 100%;
   min-height: 61px; border: none; border-radius: 0; border-bottom: 1px solid var(--rule); text-align: left; }
@@ -114,7 +133,7 @@
 .step-line small { display: block; margin-top: 4px; }
 .step-line[aria-pressed=true] { background: var(--tint); }
 .plan-fields { border-left: 1px solid var(--line); background: var(--soft); }
-.plan-fields > nav { flex: none; padding: 7px 19px; border-bottom: 1px solid var(--line); }
+.plan-fields > nav { padding: 5px 19px; }
 .plan-fields > .scroll { padding: 15px 20px; }
 .plan-fields .stack { gap: 10px; }
 .plan-fields section + section { margin-top: 17px; }
@@ -151,12 +170,10 @@
   .page-links .text { padding-inline: 8px; }
   .topbar.navigation { padding-left: 10.5px; }
   .navigation .brand-home img { width: 20px; height: 20px; }
-  .navigation .workspace-heading .back span { display: none; }
   .planner { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 40%) minmax(0,1fr); }
-  .plan-head { padding-block: 7px; }
-  .plan-head h2 { font-size: .9rem; }
-  .plan-head button { padding: 5px; }
-  .plan-head > button .icon { display: none; }
+  .plan-head { gap: 3px; }
+  .plan-head h2 { font-size: .875rem; flex-basis: 60px; }
+  .plan-head > button.text { padding-inline: 4px; }
   .plan-head .edit-actions { margin-left: auto; }
   .plan-fields { border: 0; border-top: 1px solid var(--line); }
   .plan-main { overflow: auto; }
@@ -330,4 +347,3 @@
 .device-params .field { flex: 1; min-width: 0; }
 .device-params .row { align-items: end; }
 .device-params .row small { align-self: center; }
-.plan-head h2 { overflow-wrap: anywhere; }
