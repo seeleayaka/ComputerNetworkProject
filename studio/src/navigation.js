@@ -36,7 +36,7 @@ function pageLinks(ui) {
 
 function panelToggle(ui, side) {
   const left = side === 'left';
-  const open = left ? ui.leftMode !== 'hidden' : ui.panel === 'right';
+  const open = left ? ui.sidebarVisible : ui.panel === 'right';
   const label = left ? (open ? '收起左栏' : '展开左栏') : (open ? '收起右栏' : '查看属性');
   const toggle = () => left ? ui.toggleSidebar() : ui.setPanel(open ? '' : 'right');
   return html`<button type="button" class="icon-button panel-toggle"
@@ -126,14 +126,13 @@ export function toolsRail(ui, status) {
     ui.left = id;
     if (id === 'devices') ui.palette = true;
     if (ui.mobile.matches) ui.setPanel(same ? '' : 'left');
-    else { ui.leftMode = same ? 'rail' : 'open'; ui.draw(); }
+    else { ui.leftCollapsed = same; ui.draw(); }
     document.querySelector('.left .scroll')?.scrollTo(0, 0);
   };
-  const folded = !ui.mobile.matches && ui.leftMode === 'hidden';
-  return html`<nav class="tools-rail ${folded ? 'folded' : ''}" aria-label="网络工具">
+  return html`<nav class="tools-rail" aria-label="网络工具">
     ${panels.map(([id, glyph, label]) => html`<button class="icon-button" title=${label} aria-label=${label}
       aria-expanded=${ui.sidebarVisible && id === ui.left} @click=${() => select(id)}>${icon(glyph, 18)}</button>`)}
     ${ui.mobile.matches ? nothing : panelToggle(ui, 'left')}
-    ${folded ? nothing : status}
+    ${status}
   </nav>`;
 }

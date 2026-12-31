@@ -25,8 +25,8 @@ const widths = readWidths();
 
 // Shrink to fit only for this viewport. Keep the user's preferred widths
 // when a panel is hidden or the window is temporarily narrow.
-export function panelLayout(viewport, left, right, rail, preferred = widths) {
-  const room = viewport - rail;
+export function panelLayout(viewport, left, right, preferred = widths) {
+  const room = viewport - railWidth;
   const minimum = (left ? limits.left[0] : 0) + (right ? limits.right[0] : 0);
   const budget = Math.max(minimum, room - Math.min(420, Math.round(room * .36)));
   const bound = (side, other) => Math.min(limits[side][1], budget - other);
@@ -92,8 +92,7 @@ function divider(ui, side, size) {
 
 export function sidePanels(ui) {
   if (ui.mobile.matches || ui.view !== 'topology') return {};
-  const { left, right } = panelLayout(window.innerWidth, ui.sidebarVisible, ui.panel === 'right',
-    ui.leftMode === 'hidden' ? 0 : railWidth);
+  const { left, right } = panelLayout(window.innerWidth, ui.sidebarVisible, ui.panel === 'right');
   return {
     style: '--rail:' + (left?.width ?? 0) + 'px;--inspector:' + (right?.width ?? 0) + 'px',
     left: divider(ui, 'left', left), right: divider(ui, 'right', right),

@@ -4,9 +4,9 @@
 @media (min-width: 761px) {
   .topbar.navigation { padding-left: 12.5px; }
   .navigation .brand-home { padding-left: 0; }
-  .work:has(> .tools-rail:not(.folded)) { background: var(--sidebar); }
+  .work:has(> .tools-rail) { background: var(--sidebar); }
   .tools-rail { background: white; }
-  .work:has(> .tools-rail:not(.folded)) > main {
+  .work:has(> .tools-rail) > main {
     background: white; overflow: clip; border-top-left-radius: 14px;
     border: solid var(--line); border-width: 1px 0 0 1px; margin: -1px 0 0 -1px;
   }
@@ -90,19 +90,9 @@
 .tools-rail button.icon-button { width: 34px; height: 34px; }
 .tools-rail [aria-expanded="true"]:not(.panel-toggle) { background: var(--tint); }
 .tools-rail .panel-toggle { position: relative; margin-top: 14px; color: var(--muted); }
-.tools-rail:not(.folded) .panel-toggle::before {
+.tools-rail .panel-toggle::before {
   content: ""; position: absolute; top: -11px; width: 22px; height: 1px; background: var(--line);
 }
-/* Keep the same toggle under the pointer without reserving space over the canvas. */
-.work:has(> .tools-rail.folded) { position: relative; }
-.tools-rail.folded {
-  position: absolute; inset: 0 auto 0 0; width: 50px; z-index: 4;
-  visibility: hidden; pointer-events: none; overflow: hidden;
-}
-.tools-rail.folded .panel-toggle {
-  visibility: visible; pointer-events: auto; background: white; border-color: var(--line);
-}
-.tools-rail.folded .panel-toggle:hover { background: var(--soft); }
 .rail-status { margin-top: auto; padding-top: 7px; color: var(--muted); }
 .left > .mobile { margin: 8px 8px 0 auto; }
 .left .link-row { text-align: left; white-space: normal; overflow-wrap: anywhere; }

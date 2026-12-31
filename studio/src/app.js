@@ -133,7 +133,7 @@ class Studio {
   logs = true;
   foldedTimelines = new WeakSet();
   dock = 'packet';
-  leftMode = 'open';
+  leftCollapsed = false;
   palette = true;
   mobile = matchMedia('(max-width: 760px)');
   playing = false;
@@ -182,7 +182,7 @@ class Studio {
 
   get sidebarVisible() {
     if (this.mobile.matches) return this.panel === 'left';
-    return this.view === 'library' ? !this.libraryCollapsed : this.leftMode === 'open';
+    return this.view === 'library' ? !this.libraryCollapsed : !this.leftCollapsed;
   }
 
   draw() {
@@ -216,7 +216,7 @@ class Studio {
     if (this.mobile.matches) this.setPanel(this.sidebarVisible ? '' : 'left');
     else {
       if (this.view === 'library') this.libraryCollapsed = !this.libraryCollapsed;
-      else this.leftMode = this.leftMode === 'hidden' ? 'open' : 'hidden';
+      else this.leftCollapsed = !this.leftCollapsed;
       this.draw();
     }
   }
@@ -617,7 +617,7 @@ class Studio {
   setPanel(panel) {
     if (panel === 'right' && this.view === 'compare') this.view = 'topology';
     if (panel === 'left' && this.view === 'library') this.libraryCollapsed = false;
-    else if (panel === 'left') this.leftMode = 'open';
+    else if (panel === 'left') this.leftCollapsed = false;
     this.panel = panel;
     this.draw();
   }

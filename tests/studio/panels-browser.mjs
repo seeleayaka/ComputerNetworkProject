@@ -66,6 +66,16 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   assert.equal(await name.textContent(), '未命名工程');
   console.log('单击工程名、中文选字、取消、撤销、点外确认、保存重开和窄屏快捷保存通过');
 
+  await click('收起左栏');
+  await shot('left-rail-only');
+  await click('对象列表');
+  assert.equal(await btn('对象列表').getAttribute('aria-expanded'), 'true');
+  await click('对象列表');
+  assert.equal(await page.locator('.left').isVisible(), false);
+  await click('展开左栏');
+  assert.equal(await btn('对象列表').getAttribute('aria-expanded'), 'true');
+  await click('设备库');
+
   const checkMode = async name => {
     await click('NetLab 切换模式');
     assert.equal(await page.locator('#modes [aria-current]').count(), 1);
@@ -126,6 +136,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await page.locator('.right-divider').press('ArrowLeft');
   assert.equal(await width('.inspector'), right + 80);
   assert.equal(await events(), seq, '分栏键盘调整不可触发回放步进');
+  const rail = await box('.tools-rail'), status = await box('.rail-status');
   const fold = await btn('收起左栏').boundingBox();
   const folder = await btn('示例和回放').boundingBox();
   assert.ok(fold.y > folder.y + folder.height && Math.abs(center(fold) - center(folder)) < 1);
@@ -133,13 +144,19 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await click('收起左栏');
   const unfold = await btn('展开左栏').boundingBox();
   assert.ok(Math.abs(fold.y - unfold.y) < 1 && Math.abs(fold.x - unfold.x) < 1);
-  assert.equal(await btn('设备库').isVisible(), false);
-  assert.equal(await page.locator('.tools-rail').isVisible(), false);
+  assert.deepEqual(await box('.tools-rail'), rail);
+  assert.deepEqual(await box('.rail-status'), status);
+  for (const id of ['设备库', '对象列表', '协议配置', '示例和回放']) {
+    assert.equal(await btn(id).isVisible(), true);
+    assert.equal(await btn(id).getAttribute('aria-expanded'), 'false');
+  }
+  assert.equal(await page.locator('.left-divider').isVisible(), false);
   assert.equal(await page.locator('.left').isVisible(), false);
   assert.equal(await width('.inspector'), right + 80);
   await click('收起右栏');
   assert.equal(await page.locator('.inspector').isVisible(), false);
-  assert.equal(await width('#surface'), 1440);
+  assert.equal((await box('#surface')).x, rail.width);
+  assert.equal(await width('#surface'), 1440 - rail.width);
   await click('展开左栏');
   await click('查看属性');
   assert.equal(await width('.left'), left + 80);
