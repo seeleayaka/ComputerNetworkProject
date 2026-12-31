@@ -12,6 +12,7 @@ from .common import (
 )
 from .lab import LabPlan, When, check_lab
 from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
+from .runtime import Runtime, check_runtime, explicit, rip_enabled
 from .extensions import Extension, ExtensionTraffic, Instrument, Layer, Selections, VlanConfig, check_extensions, interface
 
 Medium = Literal["ethernet", "ppp"]
@@ -105,6 +106,9 @@ class Flow(Model):
     id: Id
     source: Id
     target: Id
+    sourcePortId: Id | None = None
+    targetPortId: Id | None = None
+    dstMac: Mac | None = None
     startMs: NonNegativeInt
     intervalMs: PositiveInt
     count: PositiveInt
@@ -175,6 +179,7 @@ class Project(Model):
     flows: list[Flow]
     actions: list[Action]
     settings: Settings
+    runtime: Runtime | None = None
     lab: LabPlan | None = None
     objective: Objective | None = None
     scenes: list[Scene] = Field(default_factory=list, max_length=24)
@@ -202,10 +207,19 @@ def _check_selections(node, path, versions):
                 raise WireError(f"{base}/{role}", "本机所选程序不存在或协议不匹配", nodeId=node.id)
 
 
-def _check_node(node: Node, path, programs, macs, ips, roles, lab):
+def _check_node(node: Node, path, programs, macs, ips, roles, project):
+    lab = project.lab
+    device = (project.runtime or {}).get("devices", {}).get(node.id, {})
     slot = {"switch": "bridge", "router": "rip"}.get(node.type)
     role = {"bridge": "forward", "rip": "receive"}.get(slot)
-    if (slot and (not lab or slot in lab.enabled) and slot not in node.bindings and role not in roles.get(slot, {})
+    required = slot and (not lab or slot in lab.enabled)
+    if slot == "rip":
+        rip = device.get("rip", {})
+        if not rip_enabled(project.runtime, node.id) or explicit(project) and not any(
+                p.medium == "ppp" and p.ip is not None and p.bits is not None
+                and rip.get("interfaces", {}).get(p.id) != "off" for p in node.ports):
+            required = False
+    if (required and slot not in node.bindings and role not in roles.get(slot, {})
             and role not in node.protocolRoles.get(slot, {})):
         raise WireError(f"{path}/bindings/{slot}", "请先绑定程序", nodeId=node.id)
     for name, ref in node.bindings.items():
@@ -259,9 +273,10 @@ def check_project(project: Project, *, for_run: bool):
     if not nodes:
         raise WireError("/nodes", "请先添加设备")
     check_lab(project, nodes, links, ports)
+    check_runtime(project, nodes, ports)
     macs, ips = set(), set()
     for i, node in enumerate(project.nodes):
-        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles, project.lab)
+        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles, project)
 
     def port_at(end, path):
         if end.nodeId not in nodes:
@@ -275,7 +290,7 @@ def check_project(project: Project, *, for_run: bool):
         path = f"/links/{i}"
         a, b = port_at(link.a, f"{path}/a"), port_at(link.b, f"{path}/b")
         pair = frozenset((link.a.nodeId, link.b.nodeId))
-        if len(pair) < 2 or pair in pairs:
+        if len(pair) < 2 or pair in pairs and not explicit(project):
             raise WireError(path, "禁止自环或并行链路")
         pairs.add(pair)
         if a.medium != b.medium:
@@ -298,9 +313,22 @@ def check_project(project: Project, *, for_run: bool):
         if traffic and traffic["kind"] == "udp" and "payload" in traffic:
             if len(traffic["payload"]) != (flow.ipBytes - 28) * 2:
                 raise WireError(f"/flows/{i}/traffic/payload", "UDP 载荷字节数应为 IP 总长减去 28 B")
+        ordinary = not traffic or traffic["kind"] in ("udp", "ipv4")
         for name, ref in (("source", flow.source), ("target", flow.target)):
-            if ref not in nodes or nodes[ref].type != "host":
-                raise WireError(f"/flows/{i}/{name}", "流量端点必须是已有主机")
+            path = f"/flows/{i}/{name}"
+            if ref not in nodes or nodes[ref].type != "host" and not (
+                    explicit(project) and ordinary and nodes[ref].type == "router"):
+                raise WireError(path, "流量端点必须是已有主机，显式网络也支持路由器的 IPv4 或 UDP")
+            pid = getattr(flow, name + "PortId")
+            if pid is not None and (not explicit(project) or pid not in ports[ref]):
+                raise WireError(path + "PortId", "显式网络需指定实际存在的端口", nodeId=ref)
+            if pid is None and len(ports[ref]) != 1:
+                raise WireError(path + "PortId", "请选择具体的接口", nodeId=ref)
+        if flow.dstMac is not None:
+            source = ports[flow.source]
+            if (not explicit(project) or not ordinary or not {"ethernet", "ipv4"} <= set(project.lab.enabled)
+                    or source[flow.sourcePortId or next(iter(source))].medium != "ethernet"):
+                raise WireError(f"/flows/{i}/dstMac", "手动外层 MAC 需要显式以太网与 IPv4 或 UDP 操作")
         if flow.source == flow.target:
             raise WireError(f"/flows/{i}/target", "流量两端必须不同")
         if flow.startMs + (flow.count - 1) * flow.intervalMs > 90_000:

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 
 from .common import WireError
-from .packets import checksum, ethernet, ethernet_bytes, header
+from .packets import checksum, ethernet, ethernet_bytes, header, ppp_payload
 
 
 def _local_rx(event, events):
@@ -277,10 +277,13 @@ def received_body(event, events, sent, state, path, *, protocol, size):
         item = events[seq - 1]
         handoff = item.kind == "HANDOFF" and item.data.phase == "receive" and item.data.service == "network"
         if (item.kind != "RX" and not handoff or item.nodeId != event.nodeId or item.portId != event.portId
-                or item.traceId != event.traceId or item.seq > rx.seq or item.parentSeq <= state.previous):
+                or item.traceId != event.traceId or item.seq > rx.seq or not item.parentSeq
+                or item.parentSeq <= state.previous):
             raise WireError(path, "收帧与本次传输方向不符")
         if handoff:
             packet = bytes.fromhex(item.data.raw)
+        elif item.data.medium == "ppp":
+            packet = ppp_payload(bytes.fromhex(events[item.parentSeq - 1].data.frameHex))
         else:
             frame = ethernet(item, events)
             if frame[12:14] != b"\x08\x00":

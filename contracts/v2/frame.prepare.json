@@ -1,0 +1,100 @@
+{
+  "snapshot": {
+    "format": "netlab-snapshot",
+    "version": 2,
+    "project": {
+      "format": "python-lab",
+      "version": 1,
+      "nodes": [
+        {
+          "id": "A",
+          "type": "host",
+          "x": 80,
+          "y": 100,
+          "ports": [
+            {
+              "id": "e0",
+              "medium": "ethernet",
+              "mtu": 1500,
+              "mac": "02:00:00:00:00:01",
+              "ip": null,
+              "bits": null,
+              "gateway": null
+            }
+          ]
+        },
+        {
+          "id": "B",
+          "type": "host",
+          "x": 320,
+          "y": 100,
+          "ports": [
+            {
+              "id": "e0",
+              "medium": "ethernet",
+              "mtu": 1500,
+              "mac": "02:00:00:00:00:02",
+              "ip": null,
+              "bits": null,
+              "gateway": null
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "id": "L",
+          "a": {
+            "nodeId": "A",
+            "portId": "e0"
+          },
+          "b": {
+            "nodeId": "B",
+            "portId": "e0"
+          },
+          "rateKbps": 1000,
+          "delayMs": 10,
+          "up": true
+        }
+      ],
+      "settings": {
+        "periodMs": 2000,
+        "coldArp": true,
+        "warmupMs": 0
+      },
+      "lab": {
+        "layer": "link",
+        "enabled": [
+          "ethernet"
+        ],
+        "inputs": [],
+        "endMs": 1000
+      },
+      "flows": [],
+      "actions": []
+    },
+    "plans": [
+      {
+        "id": "first",
+        "name": "单帧",
+        "inputs": [
+          {
+            "id": "F1",
+            "nodeId": "A",
+            "portId": "e0",
+            "startMs": 10,
+            "intervalMs": 1,
+            "count": 1,
+            "body": {
+              "kind": "ethernet",
+              "dst": "02:00:00:00:00:02",
+              "etherType": 34997,
+              "payload": "0102"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "planId": "first"
+}

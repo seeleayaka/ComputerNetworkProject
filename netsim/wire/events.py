@@ -1,15 +1,17 @@
 """Initial state, allowed replacements, and the payload for every v1 event."""
 
-from typing import Annotated, Literal
+from functools import lru_cache
+from typing import Annotated, Literal, get_args
 
 from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveInt, model_validator
 
 from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
-from .lab import Body
-from .library import ProtocolName
-from .extensions import Layer, Values, Label, Observations
+from .lab import Body, CatalogId
+from .runtime import Control
+from .library import PROGRAM_ROLES, ProtocolName
+from .extensions import Layer, Values, Label, Number, Observations, VlanPort
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
@@ -148,9 +150,14 @@ class LabOutput(Data):
 
 
 class Trigger(Data):
-    group: Literal["inputs", "flows", "actions"]
+    group: Literal["inputs", "flows", "actions", "controls"]
     index: NonNegativeInt
     dueMs: NonNegativeInt
+
+
+class ControlEvent(Data):
+    index: NonNegativeInt
+    command: Control
 
 
 class LinkChange(Data):
@@ -165,10 +172,17 @@ class Send(Data):
     packetId: PositiveInt
     src: IPv4
     dst: IPv4
+    dstMac: Mac | None = None
     ipBytes: IpBytes | None
     ttl: Ttl
     df: bool
     traffic: Traffic | None = None
+
+
+class Blocked(Data):
+    flowId: Id
+    ordinal: PositiveInt
+    reason: Literal["missing_ipv4"]
 
 
 class Subnet(Data):
@@ -203,15 +217,28 @@ class WireDrop(Frame):
 
 
 class ProtocolOff(Data):
-    protocol: ProtocolName
+    protocol: CatalogId
+    controlSeq: PositiveInt | None = None
     role: Literal["initiator", "responder", "send", "forward", "receive"]
 
     @model_validator(mode="after")
     def check_stop(self):
-        callbacks(self.protocol, self.role)
+        if self.protocol in get_args(ProtocolName):
+            callbacks(self.protocol, self.role)
+        elif not self.controlSeq or self.role not in ("send", "receive"):
+            raise ValueError("动态停用的扩展需要明确角色和操作来源")
         if self.patch:
             raise ValueError("关闭协议不能更新设备状态")
         return self
+
+
+@lru_cache(maxsize=64)
+def _decision_fields(protocol, role, callback):
+    # Keep only immutable release metadata. Never cache inputs or user outputs.
+    spec = next((s for s in callbacks(protocol, role) if s["callback"] == callback), None)
+    if spec is None:
+        return (), None
+    return tuple(spec.get("actions", ())), frozenset(spec["outputs"]) - {"action", "reason"}
 
 
 class ProtocolDecision(Data):
@@ -228,15 +255,13 @@ class ProtocolDecision(Data):
 
     @model_validator(mode="after")
     def check_hook(self):
-        spec = next((s for s in callbacks(self.protocol, self.role)
-                     if s["callback"] == self.callback), None)
-        if (not spec or self.action not in spec.get("actions", ())
-                or self.outputs.keys() != set(spec["outputs"]) - {"action", "reason"}
+        allowed, outputs = _decision_fields(self.protocol, self.role, self.callback)
+        if (self.action not in allowed or self.outputs.keys() != outputs
                 or not self.reason.strip() or self.patch):
             raise ValueError("协议角色、回调或动作不匹配")
         if self.builtin:
             if (self.programId is not None or not self.inputs
-                    or (self.protocol, self.role) in (("bridge", "forward"), ("rip", "receive"))):
+                    or (self.protocol, self.role) in PROGRAM_ROLES):
                 raise ValueError("内置处理应记录真实输入，不使用程序版本")
         elif self.programId is None and (self.protocol, self.callback, self.action) != ("arp", "on_request", "ignore"):
             raise ValueError("仅关闭 ARP 应答可省略程序版本")
@@ -274,6 +299,7 @@ class Decision(Model):
     decisionMetric: Metric | None = None
     prefix: Prefix
     advertised: Metric
+    interfaceCost: Annotated[int, Field(ge=1, le=1)] | None = None
     candidate: Metric
     action: Literal["install", "refresh", "ignore", "invalidate"]
     reason: Text
@@ -312,7 +338,7 @@ class Forward(Data):
     ingress: Id
     egress: Id
     mtu: Mtu
-    route: RouteRow
+    route: RouteRow | None
     headerIn: Header
     headersOut: list[Header] = Field(min_length=1)
 
@@ -360,7 +386,41 @@ class ExtensionIO(Model):
     hex: str = Field(pattern=r"^(?:[0-9a-f]{2})*$", max_length=4096)
 
 
+class CallSite(Model):
+    now_ms: int = Field(ge=0, le=120_000)
+    node_id: Id
+    port_id: Id
+    role: Literal["send", "receive"]
+
+
+class VlanSite(CallSite, VlanPort):
+    pass
+
+
+class ServiceSite(CallSite):
+    initiator: bool
+    local_ip: IPv4
+    peer_ip: IPv4
+    local_port: Number
+    peer_port: Number
+    packet_id: PositiveInt
+    flow_id: Id
+    ordinal: PositiveInt
+    upper: Id | None
+    lower: Id
+    close: bool
+    opened: bool
+
+
+class Invocation(Model):
+    meta: VlanSite | ServiceSite
+    timerKey: Id | None
+    count: int = Field(ge=1, le=16)
+
+
 class ExtensionCall(Data):
+    callSeq: PositiveInt | None = None
+    invocation: Invocation | None = None
     observations: Observations | None = None
     protocol: Id
     name: Label
@@ -380,6 +440,12 @@ class ExtensionCall(Data):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.callSeq is not None and (self.inputs is None or self.programId is None):
+            raise ValueError("调用索引必须有实际版本与输入")
+        if self.invocation is not None and (not self.callSeq or self.invocation.meta.role != self.role
+                or (self.callback == "on_timer") != (self.invocation.timerKey is not None)
+                or (self.lower == "bridge") != isinstance(self.invocation.meta, VlanSite)):
+            raise ValueError("调用上下文、方向或定时器不匹配")
         if self.patch or (self.inputs is None) != (self.outputs is None):
             raise ValueError("扩展事件只能记录完整的输入输出")
         if self.callback != "on_timer" and self.callback != "on_" + self.role:
@@ -408,11 +474,13 @@ Event = Annotated[
     | Record[Literal["LAB_INPUT"], LabInput]
     | Record[Literal["LAB_OUTPUT"], LabOutput]
     | Record[Literal["TRIGGER"], Trigger]
+    | Record[Literal["CONTROL"], ControlEvent]
     | Record[Literal["LINK"], LinkChange]
     | Record[Literal["PROTOCOL"], ProtocolDecision]
     | Record[Literal["PROTOCOL_OFF"], ProtocolOff]
     | Record[Literal["EXTENSION"], ExtensionCall]
     | Record[Literal["SEND"], Send]
+    | Record[Literal["BLOCKED"], Blocked]
     | Record[Literal["SUBNET"], Subnet]
     | Record[Literal["TX"], Transmission]
     | Record[Literal["RX"], Frame]

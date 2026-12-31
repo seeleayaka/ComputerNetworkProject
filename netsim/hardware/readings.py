@@ -8,6 +8,8 @@ from netsim.wire.extensions import fits, interface, tcp_fault, tcp_service_fault
 class ReadingCheck:
     def __init__(self, project, events):
         self.capture = bool(project["settings"].get("captureInputs"))
+        self.explicit = (project.get("runtime") is not None
+                         and project["runtime"].get("addressing", "explicit") == "explicit")
         self.nodes = {n["id"]: n for n in project["nodes"]}
         self.items = {x["id"]: x for x in project.get("extensions", [])}
         programs = [*project.get("programs", []), *(project.get("protocols") or {}).get("programs", [])]
@@ -49,19 +51,26 @@ class ReadingCheck:
         version = node.get("extensionRoles", {}).get(x["id"], {}).get(role, x[role])
         if d["programId"] != version:
             raise WireError(path, "自定义协议的本机版本不符")
+        if (d.get("callSeq") is not None) != (self.explicit and self.capture and version is not None):
+            raise WireError(path, "调用索引与实际采集配置不符")
+        meta = (d.get("invocation") or {}).get("meta")
         if x["lower"] == "bridge":
             vlan = node.get("vlan") or {}
             if vlan.get("protocol") != x["id"] or e["portId"] not in vlan["ports"]:
                 raise WireError(path, "未启用对应的交换端口协议")
+            if meta and any(meta[k] != v for k, v in vlan["ports"][e["portId"]].items()):
+                raise WireError(path, "调用与端口 VLAN 配置不符")
         else:
             flow = self.flows.get(e["traceId"]) or {}
             traffic = flow.get("traffic") or {}
-            key = traffic.get("protocol")
+            upper, key = None, traffic.get("protocol")
             while key in self.items and key != x["id"]:
-                key = self.items[key]["lower"]
+                upper, key = key, self.items[key]["lower"]
             if (traffic.get("kind") != "extension" or key != x["id"]
                     or e["nodeId"] not in (flow["source"], flow["target"])):
                 raise WireError(path, "扩展协议不属于本次端点业务")
+            if meta and meta["upper"] != upper:
+                raise WireError(path, "调用与实际的上层服务不符")
         if not self.capture:
             return
         spec = self._spec(version or x[role], path)

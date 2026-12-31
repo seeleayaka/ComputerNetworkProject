@@ -58,7 +58,7 @@ def _check_integration(root, bundle=Bundle.INTEGRATED, *, runtime=False):
 
 
 def _source(root, target, bundle=Bundle.CORE):
-    for directory in ("netsim", "contracts/v1", "tests/core", "docs/python-lab"):
+    for directory in ("netsim", "contracts/v1", "contracts/v2", "tests/core", "docs/python-lab"):
         suffixes = _BACKEND | {".mjs"} if directory == "tests/core" else _BACKEND
         _copy_tree(root / directory, target / directory, suffixes)
     shutil.copyfile(root / "requirements-dev.lock", target / "requirements-dev.lock")
@@ -208,6 +208,7 @@ def main():
         sys.executable, "-m", "PyInstaller", "--log-level", "WARN", "--onedir",
         "--name", NAME, "--specpath", str(work), "--workpath", str(work / "cache"),
         "--distpath", str(destination), "--add-data", f"{source / 'contracts/v1'}:contracts/v1",
+        "--add-data", f"{source / 'contracts/v2'}:contracts/v2",
         "--collect-submodules", "uvicorn", "--hidden-import", "websockets.server",
         "--hidden-import", "websockets.frames", "netsim/__main__.py",
     ], cwd=source, env=env, check=True)

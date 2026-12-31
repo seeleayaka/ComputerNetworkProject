@@ -5,6 +5,7 @@ from pydantic import Field, PositiveInt, ValidationError
 from .extensions import interface
 
 from .lab import selected as participates
+from .runtime import rip_enabled
 from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, Model, Text, Version, WireError, check_size, model_error,
 )
@@ -152,6 +153,8 @@ def validate_library(data):
 # The legacy device API consumes only these two decisions. Keep this projection
 # internal. A library and its programs never name a physical device or port.
 _LEGACY = {"switch": ("bridge", "forward"), "router": ("rip", "receive")}
+# These callbacks always use a selected program; there is no built-in fallback.
+PROGRAM_ROLES = frozenset(_LEGACY.values())
 
 
 def roles_of(project):
@@ -194,4 +197,6 @@ def effective_bindings(project, node):
                 selected.pop(protocol, None)
             else:
                 selected[protocol] = choices[role]
+    if not rip_enabled(project.get("runtime"), node["id"]):
+        selected.pop("rip", None)
     return selected

@@ -10,18 +10,19 @@ class Router(DistanceVector, Endpoint):
     def __init__(self, ctx, bindings, settings):
         super().__init__(ctx, settings)
         self.program = bindings.get("rip")
+        self.rip_options = getattr(ctx, "configuration", {}).get("rip", {})
         self.routes = {}
 
     def on_start(self):
         if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
             return
         for port in self.ctx.ports.values():
-            if port.up:
+            if port.up and port.ip is not None:
                 self.direct(port)
         if not getattr(self.ctx, "participates", lambda _: True)("rip"):
             return
         self.announce()
-        self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.settings.period_ms)
+        self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.update_period())
 
     def direct(self, port):
         prefix = str(IPv4Network((port.ip, port.bits), strict=False))
@@ -35,9 +36,9 @@ class Router(DistanceVector, Endpoint):
         if row:
             self.routes[prefix] = row
             if row["metric"] == 16:
-                self.ctx.after("gc:" + prefix, 8000)
+                self.ctx.after("gc:" + prefix, self.rip_options.get("garbageMs", 8000))
             elif not row["direct"]:
-                self.ctx.after("stale:" + prefix, 12000)
+                self.ctx.after("stale:" + prefix, self.rip_options.get("timeoutMs", 12000))
         self.ctx.emit("ROUTE", dict(prefix=prefix, before=old, after=row, reason=reason,
                                     patch=self.patch("routes", self.routes)))
 
@@ -51,17 +52,29 @@ class Router(DistanceVector, Endpoint):
         super().on_link(port_id, up)
         if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
             return
-        if up:
+        if up and self.ctx.ports[port_id].ip is not None:
             self.direct(self.ctx.ports[port_id])
         else:
             for row in list(self.routes.values()):
                 if row["portId"] == port_id and row["metric"] < 16:
                     self.poison(row, "接口断开")
         if getattr(self.ctx, "participates", lambda _: True)("rip"):
-            self.announce()
+            self.announce_change()
 
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
-        raise ValueError("路由器不是业务源")
+        port = self.ctx.ports[self.ctx.input_port]
+        self.send_application(port, packet_id, dst_ip, ip_bytes, ttl, df, self.ctx.traffic)
+
+    def select_target(self, port, dst_ip, direct):
+        route = self.lookup(dst_ip)
+        if not route:
+            return None, "no_route"
+        if route["portId"] != port.id:
+            return None, "route_egress_mismatch"
+        return route["via"] or dst_ip, None
+
+    def source_route(self, port, target, packet):
+        return self.lookup(packet.dst)
 
     def error(self, packet, reason, kind, code, mtu=None):
         self.drop(reason)
@@ -99,6 +112,8 @@ class Router(DistanceVector, Endpoint):
                 self.learn(port, packet)
             elif packet.protocol == 1 and not echo.is_echo(packet.data):
                 internet.receive_error(self.ctx, port, packet)
+            elif getattr(self.ctx, "local_destination", False):
+                self.deliver_application(port, packet, self.ctx.traffic)
             else:
                 self.drop("local_protocol")
             return

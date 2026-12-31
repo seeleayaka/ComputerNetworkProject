@@ -5,7 +5,7 @@ import re
 from struct import Struct
 
 from netsim.wire.common import ID_PATTERN, RESERVED
-from netsim.wire.extensions import fits, interface
+from netsim.wire.extensions import ACTION_FIELDS, EXTENSION_CALLBACKS, fits, interface
 from .programs import _Source, _instantiate, readings
 
 _FORMAT = {k: Struct("!" + v) for k, v in
@@ -58,8 +58,7 @@ def _command(action, layout):
     if type(action) is not dict:
         raise ValueError
     kind = action["action"]
-    required = {"down": {"raw"}, "up": {"payload"}, "wait": {"key", "delay"},
-                "cancel": {"key"}, "observe": set(), "drop": {"note"}}[kind]
+    required = set(ACTION_FIELDS[kind])
     allowed = required | {"note", "fields", "action"}
     if kind in ("up", "down"):
         allowed.add("opened")
@@ -118,11 +117,8 @@ class Programs:
                 origin = _Source(j, version, self.node, protocol, extension=i)
                 # One instance per local version so the same TCP state can be
                 # used for both directions. A separate version never shares it.
-                specs = [dict(callback="on_send", inputs=range(3), optional=True),
-                         dict(callback="on_receive", inputs=range(2), optional=True),
-                         dict(callback="on_timer", inputs=range(2), optional=True)]
                 helpers = {"pack_fields": layout.pack, "unpack_fields": layout.unpack}
-                self.instances[version] = origin, _instantiate(origin, program["source"], specs, helpers=helpers)
+                self.instances[version] = origin, _instantiate(origin, program["source"], EXTENSION_CALLBACKS, helpers=helpers)
             origin, program = self.instances[version]
             method = getattr(program, callback, None)
             if not callable(method):
@@ -180,12 +176,22 @@ class LocalExtensions(Programs):
 
     def call(self, protocol, role, callback, port_id, *, values=None, raw=b"", key=None, **context):
         ctx = self.ctx
+        if protocol in getattr(ctx, "suspended", {}):
+            ctx.record_off(protocol, role, port_id)
+            yield dict(action="drop", note=f"disabled_{protocol}_{role}")
+            return
         meta = dict(context, now_ms=ctx.now_ms, node_id=self.node, port_id=port_id, role=role)
         # A single receive callback can both acknowledge the peer and pass
         # data upward. The ACK and its encoders are siblings of that delivery.
         received = ctx._active
-        for data, action in self.invoke(protocol, role, callback, values or {}, raw, meta, key=key,
-                                        capture=ctx.capture_inputs):
+        actions = list(self.invoke(protocol, role, callback, values or {}, raw, meta, key=key,
+                                   capture=ctx.capture_inputs))
+        first = len(ctx._engine.replay.events) + 1
+        for i, (data, action) in enumerate(actions):
+            if ctx.explicit_network and ctx.capture_inputs and data["programId"] is not None:
+                data["callSeq"] = first
+                if i == 0:
+                    data["invocation"] = dict(meta=meta, count=len(actions), timerKey=key)
             trace = received if ctx._engine.lab and callback == "on_receive" and data["action"] == "up" else ctx._active
             if data["action"] == "down" and data["lower"] != "bridge":
                 initiator = context["initiator"]
@@ -197,12 +203,43 @@ class LocalExtensions(Programs):
             yield action
 
 
+def _script(payload):
+    """Run only the requested callbacks in fresh, per-device instances."""
+    from netsim.wire import WireError
+
+    protocol = payload["protocol"]
+    actors, previous, steps = {}, [], []
+    for i, call in enumerate(payload["calls"]):
+        meta = call["meta"]
+        node, role = meta["node_id"], meta["role"]
+        if node not in actors:
+            actors[node] = Programs(payload["extensions"], node, {})
+        actor = actors[node]
+        actor.choices[protocol] = {role: call["programId"]}
+        raw = call["hex"]
+        if ref := call.get("take"):
+            source = previous[ref["step"]]
+            index = ref["command"]
+            if index >= len(source) or source[index]["action"] not in ("down", "up"):
+                raise WireError("/extensions", f"第 {i + 1} 步引用的动作没有报文字节")
+            raw = source[index]["outputs"]["hex"]
+        outputs = []
+        for event, _ in actor.invoke(protocol, role, call["callback"], call["values"], bytes.fromhex(raw),
+                                     meta, key=call.get("timerKey")):
+            outputs.append(event)
+            steps.append(dict(nodeId=node, tMs=meta["now_ms"], inputIndex=i, data=event))
+        previous.append(outputs)
+    return dict(steps=steps)
+
+
 def trial(payload):
     """An isolated duplex service. No topology, imported lower code or real I/O."""
     from functools import partial
     from netsim.core.clock import Clock, FRAME, TIMER
     from netsim.wire import WireError
 
+    if "calls" in payload:
+        return _script(payload)
     clock, timers, steps = Clock(max_tasks=512), {}, []
     actors = [Programs(payload["extensions"], node, {}) for node in ("Sender", "Receiver")]
     key = payload["protocol"]

@@ -7,7 +7,7 @@ from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms
 from .schedule import schedule as verified_schedule
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
-from netsim.wire.calls import source_digests
+from netsim.wire.calls import input_digest, source_digests
 from netsim.wire.library import DEVICE_ROLES, active_roles, device_roles, effective_bindings, roles_of
 
 from . import describe_node
@@ -71,6 +71,7 @@ def _check_events(project, result, links):
         # Legacy registries can advertise extra global codecs. Enforce the
         # physical device matrix for device-specific choices and observations.
         if ((native or node in result.get("deviceRoles", {})) and kind in ("PROTOCOL", "PROTOCOL_OFF")
+                and not (data.get("controlSeq") and data["protocol"] in readings.items)
                 and data["role"] not in supported.get(node, {}).get(data["protocol"], ())):
             raise WireError(f"/payload/events/{event['seq'] - 1}", "设备不支持记录中的协议角色", nodeId=node)
         if (kind == "PROTOCOL" and data["protocol"] == "arp" and data.get("inputs")
@@ -127,15 +128,16 @@ def _check_events(project, result, links):
             when, flow, ordinal = expected[data["packetId"] - 1]
             if (flow["id"] != data["flowId"] or flow["source"] != node
                     or data["ordinal"] != ordinal or event["tMs"] != when
-                    or data.get("traffic") != flow.get("traffic")
+                    or data.get("traffic") != flow.get("traffic") or data.get("dstMac") != flow.get("dstMac")
                     or any(data[k] != flow[k] for k in ("ipBytes", "ttl", "df"))):
                 raise WireError(None, "发包记录与工程流量不符")
             target[event["traceId"]] = flow["target"]
             readings.flows[event["traceId"]] = flow
             nodes = result["initial"]["nodes"]
             for field, ref in (("src", "source"), ("dst", "target")):
-                port, = nodes[flow[ref]]["ports"].values()
-                if data[field] != port["ip"]:
+                ports = nodes[flow[ref]]["ports"]
+                pid = flow.get(ref + "PortId") or next(iter(ports))
+                if data[field] != ports[pid]["ip"] or field == "src" and event["portId"] != pid:
                     raise WireError(None, "发包地址与工程流量不符")
         if kind == "DELIVER" and node != target[event["traceId"]]:
             raise WireError(None, "交付主机与工程流量不符")
@@ -210,13 +212,59 @@ def _check_injection(project, result):
     raise WireError("/settings/dropOnce", "回放的注入丢片与工程的 dropOnce 不符")
 
 
-def verify_project(project, result):
-    """Pair a validated run.completed payload with its submitted project."""
+def _check_provenance(project, result, require_digest):
     digests = source_digests(project) if project["settings"].get("captureInputs") else None
     if digests != result.get("sourceDigests"):
         raise WireError("/settings/captureInputs", "采集设置或程序源码与回放不一致")
+    if require_digest and result.get("inputDigest") != input_digest(project):
+        raise WireError("/message/payload/inputDigest", "回放摘要与冻结输入不一致")
+    if result.get("inputDigest") and project["settings"]["warmupMs"] == 0:
+        for key, node in result["initial"]["nodes"].items():
+            if any(node[table] for table in ("arp", "fdb", "routes", "reassembly")):
+                raise WireError(f"/payload/initial/nodes/{key}", "无预热的初态不能含已学到的表项", nodeId=key)
+
+
+def verify_prefix(project, result):
+    """An interrupted round has no final schedule, packet metrics or totals."""
+    _check_provenance(project, result, True)
+    if (result.get("lab") != project.get("lab") or roles_of(project) != result.get("protocolRoles", {})
+            or device_roles(project) != result.get("deviceRoles", {})
+            or project["settings"].get("captureBuiltins", False) != result.get("captureBuiltins", False)):
+        raise WireError("/message/payload/partial", "中断证据与实验设置不符")
+    _check_ports(project, result["initial"])
+    readings = ReadingCheck(project, result["events"])
+    flows = {row["id"]: row for row in project["flows"]}
+    for event in result["events"]:
+        if event["kind"] == "SEND":
+            data = event["data"]
+            flow = flows.get(data["flowId"])
+            if (not flow or flow["source"] != event["nodeId"] or data["ordinal"] > flow["count"]
+                    or any(data.get(k) != flow.get(k) for k in ("traffic", "ipBytes", "ttl", "df", "dstMac"))):
+                raise WireError("/message/payload/partial", "中断前的发包与工程不符")
+            readings.flows[event["traceId"]] = flow
+        readings.check(event)
+
+
+def verify_project(project, result, *, require_digest=False):
+    """Pair a validated run.completed payload with its submitted project."""
+    _check_provenance(project, result, require_digest)
     _check_events(project, result, _check_ports(project, result["initial"]))
     _check_injection(project, result)
+    if not require_digest and result.get("inputDigest") is not None and result["inputDigest"] != input_digest(project):
+        raise WireError("/message/payload/inputDigest", "回放摘要与冻结输入不一致")
+
+
+def state_at(initial, events):
+    """Apply validated table/port patches through a single inclusive cursor."""
+    state = deepcopy(initial)
+    for event in events:
+        for change in event["data"].get("patch", ()):
+            *keys, field = change["path"].split("/")[1:]
+            target = state
+            for key in keys:
+                target = target[key]
+            target[field] = change["value"]
+    return state
 
 
 def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None = None) -> dict:
@@ -231,19 +279,9 @@ def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None 
     if type(seq) is not int or not 0 <= seq <= len(events):
         raise WireError(None, f"游标须为 0 到 {len(events)} 之间的整数")
     verify_project(project, result)
-    state = deepcopy(result["initial"])
-    counts = Counter()
-    for event in events[:seq]:
-        if event["nodeId"] == node_id:
-            counts[event["kind"]] += 1
-        # v1 validation permits only whole local tables or existing port/link
-        # fields. No eval, arbitrary attributes, list indexing or code import.
-        for change in event["data"].get("patch", ()):
-            *keys, field = change["path"].split("/")[1:]
-            target = state
-            for key in keys:
-                target = target[key]
-            target[field] = change["value"]
+    visible = events[:seq]
+    state = state_at(result["initial"], visible)
+    counts = Counter(e["kind"] for e in visible if e["nodeId"] == node_id)
     card = describe_node(project, node_id, snapshot=state)
     for item in card["physical"]["ports"]:
         if link := item["connection"]:

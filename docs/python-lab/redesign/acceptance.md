@@ -48,3 +48,118 @@ X 先跑 29 个基准和 24 项附加检查，其中 19 项失败。四组问题
 复核时先运行 `python -m netsim.wire --check`、`python -m pytest tests/core tests/protocols`、`npm --prefix studio test` 和 `npm --prefix studio run test:browser`。分层与按课题操作见 `tests/studio/lab-browser.mjs` 及 `topic-browser.mjs`。在独立端口使用 `tests/core/recheck_lab.py` 对照已审阅的本机包，再用 `tests/studio/lab-replay.mjs` 验证同一份输出目录。运行自写协议前需审阅代码，本机工作进程没有隔离不可信脚本的能力。
 
 仍待组员独立进行首次使用测试。没有穷举所有协议改写、故障组合或历史工程。原界面设计稿保留为规划，和本次实际入口的差异以上述复测为准。
+
+## 角色 B · 新版后端复测
+
+2026-12-31，分支 `feature/prob-backend` 从 `main` 的 `f94e3a6` 建立，包含全功能基准 `8825818`，两者之间只改了文档。先以 `bbffba6` 发布 [后端交接](backend-handoff.md)，再开发和同步接口。下表仅对应 [新版清单](frontend.md) 的后端部分。浏览器核对沿用 `f94e3a6` 的原界面。新版交互、草稿保护、中文 PDF 排版和首次使用仍需单独验收。
+
+### 最小工程、预期与实测
+
+样例编号来自 [lab_cases.py](../../../tests/core/lab_cases.py)。下表中的测试文件均位于 [tests/core](../../../tests/core)。三条真实 HTTP、WS 实验路径及一组 HTTP 容量复测见 [recheck_backend.py](../../../tests/core/recheck_backend.py)。源码与 Windows 包都可调用同一脚本。
+
+| 项目 | 最小复现工程与操作 | 预期及实际结果 | 核对入口 |
+| --- | --- | --- | --- |
+| F01 | `lab()` 的 A、B、旁听 C 接 S1，保存纯接线后重开，从标准库绑定交换转发。无 IP 依次 A→B、B→A、A→B | 应先泛洪后单播。实测出口为 p2+p3、p1、p2，C 只收到首帧副本并按 MAC 过滤。逐次追加的前段与一次编排相同 | `first_frame`、`test_workspace.py`、`test_communication.py` |
+| F02 | 取第一次交换决策、RIP 的一条接收记录、TCP 重发定时器，再做无拓扑独测 | 应带入实际版本和输入。首帧独测与原输出相同，RIP 可按 entry 选取，多动作按调用分组。步骤可传字节。无采集或旧版缺上下文时明确不可复测，不补造实例状态 | `test_call_evidence.py`、`test_protocol_chain.py` |
+| F03 | `vlan_pair(False)`，两端各发一帧，再放行 VLAN 10 重算 | 预期两方向分别核对。故障时一侧 Trunk 拒绝，另一侧无出口，均无目标收帧。修改后双向各有独立收帧事件，首个收帧之前无可达结论 | `test_communication.py` |
+| F04 | `network()` 缺 IP，混跑 UDP 与三帧。另用 `traffic()` 手填首跳 MAC、TTL 17，再去掉网关 | 缺项只阻塞相应原报，A.eth 产生 BLOCKED，三帧继续。自动模式无网关时报告 no_gateway。手填首跳后线上 MAC、内层目标 IP 和 TTL 均与设置一致，源端不虚构 ARP。无地址 PPP 不产生 RIP 通告 | `test_explicit.py`、`test_device_endpoints.py` |
+| F05 | 校园网一份快照含纯 RIP、正常业务和故障三套编排。PC-A 向 PC-B 发 5 报，首个交付后 200 ms 断 L23，3500 ms 恢复 | 空载 0 个业务原报，30 条 RIP_RX。另从未选层的快照仅启用 R1，3000 ms 内仅 R1 在 0 和 2000 ms 各发一次，其他设备无 RIP_RX。首报 1981 ms 交付，2181 ms 断开，3500 ms 恢复，最终交付 3 报。只改 R2 周期 2000→1000 ms，事件 766→837。条件未命中及触发后超窗分别标记 | `routing`、`test_controls.py` |
+| F06 | 低频、1 ms 间隔、双向同时发送、89 s 等待和 500 个未命中条件 | 实测事件数依次为 97、1049、1078、46、1049。序号连续，父事件在前，重算一致。每个计数可索引实测事件。容量与耗时见下节 | `test_backend_capacity.py` |
+| F07 | 三帧同毫秒前后退一步。两报 UDP 末事件早于截止。温度值设为 0 后关闭采集 | S1 表项可从 2 退到 0 再到 1。末事件 656 ms 保持等待，整轮 1000 ms 才判定条件未命中。未选配、未采集、暂无样本、实测 0 分开。全网状态不因筛选改变 | `test_observations.py` |
+| F08 | 31 丢指定片，33–35 丢 TCP 首段或首确认，36 跟踪 DNS 和 HTTP。另阻断单向出队 | 应按真实命中区分。指定片丢失可回查出口，TCP 重传仅交付一份。选择不存在的片显示未命中。单向故障按实际出队时刻判断，泛洪副本被丢不会计为原报丢失 | `test_controls.py`、`test_observations.py`、`test_call_evidence.py` |
+| F09 | R1、R2 共用 RIP，另存新版本，试跑后仅在 R1 应用 | 保存和独测不改变原绑定。R1 新轮使用 edited，R2 和旧轮仍使用 rip-example-v1。同设备同版本跨回调共享，跨设备、跨轮隔离 | `test_versions.py`、`test_protocol_chain.py` |
+| F10 | 纯接线、空及多编排快照、带临时动作的记录分别往返。跨网调换端点、删版本或改同 ID 源码 | 接线无配置和代码。编排互不覆盖，记录只读且校验原输入。含 513 次链路动作的旧工程重开并另存后 519 条事件及输入摘要不变。端点或同 ID 冲突拒绝。继承版本不同时给出影响设备、角色和缺失版本，原件不变 | `test_workspace.py`、`test_versions.py`、`test_historical_files.py` |
+| F11 | 同一会话保留三帧结果，另取练习副本只发一帧，再读原游标和报告 | 练习只见一次输出。自由实验仍见三次，原报告和游标相等，未引入教学标注或评分。页面的未保存编辑和返回路径待 A 测 | `first_frame` |
+| F12 | 选取 38 组旧工程，对真实调用过的协议分别停用，并核对旧回放及缺失源程序 | 16 项协议共 44 组设备类型、协议、角色组合均出现停用证据。配置、动态停用和观察筛选相互独立。旧设置和源码保留，配对失败时不冒用当前版本。新版窄屏待 A 测 | `test_backend_catalog.py`、`test_historical_files.py` |
+| F13 | 38 号工程按 R1.lan20 的 MTU 256、576、1500 B 分组，各自冷启动。选择后两轮比较，再改链路时延 | 4 报各组全部交付，分片分别为 28、12、0。独立核对每组摘要和游标。只为所选两组生成记录。再改时延后列两项差异，取消单变量结论 | `batch`、`test_observations.py` |
+| F14 | 两主机冷缓存发送，10、110 ms 主动查询，另轮 300 ms 清表再发。单独改设备高级参数并恢复 | 两次主动查询均上线，250、650 ms 发送命中。清表后再次发出真实请求，清空空表不伪造变化。断链重试按时发生。恢复 R1 不影响 R2 和 PC-A | `test_device_settings.py`、`test_controls.py` |
+| F15 | 完整轮次和指定序号分别读报告，对比两份已保存记录 | 38 例核对交付、丢失、未完成和分片一致。报告有单位、来源、窗口和事件序号，未附源码。只读查看不创建记录。PDF 文件生成、中文表格及分页属于 A 的页面验收 | `test_report_data.py`、`test_observations.py` |
+| F16 | 导入带可观察副作用的本地测试程序，不执行。重连后拒绝信任。另在第二帧触发受控异常 | 导入、预检和部署不执行。重连未自动运行，拒绝返回 UNTRUSTED，旧结果可读。已核验异常留到 202 ms，定位 S1.p2、on_frame、版本及代码行，不能当作完整记录 | `test_versions.py`、`test_partial_run.py`、`first_frame` |
+
+### 容量、耗时和限制
+
+- [容量复测](../../../tests/core/recheck_limits.py) 用同一组输入核对源码和实际解压程序。满载 32 台设备、48 条链路、60 个输入时交付 60，记录 4092 条事件。在途断链交付 59，记录 4093 条。排队干扰交付 56，记录 3994 条，最长排队 272 ms。按原因核对排队丢失和在途丢失。恢复后再次交付 60，事件与第一轮相等。
+- 分别超出设备、链路、主动输入、末次发包时刻、结果体积和观察窗口，含混合负载，均得到 LIMIT。另用第 33 台设备、第 49 条链路、第 26 套编排、第 13 个对比值、第 513 项角色分配验证 HTTP 413 和错误路径，再交正常请求可继续预检。上限独立，不能保证同时用满。用户主动关闭两项采集时，密集同样交付 60 报，事件从 1049 减至 556，紧凑消息从 664234 减至 216715 B。服务未暗中关采集、删事件或抽样。
+- [性能复测](../../../tests/core/benchmark_backend.py) 对比 `486d26f` 与 `27483cc`，使用相同脚本和同机 Python 3.12.16，每组 3 次中位数。11 种负载的事件摘要、事件数、字节数和交付数在这两个提交间一致。以下为这次优化的测量，后续提交为显式网络的 RIP 事件增加了接口代价字段。
+- 将同一事件和筛选条件的多次匹配共用计数，服务校验返回消息后不重复执行相同校验。进程内指计算与消息校验，配对指另行核对冻结输入，独立进程含启动、导入和服务返回，不含网页渲染。90 s RIP 的进程内时间有波动，不据此推断所有负载都加快。
+
+| 负载 | 进程内前后 / ms | 配对前后 / ms | 独立进程前后 / ms |
+| --- | --- | --- | --- |
+| 60 个 UDP 原报 | 80.36 → 74.83 | 1.94 → 1.81 | 1079.80 → 1029.11 |
+| 同上再加 500 个未命中条件 | 190.12 → 78.23 | 73.29 → 5.50 | 1179.46 → 990.17 |
+| 90 s 空载 RIP，6598 事件 | 845.58 → 884.88 | 13.00 → 13.83 | 2060.53 → 1573.64 |
+
+单轮最多 60 次主动输入、50000 条事件、100000 个调度任务、90 s 实验窗口，运行消息 1 MiB、结果 16 MiB、工作进程墙钟 15 s。没有承诺千包每秒、概率丢包、任意等待循环、长期后台执行或 Python 内存续跑。导入和查看不运行程序。执行仅限用户确认的本机可信代码，子进程提供生命周期管理，不隔离恶意程序。
+
+在最终运行代码 `e7707d9` 上再测 11 种负载，每种 3 次，事件摘要、交付量及消息体积在重复计算间一致。密集 UDP、追加 500 个条件、90 s 空载 RIP 的独立进程中位数分别为 959.48、986.12、1540.14 ms，对应 1049、1049、6598 条事件。进程内和独立进程结果一致。RIP 消息现为 4084524 B。耗时为本机测量，执行时限仍为 15 s。
+
+### 版本与复核结果
+
+本轮后端代码为 `e7707d9`，协议和内核使用同一提交，基准网页来自 `f94e3a6`。后续只添加测试、联调样例生成脚本和交接文档。未修改 `studio/` 和 `tests/studio/`，未合并或推送 main。
+
+- 契约生成检查通过。固定版本集成时 Python 内核与协议 1332 项通过，加入样例生成与重开测试后，`0898210` 全量 1334 项通过。两次另有 66 个子测试通过。旧版网页 117 项单测通过，7 组离线浏览器检查未见页面异常或外部请求。7 份分层回放可读，27 项回放、程序和帧篡改均被拒绝。
+- 用 `f94e3a6` 独立生成 17 组协议、8 组角色和 16 组设备结果。与本版源码核对 41 份工程及完整 payload，17595 条事件一致。旧回放通过 files/open 配对，原工程迁移后 prepare 的摘要不变。observe 和 report 的发送、交付、丢失、未完成、分片一致，calls 可读。另从该提交独立生成 38 份分层回放，工程、消息、3078 条事件和输入摘要全部相等。
+- 旧版 513 次链路切换另取首帧样例，转为 v1，去掉 runtime。100–612 ms 每毫秒切换一次链路 L，先断后通。旧版实际输出和新记录重开后的 payload 相同。旧工程原有的 actions 可以保留，新的 temporary.actions 超过 512 项仍会被拒绝。
+- 38 个显式网络各测三种合法采集设置，另有 38 次只开内置采集而关闭协议输入的无效配置被拒绝。对出现过的 44 种设备类型、协议、角色组合逐项停用，覆盖目录中 16 项协议。内置算法、用户回调以及缺少证据分开处理。
+- Windows 解压版与源码 41 组工程、回放和逐包 CSV 通过，4 项协议选择与信任检查通过。源码和实包分别做了 830 次整网调用提取复测，覆盖 17 个回调。另用 38 个分层用例经原版页面验证器复核全部 3078 条事件。源码与实包的测试装配名不同，核对时只替换经确认的 build 名称。
+- [实包接口检查](../../../tests/core/recheck_backend.py) 覆盖 14 个 v2 接口及 v1 WS，3 条主要实验路径、5 个超限请求与恢复通过。用上述 38 例分别切换三种合法采集设置，共完成 114 轮。对 6930 条事件核对结果和记录重开。观察接口按每页 100 条与源码默认每页 2000 条逐项比对，7565 条读数内容和顺序均一致。
+- 本机回环服务通过五层仪表、10 组在线浏览器实验和空白搭网。17 项标准回调相符，3 项损坏输入均被拒绝。15 s 超时、并发拒绝、三次取消、同连接重跑、断开释放通过。重新连接后 41 组、17595 条事件再次与源码一致。
+- 旧版教学材料复测 16 份工程回放和 8 套多步实验。空白搭建的 4 轮另比对浏览器导出的事件和逐包 CSV。旧版研究与排障兼容测试核对 7 套配置的 20 组回放以及 3 个采集范围反例，故障题按预置失败结果核对。
+- [9 份新样例](../../../tests/core/backend_examples.py) 的静态请求、源码工作进程输出及 Windows 服务端重算一致。9 份记录均可经 v2 接口打开、回看和读取报告。单独用基准版 Replay 加载，其中 4 份可读，5 份触发旧版的 4 类校验冲突，具体交接见下文。
+- PyInstaller 6.22.3 打包时 zoneinfo 钩子提示缺少 `tzdata`。本次仿真和报告使用虚拟毫秒时间，上述测试均可运行。未验证依赖外部时区数据库的自编脚本。集成包和原始测试日志仅留本机。
+
+### 在本机复现
+
+在 Windows 11、Python 3.12.16、Node.js 22.15.0、npm 10.9.2、Edge 159.0.4402.78 上验证。使用仓库锁定依赖，联调前备好 npm 离线缓存。下列命令在分支根目录执行，只对已审阅的本机代码使用 `--trusted-local`，选用空闲回环端口和新的输出目录。
+
+```powershell
+python -m netsim.wire --check
+python -m pytest -q tests/core tests/protocols
+python -m netsim.integration --core e7707d9 --studio f94e3a6 --with-studio --package --trusted-local
+python -m tests.core.benchmark_backend --trusted-local --repeat 3
+python -m tests.core.benchmark_backend --trusted-local --repeat 3 --worker --only dense conditions rip-long
+```
+
+核对本次 `build/integration-*/manifest.json` 中的版本、status 和 recordingsStatus。以下命令默认用最新创建的联调目录。请确认 `$run` 指向本次清单所在目录，`$exe` 指向其中的解压程序。浏览器脚本在构建副本中运行。脚本独立验证的浏览器结果不回填原清单。
+
+```powershell
+$run = (Get-ChildItem -LiteralPath build -Directory -Filter 'integration-*' | Sort-Object CreationTime -Descending | Select-Object -First 1).FullName
+$exe = Join-Path $run 'unpacked/NetworkLab-Integration/可直接运行程序/NetworkLab.exe'
+python -m tests.core.recheck_backend --trusted-local --exe $exe --port 59488 --matrix
+python -m tests.core.recheck_limits --trusted-local --mixed --exe $exe --out build/check-limits
+python -m tests.core.recheck_service --trusted-local --run $run --port 59491 --browser
+python -m tests.core.recheck_studies --trusted-local --run $run --port 59493 --out build/check-studies
+$blank = (Get-ChildItem -LiteralPath $run -Directory -Filter 'blank-*' | Sort-Object CreationTime -Descending | Select-Object -First 1).FullName
+python -m tests.core.recheck_teaching --trusted-local --run $run --blank $blank --out build/check-teaching
+$exe = (Resolve-Path $exe).Path
+Push-Location (Join-Path $run 'src')
+try {
+    python -m tests.core.recheck_lab --trusted-local --exe $exe --out ../check-lab --port 59489 --browser
+    node tests/studio/lab-replay.mjs ../check-lab
+    npm.cmd --prefix studio run test:browser
+} finally {
+    Pop-Location
+}
+```
+
+`$blank` 使用本次 recheck_service 生成的 `blank-*` 目录。旧版对照另从 `f94e3a6` 的独立副本执行 `tests.protocols.recheck`、`tests.core.recheck_roles` 和带 `--device-roles` 的后者，各带 `--trusted-local --out` 和独立目录。按各目录的 summary.csv 对齐 case，比较工程和完整 payload，再用 files/open、prepare、observe、calls、report 读回原始文件。38 例取自 `python -m tests.core.lab_cases <新目录>`。旧工程及对应文件均保留原件。
+
+### 给 A 的接入和待验事项
+
+- 先接 [首帧样例](../../../contracts/v2/frame.prepare.json) 和 [接口顺序](backend-handoff.md)，从纯接线开始时核对未绑定的角色。即时操作、教学副本和多套编排使用同一套 prepare 和 WS。用户授权前只做静态检查。采集、缺失、停用和实测零值分别显示。
+- 按[基准回放校验差异](backend-handoff.md#a-接入前需要处理的基准回放校验)处理缺地址、端口停用、协议动态控制和条件触发，保留方向丢弃与扩展回调证据。表格、曲线、逐跳和详情均使用同一轮游标。只在 compare 确认前段一致时跳到追加动作。保存时使用本轮冻结输入，切换页面或重连后不自动重算。
+- 仍需在新版页面核对点设备发帧和返回、工作区草稿保护、桌面和窄屏、主动保存及取消、教学与自由实验切换。报告材料已按本轮、指定序号和对比两侧分别提供。中文 PDF 生成、图表对齐、分页和真人首次使用都未验收。旧网页的挑战与评分仅作兼容检查，不接入新版教学。
+
+### 交付提交
+
+按任务查看 [分支完整差异](https://github.com/seeleayaka/ComputerNetworkProject/compare/f94e3a6...feature/prob-backend)。表内列出实现和回归用例所在提交。集成脚本仍用仓库历史代号 A、C、B 表示内核、协议、网页。本轮由 proB 负责内核、协议与数据接口，页面由 A 负责。
+
+| 范围 | Git 提交 |
+| --- | --- |
+| 接口先行，发布交接、样例和开发顺序 | `bbffba6` |
+| 显式装配、分层输入、端点与 ARP、RIP 参数、单独启用路由器 | `4309b0e`、`8bab8f9`、`b739070` |
+| 三类文件、编排、旧回放、跨网引用、版本隔离与绑定 | `64ee85e`、`8b29eb8`、`5589b00`、`52091f1`、`22185b0` |
+| 动态控制、故障、程序报错、条件匹配和容量校验 | `823d899`、`486d26f`、`27483cc`、`e7707d9` |
+| 读数、独测、双向通信证据、报告、固定协议与仪表目录、观察窗口 | `da5e110`、`6936896`、`9f64875`、`bc068de`、`ce48471`、`0356f87` |
+| 真实服务与解压版的联调脚本，随后随各修复扩展 | `ecf34d0` |
+| 114 轮实包采集检查、9 份接入样例与旧校验复现 | `8b3beb1`、`0898210` |

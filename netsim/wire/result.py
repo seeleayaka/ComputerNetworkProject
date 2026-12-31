@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .calls import check_record
+from .control_history import ControlHistory
 from .dns import DnsExchange
 from .evidence import (ExchangeState, RouteHistory, check_arp_input, check_arp_send, check_echo, check_echo_body,
                        check_headers, check_routes, check_split)
@@ -40,7 +41,7 @@ class Metrics(Model):
     packets: list[Packet] = Field(max_length=LIMITS["maxPackets"])
 
 
-class Completed(Model):
+class Playback(Model):
     lab: LabPlan | None = None
     initial: Initial
     inputDigest: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
@@ -49,10 +50,13 @@ class Completed(Model):
     captureBuiltins: bool = False
     sourceDigests: dict[Id, Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] | None = None
     events: list[Event] = Field(max_length=LIMITS["maxEvents"])
-    metrics: Metrics
     endMs: int = Field(ge=0, le=120_000)
     build: Text
     warnings: list[str]
+
+
+class Completed(Playback):
+    metrics: Metrics
 
 
 def _references(event, initial, path):
@@ -269,7 +273,7 @@ def _role_choices(result):
     return chosen
 
 
-def _check_selection(event, result, selections, path):
+def _check_selection(event, result, selections, path, suspended):
     node, data = event.nodeId, event.data
     if node is None:
         raise WireError(path, "协议事件缺少设备")
@@ -277,6 +281,8 @@ def _check_selection(event, result, selections, path):
     active = selections.get(node, result.protocolRoles)
     if event.kind in ("SWITCH", "RIP_RX"):
         protocol, role = ("bridge", "forward") if event.kind == "SWITCH" else ("rip", "receive")
+        if (node, protocol) in suspended:
+            raise WireError(path, "已停用的决策不能继续执行")
         choices = active.get(protocol, {})
         rows = (data,) if event.kind == "SWITCH" else data.entries
         if role in choices and (choices[role] is None or any(row.programId != choices[role] for row in rows)):
@@ -284,12 +290,13 @@ def _check_selection(event, result, selections, path):
         return
     overrides = local.get(data.protocol, {})
     disabled = data.role in overrides and overrides[data.role] is None
+    control = suspended.get((node, data.protocol))
     if event.kind == "PROTOCOL_OFF":
-        if not disabled:
+        if (not disabled and control is None) or control != data.controlSeq:
             raise WireError(path, "协议关闭记录与本机选择不符")
         return
     versions = active.get(data.protocol, {})
-    if disabled:
+    if disabled or control is not None:
         raise WireError(path, "本机已关闭的角色不得运行")
     if data.builtin:
         if not result.captureBuiltins or (data.role in versions and data.callback != "on_reply"):
@@ -298,15 +305,77 @@ def _check_selection(event, result, selections, path):
         raise WireError(path, "协议事件与本轮角色不符")
 
 
+def _invocation(event, sent, events, pending, path):
+    """A callback may emit multiple actions interleaved with nested calls."""
+    data = event.data
+    key = data.callSeq
+    if key is None:
+        return
+    if key != event.seq:
+        base = pending.get(key)
+        if base is None or data.invocation is not None:
+            raise WireError(path, "调用索引缺少起始事件或重复结束")
+        first, left = base
+        if (any(getattr(first, k) != getattr(event, k) for k in ("tMs", "nodeId", "portId", "traceId"))
+                or any(getattr(first.data, k) != getattr(data, k) for k in (
+                    "programId", "protocol", "name", "layer", "lower", "role", "callback", "inputs"))
+                or data.observations is not None):
+            raise WireError(path, "同一次调用的上下文与采集输入不一致")
+        if left == 1:
+            del pending[key]
+        else:
+            pending[key] = first, left - 1
+        return
+    if not data.invocation:
+        raise WireError(path, "调用首个动作缺少上下文")
+    invocation = data.invocation
+    meta = invocation.meta
+    if (meta.now_ms, meta.node_id, meta.port_id) != (event.tMs, event.nodeId, event.portId):
+        raise WireError(path, "调用时间、设备或端口不符")
+    if data.callback == "on_timer":
+        timer = events[event.parentSeq - 1] if event.parentSeq else None
+        if (not timer or timer.kind != "EXTENSION" or timer.data.action != "wait"
+                or timer.data.key != invocation.timerKey or timer.tMs + timer.data.delayMs != event.tMs
+                or timer.nodeId != event.nodeId or timer.traceId != event.traceId
+                or timer.data.protocol != data.protocol or timer.data.role != data.role):
+            raise WireError(path, "定时回调与原等待动作不符")
+    if data.lower != "bridge":
+        origin = sent.data
+        source = sent.nodeId == event.nodeId
+        src, dst = origin.src, origin.dst
+        local, peer = origin.traffic["srcPort"], origin.traffic["dstPort"]
+        if (meta.initiator != source or meta.lower != data.lower
+                or (meta.flow_id, meta.packet_id, meta.ordinal) != (origin.flowId, origin.packetId, origin.ordinal)
+                or (meta.local_ip, meta.peer_ip) != ((src, dst) if source else (dst, src))
+                or (meta.local_port, meta.peer_port) != ((local, peer) if source else (peer, local))):
+            raise WireError(path, "扩展调用的原报和端点不匹配")
+    if invocation.count > 1:
+        pending[key] = event, invocation.count - 1
+
+
 def check_completed(result: Completed):
-    lab = LabEvidence(result)
+    _check_playback(result, complete=True)
+
+
+def check_prefix(result: Playback):
+    """Check recorded facts without requiring a future terminal or timer."""
+    if not result.inputDigest or not result.lab or result.endMs > result.lab.endMs:
+        raise WireError("/payload/partial", "中断证据缺少原始输入或超出实验时间")
+    _check_playback(result, complete=False)
+
+
+def _check_playback(result: Playback, *, complete):
+    lab = LabEvidence(result, complete=complete)
     selections = _role_choices(result)
     sends, terminals = {}, {}
     arrivals, echoes, queries = {}, {}, {}
     control = set()
+    changes = ControlHistory(result)
+    suspended = changes.suspended
     transport = _Transport(result.initial)
     routes = RouteHistory(result.initial)
     originals = set()
+    invocations = {}
     fragments = Counter()
     previous = 0
     for i, event in enumerate(result.events):
@@ -317,13 +386,19 @@ def check_completed(result: Completed):
             raise WireError(path + "/parentSeq", "父事件须早于当前事件")
         previous = event.tMs
         _references(event, result.initial, path)
+        changes.apply(event, path)
         lab.check(event, path)
         if event.kind == "ROUTE" or event.data.patch:
             routes.apply(event, path)
         check_record(event, result.sourceDigests, path)
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF", "SWITCH", "RIP_RX"):
-            _check_selection(event, result, selections, path)
+            _check_selection(event, result, selections, path, suspended)
         trace, data = event.traceId, event.data
+        if event.kind in ("FORWARD", "SPLIT") and data.route is None:
+            source = sends.get(trace)
+            if (event.kind != "SPLIT" or not source or not source.data.dstMac
+                    or (event.nodeId, data.ingress, data.egress) != (source.nodeId, source.portId, source.portId)):
+                raise WireError(path, "只有手动指定外层地址的源端分片可以省略路由")
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
             check_line_call(event, result, path, from_send=trace in sends)
             sent = sends[trace].data if trace in sends else None
@@ -357,8 +432,17 @@ def check_completed(result: Completed):
             transport.change(event, path)
         elif event.kind == "RIP_RX" and result.sourceDigests is not None:
             check_routes(event, result.events, path)
+        elif event.kind == "BLOCKED":
+            if (not result.lab or not event.portId or data.patch
+                    or result.initial.nodes[event.nodeId].ports[event.portId].ip is not None):
+                raise WireError(path, "无法核对未配置地址的端口")
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
+            if data.dstMac is not None and (not result.lab or event.nodeId is None or not event.portId
+                    or result.initial.nodes[event.nodeId].ports[event.portId].medium != "ethernet"
+                    or not {"ipv4", "ethernet"} <= set(result.lab.enabled)
+                    or data.traffic and data.traffic["kind"] not in ("udp", "ipv4")):
+                raise WireError(path, "手动外层 MAC 需要以太网承载的 IPv4 或 UDP 输入")
             if data.ipBytes is not None and data.ipBytes < 32:
                 t = data.traffic or {}
                 if not (t.get("kind") == "ipv4" or t.get("kind") == "udp" and t.get("payload") and data.ipBytes >= 29):
@@ -378,6 +462,8 @@ def check_completed(result: Completed):
             if data.traffic and data.traffic["kind"] == "dns":
                 queries[trace] = DnsExchange(event, path)
         elif event.kind == "EXTENSION":
+            if (event.nodeId, data.protocol) in suspended:
+                raise WireError(path, "已停用的协议不能继续调用")
             if (event.nodeId is None or event.portId is None
                     or (data.inputs is not None) != (result.sourceDigests is not None)
                     or data.programId and result.sourceDigests is not None and data.programId not in result.sourceDigests):
@@ -386,6 +472,7 @@ def check_completed(result: Completed):
                 sent = sends.get(trace)
                 if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "extension":
                     raise WireError(path, "扩展调用缺少对应业务")
+            _invocation(event, sends.get(trace), result.events, invocations, path)
         elif event.kind == "ECHO":
             check_echo(event, sends.get(trace), terminals.get(trace), echoes.get(trace), result.events, path)
         elif event.kind == "SPLIT":
@@ -430,6 +517,11 @@ def check_completed(result: Completed):
         elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
             raise WireError(path, "DNS 事件没有对应业务")
 
+    if not complete:
+        return
+    if invocations:
+        raise WireError("/payload/events", "回放缺少同一次调用返回的动作")
+    changes.finish()
     lab.finish()
     transport.finish(result.endMs)
     metrics = result.metrics

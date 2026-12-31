@@ -7,8 +7,8 @@ from types import MappingProxyType
 
 from netsim.api import Registry
 from netsim.core import Clock, Link
-from netsim.core.clock import APPLICATION, LINK_CHANGE, MAX_TIME_MS
-from netsim.core.plan import UNMATCHED_DROP, observation_ms, transmissions
+from netsim.core.clock import APPLICATION, FRAME, LINK_CHANGE, MAX_TIME_MS
+from netsim.core.plan import Carrier, UNMATCHED_DROP, observation_ms, transmissions
 from netsim.core.topology import assemble
 from netsim.wire import WireError
 from netsim.wire.calls import input_digest, source_digests
@@ -60,13 +60,18 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
         ctx = engine.contexts[key]
-        ctx.bound_programs = bindings[key]
+        ctx.attach_programs(bindings[key])
         options = {"observe": ctx.observe_binding} if ctx.capture_inputs else {}
         if ctx.disabled_slot:
             options["disabled_slot"] = ctx.disabled_slot
         engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
-    if engine.lab:
+    return with_inputs(project, result)
+
+
+def with_inputs(project, result):
+    """Attach the same frozen provenance to complete and interrupted rounds."""
+    if project.get("lab"):
         result["lab"] = deepcopy(project["lab"])
     result["inputDigest"] = input_digest(project)
     if project["settings"].get("captureInputs"):
@@ -89,12 +94,14 @@ class _Engine:
         self.lab = None
         self.ports = ports
         self.stacks = {}
+        self._started = False
         self.traffic = {}
         self.sessions = {}
         self._faults = set()
         self.contexts = {n["id"]: Context(self, n, ports[n["id"]], project)
                          for n in sorted(project["nodes"], key=lambda n: n["id"])}
         self.links, self.ends, self.cables = {}, {}, {}
+        self.carrier = Carrier(project)
         self._drop = project["settings"].get("dropOnce")
         self._marked = self._injected = False
         self._copies = 0
@@ -128,12 +135,12 @@ class _Engine:
 
     def _notify(self, endpoint, up):
         node, port = endpoint
-        if self.lab and not self.lab.uses_stack(node):
+        if not self._started or self.lab and not self.lab.uses_stack(node):
             return
         self.contexts[node]._call(self._change_trace, port, self.stacks[node].on_link, port, up)
 
     def _change(self, item, parent=None):
-        key, up = item["linkId"], item["up"]
+        key, up = self.carrier.apply(item)
         link = self.links[key]
         if link.up == up:
             return
@@ -190,16 +197,25 @@ class _Engine:
 
     def _inject(self, flow, ordinal, parent=None):
         src = flow["source"]
-        source = next(iter(self.ports[src].values()))
-        target = next(iter(self.ports[flow["target"]].values()))
+        origin, destination = self.ports[src], self.ports[flow["target"]]
+        source = origin[flow.get("sourcePortId") or next(iter(origin))]
+        target = destination[flow.get("targetPortId") or next(iter(destination))]
+        for node, port in ((src, source), (flow["target"], target)):
+            if port.ip is None:
+                data = dict(flowId=flow["id"], ordinal=ordinal, reason="missing_ipv4")
+                self.replay.record("BLOCKED", node, port.id, data,
+                                   Trace(f"blocked-{flow['id']}-{ordinal}", parent))
+                return
         number = len(self.replay.packets) + 1
         data = dict(flowId=flow["id"], ordinal=ordinal, packetId=number,
                     src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
         if traffic := flow.get("traffic"):
             data["traffic"] = dict(traffic)
+        if flow.get("dstMac"):
+            data["dstMac"] = flow["dstMac"]
         trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}", parent))
         if self.lab:
-            self.lab.endpoints[trace.key] = (src, flow["target"])
+            self.lab.endpoints[trace.key] = ((src, source.id), (flow["target"], target.id))
             self.lab.numbers[trace.key] = number
         if traffic:
             self.traffic[trace.key] = MappingProxyType(dict(traffic))
@@ -207,8 +223,20 @@ class _Engine:
                 self.sessions[trace.key] = dict(packet_id=number, ordinal=ordinal, flow_id=flow["id"],
                     source=src, target=flow["target"], src=source.ip, dst=target.ip,
                     src_mac=source.mac, dst_mac=target.mac, ttl=flow["ttl"], df=flow["df"])
-        self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
-                                 number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
+        ctx = self.contexts[src]
+        ctx.input_port, ctx.destination_mac = source.id, flow.get("dstMac")
+        try:
+            ctx._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
+                      number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
+        finally:
+            ctx.input_port = ctx.destination_mac = None
+
+    def _start(self):
+        self._started = True
+        for key, stack in self.stacks.items():
+            if self.lab and not self.lab.uses_stack(key):
+                continue
+            self.contexts[key]._call(self.replay.control(), None, stack.on_start)
 
     def run(self, project, build, warnings):
         for item in project["actions"]:
@@ -218,10 +246,13 @@ class _Engine:
             self.clock.at(when, APPLICATION, partial(self._inject, flow, ordinal))
         if self.lab:
             self.lab.schedule()
-        for key, stack in self.stacks.items():
-            if self.lab and not self.lab.uses_stack(key):
-                continue
-            self.contexts[key]._call(self.replay.control(), None, stack.on_start)
+        # A cold start observes administrative changes at zero before advertising.
+        runtime = project.get("runtime")
+        if self.clock.now_ms == 0 and runtime is not None and (
+                runtime.get("addressing", "explicit") == "explicit" or runtime.get("controls")):
+            self.clock.at(0, FRAME, self._start)
+        else:
+            self._start()
         self.clock.run(observation_ms(project))
         # Periodic control traffic and aging timers must not extend the horizon.
         while not self.lab and (self._copies or any(ctx._waiting() for ctx in self.contexts.values())):

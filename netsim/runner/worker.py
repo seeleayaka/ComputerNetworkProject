@@ -30,6 +30,8 @@ _SIZE = Struct("!I")
 def _encode(data: dict, limit: int) -> bytes:
     raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > limit:
+        if limit == LIMITS["maxResultBytes"]:
+            raise WorkerError("LIMIT", "结果超过大小限制 16 MiB，请缩短窗口、减少报文或调整采集")
         raise WorkerError("LIMIT", f"消息超过 {limit} 字节")
     return raw
 
@@ -51,10 +53,25 @@ def _failure(exc: BaseException) -> WorkerError:
     return WorkerError("INTERNAL", "仿真未能完成")
 
 
+def _failed_reply(exc, mode, project, simulator):
+    problem = _failure(exc).payload
+    if mode == "run.start" and project is not None and problem.get("programId"):
+        from .diagnostics import omit_prefix, retain
+        retain(problem, exc, project, getattr(simulator, "build", None))
+        if "partial" in problem:
+            # Reserve space for a service-owned run ID and its envelope.
+            try:
+                return _encode({"error": problem}, LIMITS["maxResultBytes"] - 2048)
+            except WorkerError:
+                omit_prefix(problem, "size")
+    return _encode({"error": problem}, LIMITS["maxResultBytes"])
+
+
 def _work(outbox, inbox, simulator, mode):
     """Spawn target. The optional simulator is a caller-supplied test function."""
     with open(os.devnull, "w", encoding="utf-8") as sink, \
             redirect_stdout(sink), redirect_stderr(sink):
+        project = None
         try:
             project = loads_json(bytes(inbox).decode("utf-8"))
             if mode == "extension.test":
@@ -75,7 +92,7 @@ def _work(outbox, inbox, simulator, mode):
                     raise WorkerError("LIMIT", "事件数量超过上限")
             raw = _encode({"completed": result}, LIMITS["maxResultBytes"])
         except BaseException as exc:
-            raw = _encode({"error": _failure(exc).payload}, LIMITS["maxResultBytes"])
+            raw = _failed_reply(exc, mode, project, simulator)
         memoryview(outbox).cast("B")[_SIZE.size:_SIZE.size + len(raw)] = raw
         _SIZE.pack_into(outbox, 0, len(raw))
 
@@ -87,7 +104,18 @@ def _receive(outbox, mode) -> dict:
     raw = bytes(memoryview(outbox)[_SIZE.size:_SIZE.size + size])
     reply = loads_json(raw.decode("utf-8"))
     if reply.keys() == {"error"}:
-        raise WorkerError(**Failure.model_validate(reply["error"]).model_dump())
+        problem = reply["error"]
+        try:
+            Failure.model_validate(problem)
+        except ValueError:
+            if not isinstance(problem, dict) or not problem.get("partial") or not isinstance(problem.get("context"), dict):
+                raise
+            from .diagnostics import omit_prefix
+            omit_prefix(problem, "unavailable")
+            Failure.model_validate(problem)
+        error = WorkerError(problem["code"], problem["message"])
+        error.payload = problem
+        raise error
     if reply.keys() != {"completed"}:
         raise WorkerError("INTERNAL", "工作进程返回了未知消息")
     result = reply["completed"]

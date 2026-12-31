@@ -11,6 +11,7 @@ from .wire import FrameError
 GROUP = "224.0.0.9"
 RESPONSE = bytes.fromhex("02020000")
 ENTRY = Struct("!HH4s4sII")
+INTERFACE_COST = 1
 
 
 # Ports and update periods often repeat a prefix. Only share immutable address
@@ -73,9 +74,20 @@ def parse_response(packet, ctx=None, port_id=None):
 class DistanceVector:
     """Mixin for a single router. The runner replaces timers with identical keys."""
 
+    def update_period(self):
+        return getattr(self, "rip_options", {}).get("periodMs", self.settings.period_ms)
+
+    def interface_mode(self, port):
+        return getattr(self, "rip_options", {}).get("interfaces", {}).get(port.id, "active")
+
+    def announce_change(self):
+        if getattr(self, "rip_options", {}).get("triggeredUpdates", True):
+            self.announce()
+
     def announce(self):
         for port in self.ctx.ports.values():
-            if port.medium != "ppp" or not port.up:
+            if (port.medium != "ppp" or not port.up or port.ip is None
+                    or self.interface_mode(port) != "active"):
                 continue
             if not services.allowed(self.ctx, "rip", "send", port.id):
                 continue
@@ -91,11 +103,14 @@ class DistanceVector:
             choice = services.decide(self.ctx, "rip", "send", "on_advertise", port_id=port.id,
                                      validate=verify, **inputs)
             if choice is None:
-                entries = [dict(prefix=r["prefix"], metric=16 if r["port"] == port.id else r["metric"])
-                           for r in routes]
+                mode = getattr(self, "rip_options", {}).get("reverseMode", "poison")
+                entries = [dict(prefix=r["prefix"], metric=16 if mode == "poison" and r["port"] == port.id else r["metric"])
+                           for r in routes if mode != "omit" or r["port"] != port.id]
+                reason = {"poison": "按出口执行毒性逆转", "omit": "水平分割，省略从同一出口学习的路由",
+                          "off": "按本机实际度量通告"}[mode]
                 services.observe(self.ctx, "rip", "send", "on_advertise", port.id, inputs,
                                  action="advertise" if entries else "skip", entries=entries,
-                                 reason="按出口执行毒性逆转" if entries else "没有可通告的网段")
+                                 reason=reason if entries else "没有可通告的网段")
             elif choice["action"] == "skip":
                 continue
             else:
@@ -104,7 +119,10 @@ class DistanceVector:
             for start in range(0, len(entries), count):
                 group = entries[start:start + count]
                 body = encode_entries(group)
-                self.ctx.emit("RIP_TX", dict(neighborIp=GROUP, payloadHex=body.hex(), entries=group))
+                data = dict(neighborIp=GROUP, payloadHex=body.hex(), entries=group)
+                if getattr(self.ctx, "explicit_network", False):
+                    data["portId"] = port.id
+                self.ctx.emit("RIP_TX", data)
                 data = services.encode_udp(self.ctx, port.id, port.ip, GROUP, 520, 520, body)
                 if data is None:
                     continue
@@ -112,6 +130,8 @@ class DistanceVector:
                 self.send_control(port, GROUP, packet)
 
     def learn(self, port, packet):
+        if not getattr(self.ctx, "participates", lambda _: True)("rip") or self.interface_mode(port) == "off":
+            raise FrameError("rip_inactive")
         if port.medium != "ppp" or packet.src == port.ip:
             raise FrameError("rip_interface")
         decisions = []
@@ -125,9 +145,12 @@ class DistanceVector:
             current = route_snapshot(old) if old else None
             choice = self.program.on_entry(port.id, packet.src, entry, current, self.ctx.now_ms)
             action = choice["action"]
-            decisions.append(dict(prefix=prefix, advertised=entry["metric"],
-                                  candidate=min(16, entry["metric"] + 1), action=action,
-                                  reason=choice["reason"]))
+            decision = dict(prefix=prefix, advertised=entry["metric"],
+                            candidate=min(16, entry["metric"] + INTERFACE_COST), action=action,
+                            reason=choice["reason"])
+            if getattr(self.ctx, "explicit_network", False):
+                decision["interfaceCost"] = INTERFACE_COST
+            decisions.append(decision)
             if action != "ignore":
                 metric = old["metric"] if action == "refresh" else choice["metric"]
                 changes.append((prefix, metric, choice["reason"]))
@@ -142,7 +165,7 @@ class DistanceVector:
                 changed = True
             self.change(prefix, row, reason)
         if changed:
-            self.announce()
+            self.announce_change()
 
     def poison(self, row, reason):
         self.change(row["prefix"], dict(row, metric=16, updatedMs=self.ctx.now_ms), reason)
@@ -150,17 +173,19 @@ class DistanceVector:
     def on_timer(self, key):
         if key == "period":
             self.announce()
-            self.ctx.after(key, self.settings.period_ms)
+            self.ctx.after(key, self.update_period())
         elif key.startswith(("stale:", "gc:")):
             kind, prefix = key.split(":")
             row = self.routes.get(prefix)
             if not row:
                 return
             age = self.ctx.now_ms - row["updatedMs"]
-            if kind == "stale" and not row["direct"] and row["metric"] < 16 and age >= 12000:
+            settings = getattr(self, "rip_options", {})
+            if (kind == "stale" and not row["direct"] and row["metric"] < 16
+                    and age >= settings.get("timeoutMs", 12000)):
                 self.poison(row, "通告超时")
-                self.announce()
-            elif kind == "gc" and row["metric"] == 16 and age >= 8000:
+                self.announce_change()
+            elif kind == "gc" and row["metric"] == 16 and age >= settings.get("garbageMs", 8000):
                 self.change(prefix, None, "回收失效路由")
         else:
             super().on_timer(key)

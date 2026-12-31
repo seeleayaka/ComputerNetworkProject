@@ -41,6 +41,7 @@ class Link:
         self._serial = 0
         self._pending = 0
         self._free_at: dict[Endpoint, int] = {}
+        self.blocked: set[Endpoint] = set()
 
     @property
     def epoch(self) -> int:
@@ -107,11 +108,13 @@ class Link:
             data = dict(fields(), queuedMs=start - ready, txMs=tx_ms, delayMs=self._delay,
                         arrivalMs=arrival, frameHex=raw.hex())
             tx_trace = self._emit("TX", endpoint, data, trace)
-            self._clock.at(arrival, FRAME, lambda: arrive(tx_trace))
+            # A queued copy sees the fault state at its actual departure.
+            reason = drop_reason or ("direction_down" if endpoint in self.blocked else None)
+            self._clock.at(arrival, FRAME, lambda: arrive(tx_trace, reason))
 
-        def arrive(tx_trace: object) -> None:
+        def arrive(tx_trace: object, selected_reason: str | None) -> None:
             self._pending -= 1
-            reason = "link_changed_in_flight" if epoch != self.epoch else drop_reason
+            reason = "link_changed_in_flight" if epoch != self.epoch else selected_reason
             if reason is not None:
                 self._emit("WIRE_DROP", peer, dict(fields(), reason=reason), tx_trace)
                 return

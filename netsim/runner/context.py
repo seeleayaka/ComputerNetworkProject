@@ -9,7 +9,8 @@ from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
 from netsim.wire.lab import participants, selected
-from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
+from netsim.wire.runtime import options, rip_enabled
+from netsim.wire.library import DEVICE_ROLES, PROGRAM_ROLES, active_roles, effective_bindings
 
 from . import line
 from . import handoff
@@ -24,18 +25,23 @@ class Context:
         self._engine = engine
         self._enabled = participants(project["lab"]["enabled"]) if project.get("lab") else None
         self._id = node["id"]
+        self.configuration = options(project, self._id)
+        self._rip_enabled = rip_enabled(project.get("runtime"), self._id)
+        self.suspended = {}
+        self.explicit_network = ((project.get("runtime") or {}).get("addressing", "explicit") == "explicit"
+                                 and project.get("runtime") is not None)
         self._versions = effective_bindings(project, node)
         self._roles = active_roles(project, node)
         self._supported = DEVICE_ROLES[node["type"]]
         self._disabled = {(p, r) for p, choices in node.get("protocolRoles", {}).items()
                           for r, version in choices.items() if version is None and selected(project, p)}
-        self.disabled_slot = next((p for p, r in self._disabled
-                                   if (p, r) in (("rip", "receive"), ("bridge", "forward"))), None)
+        self.disabled_slot = next((p for p, r in self._disabled if (p, r) in PROGRAM_ROLES), None)
         slot = {"switch": "bridge", "router": "rip"}.get(node["type"])
-        if slot and not self.participates(slot):
+        if slot and (not self.participates(slot) or slot == "rip" and slot not in self._versions):
             self.disabled_slot = slot
         library = project.get("protocols")
-        self._programs = LocalPrograms(dict(library, roles=self._roles), self._id) if library and self._roles else None
+        self._programs = (LocalPrograms(dict(library, roles=self._roles), self._id, shared=self.explicit_network)
+                          if library and self._roles else None)
         self._arp = "arp" in self._roles
         self._ports = ports
         self._view = MappingProxyType(ports)
@@ -49,6 +55,13 @@ class Context:
         self.extensions = LocalExtensions(self, project, node) if project.get("extensions") else None
         self._calls = []
         self.bound_programs = {}
+        self.input_port = None
+        self.destination_mac = None
+
+    def attach_programs(self, bindings):
+        self.bound_programs = bindings
+        if self._programs:
+            self._programs.attach(bindings, self._versions)
 
     @property
     def node_id(self) -> str:
@@ -61,6 +74,12 @@ class Context:
     @property
     def ports(self) -> Mapping[str, Port]:
         return self._view
+
+    @property
+    def local_destination(self):
+        lab = self._engine.lab
+        ends = lab.endpoints.get(self._active.key) if lab else None
+        return bool(ends and ends[1][0] == self._id)
 
     @property
     def traffic(self):
@@ -132,6 +151,8 @@ class Context:
         return self._enabled is not None
 
     def participates(self, protocol):
+        if protocol == "rip" and not self._rip_enabled:
+            return False
         return self._enabled is None or protocol in self._enabled
 
     def allow_protocol(self, protocol, role, *, port_id=None):
@@ -139,17 +160,23 @@ class Context:
             raise ValueError(f"未选配的协议被调用 {protocol}")
         if role not in self._supported.get(protocol, ()):
             raise ValueError("设备不支持该协议角色")
-        if (protocol, role) not in self._disabled:
+        if (protocol, role) not in self._disabled and protocol not in self.suspended:
             return True
         port = self._ingress if port_id is None else self._port(port_id).id
-        self._record_service("PROTOCOL_OFF", port, dict(protocol=protocol, role=role))
+        self.record_off(protocol, role, port)
         return False
+
+    def record_off(self, protocol, role, port):
+        data = dict(protocol=protocol, role=role)
+        if protocol in self.suspended:
+            data["controlSeq"] = self.suspended[protocol]
+        self._record_service("PROTOCOL_OFF", port, data)
 
     def observe_builtin(self, protocol, role, callback, *, inputs, result, port_id=None):
         if not self.capture_builtins:
             return
         if (role not in self._supported.get(protocol, ()) or (protocol, role) in self._disabled
-                or (protocol, role) in (("bridge", "forward"), ("rip", "receive"))
+                or (protocol, role) in PROGRAM_ROLES
                 or (role in self._roles.get(protocol, {}) and callback != "on_reply")):
             raise ValueError("该角色未使用内置处理")
         port = self._ingress if port_id is None else self._port(port_id).id
@@ -250,14 +277,15 @@ class Context:
         trace = self._active
         # v1 protocol waits are bounded (ARP 1500, reassembly 1000).
         # Maintenance timers like cache aging should not keep a run alive.
-        waiting = trace.key in self._engine.replay.packets and delay_ms <= 1500
+        waiting = trace.key in self._engine.replay.packets and (key.startswith("wait:") or delay_ms <= 1500)
         port_id = next(iter(self._ports)) if key.startswith("ext:") and self.extensions else None
 
         def fire():
             if self._timers.get(key, (None,))[0] is not ticket:
                 return
             del self._timers[key]
-            cause = trace if waiting else replace(self._engine.replay.control(), parent=trace.parent)
+            pending = waiting or self.explicit_network and key.startswith("wait:")
+            cause = trace if pending else replace(self._engine.replay.control(), parent=trace.parent)
             self._call(cause, port_id, self._engine.stacks[self._id].on_timer, key)
 
         self._engine.clock.at(self.now_ms + delay_ms, TIMER, fire)
@@ -309,6 +337,8 @@ class Context:
         elif kind == "ROUTE":
             fields["causeSeq"] = self._active.parent
         port = fields.get("portId", fields.get("ingress", self._ingress))
+        if kind == "RIP_TX":
+            fields.pop("portId", None)
         if (self._arp and kind == "ARP" and fields["op"] == "request" and fields["outcome"] == "sent"
                 and "initiator" in self._roles.get("arp", {})):
             self._arp_frame = port, PendingRequest(fields)

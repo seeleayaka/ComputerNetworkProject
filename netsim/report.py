@@ -85,6 +85,11 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     result = _payload(message)
     if project is not None:
         verify_project(project, result)
+    return aggregate(message["runId"], result, seq=seq, link_id=link_id, route=route)
+
+
+def aggregate(run_id, result, *, seq=None, link_id=None, route=None, separate_cutoff=False):
+    """Project a validated replay. Keep the original v1 accounting for CLI consumers."""
     events, initial = result["events"], result["initial"]
     if seq is None:
         seq = len(events)
@@ -209,18 +214,21 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
                               parentSeq=event["parentSeq"], relatedSeq=list(data.get("relatedSeq", [])),
                               payloadBytes=data["payloadBytes"]))
         elif kind in ("DELIVER", "LOST"):
-            if kind == "LOST":
-                losses.append(_loss(event, events))
-                if key in echoes:
-                    echoes[key]["phase"] = "lost"
-                if key in queries:
-                    queries[key]["phase"] = "lost"
             status = "delivered" if kind == "DELIVER" else "lost"
+            if kind == "LOST":
+                if separate_cutoff and data["reason"] == "observation_end":
+                    status = "unfinished"
+                else:
+                    losses.append(_loss(event, events))
+                if key in echoes:
+                    echoes[key]["phase"] = status
+                if key in queries:
+                    queries[key]["phase"] = status
             packets[key].update(doneMs=now, status=status, reason=data.get("reason"), path=list(paths[key]))
             if windows:
                 window = sent_in[key]
                 window["pending"] -= 1
-                window[status] += 1
+                window[status] = window.get(status, 0) + 1
                 if kind == "DELIVER" and window["firstDeliveryMs"] is None:
                     window["firstDeliveryMs"] = now
 
@@ -229,11 +237,15 @@ def report(message, *, project=None, seq=None, link_id=None, route=None):
     rows = list(packets.values())
     counts = {status: sum(row["status"] == status for row in rows)
               for status in ("delivered", "lost", "pending")}
+    if separate_cutoff:
+        counts["unfinished"] = sum(row["status"] == "unfinished" for row in rows)
+        for window in windows:
+            window.setdefault("unfinished", 0)
     metrics = dict(sent=len(rows), **counts, fragments=sum(row["fragments"] for row in rows), packets=rows)
     # LINK invalidates old visual copies immediately. Their scheduled
     # WIRE_DROP remains in the log even if the cable is already back up.
     visible = [number for number, cable, epoch in flying.values() if epochs[cable] == epoch]
-    return dict(build=result["build"], runId=message["runId"], seq=seq,
+    return dict(build=result["build"], runId=run_id, seq=seq,
                 **({"echoes": list(echoes.values())} if echoes else {}),
                 **({"dns": list(queries.values())} if queries else {}),
                 tMs=events[seq - 1]["tMs"] if seq else 0, metrics=metrics,

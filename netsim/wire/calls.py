@@ -10,7 +10,7 @@ from netsim.api.protocols import check_protocol
 from .common import WireError
 
 
-def input_digest(project):
+def computation_inputs(project):
     """Bind a replay to its simulation inputs, independent of canvas layout.
 
     Observation switches only add evidence. Array order is irrelevant for
@@ -23,12 +23,18 @@ def input_digest(project):
     data.pop("scenes", None)
     # Author annotations describe the observation, not the simulated input.
     data.pop("objective", None)
+    if data["runtime"] is None or data["runtime"] == {"addressing": "legacy"}:
+        del data["runtime"]
     # New optional schedule fields must not invalidate historic v1 replays.
     if data.get("lab") is None:
         data.pop("lab", None)
     for item in (*data["flows"], *data["actions"]):
         if item.get("when") is None:
             item.pop("when", None)
+    for item in data["flows"]:
+        for key in ("sourcePortId", "targetPortId", "dstMac"):
+            if item[key] is None:
+                item.pop(key)
     for key in ("captureInputs", "captureBuiltins"):
         data["settings"].pop(key, None)
     for key in ("nodes", "links", "flows", "programs"):
@@ -48,8 +54,25 @@ def input_digest(project):
         del data["extensions"]
     if data["protocols"]:
         data["protocols"]["programs"].sort(key=lambda row: row["id"])
+    return data
+
+
+def _digest(data):
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def input_digest(project):
+    return _digest(computation_inputs(project))
+
+
+def annotated_digest(project):
+    """Recognize the intermediate v1 release that included study annotations."""
+    from .project import Project
+
+    data = computation_inputs(project)
+    data["objective"] = Project.model_validate(project).model_dump()["objective"]
+    return _digest(data)
 
 
 def source_digests(project):
@@ -114,6 +137,10 @@ def verify_call(protocol, role, callback, inputs, result):
 def check_record(event, digests, path):
     if event.kind not in ("PROTOCOL", "SWITCH", "RIP_RX"):
         return
+    if event.kind == "RIP_RX":
+        for index, row in enumerate(event.data.entries):
+            if row.interfaceCost is not None and row.candidate != min(16, row.advertised + row.interfaceCost):
+                raise WireError(f"{path}/data/entries/{index}/candidate", "候选度量与收到的通告和接口代价不符")
     if digests is None:
         rows = event.data.entries if event.kind == "RIP_RX" else (event.data,)
         if any(row.inputs is not None or getattr(row, "decisionMetric", None) is not None for row in rows):

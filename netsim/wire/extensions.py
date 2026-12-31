@@ -18,6 +18,13 @@ Value = Annotated[int, Field(ge=-2147483648, le=4294967295)] | Annotated[str, Fi
 Values = dict[Id, Value]
 TYPES = {"u8": (0, 255), "u16": (0, 65535), "i16": (-32768, 32767),
          "u32": (0, 4294967295), "i32": (-2147483648, 2147483647)}
+EXTENSION_CALLBACKS = (
+    dict(callback="on_send", inputs=["fields", "payload", "meta"], optional=True),
+    dict(callback="on_receive", inputs=["raw", "meta"], optional=True),
+    dict(callback="on_timer", inputs=["key", "meta"], optional=True),
+)
+ACTION_FIELDS = {"down": ["raw"], "up": ["payload"], "wait": ["key", "delay"],
+                 "cancel": ["key"], "observe": [], "drop": ["note"]}
 
 
 class ExtensionField(Model):

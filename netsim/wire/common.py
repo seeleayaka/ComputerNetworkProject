@@ -63,7 +63,7 @@ def loads_json(text: str) -> dict:
     return data
 
 
-def check_size(data: dict, limit: int) -> None:
+def check_size(data: dict, limit: int) -> int:
     # The transport also checks the exact frame size, including whitespace.
     try:
         size = len(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode())
@@ -71,11 +71,12 @@ def check_size(data: dict, limit: int) -> None:
         raise WireError(None, "需要有效的 UTF-8 JSON") from None
     if size > limit:
         raise WireError(None, f"消息超过 {limit} 字节", "LIMIT")
+    return size
 
 
 def model_error(error: ValidationError, *, message=False) -> WireError:
     """Do not include raw inputs, tokens or user source from a ValidationError."""
-    first = error.errors(include_input=False, include_context=False, include_url=False)[0]
+    first = error.errors(include_input=False, include_url=False)[0]
     loc = list(first["loc"])
     if message:
         # Only known input pointers can be returned to the editor in run.error.
@@ -89,9 +90,21 @@ def model_error(error: ValidationError, *, message=False) -> WireError:
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", str(part)):
             break
         path += f"/{part}"
-    if first["type"] == "too_long" and path in ("/nodes", "/links"):
-        limit = "maxNodes" if path == "/nodes" else "maxLinks"
-        return WireError(path, f"数量超过上限 {LIMITS[limit]}", "LIMIT")
+    if first["type"] == "too_long":
+        # Use the schema's limit even when a project is nested in a snapshot or record.
+        # Only expose the numeric bound, never the input or the validation context.
+        limit = first.get("ctx", {}).get("max_length")
+        target = {"nodes": "设备", "links": "链路", "plans": "编排", "assignments": "角色分配",
+                  "values": "分组"}.get(path.rsplit("/", 1)[-1])
+        if target and type(limit) is int:
+            return WireError(path, f"{target}数量超过上限 {limit}，请减少数量或拆分实验", "LIMIT")
+    if (first["type"] == "too_long" and path.endswith(("/inputs", "/flows"))
+            or first["type"] == "less_than_equal" and re.search(r"/inputs/[0-9]+/count$", path)):
+        return WireError(path, "一轮主动输入最多 60 次，请减少次数或分轮实验", "LIMIT")
+    if first["type"] == "too_long" and path.endswith(("/controls", "/actions")):
+        return WireError(path, "一组操作最多 512 项，请减少操作或拆分编排", "LIMIT")
+    if first["type"] == "less_than_equal" and path.endswith("/lab/endMs"):
+        return WireError(path, "实验截止时间最多 90000 ms，请缩短观察窗口", "LIMIT")
     if first["type"] == "string_too_long" and path.endswith("/source"):
         return WireError(path, "源码超过 64 KiB", "LIMIT")
     reason = {

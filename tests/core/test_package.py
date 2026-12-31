@@ -36,6 +36,7 @@ def test_export_separates_source_runtime_and_user_data(tmp_path):
         paths = set(opened.namelist())
         assert opened.testzip() is None
         assert "NetworkLab-Core/源程序/netsim/__main__.py" in paths
+        assert "NetworkLab-Core/源程序/contracts/v2/frame.prepare.json" in paths
         assert "NetworkLab-Core/源程序/tests/core/recheck_studio.mjs" in paths
         assert not any("/可直接运行程序/" in n and n.endswith("recheck_studio.mjs") for n in paths)
         assert "NetworkLab-Core/源程序/requirements-dev.lock" in paths

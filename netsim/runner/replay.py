@@ -83,7 +83,7 @@ class Replay:
             self.crossings += 1
             return replace(trace, warm_frame=False)
         if len(self.events) >= LIMITS["maxEvents"]:
-            raise WireError(None, "回放事件数量超过上限", "LIMIT")
+            raise WireError(None, f"回放事件数量超过上限 {LIMITS['maxEvents']}，请缩短观察窗口或减少输入", "LIMIT")
         seq = len(self.events) + 1
         if kind == "REASSEMBLED":
             # Stacks only see an opaque trace. Resolve sibling receipts here
@@ -94,7 +94,7 @@ class Replay:
                  "traceId": trace.key, "parentSeq": trace.parent, "data": data}
         self._size += len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode())
         if self._size > LIMITS["maxResultBytes"]:
-            raise WireError(None, "回放结果超过大小限制", "LIMIT")
+            raise WireError(None, "回放结果超过大小限制 16 MiB，请缩短窗口、减少报文或调整采集", "LIMIT")
         self.events.append(event)
         if self.on_event is not None:
             self.on_event(event)

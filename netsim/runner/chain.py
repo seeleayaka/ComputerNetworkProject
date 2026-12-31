@@ -92,7 +92,7 @@ def chain(payload):
         else:
             scope = step.get("instance")
             if scope not in instances:
-                instances[scope] = LocalPrograms(library)
+                instances[scope] = LocalPrograms(library, shared=scope is not None, scope=scope)
             try:
                 answer = trial(dict(case=dict(case, inputs=inputs)), programs=instances[scope])
             except WireError as exc:

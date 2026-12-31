@@ -3,7 +3,7 @@ from dataclasses import replace
 from functools import partial
 
 from netsim.core.clock import APPLICATION, LINK_CHANGE
-from netsim.wire.lab import matches
+from netsim.core.conditions import Conditions
 
 from .replay import Trace
 
@@ -19,45 +19,45 @@ class Lab:
         self.tasks = {}
         self.endpoints = {}
         self.numbers = {}
-        self.conditions = {}
-        self.sent = {}
-        self.groups = {"actions": project["actions"], "flows": project["flows"], "inputs": self.spec["inputs"]}
+        self.groups = {"actions": project["actions"], "flows": project["flows"], "inputs": self.spec["inputs"],
+                       "controls": (project.get("runtime") or {}).get("controls", [])}
+        self.conditions = Conditions(self.groups)
 
     def schedule(self):
         for group, items in self.groups.items():
             for index, item in enumerate(items):
-                if when := item.get("when"):
-                    self.conditions[group, index] = when["nth"]
-                elif group == "inputs":
+                if item.get("when"):
+                    continue
+                if group == "inputs":
                     self._schedule(group, item, item["startMs"], None)
-        self.engine.replay.on_event = self._watch
+                elif group == "controls":
+                    self._schedule(group, item, item["tMs"], None, index)
+        if self.conditions:
+            self.engine.replay.on_event = self._watch
 
     def _watch(self, event):
         # Never append while the origin is being recorded. A zero-delay trigger
         # executes after this device callback, at the same virtual millisecond.
-        if event["kind"] == "SEND":
-            self.sent[event["traceId"]] = event
-        for (group, index), remaining in tuple(self.conditions.items()):
+        for group, index in self.conditions.advance(event):
             item = self.groups[group][index]
-            if not matches(item["when"], event, self.sent.get(event["traceId"])):
-                continue
-            if remaining > 1:
-                self.conditions[group, index] -= 1
-                continue
-            del self.conditions[group, index]
-            delay = item["tMs" if group == "actions" else "startMs"]
+            priority = LINK_CHANGE if group in ("controls", "actions") else APPLICATION
+            delay = item["tMs" if priority == LINK_CHANGE else "startMs"]
             due = event["tMs"] + delay
             trace = replace(self.engine.replay.control(), parent=event["seq"])
             data = dict(group=group, index=index, dueMs=due)
             # Record the matched event even when the action falls outside the window.
-            self.engine.clock.at(event["tMs"], LINK_CHANGE if group == "actions" else APPLICATION,
-                                 partial(self._trigger, trace, data, item))
+            self.engine.clock.at(event["tMs"], priority, partial(self._trigger, trace, data, item))
+        if not self.conditions:
+            self.engine.replay.on_event = None
 
     def _trigger(self, trace, data, item):
         cause = self.engine.replay.record("TRIGGER", None, None, data, trace)
-        self._schedule(data["group"], item, data["dueMs"], cause.parent)
+        self._schedule(data["group"], item, data["dueMs"], cause.parent, data["index"])
 
-    def _schedule(self, group, item, start, parent):
+    def _schedule(self, group, item, start, parent, index=None):
+        if group == "controls":
+            self.engine.clock.at(start, LINK_CHANGE, partial(self._control, index, item, parent))
+            return
         if group == "actions":
             self.engine.clock.at(start, LINK_CHANGE, partial(self.engine._change, item, parent))
             return
@@ -65,6 +65,25 @@ class Lab:
         for i in range(item["count"]):
             self.engine.clock.at(start + item["intervalMs"] * i, APPLICATION,
                                  partial(send, item, i + 1, parent))
+
+    def _control(self, index, item, parent):
+        engine = self.engine
+        node, port = item["nodeId"], item.get("portId")
+        ctx = engine.contexts[node]
+        trace = engine.replay.record("CONTROL", node, port, dict(index=index, command=item),
+                                     replace(engine.replay.control(), parent=parent))
+        if item["kind"] == "port":
+            engine._change(item, trace.parent)
+        elif item["kind"] == "direction":
+            blocked = engine.links[item["linkId"]].blocked
+            (blocked.discard if item["up"] else blocked.add)((node, port))
+        elif item["kind"] == "protocol":
+            if item["enabled"]:
+                ctx.suspended.pop(item["protocol"], None)
+            else:
+                ctx.suspended[item["protocol"]] = trace.parent
+        elif item["kind"] == "arpClear":
+            ctx._call(trace, port, engine.stacks[node].clear_arp, port, item.get("targetIp"))
 
     def _inject(self, item, ordinal, parent):
         node, port, body = item["nodeId"], item["portId"], item["body"]

@@ -15,8 +15,7 @@ def transfer(ctx, port, service, raw, *, target=None, opened=False):
                 else lab.peers.get(source))
     else:
         a, b = lab.endpoints[trace.key]
-        node = a if ctx.node_id == b else b
-        peer = node, next(iter(engine.ports[node]))
+        peer = a if source == b else b
     if not peer:
         ctx.emit("DROP", dict(reason="neighbor_not_found"))
         return

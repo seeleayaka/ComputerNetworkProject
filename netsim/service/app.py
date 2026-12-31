@@ -17,9 +17,12 @@ from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
-from netsim.service import challenges, experiments, scenarios, studies
+from netsim.service import (calls, challenges, comparison, experiments, files, observations,
+                            planning, reporting, scenarios, studies, versions)
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
+from netsim.wire.common import check_size
 from netsim.wire.study import MAX_STUDY_BYTES
+from netsim.wire.workspace import MAX_DRAFT, MAX_RECORD
 
 HOST = "127.0.0.1"
 PORT = 8792
@@ -107,7 +110,13 @@ async def run_project(project: dict, key: str, *, provider: StackProvider | None
         if provider is None:
             prepare(project)
         result = await execute(project, simulator=provider)
-        return message("run.completed", key, **result)
+        # The parent process already validated the complete worker payload in
+        # _receive. Check only the additional, service-owned envelope here.
+        if not isinstance(key, str) or not 1 <= len(key) <= 128:
+            raise WireError(None, "无效的轮次标识")
+        reply = dict(v=1, type="run.completed", runId=key, payload=result)
+        await asyncio.to_thread(check_size, reply, LIMITS["maxResultBytes"])
+        return reply
     except WorkerError as exc:
         return message("run.error", key, **exc.payload)
     except WireError as exc:
@@ -344,6 +353,28 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     async def project_plan(request: Request):
         return await inspect_json(request, plan, LIMITS["maxInputBytes"])
 
+    app.add_api_route("/api/v2/catalog", planning.catalog, methods=["GET"])
+
+    def register_readonly(path, operation, limit):
+        async def inspect(request: Request):
+            return await inspect_json(request, operation, limit)
+
+        app.add_api_route("/api/v2/" + path, inspect, methods=["POST"], name=operation.__name__)
+
+    register_readonly("prepare", planning.prepare, MAX_DRAFT)
+    register_readonly("batch", planning.batch, MAX_DRAFT + 1024)
+    register_readonly("files/topology", files.topology, MAX_DRAFT)
+    register_readonly("files/open", files.open_file, MAX_RECORD + 1024)
+    register_readonly("files/record", files.record, MAX_RECORD)
+    register_readonly("plans/import", files.import_plan, MAX_DRAFT * 2 + 1024)
+    register_readonly("observe", observations.observe, MAX_RECORD)
+    register_readonly("calls", calls.calls, MAX_RECORD)
+    register_readonly("report", reporting.report_data, MAX_RECORD)
+    register_readonly("compare", comparison.compare, MAX_RECORD * 2 + 1024)
+    register_readonly("versions/export", versions.export_version, MAX_DRAFT + 1024)
+    register_readonly("versions/import", versions.import_version, MAX_DRAFT + LIMITS["maxInputBytes"] + 1024)
+    register_readonly("versions/apply", versions.apply_versions, MAX_DRAFT + LIMITS["maxInputBytes"])
+
     # Planning and evaluation never dispatch work. Only a trusted run.start
     # on the existing single-session WebSocket can execute a derived project.
     study_limit = LIMITS["maxInputBytes"] + MAX_STUDY_BYTES + 1024
@@ -389,6 +420,8 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
             await ws.close(code=1008)
 
     app.mount("/contracts/v1", StaticFiles(directory=CONTRACTS), name="contracts")
+    if (CONTRACTS.parent / "v2").is_dir():
+        app.mount("/contracts/v2", StaticFiles(directory=CONTRACTS.parent / "v2"), name="workspace-contracts")
     studio = CONTRACTS.parents[1] / "studio" / "dist"
     if studio.is_dir():
         app.mount("/", StaticFiles(directory=studio, html=True), name="studio")

@@ -1,9 +1,9 @@
 """Reconstruct one-shot schedules from the evidence, without executing a policy."""
 from collections import Counter
 
-from netsim.core.plan import transitions, transmissions
+from netsim.core.conditions import Conditions
+from netsim.core.plan import Carrier, transitions, transmissions
 from netsim.wire import WireError
-from netsim.wire.lab import matches
 
 
 def schedule(project, result):
@@ -16,9 +16,14 @@ def schedule(project, result):
     end = lab["endMs"]
     if result["endMs"] != end:
         raise WireError("/lab/endMs", "实验截止时间与回放不符")
-    triggered = {}
-    sent = {e["traceId"]: e for e in events if e["kind"] == "SEND"}
+    groups = dict(actions=project["actions"], flows=project["flows"], inputs=lab["inputs"],
+                  controls=(project.get("runtime") or {}).get("controls", []))
+    triggered, origins = {}, {}
+    conditions = Conditions(groups)
     for e in events:
+        if conditions:
+            for key in conditions.advance(e):
+                origins[key] = e
         if e["kind"] == "TRIGGER":
             key = e["data"]["group"], e["data"]["index"]
             if key in triggered:
@@ -27,14 +32,14 @@ def schedule(project, result):
     actions = []
     flows = []
     inputs = {}
-    for group, items in (("actions", project["actions"]), ("flows", project["flows"]), ("inputs", lab["inputs"])):
+    controls = {}
+    for group, items in groups.items():
         for index, item in enumerate(items):
             when = item.get("when")
-            start = item["tMs" if group == "actions" else "startMs"]
+            start = item["tMs" if group in ("actions", "controls") else "startMs"]
             parent = None
             if when:
-                hits = (e for e in events if matches(when, e, sent.get(e["traceId"])))
-                origin = next((e for i, e in enumerate(hits, 1) if i == when["nth"]), None)
+                origin = origins.get((group, index))
                 if not origin:
                     continue
                 trigger = triggered.pop((group, index), None)
@@ -46,7 +51,10 @@ def schedule(project, result):
             if start > end:
                 continue
             if group == "actions":
-                actions.append((start, parent or 0, index, dict(tMs=start, linkId=item["linkId"], up=item["up"])))
+                actions.append((start, parent or 0, 0, index, parent, item))
+                continue
+            if group == "controls":
+                controls[index] = start, parent, item
                 continue
             for ordinal in range(1, item["count"] + 1):
                 t = start + (ordinal - 1) * item["intervalMs"]
@@ -59,6 +67,7 @@ def schedule(project, result):
     if triggered:
         raise WireError("/lab", "回放含多余或未满足的触发")
     ordered = sorted(flows)
+    actual_flows = []
     seq = 0
     actual_origins = Counter()
     for event in events:
@@ -69,23 +78,54 @@ def schedule(project, result):
                     or data["body"] != expected[2]["body"]
                     or any(event[key] != expected[2][key] for key in ("nodeId", "portId"))):
                 raise WireError("/lab/inputs", "本层输入、端口或时间与工程不符")
-        elif kind == "SEND":
+        elif kind in ("SEND", "BLOCKED"):
             if seq >= len(ordered) or event["parentSeq"] != (ordered[seq][1] or None):
                 raise WireError("/flows", "业务触发来源不符")
+            t, _, key, ordinal, flow = ordered[seq]
+            missing = None
+            for role in ("source", "target"):
+                node = flow[role]
+                ports = result["initial"]["nodes"][node]["ports"]
+                pid = flow.get(role + "PortId") or next(iter(ports))
+                if ports[pid]["ip"] is None:
+                    missing = node, pid
+                    break
+            if (event["tMs"], data["flowId"], data["ordinal"]) != (t, key, ordinal):
+                raise WireError("/flows", "发包时刻或原报序号与计划不符")
+            if kind == "BLOCKED":
+                if missing != (event["nodeId"], event["portId"]) or data.get("patch"):
+                    raise WireError("/flows", "缺少地址的接口与阻塞证据不符")
+            elif missing:
+                raise WireError("/flows", "未配地址的流量不能生成原报")
+            else:
+                actual_flows.append((t, flow, ordinal))
             seq += 1
+        elif kind == "CONTROL":
+            index = data["index"]
+            if controls.pop(index, None) != (event["tMs"], event["parentSeq"], data["command"]):
+                raise WireError("/runtime/controls", "动态操作与实际配置不匹配")
+            if data["command"]["kind"] == "port":
+                actions.append((event["tMs"], event["parentSeq"] or 0, 1, index, event["seq"], data["command"]))
         elif kind == "LINK":
             actual_origins[event["tMs"], data["linkId"], data["up"], event["parentSeq"]] += 1
     if inputs:
         raise WireError("/lab/inputs", "回放缺少已到期的本层输入")
-    ordered_actions = sorted(actions)
-    effective = list(transitions(dict(project, actions=[row[-1] for row in ordered_actions])))
+    if seq != len(ordered):
+        raise WireError("/flows", "回放缺少已到期的发包或阻塞证据")
+    if controls:
+        raise WireError("/runtime/controls", "缺少已到期的动态操作")
+    effective = []
+    carrier = Carrier(project)
+    epochs = Counter()
     state = {link["id"]: link["up"] for link in project["links"]}
-    for time, parent, _, change in ordered_actions:
-        key = change["linkId"]
-        if state[key] != change["up"]:
-            state[key] = change["up"]
+    for time, _, _, _, parent, change in sorted(actions):
+        key, up = carrier.apply(change)
+        if state[key] != up:
+            state[key] = up
+            epochs[key] += 1
+            effective.append(dict(tMs=time, linkId=key, up=up, epoch=epochs[key]))
             if time >= 0:
-                actual_origins[time, key, change["up"], parent or None] -= 1
+                actual_origins[time, key, up, parent] -= 1
     if any(actual_origins.values()):
         raise WireError("/actions", "回放通断动作未对应指定的触发条件")
-    return [(t, item, ordinal) for t, _, _, ordinal, item in ordered], effective
+    return actual_flows, effective

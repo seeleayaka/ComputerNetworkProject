@@ -8,6 +8,30 @@ from .topology import resolve
 UNMATCHED_DROP = "dropOnce 未命中指定出口的实际分片，本轮未注入丢片"
 
 
+class Carrier:
+    """A cable carries traffic only when it and both local ports are enabled."""
+
+    def __init__(self, project):
+        self.ends = {link["id"]: tuple((end["nodeId"], end["portId"]) for end in (link["a"], link["b"]))
+                     for link in project["links"]}
+        self.cables = {end: key for key, pair in self.ends.items() for end in pair}
+        self.up = {link["id"]: link["up"] for link in project["links"]}
+        self.disabled = set()
+
+    def apply(self, item):
+        if item.get("kind") == "port":
+            endpoint = item["nodeId"], item["portId"]
+            key = self.cables[endpoint]
+            if item["up"]:
+                self.disabled.discard(endpoint)
+            else:
+                self.disabled.add(endpoint)
+        else:
+            key = item["linkId"]
+            self.up[key] = item["up"]
+        return key, self.up[key] and self.disabled.isdisjoint(self.ends[key])
+
+
 def transmissions(project):
     """Yield the same ordering used by the virtual application scheduler."""
     requests = [
@@ -29,12 +53,15 @@ def observation_ms(project):
 def transitions(project):
     """Include effective changes only, in physical time then project order."""
     states = {s["id"]: (s["up"], 0) for s in project["links"]}
-    for change in sorted((a for a in project["actions"] if not a.get("when")), key=lambda a: a["tMs"]):
-        key = change["linkId"]
+    carrier = Carrier(project)
+    commands = (project.get("runtime") or {}).get("controls", [])
+    items = project["actions"] + [item for item in commands if item["kind"] == "port"]
+    for change in sorted((a for a in items if not a.get("when")), key=lambda a: a["tMs"]):
+        key, actual = carrier.apply(change)
         up, epoch = states[key]
-        if change["up"] != up:
-            states[key] = change["up"], epoch + 1
-            yield dict(change, epoch=epoch + 1)
+        if actual != up:
+            states[key] = actual, epoch + 1
+            yield dict(linkId=key, tMs=change["tMs"], up=actual, epoch=epoch + 1)
 
 
 def initial_links(project):
@@ -86,6 +113,7 @@ def plan(project: dict) -> dict:
     packets = [dict(packetId=index, tMs=t, flowId=flow["id"], ordinal=ordinal,
                     source=flow["source"], target=flow["target"], ipBytes=flow["ipBytes"],
                     ttl=flow["ttl"], df=flow["df"],
+                    **{key: flow[key] for key in ("sourcePortId", "targetPortId", "dstMac") if flow.get(key)},
                     **({"traffic": dict(flow["traffic"])} if flow.get("traffic") else {}))
                for index, (t, flow, ordinal) in enumerate(transmissions(project), 1)]
     return dict(nodes=nodes, links=cables, networks=domains, packets=packets,

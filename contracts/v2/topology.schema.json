@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Endpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "nodeId",
+        "portId"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    },
+    "Id": {
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "toString",
+          "valueOf",
+          "toLocaleString",
+          "hasOwnProperty",
+          "isPrototypeOf",
+          "propertyIsEnumerable"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "type": "string"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "a": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "b": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "rateKbps": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Ratekbps",
+          "type": "integer"
+        },
+        "delayMs": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Delayms",
+          "type": "integer"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "a",
+        "b",
+        "rateKbps",
+        "delayMs",
+        "up"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Mac": {
+      "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$",
+      "type": "string"
+    },
+    "PhysicalNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "enum": [
+            "host",
+            "router",
+            "switch"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PhysicalPort"
+          },
+          "title": "Ports",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "ports"
+      ],
+      "title": "PhysicalNode",
+      "type": "object"
+    },
+    "PhysicalPort": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "medium": {
+          "enum": [
+            "ethernet",
+            "ppp"
+          ],
+          "title": "Medium",
+          "type": "string"
+        },
+        "mtu": {
+          "maximum": 1500,
+          "minimum": 68,
+          "title": "Mtu",
+          "type": "integer"
+        },
+        "mac": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mac"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "medium",
+        "mtu",
+        "mac"
+      ],
+      "title": "PhysicalPort",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "netlab-topology",
+      "title": "Format",
+      "type": "string"
+    },
+    "version": {
+      "maximum": 2,
+      "minimum": 2,
+      "title": "Version",
+      "type": "integer"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/PhysicalNode"
+      },
+      "maxItems": 32,
+      "title": "Nodes",
+      "type": "array"
+    },
+    "links": {
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "maxItems": 48,
+      "title": "Links",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "nodes",
+    "links"
+  ],
+  "title": "TopologyFile",
+  "type": "object"
+}
