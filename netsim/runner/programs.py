@@ -27,7 +27,7 @@ class WorkerError(Exception):
         self.payload = Failure(
             code=code, message=message, path=path, nodeId=nodeId,
             programId=programId, line=line, column=column,
-        ).model_dump()
+        ).model_dump(exclude_unset=True, by_alias=True)
         super().__init__(message)
 
 

@@ -678,9 +678,6 @@
           "title": "Events",
           "type": "array"
         },
-        "metrics": {
-          "$ref": "#/$defs/Metrics"
-        },
         "endMs": {
           "maximum": 120000,
           "minimum": 0,
@@ -696,15 +693,18 @@
           },
           "title": "Warnings",
           "type": "array"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics"
         }
       },
       "required": [
         "initial",
         "events",
-        "metrics",
         "endMs",
         "build",
-        "warnings"
+        "warnings",
+        "metrics"
       ],
       "title": "Completed",
       "type": "object"

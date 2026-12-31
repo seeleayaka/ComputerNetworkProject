@@ -9,7 +9,7 @@ OWNER = {"SWITCH": "bridge", "ARP": "arp", "RIP_RX": "rip", "RIP_TX": "rip",
 
 
 class LabEvidence:
-    def __init__(self, result):
+    def __init__(self, result, *, complete=True):
         self.result = result
         self.enabled = participants(result.lab.enabled) if result.lab else None
         self.inputs = {}
@@ -17,7 +17,7 @@ class LabEvidence:
         self.pending = {}
         self.handoffs = set()
         self.drops = {}
-        if result.lab and result.lab.endMs != result.endMs:
+        if complete and result.lab and result.lab.endMs != result.endMs:
             raise WireError("/payload/lab/endMs", "实验截止时间不符")
 
     def finish(self):

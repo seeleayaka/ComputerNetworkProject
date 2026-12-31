@@ -254,3 +254,16 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 ```
 
 返回 extension.completed 的 steps 按 inputIndex 对应输入，含 tMs、nodeId、data。data 中的动作、outputs、observations 取自试跑，可与原 outputs 数组及 observations 对照。整网 EXTENSION 在显式网络开启 captureInputs 后用 data.callSeq 分组，首条另有 invocation（meta、timerKey、count）。新试验重新初始化实例，连续步骤按 node_id 和 programId 共享状态。缺少原先状态时允许输出不同，需补前置步骤或从工程重算。
+
+### 程序异常与前段证据
+
+显式网络在真实回调中断时，`run.error.payload` 延续 code、message、path、nodeId、programId、line、column，并按可用性增加 context 和 partial。下面是第二帧进入交换机时发生异常的 context。
+
+```json
+{"protocol":"bridge","role":"forward","callback":"on_frame","portId":"p2","traceId":"input-second-1","tMs":202,"evidence":"prefix"}
+```
+
+- evidence 为 prefix 时，partial 含 build、inputDigest、initial、lab、events、endMs、warnings 和实际启用的来源、角色字段。endMs 是停止时刻，lab.endMs 是原计划截止时间。没有 metrics，不填充未来事件，不给在途原报补记 LOST。
+- 直接把原 run.error 作为 message 交给 `POST /api/v2/observe`，可选携带当时的 project。返回 cursor.interrupted=true、complete=false。seq 仍然从 0 开始。保存本轮输入以便定位版本、修复后另起一轮。中断前段不能作为完整实验记录归档、批量对比或提取调用。
+- evidence 为 warmup（零点前失败）、size（证据连同信封超过上限）、unavailable（前段未通过校验）时无 partial。编译、初始化、外部终止、超时等没有已核验现场的情况可没有 context 和 partial。不要推测端口、函数、异常时刻，也不要把旧记录当作此次结果。
+- 拒绝信任可继续检查输入、版本及只读回放。断线后重新获取一次性令牌并建立会话，服务不会恢复子进程或自动提交上轮输入。A 保留草稿、来源和执行确认入口。

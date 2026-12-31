@@ -580,9 +580,6 @@
           "title": "Events",
           "type": "array"
         },
-        "metrics": {
-          "$ref": "#/$defs/Metrics"
-        },
         "endMs": {
           "maximum": 120000,
           "minimum": 0,
@@ -598,15 +595,18 @@
           },
           "title": "Warnings",
           "type": "array"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics"
         }
       },
       "required": [
         "initial",
         "events",
-        "metrics",
         "endMs",
         "build",
-        "warnings"
+        "warnings",
+        "metrics"
       ],
       "title": "Completed",
       "type": "object"
@@ -2473,6 +2473,28 @@
             }
           ],
           "title": "Column"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaultSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "partial": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Playback"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2485,6 +2507,83 @@
         "column"
       ],
       "title": "Failure",
+      "type": "object"
+    },
+    "FaultSite": {
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "maximum": 120000,
+          "minimum": -10000,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "protocol": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "callback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Traceid"
+        },
+        "evidence": {
+          "enum": [
+            "prefix",
+            "warmup",
+            "size",
+            "unavailable"
+          ],
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tMs",
+        "protocol",
+        "role",
+        "callback",
+        "portId",
+        "traceId",
+        "evidence"
+      ],
+      "title": "FaultSite",
       "type": "object"
     },
     "FdbPatch": {
@@ -4111,6 +4210,224 @@
         }
       },
       "title": "PairRoles",
+      "type": "object"
+    },
+    "Playback": {
+      "additionalProperties": false,
+      "properties": {
+        "lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initial": {
+          "$ref": "#/$defs/Initial"
+        },
+        "inputDigest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inputdigest"
+        },
+        "protocolRoles": {
+          "$ref": "#/$defs/Roles"
+        },
+        "deviceRoles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DeviceRoles"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Deviceroles",
+          "type": "object"
+        },
+        "captureBuiltins": {
+          "default": false,
+          "title": "Capturebuiltins",
+          "type": "boolean"
+        },
+        "sourceDigests": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sourcedigests"
+        },
+        "events": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "ARP": "#/$defs/Record_Literal__ARP___Arp_",
+                "BLOCKED": "#/$defs/Record_Literal__BLOCKED___Blocked_",
+                "CONTROL": "#/$defs/Record_Literal__CONTROL___ControlEvent_",
+                "DELIVER": "#/$defs/Record_Literal__DELIVER___Deliver_",
+                "DNS": "#/$defs/Record_Literal__DNS___Dns_",
+                "DROP": "#/$defs/Record_Literal__DROP____LOST___Reason_",
+                "ECHO": "#/$defs/Record_Literal__ECHO___Echo_",
+                "EXTENSION": "#/$defs/Record_Literal__EXTENSION___ExtensionCall_",
+                "FORWARD": "#/$defs/Record_Literal__FORWARD____SPLIT___Forward_",
+                "HANDOFF": "#/$defs/Record_Literal__HANDOFF___Handoff_",
+                "ICMP": "#/$defs/Record_Literal__ICMP___Icmp_",
+                "LAB_INPUT": "#/$defs/Record_Literal__LAB_INPUT___LabInput_",
+                "LAB_OUTPUT": "#/$defs/Record_Literal__LAB_OUTPUT___LabOutput_",
+                "LINK": "#/$defs/Record_Literal__LINK___LinkChange_",
+                "LOST": "#/$defs/Record_Literal__DROP____LOST___Reason_",
+                "PROTOCOL": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_",
+                "PROTOCOL_OFF": "#/$defs/Record_Literal__PROTOCOL_OFF___ProtocolOff_",
+                "REASSEMBLED": "#/$defs/Record_Literal__REASSEMBLED___Reassembled_",
+                "RIP_RX": "#/$defs/Record_Literal__RIP_RX___Rip_Decision__",
+                "RIP_TX": "#/$defs/Record_Literal__RIP_TX___Rip_Advertisement__",
+                "ROUTE": "#/$defs/Record_Literal__ROUTE___RouteChange_",
+                "RX": "#/$defs/Record_Literal__RX___Frame_",
+                "SEND": "#/$defs/Record_Literal__SEND___Send_",
+                "SPLIT": "#/$defs/Record_Literal__FORWARD____SPLIT___Forward_",
+                "SUBNET": "#/$defs/Record_Literal__SUBNET___Subnet_",
+                "SWITCH": "#/$defs/Record_Literal__SWITCH___Switch_",
+                "TRIGGER": "#/$defs/Record_Literal__TRIGGER___Trigger_",
+                "TX": "#/$defs/Record_Literal__TX___Transmission_",
+                "WIRE_DROP": "#/$defs/Record_Literal__WIRE_DROP___WireDrop_"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Record_Literal__HANDOFF___Handoff_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__LAB_INPUT___LabInput_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__LAB_OUTPUT___LabOutput_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__TRIGGER___Trigger_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__CONTROL___ControlEvent_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__LINK___LinkChange_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__PROTOCOL___ProtocolDecision_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__PROTOCOL_OFF___ProtocolOff_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__EXTENSION___ExtensionCall_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__SEND___Send_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__BLOCKED___Blocked_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__SUBNET___Subnet_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__TX___Transmission_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__RX___Frame_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__WIRE_DROP___WireDrop_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__ARP___Arp_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__SWITCH___Switch_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__RIP_TX___Rip_Advertisement__"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__RIP_RX___Rip_Decision__"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__ROUTE___RouteChange_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__FORWARD____SPLIT___Forward_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__REASSEMBLED___Reassembled_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__ICMP___Icmp_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__ECHO___Echo_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__DNS___Dns_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__DROP____LOST___Reason_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__DELIVER___Deliver_"
+              }
+            ]
+          },
+          "maxItems": 50000,
+          "title": "Events",
+          "type": "array"
+        },
+        "endMs": {
+          "maximum": 120000,
+          "minimum": 0,
+          "title": "Endms",
+          "type": "integer"
+        },
+        "build": {
+          "$ref": "#/$defs/Text"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "initial",
+        "events",
+        "endMs",
+        "build",
+        "warnings"
+      ],
+      "title": "Playback",
       "type": "object"
     },
     "PointToPoint": {

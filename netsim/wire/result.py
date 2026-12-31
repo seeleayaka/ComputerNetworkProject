@@ -41,7 +41,7 @@ class Metrics(Model):
     packets: list[Packet] = Field(max_length=LIMITS["maxPackets"])
 
 
-class Completed(Model):
+class Playback(Model):
     lab: LabPlan | None = None
     initial: Initial
     inputDigest: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
@@ -50,10 +50,13 @@ class Completed(Model):
     captureBuiltins: bool = False
     sourceDigests: dict[Id, Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] | None = None
     events: list[Event] = Field(max_length=LIMITS["maxEvents"])
-    metrics: Metrics
     endMs: int = Field(ge=0, le=120_000)
     build: Text
     warnings: list[str]
+
+
+class Completed(Playback):
+    metrics: Metrics
 
 
 def _references(event, initial, path):
@@ -351,7 +354,18 @@ def _invocation(event, sent, events, pending, path):
 
 
 def check_completed(result: Completed):
-    lab = LabEvidence(result)
+    _check_playback(result, complete=True)
+
+
+def check_prefix(result: Playback):
+    """Check recorded facts without requiring a future terminal or timer."""
+    if not result.inputDigest or not result.lab or result.endMs > result.lab.endMs:
+        raise WireError("/payload/partial", "中断证据缺少原始输入或超出实验时间")
+    _check_playback(result, complete=False)
+
+
+def _check_playback(result: Playback, *, complete):
+    lab = LabEvidence(result, complete=complete)
     selections = _role_choices(result)
     sends, terminals = {}, {}
     arrivals, echoes, queries = {}, {}, {}
@@ -503,6 +517,8 @@ def check_completed(result: Completed):
         elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
             raise WireError(path, "DNS 事件没有对应业务")
 
+    if not complete:
+        return
     if invocations:
         raise WireError("/payload/events", "回放缺少同一次调用返回的动作")
     changes.finish()

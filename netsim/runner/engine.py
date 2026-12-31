@@ -66,7 +66,12 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
             options["disabled_slot"] = ctx.disabled_slot
         engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
-    if engine.lab:
+    return with_inputs(project, result)
+
+
+def with_inputs(project, result):
+    """Attach the same frozen provenance to complete and interrupted rounds."""
+    if project.get("lab"):
         result["lab"] = deepcopy(project["lab"])
     result["inputDigest"] = input_digest(project)
     if project["settings"].get("captureInputs"):

@@ -212,8 +212,7 @@ def _check_injection(project, result):
     raise WireError("/settings/dropOnce", "回放的注入丢片与工程的 dropOnce 不符")
 
 
-def verify_project(project, result, *, require_digest=False):
-    """Pair a validated run.completed payload with its submitted project."""
+def _check_provenance(project, result, require_digest):
     digests = source_digests(project) if project["settings"].get("captureInputs") else None
     if digests != result.get("sourceDigests"):
         raise WireError("/settings/captureInputs", "采集设置或程序源码与回放不一致")
@@ -223,6 +222,32 @@ def verify_project(project, result, *, require_digest=False):
         for key, node in result["initial"]["nodes"].items():
             if any(node[table] for table in ("arp", "fdb", "routes", "reassembly")):
                 raise WireError(f"/payload/initial/nodes/{key}", "无预热的初态不能含已学到的表项", nodeId=key)
+
+
+def verify_prefix(project, result):
+    """An interrupted round has no final schedule, packet metrics or totals."""
+    _check_provenance(project, result, True)
+    if (result.get("lab") != project.get("lab") or roles_of(project) != result.get("protocolRoles", {})
+            or device_roles(project) != result.get("deviceRoles", {})
+            or project["settings"].get("captureBuiltins", False) != result.get("captureBuiltins", False)):
+        raise WireError("/message/payload/partial", "中断证据与实验设置不符")
+    _check_ports(project, result["initial"])
+    readings = ReadingCheck(project, result["events"])
+    flows = {row["id"]: row for row in project["flows"]}
+    for event in result["events"]:
+        if event["kind"] == "SEND":
+            data = event["data"]
+            flow = flows.get(data["flowId"])
+            if (not flow or flow["source"] != event["nodeId"] or data["ordinal"] > flow["count"]
+                    or any(data.get(k) != flow.get(k) for k in ("traffic", "ipBytes", "ttl", "df", "dstMac"))):
+                raise WireError("/message/payload/partial", "中断前的发包与工程不符")
+            readings.flows[event["traceId"]] = flow
+        readings.check(event)
+
+
+def verify_project(project, result, *, require_digest=False):
+    """Pair a validated run.completed payload with its submitted project."""
+    _check_provenance(project, result, require_digest)
     _check_events(project, result, _check_ports(project, result["initial"]))
     _check_injection(project, result)
     if not require_digest and result.get("inputDigest") is not None and result["inputDigest"] != input_digest(project):

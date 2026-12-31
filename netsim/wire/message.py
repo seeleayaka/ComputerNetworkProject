@@ -10,7 +10,7 @@ from .common import LIMITS, Id, Model, Text, Version, WireError, check_size, mod
 from .experiment import ChainRequest, ChainResult, RoleCase, check_experiment
 from .library import ProtocolLibrary, ProtocolName, check_library
 from .project import Project, check_project, check_version
-from .result import Completed, check_completed
+from .result import Completed, Playback, check_completed, check_prefix
 from .release import check_builtin, check_eligibility, check_release
 from .events import ExtensionCall, ExtensionIO, ServiceSite, VlanSite
 from .extensions import Extension, Values, Number, check_definitions, fits, Observations
@@ -151,6 +151,16 @@ ProjectPath = Annotated[
 ]
 
 
+class FaultSite(Model):
+    tMs: int = Field(ge=-10_000, le=120_000)
+    protocol: Id
+    role: Id | None
+    callback: Id | None
+    portId: Id | None
+    traceId: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")] | None
+    evidence: Literal["prefix", "warmup", "size", "unavailable"]
+
+
 class Failure(Model):
     code: Literal[
         "VERSION", "INVALID_PROJECT", "UNTRUSTED", "BUSY", "RUN_ID_REUSED",
@@ -162,6 +172,28 @@ class Failure(Model):
     programId: Id | None
     line: PositiveInt | None
     column: PositiveInt | None
+    context: FaultSite | None = None
+    partial: Playback | None = None
+
+    @model_validator(mode="after")
+    def checked_prefix(self):
+        if not self.context:
+            if self.partial:
+                raise ValueError("中断证据缺少出错现场")
+            return self
+        if (self.code not in ("PROGRAM_RUNTIME", "PROGRAM_SYNTAX", "BAD_DECISION")
+                or not self.nodeId or not self.programId
+                or (self.context.evidence == "prefix") != (self.partial is not None)
+                or (self.context.evidence == "warmup") != (self.context.tMs < 0)):
+            raise ValueError("程序异常与中断现场不一致")
+        if self.partial:
+            node = self.partial.initial.nodes.get(self.nodeId)
+            if (not node or self.context.tMs != self.partial.endMs
+                    or self.context.portId and self.context.portId not in node.ports
+                    or self.partial.sourceDigests is not None and self.programId not in self.partial.sourceDigests):
+                raise ValueError("中断时刻、版本、设备或端口不符")
+            check_prefix(self.partial)
+        return self
 
     @field_validator("message")
     @classmethod
