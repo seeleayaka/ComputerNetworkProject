@@ -96,7 +96,6 @@ export function navigation(ui, files, commands) {
   const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
   return html`<header class="topbar navigation">
     <div class="brand">
-      ${graph && !ui.mobile.matches ? panelToggle(ui, 'left') : nothing}
       ${switchMode(ui)}${files}
     </div>
     <div class="project-heading">
@@ -130,9 +129,11 @@ export function toolsRail(ui, status) {
     else { ui.leftMode = same ? 'rail' : 'open'; ui.draw(); }
     document.querySelector('.left .scroll')?.scrollTo(0, 0);
   };
-  return html`<nav class="tools-rail" aria-label="网络工具">
+  const folded = !ui.mobile.matches && ui.leftMode === 'hidden';
+  return html`<nav class="tools-rail ${folded ? 'folded' : ''}" aria-label="网络工具">
     ${panels.map(([id, glyph, label]) => html`<button class="icon-button" title=${label} aria-label=${label}
       aria-expanded=${ui.sidebarVisible && id === ui.left} @click=${() => select(id)}>${icon(glyph, 18)}</button>`)}
-    ${status}
+    ${ui.mobile.matches ? nothing : panelToggle(ui, 'left')}
+    ${folded ? nothing : status}
   </nav>`;
 }

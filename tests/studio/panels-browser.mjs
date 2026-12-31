@@ -8,7 +8,12 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   const box = selector => page.locator(selector).boundingBox();
   const width = async selector => (await box(selector)).width;
   const name = btn('重命名工程'), field = label('工程名称');
+  const titleBox = await name.boundingBox();
   await page.getByText('未命名工程', { exact: true }).click();
+  const inputBox = await field.boundingBox();
+  assert.ok(Math.abs(titleBox.x - inputBox.x) < 1 && Math.abs(titleBox.y - inputBox.y) < 1);
+  assert.ok(Math.abs(inputBox.width - titleBox.width) < 5, '改名框应贴合标题长度');
+  assert.equal(await field.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
   assert.ok(await field.evaluate(n => n === document.activeElement &&
     n.selectionStart === 0 && n.selectionEnd === n.value.length));
   await field.fill('  交换学习  ');
@@ -42,7 +47,9 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await upload(data, filename);
   await click('仅导入草稿');
   assert.equal(await name.textContent(), '校园交换学习');
+  const center = rect => rect.x + rect.width / 2;
   await resize(320, 760);
+  assert.ok(Math.abs(center(await box('.brand-home img')) - center(await btn('设备库').boundingBox())) < 1);
   await click('重命名工程');
   await field.fill('窄屏下的网络实验');
   const snapshot = page.waitForEvent('download');
@@ -119,7 +126,14 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await page.locator('.right-divider').press('ArrowLeft');
   assert.equal(await width('.inspector'), right + 80);
   assert.equal(await events(), seq, '分栏键盘调整不可触发回放步进');
+  const fold = await btn('收起左栏').boundingBox();
+  const folder = await btn('示例和回放').boundingBox();
+  assert.ok(fold.y > folder.y + folder.height && Math.abs(center(fold) - center(folder)) < 1);
+  assert.ok(Math.abs(center(fold) - center(await box('.brand-home img'))) < 1);
   await click('收起左栏');
+  const unfold = await btn('展开左栏').boundingBox();
+  assert.ok(Math.abs(fold.y - unfold.y) < 1 && Math.abs(fold.x - unfold.x) < 1);
+  assert.equal(await btn('设备库').isVisible(), false);
   assert.equal(await page.locator('.tools-rail').isVisible(), false);
   assert.equal(await page.locator('.left').isVisible(), false);
   assert.equal(await width('.inspector'), right + 80);

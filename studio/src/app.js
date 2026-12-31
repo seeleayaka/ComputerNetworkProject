@@ -193,7 +193,7 @@ class Studio {
     render(html`${navigation(this, fileTools(this), commands(this))}
       <div style=${panels.style ?? nothing} class="work ${this.sidebarVisible && (network || library) ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
         ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
-        ${network && (this.mobile.matches || this.leftMode !== 'hidden') ? toolsRail(this, statusTools(this)) : nothing}
+        ${network ? toolsRail(this, statusTools(this)) : nothing}
         ${network ? setupPanel(this, close) : library ? libraryPanel(this, close, html`
           <button class="text trust" ?disabled=${this.old || !!this.session.active} @click=${() => this.trust()}>
             ${icon(this.draft.trusted ? 'ShieldCheck' : 'ShieldQuestion')}${this.draft.trusted ? '已信任' : '待审阅'}
