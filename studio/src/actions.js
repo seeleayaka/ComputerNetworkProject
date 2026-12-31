@@ -53,7 +53,7 @@ export async function switchTopology(ui) {
     if (extensions) p.extensions = extensions;
   }, () => {
     ui.view = 'topology';
-    if (ui.name === '未命名工程') ui.draft.name = names[key];
+    if (!ui.draft.customName) ui.draft.name = names[key];
     ui.challenge = null;
     ui.gallery = null;
     ui.panel = '';
@@ -149,7 +149,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
   if (!choice || !current()) return false;
   ui.pause();
-  ui.draft.reset(lesson ? lessonLayout(p) : p, name);
+  ui.draft.reset(lesson ? lessonLayout(p) : p, name, !!importing);
   ui.renaming = false;
   ui.importedKey = importing && p.lab?.goal ? ui.draft.key : null;
   if (ui.chain) ui.chain.captureOrigin = null;

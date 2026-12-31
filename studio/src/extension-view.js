@@ -112,7 +112,7 @@ async function useNetwork(ui, x) {
   }
   ui.edit(q => addExample(q, x, t, source, target), () => {
     ui.left = 'devices';
-    if (!p.nodes.length && ui.name === '未命名工程') ui.draft.name = x.name;
+    if (!p.nodes.length && !ui.draft.customName) ui.draft.name = x.name;
     ui.setView('topology');
     ui.fit();
     if (x.lower !== 'bridge') ui.openPlan();

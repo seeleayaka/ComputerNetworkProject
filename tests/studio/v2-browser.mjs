@@ -36,16 +36,27 @@ export async function v2Browser(ctx, run) {
     await click('信任并导入');
     await btn('运行').waitFor();
     assert.equal(starts(), before);
+    const title = name === 'first' ? '课堂实验 · 首次交付' : name;
+    if (name === 'first') {
+      await click('重命名工程');
+      await ctx.label('工程名称').fill(title);
+      await ctx.label('工程名称').press('Enter');
+    }
+    const download = page.waitForEvent('download');
     const snapshot = JSON.parse(await save());
+    const savedName = (await download).suggestedFilename();
+    if (name === 'first') assert.equal(savedName, title + '.snapshot.json');
     assert.equal(snapshot.format, 'netlab-snapshot');
     assert.ok(snapshot.plans.some(p => p.id === request.planId));
     if (request.temporary) {
       const original = snapshot.plans.find(p => p.id === request.planId);
       assert.deepEqual(original, request.snapshot.plans.find(p => p.id === request.planId));
     }
-    await upload(snapshot, name + '.snapshot.json');
+    await upload(snapshot, name === 'first' ? savedName : name + '.snapshot.json');
     if (snapshot.plans.length > 1) await click('打开编排');
     await click('信任并导入');
+    await btn('重命名工程').waitFor();
+    assert.equal(await btn('重命名工程').textContent(), title);
     assert.equal(starts(), before);
     const actual = await run();
     assert.deepEqual(actual.events, events);

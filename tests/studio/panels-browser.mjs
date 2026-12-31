@@ -49,6 +49,12 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await field.press('Control+s');
   assert.equal((await snapshot).suggestedFilename(), '窄屏下的网络实验.snapshot.json');
   await resize(1440, 900);
+  await click('协议库');
+  await click('换用拓扑');
+  await click('两主机直连');
+  assert.equal(await name.textContent(), '窄屏下的网络实验', '切换拓扑应保留自定义工程名');
+  await click('撤销 (Ctrl+Z)');
+  assert.equal(await name.textContent(), '窄屏下的网络实验');
   await click('新建工程');
   assert.equal(await name.textContent(), '未命名工程');
   console.log('单击工程名、中文选字、取消、撤销、点外确认、保存重开和窄屏快捷保存通过');

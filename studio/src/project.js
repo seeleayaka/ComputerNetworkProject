@@ -47,8 +47,9 @@ export class Draft {
     this.reset(data);
   }
 
-  reset(data, name = '未命名工程') {
+  reset(data, name = '未命名工程', customName = false) {
     this.name = this.savedName = name;
+    this.customName = customName;
     this.workspace = this.savedSnapshot = null;
     this.data = structuredClone(checkDraft(data));
     this.saved = JSON.stringify(data);
@@ -67,7 +68,10 @@ export class Draft {
     this.update();
   }
 
-  entry() { return { data: this.data, workspace: this.workspace, name: this.name }; }
+  entry() {
+    const { data, workspace, name, customName } = this;
+    return { data, workspace, name, customName };
+  }
 
   get dirty() { return this.name !== this.savedName || this.contentDirty; }
 
@@ -93,6 +97,7 @@ export class Draft {
     if (name === this.name) return;
     this.checkpoint();
     this.name = name;
+    this.customName = true;
   }
 
   edit(fn, workspace = this.workspace) {
@@ -109,8 +114,9 @@ export class Draft {
     const [from, to] = redo ? [this.redoStack, this.undoStack] : [this.undoStack, this.redoStack];
     if (!from.length) return;
     to.push(this.entry());
-    const { data, workspace, name } = from.pop();
+    const { data, workspace, name, customName } = from.pop();
     this.name = name;
+    this.customName = customName;
     this.workspace = workspace;
     this.replace(data);
   }

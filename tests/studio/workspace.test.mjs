@@ -30,9 +30,11 @@ test('工程改名与拓扑共享撤销顺序，同时保持回放、源码信�
   assert.equal(draft.data, data);
   draft.undo();
   assert.equal(draft.name, '未命名工程');
+  assert.equal(draft.customName, false);
   assert.equal(draft.trusted, true);
   for (let i = 0; i < 3; ++i) draft.undo(true);
   assert.equal(draft.name, '主机配置');
+  assert.equal(draft.customName, true);
   assert.equal(draft.dirty, false);
   assert.equal(draft.trusted, true);
 });
