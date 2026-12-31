@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node build.mjs && node --test \"../tests/studio/*.test.mjs\"",
-    "test:browser": "node build.mjs && node ../tests/studio/browser.mjs && node ../tests/studio/library-browser.mjs && node ../tests/studio/contrast-browser.mjs && node ../tests/studio/guard-browser.mjs && node ../tests/studio/roles-browser.mjs && node ../tests/studio/meter-browser.mjs && node ../tests/studio/steps-browser.mjs",
+    "test:browser": "node build.mjs && node ../tests/studio/browser.mjs && node ../tests/studio/library-browser.mjs && node ../tests/studio/contrast-browser.mjs && node ../tests/studio/guard-browser.mjs && node ../tests/studio/roles-browser.mjs && node ../tests/studio/meter-browser.mjs && node ../tests/studio/steps-browser.mjs && node ../tests/studio/panels-browser.mjs",
     "test:workbench": "node build.mjs && node ../tests/studio/lab-browser.mjs --workbench --vlan --goals --topics",
     "test:v2": "node build.mjs && node ../tests/studio/lab-browser.mjs --v2 --controls --parameters",
     "test:live": "node build.mjs && node ../tests/studio/live.mjs",

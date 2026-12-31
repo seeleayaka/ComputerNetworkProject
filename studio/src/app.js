@@ -14,6 +14,7 @@ import { setupPanel, batch } from './setup.js';
 import { chooseGoal } from './lab-view.js';
 import { practiceBar, practiceProject, exercises } from './practice.js';
 import { navigation, toolsRail } from './navigation.js';
+import { sidePanels } from './panel-layout.js';
 import { pickDestination, stopPicking } from './quick.js';
 import { planner } from './planner.js';
 import { inspector } from './inspect.js';
@@ -68,7 +69,7 @@ function statusTools(ui) {
   </div>`;
 }
 
-function workspace(ui) {
+function workspace(ui, panels) {
   const error = ui.errors[0];
   return html`<main>
     ${practiceBar(ui)}
@@ -78,6 +79,7 @@ function workspace(ui) {
     <div class="stage">
       ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) :
         ui.view === 'planner' ? planner(ui) : meters(ui)}
+      ${panels.right}
       ${ui.panel === 'right' && ['topology', 'protocol'].includes(ui.view) ? inspector(ui) : nothing}
     </div>
     ${['compare', 'planner', 'records'].includes(ui.view) ? nothing : timeline(ui)}
@@ -129,8 +131,9 @@ class Studio {
   camera = { x: 0, y: 0, k: 1 };
   showLabels = true;
   logs = true;
+  foldedTimelines = new WeakSet();
   dock = 'packet';
-  collapsed = false;
+  leftMode = 'open';
   palette = true;
   mobile = matchMedia('(max-width: 760px)');
   playing = false;
@@ -179,22 +182,24 @@ class Studio {
 
   get sidebarVisible() {
     if (this.mobile.matches) return this.panel === 'left';
-    return this.view === 'library' ? !this.libraryCollapsed : !this.collapsed;
+    return this.view === 'library' ? !this.libraryCollapsed : this.leftMode === 'open';
   }
 
   draw() {
     if (this !== ui) return;
     const library = this.view === 'library', network = this.view === 'topology';
+    const panels = sidePanels(this);
     const close = button('X', '收起工具栏', () => this.toggleSidebar(), 'mobile');
     render(html`${navigation(this, fileTools(this), commands(this))}
-      <div class="work ${this.sidebarVisible && (network || library) ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
+      <div style=${panels.style ?? nothing} class="work ${this.sidebarVisible && (network || library) ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
         ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
-        ${network ? toolsRail(this, statusTools(this)) : nothing}
+        ${network && (this.mobile.matches || this.leftMode !== 'hidden') ? toolsRail(this, statusTools(this)) : nothing}
         ${network ? setupPanel(this, close) : library ? libraryPanel(this, close, html`
           <button class="text trust" ?disabled=${this.old || !!this.session.active} @click=${() => this.trust()}>
             ${icon(this.draft.trusted ? 'ShieldCheck' : 'ShieldQuestion')}${this.draft.trusted ? '已信任' : '待审阅'}
           </button>`) : nothing}
-        ${library ? libraryWorkspace(this, notice(this)) : workspace(this)}
+        ${panels.left}
+        ${library ? libraryWorkspace(this, notice(this)) : workspace(this, panels)}
       </div>`, root);
     this.observeLayout();
     if (this.view === 'layers' && !this.meter.selected) {
@@ -211,7 +216,7 @@ class Studio {
     if (this.mobile.matches) this.setPanel(this.sidebarVisible ? '' : 'left');
     else {
       if (this.view === 'library') this.libraryCollapsed = !this.libraryCollapsed;
-      else this.collapsed = !this.collapsed;
+      else this.leftMode = this.leftMode === 'hidden' ? 'open' : 'hidden';
       this.draw();
     }
   }
@@ -223,6 +228,7 @@ class Studio {
   }
 
   showDock(key) {
+    this.foldedTimelines.delete(this.run);
     this.dock = key;
     if (key === 'packet') this.picked = false;
     this.logs = true;
@@ -608,7 +614,7 @@ class Studio {
   setPanel(panel) {
     if (panel === 'right' && this.view === 'compare') this.view = 'topology';
     if (panel === 'left' && this.view === 'library') this.libraryCollapsed = false;
-    else if (panel === 'left') this.collapsed = false;
+    else if (panel === 'left') this.leftMode = 'open';
     this.panel = panel;
     this.draw();
   }
@@ -691,6 +697,7 @@ class Studio {
   }
 
   focusTrace(trace) {
+    this.foldedTimelines.delete(this.run);
     this.filter = { node: '', trace, kind: '' };
     this.dock = 'events';
     this.logs = true;
@@ -837,6 +844,9 @@ picker.onchange = () => {
 };
 
 ui.mobile.addEventListener('change', () => ui.setPanel(''));
+window.addEventListener('resize', () => {
+  if (ui.view === 'topology' && !ui.mobile.matches) ui.draw();
+});
 root.addEventListener('focusin', e => {
   if (ui.playing && e.target.matches('input,textarea,select')) {
     ui.pause();
@@ -857,7 +867,7 @@ window.addEventListener('pageshow', e => {
   if (e.persisted && location.origin === SERVICE) ui.connect();
 });
 document.addEventListener('keydown', e => {
-  if (inSteps()) return;
+  if (inSteps() || document.querySelector(':popover-open')) return;
   if (modal.open || e.target.closest('input,textarea,select,[contenteditable]') || e.isComposing) return;
   const key = e.key.toLowerCase();
   const command = e.ctrlKey || e.metaKey;

@@ -1,4 +1,4 @@
-import {html,render,icon} from './ui.js';
+import {html,render,icon,deviceIcon,choiceMenu} from './ui.js';
 
 import {exercises} from './practice.js';
 import { sceneFor } from './scene-steps.js';
@@ -8,7 +8,7 @@ const {names,experiments}=C.lessons;
 const dual=C.dualLesson;
 const pad=n=>String(n+1).padStart(2,'0');
 const current=names.length;
-let host,previous,enterPractice,scene;
+let host,previous,enterPractice,activePractice,scene;
 const options=names.map(()=>({ttl:64,size:1500,bits:24,reverse:false,lose:false,rate:1,capacity:4,gap:3}));
 const flags=names.map(()=>new Map());
 let index=4,lab,stage=1,q=.55,playing=false,frame,last,rate=1;
@@ -99,6 +99,17 @@ function paint(){
   host.querySelector('.lesson-seek').value=Math.round((stage+q)*1000);
   host.querySelector('.lesson-time').textContent=index<3||lab.empty?'':t<0?'启动前':(t/1000).toFixed(3)+' s';
 }
+function practiceMenu() {
+  return choiceMenu({
+    id: 'practice-menu', label: '动手练习', className: 'practice-select',
+    trigger: html`${icon('FlaskConical', 15)}动手练习${icon('ChevronDown', 14)}`,
+    choices: Object.entries(exercises).map(([key, item]) => ({
+      key, name: item.name, graphic: deviceIcon(item.device, 22),
+    })),
+    selected: activePractice,
+    choose: id => { close(); enterPractice(id); },
+  });
+}
 function refresh(){
   const s=lab.stages[stage],ids=lab.stages.map((_,j)=>j);
   const page=Math.floor(stage/120)*120;
@@ -132,12 +143,7 @@ function refresh(){
       <button class="text" @click=${()=>{const target=scene;close();target.locate(s.event.seq)}}>定位到工作台</button>`:null}
     ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index)}}>
     ${c.list.map(([v,name],j)=>html`<option value=${j} .selected=${options[index][c.key]===v}>${name}</option>`)}</select></label>`)}
-    <select aria-label="动手练习" class="practice-select" @change=${e=>{
-      const id=e.target.value;
-      if(id){close();enterPractice(id)}
-    }}><option value="">动手练习</option>
-      ${Object.entries(exercises).map(([key,item])=>html`<option value=${key}>${item.name}</option>`)}
-    </select>
+    ${practiceMenu()}
     <button class="text lesson-mobile" @click=${close}>返回工作台</button>
   </header>
   <div class="lesson-stage">
@@ -175,11 +181,12 @@ function refresh(){
 }
 export function openSteps(ui, follow=false){
   if(host)return;
-  enterPractice=ui.switchMode;
+  enterPractice=ui.switchMode;activePractice=ui.practice;
   ui.pause();ui.space=false;ui.draw();previous=document.activeElement;
   host=document.createElement('div');host.className='school';host.tabIndex=-1;
   document.body.append(host);document.querySelector('#app').inert=true;
   host.onkeydown=e=>{
+    if(host.querySelector(':popover-open') || (e.code==='Space' && e.target.closest('[popovertarget]')))return;
     if(e.key==='Escape'){
       // Closing removes the overlay before this key reaches the workbench listener.
       e.preventDefault();e.stopPropagation();return close();

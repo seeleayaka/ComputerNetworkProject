@@ -491,7 +491,8 @@ export async function teachingMode(ctx) {
   const exercise = async id => {
     await click('NetLab 切换模式');
     await click('教学场景');
-    await label('动手练习').selectOption(id);
+    await click('动手练习');
+    await click(id === 'lan' ? '交换机学习' : 'RIP 路由收敛');
   };
   await exercise('lan');
   assert.equal(await page.locator('[data-node]').count(), 4);

@@ -1,4 +1,4 @@
-import { html, icon, button, nothing } from './ui.js';
+import { html, icon, button, choiceMenu, nothing } from './ui.js';
 import { objectiveHeading } from './objective.js';
 import { zoomTools } from './canvas.js';
 import { openSteps } from './steps.js';
@@ -11,20 +11,17 @@ const pages = [
 ];
 
 function switchMode(ui) {
-  const hide = () => {
-    document.querySelector('#modes')?.hidePopover();
-    document.querySelector('.brand-home')?.focus();
-  };
-  return html`<button class="brand-home" popovertarget="modes" aria-label="NetLab 切换模式" title="切换模式">
-    <img src="./mark.svg" width="24" height="24" alt=""><b>NetLab</b>${icon('ChevronDown', 14)}
-  </button>
-  <div id="modes" class="file-menu" popover>
-    <button class="row-link" aria-label="自由实验" aria-current=${String(!ui.practice)} ?disabled=${!!ui.session.active}
-      @click=${() => { hide(); ui.switchMode('free'); }}>${icon('Network')}自由实验${ui.practice ? nothing : icon('Check', 15)}</button>
-    <button class="row-link" aria-label="教学场景" aria-current=${String(!!ui.practice)} ?disabled=${!!ui.session.active} @click=${() => { hide(); openSteps(ui); }}>
-      ${icon('BookOpen')}教学场景${ui.practice ? icon('Check', 15) : html`<small>演示与练习</small>`}
-    </button>
-  </div>`;
+  return choiceMenu({
+    id: 'modes', label: 'NetLab 切换模式', title: '切换模式', className: 'brand-home',
+    trigger: html`<img src="./mark.svg" width="24" height="24" alt=""><b>NetLab</b>${icon('ChevronDown', 14)}`,
+    choices: [
+      { key: 'free', name: '自由实验', graphic: icon('Network') },
+      { key: 'teach', name: '教学场景', graphic: icon('BookOpen'), hint: '演示与练习' },
+    ],
+    selected: ui.practice ? 'teach' : 'free',
+    disabled: !!ui.session.active,
+    choose: id => id === 'free' ? ui.switchMode(id) : openSteps(ui),
+  });
 }
 
 function pageLinks(ui) {
@@ -36,12 +33,25 @@ function pageLinks(ui) {
   </nav>`;
 }
 
+function panelToggle(ui, side) {
+  const left = side === 'left';
+  const open = left ? ui.leftMode !== 'hidden' : ui.panel === 'right';
+  const label = left ? (open ? '收起左栏' : '展开左栏') : (open ? '收起右栏' : '查看属性');
+  const toggle = () => left ? ui.toggleSidebar() : ui.setPanel(open ? '' : 'right');
+  return html`<button type="button" class="icon-button panel-toggle"
+    title=${!left && !open ? '展开右栏 · 查看属性' : label} aria-label=${label} aria-expanded=${open}
+    @click=${toggle}>${icon(left ? 'PanelLeft' : 'PanelRight', 17)}</button>`;
+}
+
 export function navigation(ui, files, commands) {
   const title = ui.recordPreview && ui.runName || ui.name;
   const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
   const { draft } = ui;
   return html`<header class="topbar navigation">
-    <div class="brand">${switchMode(ui)}${files}</div>
+    <div class="brand">
+      ${graph && !ui.mobile.matches ? panelToggle(ui, 'left') : nothing}
+      ${switchMode(ui)}${files}
+    </div>
     <div class="project-heading">
       <h1 title=${title}>${title}${!ui.old && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
       ${objectiveHeading(ui)}
@@ -53,11 +63,9 @@ export function navigation(ui, files, commands) {
         ${button('Redo2', '重做 (Ctrl+Y)', () => ui.undo(true), '', ui.old || !draft.redoStack.length)}
       </div>` : nothing}
       ${graph ? html`${zoomTools(ui)}
-        ${button('PanelRight', '查看属性', () => ui.setPanel(ui.panel === 'right' ? '' : 'right'), ui.panel === 'right' ? 'active' : '')}
+        ${panelToggle(ui, 'right')}
       ` : !editing && ui.view !== 'library' ? html`<button class="text back" aria-label="网络拓扑"
         @click=${() => ui.navigate('topology')}>${icon('ArrowLeft')}<span>返回网络</span></button>` : nothing}
-      ${ui.live && (graph || ui.view === 'protocol') ?
-        button('PanelBottom', ui.logs ? '收起详情' : '展开详情', () => ui.toggleDock()) : nothing}
       ${editing || ui.session.active ? commands : nothing}
     </div>
   </header>`;
@@ -72,7 +80,7 @@ export function toolsRail(ui, status) {
     ui.left = id;
     if (id === 'devices') ui.palette = true;
     if (ui.mobile.matches) ui.setPanel(same ? '' : 'left');
-    else { ui.collapsed = same; ui.draw(); }
+    else { ui.leftMode = same ? 'rail' : 'open'; ui.draw(); }
     document.querySelector('.left .scroll')?.scrollTo(0, 0);
   };
   return html`<nav class="tools-rail" aria-label="网络工具">

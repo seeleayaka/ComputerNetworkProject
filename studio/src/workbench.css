@@ -1,10 +1,51 @@
 /* Shared pages. Only the network and protocol library need a side panel. */
 #app { display: flex; flex-direction: column; --header: 60px; }
 .work { --rail: 214px; flex: 1; height: auto; min-height: 0; }
+@media (min-width: 761px) {
+  .work:has(> .tools-rail) { background: var(--sidebar); }
+  .tools-rail { background: white; }
+  .work:has(> .tools-rail) > main {
+    background: white; overflow: clip; border-top-left-radius: 14px;
+    border: solid var(--line); border-width: 1px 0 0 1px; margin: -1px 0 0 -1px;
+  }
+  .work:has(> .tools-rail) > .left, .work:not(.with-sidebar) > .tools-rail { border-right-color: transparent; }
+}
 .navigation { height: var(--header); gap: 15px; padding: 0 15px; }
 .navigation .brand, .file-tools, .page-links { display: flex; align-items: center; }
 .navigation .brand { height: auto; padding: 0; gap: 14px; }
 .navigation .brand-home { gap: 7px; }
+.navigation .panel-toggle[aria-expanded=true] { color: var(--ink); }
+.navigation .panel-toggle[aria-expanded=false] { color: var(--muted); }
+.navigation .brand .panel-toggle { width: 31px; min-width: 31px; margin-right: -5px; }
+.panel-divider {
+  position: relative; z-index: 3; flex: 0 0 9px; cursor: col-resize;
+  align-self: stretch; touch-action: none; user-select: none;
+}
+.left-divider { margin-inline: -2px -7px; }
+.right-divider { margin-inline: -7px -2px; }
+.panel-divider::before {
+  content: ""; position: absolute; inset-block: calc(50% - 16px); width: 3px;
+  border-radius: 2px; background: #c7c7c7;
+}
+.left-divider::before { left: 0; }
+.right-divider::before { right: 0; }
+.panel-divider:is(:hover, :focus-visible, .dragging)::before { inset-block: 0; background: var(--muted); }
+.panel-divider:focus-visible { outline: none; }
+@media (min-width: 761px) {
+  .work:has(> .tools-rail) > .left { container: equipment / inline-size; }
+  .stage > .inspector { container: properties / inline-size; }
+}
+@container equipment (max-width: 206px) {
+  .left .scroll { padding-inline: 7px; }
+  .left .row-link { padding-inline: 7px; gap: 6px; }
+  .left .section-title { flex-wrap: wrap; gap: 2px; }
+  .left .experiments .section-title .text { padding-inline: 2px; }
+}
+@container properties (max-width: 295px) {
+  .inspector .scroll > section, .inspector .side-heading { padding-inline: 10px; }
+  .inspector .section-title { flex-wrap: wrap; row-gap: 3px; }
+}
+.work:has(.panel-divider.dragging) { user-select: none; cursor: col-resize; }
 .navigation .brand-home:hover { color: var(--muted); }
 .navigation .brand-home b { font-size: 1.16rem; }
 .navigation .file-tools { padding-inline: 8px; border-inline: 1px solid var(--line); }
@@ -19,8 +60,12 @@
 .file-menu { position: fixed; inset: calc(var(--header, 60px) - 4px) auto auto 10px; width: 210px;
   padding: 5px; margin: 0; background: white; border: 1px solid var(--line); border-radius: 7px; }
 .file-menu .row-link { padding: 7px 9px; gap: 9px; }
-.file-menu .row-link[aria-current] { background: var(--soft); font-weight: 600; }
-.file-menu .row-link > :last-child { margin-left: auto; }
+.choice-menu { border-radius: 8px; color: var(--ink); box-shadow: 0 4px 14px #0000000d; }
+.choice-menu .row-link > span { flex: 1; text-align: left; }
+.choice-menu .row-link[aria-current=true] { background: var(--soft); font-weight: 600; }
+.choice-menu .row-link:focus-visible { outline-offset: -2px; }
+.choice-menu .row-link:not(:disabled):hover { background: var(--tint); }
+.choice-menu .row-link small { color: var(--muted); }
 .tools-rail, .rail-status { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .tools-rail { flex: 0 0 50px; overflow: auto; padding-block: 12px; border-right: 1px solid var(--line); }
 .tools-rail button.icon-button { width: 34px; height: 34px; }
@@ -138,17 +183,22 @@
 @container (max-width: 1030px) {
   .dock-bar .metrics { display: none; }
 }
-@container (max-width: 535px) {
-  .dock-bar { grid-template-columns: minmax(0,1fr) auto; }
-  .dock-bar .tabs { gap: 7px; flex-wrap: wrap; }
-  .dock-bar .document-actions { grid-column: 1 / -1; }
+@container (max-width: 640px) {
+  .dock-bar {
+    display: grid; height: auto; grid-template-columns: minmax(0,1fr) auto;
+    gap: 2px 7px; padding: 4px var(--gutter);
+  }
+  .dock-bar .tabs { grid-area: 1 / 1; gap: 7px; flex-wrap: wrap; }
+  .dock-bar .dock-toggle { grid-area: 1 / 2; justify-self: end; }
+  .dock-bar .document-actions { grid-area: 2 / 1; }
+  .dock-bar .seq { grid-area: 2 / 2; }
+  .dock-bar .bad { grid-column: 1 / -1; justify-self: start; }
 }
-@container (max-width: 320px) {
-  .dock-bar { padding-inline: 7px; }
-  .dock-bar.has-decisions .tabs button { font-size: .75rem; }
-  .dock-bar .seq { grid-row: 2; }
+@container (max-width: 360px) {
+  .dock-bar { padding-inline: 7px; grid-template-columns: minmax(0, 1fr) auto auto; }
   .dock-bar .tabs { grid-column: 1 / -1; }
-  .dock-bar .document-actions { grid-column: 1; }
+  .dock-bar .dock-toggle { grid-area: 2 / 3; }
+  .dock-bar.has-decisions .tabs button { font-size: .75rem; }
 }
 
 #save-menu { left: clamp(6px, 12vw, calc(100vw - 275px)); width: min(270px, 94vw); }
@@ -192,7 +242,22 @@
 .quick-form.stack { width: 100%; }
 
 .welcome .start-goal { pointer-events: auto; }
-.school .lesson-title .practice-select { width: 110px; max-width: 100%; margin-left: auto; }
+.school .lesson-title .practice-select { margin-left: auto; flex: none; padding: 5px 9px; }
+.practice-select .icon:last-child, .brand-home .icon:last-child { color: var(--muted); }
+.practice-select:has(+ :popover-open), .brand-home:has(+ :popover-open) { background: var(--soft); }
+#practice-menu { inset: 54px 16px auto auto; width: 195px; }
+#practice-menu .row-link { margin: 0; min-height: 40px; }
+@media (max-width: 780px) {
+  #practice-menu { inset: 94px 10px auto auto; }
+  .school .lesson-title .practice-select { margin-left: 0; }
+}
+@supports (top: anchor(bottom)) {
+  .brand-home { anchor-name: --mode-anchor; }
+  .practice-select { anchor-name: --practice-anchor; }
+  #modes { position-anchor: --mode-anchor; left: clamp(8px, anchor(left), calc(100vw - 218px)); }
+  #practice-menu { position-anchor: --practice-anchor; right: clamp(8px, anchor(right), calc(100vw - 203px)); }
+  #modes, #practice-menu { top: calc(anchor(bottom) + 6px); }
+}
 .practice-bar { flex: none; padding: 7px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
 .practice-bar span { min-width: 0; color: var(--muted); }
 .practice-bar strong, .practice-bar button { flex-shrink: 0; }

@@ -159,3 +159,36 @@ export function deviceShape(type) {
 }
 export const deviceIcon = (type, size = 36) => svg`<svg class="device-icon ${type}" viewBox="-33 -27 66 54"
   aria-hidden="true" width=${size} height=${size}>${deviceShape(type)}</svg>`;
+
+// Keep labels in the same column even when a row has no trailing check.
+export function choiceMenu({ id, label, title = label, trigger, className, choices, selected, choose, disabled = false }) {
+  function move(e) {
+    const trigger = e.currentTarget.hasAttribute('popovertarget');
+    if (!(trigger ? ['ArrowDown', 'ArrowUp'] : ['ArrowDown', 'ArrowUp', 'Home', 'End']).includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const popup = document.getElementById(id);
+    if (!popup.matches(':popover-open')) popup.showPopover({ source: e.currentTarget });
+    const rows = [...popup.querySelectorAll('button:not(:disabled)')];
+    const at = rows.indexOf(document.activeElement);
+    const back = e.key === 'ArrowUp';
+    const target = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 :
+      at < 0 ? (back ? rows.length - 1 : 0) : (at + (back ? -1 : 1) + rows.length) % rows.length;
+    rows[target]?.focus({ preventScroll: true });
+  }
+  function pick(key) {
+    const popup = document.getElementById(id);
+    popup.hidePopover();
+    popup.previousElementSibling.focus({ preventScroll: true });
+    choose(key);
+  }
+  return html`<button type="button" class=${className} popovertarget=${id} aria-label=${label}
+    title=${title} @keydown=${move}>${trigger}</button>
+    <div id=${id} class="file-menu choice-menu" popover role="group" aria-label=${label} @keydown=${move}>
+      ${choices.map(({ key, name, graphic, hint }) => html`<button type="button" class="row-link" aria-label=${name}
+        aria-current=${selected === key ? 'true' : nothing} ?disabled=${disabled} @click=${() => pick(key)}>
+        ${graphic}<span>${name}</span>
+        ${selected === key ? icon('Check', 15) : hint ? html`<small>${hint}</small>` : nothing}
+      </button>`)}
+    </div>`;
+}

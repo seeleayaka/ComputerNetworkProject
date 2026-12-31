@@ -101,7 +101,7 @@
 aside p { margin: 7px 0; }
 aside .explain { margin-bottom: 10px; }
 aside .stack { margin-top: 12px; }
-.inspector { flex: 0 0 clamp(302px, 27%, 355px); background: white; border-left: 1px solid var(--line); }
+.inspector { flex: 0 0 var(--inspector, clamp(302px, 27%, 355px)); background: white; border-left: 1px solid var(--line); }
 .inspector .side-heading {
   display: flex; align-items: center; gap: 4px; padding: 7px 12px 7px 18px;
   border-bottom: 1px solid var(--line);

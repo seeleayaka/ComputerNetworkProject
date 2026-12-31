@@ -41,7 +41,7 @@ function filter(ui, run) {
 
 export function follow(ui) {
   const el = document.querySelector('#event-scroll');
-  if (!el || !ui.run) return;
+  if (!el || !ui.run || ui.foldedTimelines.has(ui.run)) return;
   const seq = ui.run.state.seq;
   let lo = 0, hi = matches.length;
   while (lo < hi) {
@@ -191,6 +191,7 @@ function player(ui, run, seq, time, end) {
 }
 
 function dockTabs(ui, run) {
+  const toggle = ui.logs ? '收起详情' : '展开详情';
   const tabs = [['packet', nativeRun(run.project) ? '任务记录' : '数据报'], ['device', '设备详情'], ['events', '事件记录']];
   const showDecisions = run.project.protocols || run.result.deviceRoles || run.result.captureBuiltins;
   if (showDecisions) tabs.splice(1, 0, ['decision', '协议决策']);
@@ -216,6 +217,10 @@ function dockTabs(ui, run) {
       <span>/ ${run.events.length}</span></label>
     ${run.state.blocked?.length ? html`<button class="text bad" @click=${() => ui.seek(run.state.blocked.at(-1).seq)}>输入受阻 ${run.state.blocked.length}</button>` : nothing}
     ${nativeRun(run.project) ? metrics(taskCounts(run), taskMetrics(run.project)) : metrics(run.state.counts)}
+    <button type="button" class="icon-button dock-toggle" aria-expanded=${ui.logs}
+      aria-label=${toggle} title=${toggle + '，保留时间轴'} @click=${() => ui.toggleDock()}>
+      ${icon('PanelBottom', 17)}
+    </button>
   </div>`;
 }
 
@@ -232,17 +237,31 @@ export function timeline(ui) {
     ${ui.editing && ui.run && !ui.stale ? html`<button class="text right"
       @click=${() => { ui.editing = false; ui.draw(); }}>回看本轮</button>` : nothing}
   </footer>`;
-  if (ui.view === 'layers') return html`<section class="timeline">
-    ${finishControls(ui, run)}${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}</section>`;
-  return html`<section class="timeline ${ui.logs ? 'expanded' : ''}">
-    ${finishControls(ui, run)}${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
-    ${dockTabs(ui, run)}
-    ${ui.logs ? html`<div class="dock-body">
-      ${ui.dock === 'events' ? eventLog(ui, run, run.state.seq) : html`<div class="readout">
-        ${ui.dock === 'decision' ? decisionReadout(ui) : ui.dock === 'device' ? deviceReadout(ui) : packetReadout(ui)}
-      </div>`}
-    </div>` : nothing}
-  </section>`;
+  const full = ui.view !== 'layers';
+  const folded = ui.foldedTimelines.has(run);
+  const label = folded ? '展开底栏' : '收起底栏';
+  const toggle = () => {
+    if (folded) ui.foldedTimelines.delete(run);
+    else ui.foldedTimelines.add(run);
+    clearPreview();
+    ui.draw();
+    if (folded) follow(ui);
+  };
+  return html`<div class="replay-area">
+    <button class="replay-fold" type="button" aria-label=${label} title=${label}
+      aria-controls="replay-drawer" aria-expanded=${!folded} @click=${toggle}>
+      ${icon(folded ? 'ChevronUp' : 'ChevronDown', 18)}
+    </button>
+    <section id="replay-drawer" class="timeline ${full && ui.logs ? 'expanded' : ''}" ?hidden=${folded}>
+      ${finishControls(ui, run)}${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
+      ${full ? dockTabs(ui, run) : nothing}
+      ${full && ui.logs ? html`<div class="dock-body">
+        ${ui.dock === 'events' ? eventLog(ui, run, run.state.seq) : html`<div class="readout">
+          ${ui.dock === 'decision' ? decisionReadout(ui) : ui.dock === 'device' ? deviceReadout(ui) : packetReadout(ui)}
+        </div>`}
+      </div>` : nothing}
+    </section>
+  </div>`;
 }
 
 export function compareTimeline(replay, update) {

@@ -188,7 +188,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.logs = true;
   ui.panel = '';
   ui.left = 'devices';
-  ui.collapsed = false;
+  ui.leftMode = 'open';
   ui.view = 'topology';
   ui.selected = [];
   ui.link = null;

@@ -1,3 +1,13 @@
+.replay-area { position: relative; flex: none; }
+.replay-fold {
+  position: absolute; bottom: 100%; inset-inline: 0 var(--inspector, 0px); margin-inline: auto; z-index: 3;
+  min-height: 24px; width: 52px; padding: 1px 10px; border: 1px solid var(--line);
+  border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--soft); color: var(--muted);
+}
+.replay-fold:hover, .replay-fold:focus-visible { color: var(--ink); background: var(--tint); }
+.replay-fold[aria-expanded=false] { min-height: 28px; }
+.dock-toggle[aria-expanded=true] { color: var(--ink); }
+.dock-toggle[aria-expanded=false] { color: var(--muted); }
 .timeline {
   flex: none; container-type: inline-size; border-top: 1px solid var(--line);
   background: white; padding-bottom: env(safe-area-inset-bottom);

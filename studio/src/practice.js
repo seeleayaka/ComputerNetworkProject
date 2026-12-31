@@ -3,8 +3,8 @@ import { presets, workspaceProject } from './project.js';
 import { choices, setGoal } from './lab-model.js';
 
 export const exercises = {
-  lan: { name: '交换机学习', hint: '从 A 发帧给 B，再从 B 回复 A。点击 S1 查看出口和 MAC 地址表。' },
-  rip: { name: 'RIP 路由收敛', hint: '运行后查看 R1 的路由表。试着断开 R1-R4，观察下一跳怎样变化。' },
+  lan: { device: 'switch', name: '交换机学习', hint: '从 A 发帧给 B，再从 B 回复 A。点击 S1 查看出口和 MAC 地址表。' },
+  rip: { device: 'router', name: 'RIP 路由收敛', hint: '运行后查看 R1 的路由表。试着断开 R1-R4，观察下一跳怎样变化。' },
 };
 
 // An exercise starts from an explicit teaching network. The user's wiring,
