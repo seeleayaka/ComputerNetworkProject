@@ -1,5 +1,7 @@
 # 现有功能在新版工作台的位置
 
+> **历史入口对照**　查找老功能可继续使用左列。新版保留、合并、取消的入口及返回路径以[前端重构共识与验收清单](frontend.md)为准。
+
 [方案首页](README.md) · [固定目录与迁移](architecture.md) · [现行逐键手册](../web-guide.md)
 
 本表供设计评审和回归测试使用。按旧名字查左列，按新版目标查中列。末列数字指向[旧版手册 ae096be 的对应行](https://github.com/seeleayaka/ComputerNetworkProject/blob/ae096be6ba48432123ca27704ff0510135376cf3/docs/python-lab/web-guide.md)，同一功能的近义按钮合并成一行。新版新增内容及原功能的权限变化单独标明。

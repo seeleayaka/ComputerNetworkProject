@@ -2,7 +2,9 @@
 
 前端重构前的功能、课题边界和兼容性检查见[基准版复测](redesign/acceptance.md)。当前入口见[仓库首页](../../README.md)。
 
-**新版设计评审**请看[工作台与协议架构重构方案](redesign/README.md)、[功能与入口对照](redesign/locations.md)及[目录、接口与迁移](redesign/architecture.md)。其中的布局和名称仍是提案。历史手册里的「发包」入口已改为「实验输入」。
+**新版设计**以[前端重构共识与验收清单](redesign/frontend.md)为准。先看十二项取舍、网络快照与编排的关系，再看对应验收用例。报告描述下一版的目标，现版操作仍以基准版为准。
+
+设计沿革见[原重构方案](redesign/README.md)、[旧入口对照](redesign/locations.md)和[原目录与迁移设计](redesign/architecture.md)。历史手册里的「发包」入口已改为「实验输入」。
 
 [自定义协议的编程接口和联调验收](extensions.md)从零编写液位采样协议，再用温度上报验证收发版本。
 

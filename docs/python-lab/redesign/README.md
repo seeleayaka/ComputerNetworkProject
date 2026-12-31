@@ -1,5 +1,7 @@
 # NetLab 工作台与协议架构重构方案
 
+> **历史评审稿**　请先读[前端重构共识与验收清单](frontend.md)。首次直接进入自由实验，编排随网络快照保存。下文的旧入口和操作流程留作设计沿革。
+
 **评审稿 · 2026 年 12 月 30 日**　现状基线 [统一版 ae096be](https://github.com/seeleayaka/ComputerNetworkProject/tree/ae096be6ba48432123ca27704ff0510135376cf3)。下文的界面、文件和接口均为设计目标。查已发布版本请用[现行操作手册](../web-guide.md)。
 
 前端重构起点见[基准版复测与五个课题的适用边界](acceptance.md)。[分层实验验证记录](verification.md)保留首轮 29 项基准。
