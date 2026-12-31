@@ -157,7 +157,8 @@ export async function buildNetwork(ctx) {
   await click('确认删除');
   await wire('主机 H4', '交换机 S2', '', 'p4');
   assert.equal(await links(), 5);
-  await click('实验输入');
+  await click('实验编排');
+  await click('选择实验目标');
   await label('最高层').selectOption('transport');
   await label('测试目标').selectOption('udp');
   await click('推荐组合');
@@ -199,7 +200,8 @@ export async function buildLan(ctx) {
     await page.locator('.port-options button').filter({ hasText: 'p' + (i + 1) }).click();
   }
   assert.equal(await links(), 3);
-  await click('实验输入');
+  await click('实验编排');
+  await click('选择实验目标');
   await label('最高层').selectOption('transport');
   await label('测试目标').selectOption('udp');
   await click('推荐组合');

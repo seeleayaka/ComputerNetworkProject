@@ -1,3 +1,4 @@
+import { experiments } from './contrast-view.js';
 import { html, icon, nothing } from './ui.js';
 import { flows, clock } from './setup.js';
 import { chooseGoal, scenes } from './lab-view.js';
@@ -82,7 +83,7 @@ export function planner(ui) {
         ${[['flows', '实验输入'], ['clock', '时序与故障']].map(([key, title]) => html`<button
           aria-pressed=${ui.planTab === key} @click=${() => ui.openPlan(key)}>${title}</button>`)}
       </nav>
-      <div class="scroll">${ui.planTab === 'clock' ? clock(ui) : flows(ui)}
+      <div class="scroll">${ui.planTab === 'clock' ? html`${clock(ui)}${experiments(ui)}` : flows(ui)}
         ${!p.lab?.goal && ui.planTab === 'clock' ? html`<button @click=${() => chooseGoal(ui)}>选择实验目标</button>` : nothing}
       </div>
     </aside>

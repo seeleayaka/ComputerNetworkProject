@@ -183,6 +183,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.logs = true;
   ui.panel = '';
   ui.left = 'devices';
+  ui.collapsed = false;
   ui.view = 'topology';
   ui.selected = [];
   ui.link = null;
@@ -225,7 +226,7 @@ export async function importFile(ui, file) {
       const replay = await importedReplay(ui, data, input);
       if (!current()) return;
       const ok = replay.unverified ? await confirmAction('仅回看原始事件？',
-        '离线时无法核验自动装配的地址。可只读回看，不能固定为基线。连接本机服务后请重新导入。', '只读回看') :
+        '离线时无法核验自动装配的地址。可只读回看，不能参与对比。连接本机服务后请重新导入。', '只读回看') :
         await confirmAction('将原始事件与当前工程配对？', html`
           <p>已核对设备、报文计划和事件引用。原始事件不含 Python 源码，无法确认是否来自同一份程序。</p>
           <p>请确认工程「${ui.name}」对应运行 <code>${replay.runId}</code>。配对保留草稿和审阅状态，不会执行程序。</p>`, '确认配对');

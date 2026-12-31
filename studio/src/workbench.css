@@ -180,3 +180,7 @@
   .finish-controls button { padding-inline: 4px; }
   .finish-controls .icon { display: none; }
 }
+
+.plan-fields .suggestions { margin-top: 18px; border-top: 1px solid var(--line); }
+.plan-fields .suggestions summary { cursor: pointer; padding-block: 12px; }
+.plan-fields .suggestions .rail-note { margin-block: 8px; }

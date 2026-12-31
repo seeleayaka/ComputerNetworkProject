@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { root, withBrowser } from './helpers.mjs';
 
 await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize, shot}) => {
-  await page.locator('.try-lesson').click();
+  await click('示例和回放');
+  await click('校园网故障切换');
   const time = label('回放时间');
   await time.evaluate(el => {
     el.value = 6524;
@@ -16,11 +17,13 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   const router = page.locator('[data-node="R1"]');
   await router.press('Enter');
   assert.equal(await router.getAttribute('aria-pressed'), 'true');
-  await click('分步动画');
+  await click('NetLab 切换模式');
+  await click('教学场景');
   await page.keyboard.press('Escape');
   assert.equal(await router.getAttribute('aria-pressed'), 'true', '退出动画不应清空工作台的选择');
   assert.equal(await time.inputValue(), original);
-  await click('分步动画');
+  await click('NetLab 切换模式');
+  await click('教学场景');
   const topics = page.locator('.school .topic');
   assert.equal(await topics.count(), 10);
   for (let i = 0; i < 10; i++) {
@@ -64,7 +67,8 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('返回工作台');
   assert.equal(await time.inputValue(), original);
   await resize(1280, 720);
-  await click('分步动画');
+  await click('NetLab 切换模式');
+  await click('教学场景');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.school').count(), 0);
   assert.equal(await time.inputValue(), original);

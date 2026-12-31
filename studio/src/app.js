@@ -179,7 +179,10 @@ class Studio {
       <div class="work ${this.sidebarVisible && (network || library) ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
         ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
         ${network ? toolsRail(this, statusTools(this)) : nothing}
-        ${network ? setupPanel(this, close) : library ? libraryPanel(this, close, nothing) : nothing}
+        ${network ? setupPanel(this, close) : library ? libraryPanel(this, close, html`
+          <button class="text trust" ?disabled=${this.old || !!this.session.active} @click=${() => this.trust()}>
+            ${icon(this.draft.trusted ? 'ShieldCheck' : 'ShieldQuestion')}${this.draft.trusted ? '已信任' : '待审阅'}
+          </button>`) : nothing}
         ${library ? libraryWorkspace(this, notice(this)) : workspace(this)}
       </div>`, root);
     this.observeLayout();
@@ -380,7 +383,9 @@ class Studio {
   }
 
   importRecord(name, run) {
-    this.previewRecord(rememberRecord(this, name, run));
+    const entry = rememberRecord(this, name, run);
+    entry.run.seek(0, 0);
+    this.previewRecord(entry);
     toast('已打开只读记录，原草稿保留');
   }
 

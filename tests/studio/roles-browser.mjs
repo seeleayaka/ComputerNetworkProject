@@ -46,7 +46,9 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   assert.match(await page.locator('.trial-origin').innerText(), /udp-local/);
   assert.deepEqual(JSON.parse(await save()), p);
   await click('网络拓扑');
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.time-setup summary').click();
   await label('完整记录（含内置处理）').check();
   assert.ok(await label('记录协议输入').isChecked());
   p.settings.captureBuiltins = p.settings.captureInputs = true;

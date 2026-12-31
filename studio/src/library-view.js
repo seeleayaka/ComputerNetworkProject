@@ -154,7 +154,7 @@ function libraryHeader(ui) {
     <i class="divider"></i><h1>${ui.chainOpen && !ui.chain.simple ? '编辑步骤' : single ? '单层测试' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
       ${tool('FlaskConical', '单层测试', () => ui.experiments(), blocked(ui))}
-      ${single ? tool('BookOpen', '协议库', () => openLibrary(ui), blocked(ui)) : nothing}
+      ${single ? tool('BookOpen', '返回协议目录', () => openLibrary(ui), blocked(ui)) : nothing}
       ${ui.chainOpen ? nothing : html`
       ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}
       ${tool('Download', '导出协议库', () => exportLibrary(ui))}

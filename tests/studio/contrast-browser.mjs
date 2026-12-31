@@ -14,8 +14,15 @@ await withBrowser(pageURL, async ctx => {
   const draft = async () => JSON.parse(await save());
   const only = async p => { await upload(p); await click('仅导入草稿'); };
   const preset = async name => {
+    await click('网络工作台');
+    await click('示例和回放');
     await click('全部场景');
     await page.locator('#modal .scenes button').filter({ hasText: name }).click();
+  };
+  const suggestions = async () => {
+    await click('实验编排');
+    await click('时序与故障');
+    if (await page.locator('details.suggestions:not([open])').count()) await page.locator('.suggestions summary').click();
   };
   const cleanShot = async name => {
     await page.locator('#toast.show').waitFor({ state: 'hidden', timeout: 7000 });
@@ -26,17 +33,20 @@ await withBrowser(pageURL, async ctx => {
   await preset('两主机直连');
   assert.equal(await nodes(), 2);
   assert.equal(await links(), 1);
+  await suggestions();
   assert.equal(await page.locator('button[data-contrast]').count(), 0);
   assert.equal(await btn('丢失第二片').isVisible(), false);
   assert.match(await page.locator('.rail-note').innerText(), /ARP/);
   await cleanShot('contrast-direct');
   await preset('三主机交换');
+  await suggestions();
   assert.match(await page.locator('.rail-note').innerText(), /泛洪/);
   await preset('双网段直连');
   await click('协议库');
   await click('ARP 示例库');
   await click('换用拓扑');
   await click('两主机直连');
+  await suggestions();
   assert.ok(await option('arp-quiet').isEnabled());
   await click('撤销 (Ctrl+Z)');
   assert.match(await page.locator('h1').innerText(), /双网段直连/);
@@ -49,6 +59,7 @@ await withBrowser(pageURL, async ctx => {
 
   const custom = routedPair();
   await only(custom);
+  await suggestions();
   const before = await draft();
   assert.deepEqual(before, custom);
   await option('ttl-one').click();
@@ -58,11 +69,12 @@ await withBrowser(pageURL, async ctx => {
   assert.match(await preview.innerText(), /48/);
   await click('取消');
   assert.deepEqual(await draft(), before);
-  assert.equal(await btn('撤销 (Ctrl+Z)').count(), 0);
+  assert.ok(await btn('撤销 (Ctrl+Z)').isDisabled());
   await option('ttl-one').click();
   await label('对照目标').selectOption('1');
   await click('应用对照');
-  await click('打开示例回放');
+  await click('网络工作台');
+  await click('示例和回放');
   await click('丢失第二片');
   await btn('替换草稿').waitFor();
   await click('取消');
@@ -70,6 +82,7 @@ await withBrowser(pageURL, async ctx => {
   const expected = structuredClone(before);
   expected.flows[1].ttl = 1;
   assert.deepEqual(await draft(), expected);
+  await suggestions();
   await click('还原本项');
   assert.deepEqual(await draft(), before);
   await click('撤销 (Ctrl+Z)');
@@ -79,15 +92,23 @@ await withBrowser(pageURL, async ctx => {
   console.log('M16 · 直连与交换缺失程序提示、换用拓扑、撤销重做、取消和未保存保护通过');
 
   const campus = await unpack(recordings.campus);
-  await only({ format: 'python-lab-replay', version: 1, ...campus });
+  await only(campus.project);
+  await upload(campus.message);
+  await click('确认配对');
   const split = campus.message.payload.events.filter(e => e.kind === 'SPLIT');
-  await fill('事件序号', split[0].seq - 1);
-  assert.equal(await option('drop-second').count(), 0);
-  await fill('事件序号', split[0].seq);
-  assert.equal(await option('drop-second').count(), 1);
+  for (const [seq, count] of [[split[0].seq - 1, 0], [split[0].seq, 1]]) {
+    await fill('事件序号', seq);
+    await suggestions();
+    assert.equal(await option('drop-second').count(), count);
+    await click('网络工作台');
+  }
   await click('上一步 (←)');
+  await suggestions();
   assert.equal(await option('drop-second').count(), 0);
+  await click('网络工作台');
   await click('跳到终点');
+  await save('保存实验记录');
+  await suggestions();
   await option('drop-second').click();
   assert.equal(await label('对照目标').locator('option').count(), split.length);
   await label('对照目标').selectOption('1');
@@ -96,55 +117,57 @@ await withBrowser(pageURL, async ctx => {
   assert.equal(await btn('已固定基线').count(), 0);
 
   await resize(390, 844);
-  await click('设备与配置');
   await option('drop-second').click();
   await label('对照目标').selectOption('1');
   await resize(320, 640);
   await cleanShot('contrast-mobile');
   await click('应用对照');
   await resize(320, 640);
-  assert.ok(await btn('已固定基线').isVisible());
   assert.ok(await btn('查看旧回放').isVisible());
-  await click('撤销 (Ctrl+Z)');
+  await page.keyboard.press('Control+z');
   await resize(320, 640);
-  await click('重做 (Ctrl+Y)');
+  await page.keyboard.press('Control+y');
   await resize(320, 640);
-  await click('设备与配置');
   assert.equal(await option('drop-second').count(), 0);
-  assert.ok(await option('df').isDisabled());
+  assert.ok(await option('df').isEnabled());
   const drop = { flowId: 'data', ordinal: 14, nodeId: 'R2', portId: 'ppp23', fragmentIndex: 2 };
   assert.deepEqual(await draft(), { ...campus.project, settings: { ...campus.project.settings, dropOnce: drop } });
-  await click('返回基线');
+  await click('还原本项');
   await resize(1440, 900);
   assert.deepEqual(await draft(), campus.project);
   await option('mtu-1500').click();
   await click('应用对照');
   assert.equal(await option('drop-second').count(), 0);
-  await click('已固定基线');
-  assert.equal(await page.locator('.comparison').count(), 0);
-  assert.match(await page.locator('.comparison-start').innerText(), /草稿已修改/);
-  await click('网络拓扑');
   await click('查看旧回放');
   assert.equal(await option('drop-second').count(), 0);
   await click('返回草稿');
   await click('撤销 (Ctrl+Z)');
   assert.deepEqual(await draft(), campus.project);
+  await suggestions();
   assert.equal(await option('drop-second').count(), 1);
-  console.log('M17 · 游标回退、丢片选择、过期记录、返回基线和窄屏通过');
+  console.log('M17 · 游标回退、丢片选择、过期记录、还原参数和窄屏通过');
 
-  await only({ format: 'python-lab-replay', version: 1, ...samples.arp });
-  await click('对比两次结果');
-  await btn('跨工程比较').waitFor();
-  assert.equal(await page.locator('.comparison').count(), 0);
-  assert.match(await page.locator('.comparison-start').innerText(), new RegExp(campus.message.runId));
-  await cleanShot('contrast-cross');
-  await click('跨工程比较');
-  await wait('.comparison');
-  assert.match(await page.locator('.comparison').innerText(), /跨工程比较/);
-  await click('网络拓扑');
-  await only({ format: 'python-lab-replay', version: 1, ...samples.quiet });
-  await click('对比两次结果');
-  assert.ok(await btn('跨工程比较').isVisible());
+  for (const sample of [samples.arp, samples.quiet]) {
+    await upload({ format: 'python-lab-replay', version: 1, ...sample });
+    await btn('返回草稿').waitFor();
+    await click('仪表查看');
+    await click('实验记录');
+    if (sample === samples.arp) {
+      await label('选择记录 2').check();
+      assert.equal(await btn('对比').count(), 0);
+      await label('选择记录 1').check();
+    } else {
+      assert.ok(!await label('选择记录 1').isChecked());
+      await label('选择记录 2').uncheck();
+      await label('选择记录 1').check();
+    }
+    await click('对比');
+    await wait('.comparison');
+    assert.match(await page.locator('.comparison').innerText(), /跨工程比较/);
+    await cleanShot('contrast-cross');
+    await click('网络拓扑');
+    await click('返回草稿');
+  }
   assert.equal(messages.length, 0);
-  console.log('M17 · 跨工程比较需明确选择，更换后不继承确认，全部操作未发送运行消息');
+  console.log('M17 · 跨工程比较需选择两份记录，新打开的记录未自动入选，未发送运行消息');
 });

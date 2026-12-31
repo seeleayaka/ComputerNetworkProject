@@ -38,7 +38,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await nodes(), 0);
   await buildNetwork(ctx);
   await click('交换机 S1');
-  await page.getByText('兼容旧设备绑定', { exact: true }).click();
+  await page.getByText('设备程序绑定', { exact: true }).click();
   await click('仅修改本设备');
   await wait('.cm-content');
   await page.locator('.cm-content').press('Control+Home');
@@ -75,7 +75,6 @@ await withBrowser(url, async ctx => {
   assert.equal(await events(), '34');
   await click('网络拓扑');
   await click('主机 A');
-  await click('编辑设备属性');
   await fill('出口 MTU', '900');
   await text('配置已变，需重算').waitFor();
   await click('查看旧回放');
@@ -84,12 +83,13 @@ await withBrowser(url, async ctx => {
   await click('主机 A');
   assert.equal(await label('出口 MTU').inputValue(), '900');
   await click('撤销 (Ctrl+Z)');
-  await click('导出整轮记录');
-  const replay = JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件'));
+  const replay = JSON.parse(await save('保存实验记录'));
   await upload(replay);
-  await click('仅导入草稿');
+  await wait('.notice-bar');
+  assert.equal(await btn('用快照新建').count(), 1);
   assert.equal(await events(), '0');
   assert.equal(await nodes(), 4);
+  await click('返回草稿');
   await fill('事件序号', 6);
   await upload(replay.message);
   await click('取消');
@@ -111,6 +111,7 @@ await withBrowser(url, async ctx => {
   await page.route('**/codemirror.js', route => route.abort());
   await page.reload();
   await click('添加交换机');
+  await text('设备程序绑定').click();
   await click('仅修改本设备');
   await wait('.editor textarea');
   await page.locator('.code-dialog [role=status]').getByText(/纯文本/).waitFor();

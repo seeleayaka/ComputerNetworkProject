@@ -26,13 +26,15 @@ await withBrowser(url, async ctx => {
   await click('协议库');
   await click('正常应答');
   await click('跳到终点');
-  const original = await nameAndDraft('ARP 正常应答.project.json');
+  const original = await nameAndDraft('ARP 正常应答.snapshot.json');
   await switchTo('双网段直连');
-  const pair = await nameAndDraft('双网段直连.project.json');
-  await click('导出整轮记录');
+  const pair = await nameAndDraft('双网段直连.snapshot.json');
+  await click('查看旧回放');
   const full = (await unpack(recordings.arp)).message;
-  const packet = await nameAndDraft('ARP 正常应答-' + full.runId + '.project.json', '本轮输入 运行时冻结的 v1 工程');
-  assert.deepEqual(packet, original);
+  assert.equal(await events(), String(full.payload.events.length));
+  assert.equal(await btn('返回草稿').count(), 1);
+  await click('返回草稿');
+  assert.deepEqual(await draft(), pair);
   const node = await page.locator('[data-node="R1"]').boundingBox();
   const x = node.x + node.width / 2, y = node.y + node.height / 2;
   await page.mouse.move(x, y);
@@ -41,12 +43,12 @@ await withBrowser(url, async ctx => {
   await page.mouse.up();
   assert.notDeepEqual((await draft()).nodes, pair.nodes);
   await click('撤销 (Ctrl+Z)');
-  assert.deepEqual(await nameAndDraft('双网段直连.project.json'), pair);
+  assert.deepEqual(await nameAndDraft('双网段直连.snapshot.json'), pair);
   await click('撤销 (Ctrl+Z)');
-  assert.deepEqual(await nameAndDraft('ARP 正常应答.project.json'), original);
+  assert.deepEqual(await nameAndDraft('ARP 正常应答.snapshot.json'), original);
   assert.equal(await events(), String(full.payload.events.length));
   await click('重做 (Ctrl+Y)');
-  assert.deepEqual(await nameAndDraft('双网段直连.project.json'), pair);
+  assert.deepEqual(await nameAndDraft('双网段直连.snapshot.json'), pair);
   await click('撤销 (Ctrl+Z)');
   await draft();
   console.log('X-02 · 换用拓扑、移动、连续撤销、重做、冻结回放和建议文件名一致');
@@ -72,29 +74,43 @@ await withBrowser(url, async ctx => {
   assert.equal(edited.protocols.roles.arp.responder, null);
   await click('网络拓扑');
   await click('新建工程');
-  assert.deepEqual((await nameAndDraft('未命名工程.project.json')).nodes, []);
+  assert.deepEqual((await nameAndDraft('未命名工程.snapshot.json')).nodes, []);
   console.log('X-06 · 取消同一录制和其他录制后页面、游标、信任、角色与草稿不变');
 
   const open = async sample => {
     await upload(recorded(sample));
-    await click('仅导入草稿');
+    await page.getByRole('button', {name:'返回草稿', exact:true}).waitFor();
   };
   await open(samples.arp);
-  await click('固定当前轮为基线');
   const reverse = v => Array.isArray(v) ? v.map(reverse) : v && typeof v === 'object' ?
     Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reverse(x)])) : v;
   const variant = structuredClone(samples.arp);
   variant.message.payload.events[6] = reverse(variant.message.payload.events[6]);
   for (const input of [variant, reverse(samples.arp)]) {
+    // The same archive is de-duplicated, even with reordered object properties.
+    await click('返回草稿');
     await open(input);
-    await click('对比两次结果');
+    await click('仪表查看');
+    await click('实验记录');
+    assert.equal(await page.locator('.record-row').count(), input === variant ? 1 : 2);
+    const another = structuredClone(input);
+    another.message.runId = 'a' + input.message.runId.slice(1);
+    if (another.message.runId === input.message.runId) another.message.runId = 'b' + input.message.runId.slice(1);
+    await click('返回草稿');
+    await open(another);
+    await click('仪表查看');
+    await click('实验记录');
+    if (await label('选择记录 1').isChecked()) await label('选择记录 1').uncheck();
+    if (await label('选择记录 2').isChecked()) await label('选择记录 2').uncheck();
+    await label('选择记录 2').check();
+    await label('选择记录 1').check();
+    await click('对比');
     const text = await page.locator('.comparison').innerText();
     assert.match(text, /事件与统计一致/);
     assert.match(text, /输入差异 · 0 项/);
     assert.doesNotMatch(text, /实验输入不同/);
     await click('网络拓扑');
   }
-  await click('清除基线');
   console.log('X-05 · 单条和递归对象重排均不产生伪差异');
 
   await click('跳到终点');
@@ -108,18 +124,25 @@ await withBrowser(url, async ctx => {
   await click('关闭提示');
   const automatic = structuredClone(samples.arp);
   automatic.project.nodes[0].ports[0].bits = null;
+  await click('返回草稿');
+  await upload(automatic.project);
+  await click('仅导入草稿');
   await open(automatic);
   assert.match(await page.locator('.notice-bar').innerText(), /自动地址尚未核验/);
-  assert.ok(await btn('固定当前轮为基线').isDisabled());
-  assert.ok(await btn('导出整轮记录').isDisabled());
+  assert.equal(await btn('保存实验记录').count(), 0);
+  await click('仪表查看');
+  assert.equal(await btn('更多').count(), 0);
+  await click('实验记录');
+  assert.ok(await label('选择记录 1').isDisabled());
+  await click('网络工作台');
   assert.equal(await page.locator('button[data-contrast]').count(), 0);
   await click('返回草稿');
   const auto = await draft();
   await upload(automatic.message);
   await page.getByRole('dialog').getByRole('button', { name: '只读回看', exact: true }).click();
-  assert.ok(await btn('固定当前轮为基线').isDisabled());
+  assert.equal(await btn('保存实验记录').count(), 0);
   await click('返回草稿');
   assert.deepEqual(await draft(), auto);
   assert.deepEqual(messages, []);
-  console.log('X-03、X-04 · 离线未知装配只读回看，不可固定或导出。虚构路径不覆盖旧结果');
+  console.log('X-03、X-04 · 离线未知装配只读回看，不可对比或导出。虚构路径不覆盖旧结果');
 });

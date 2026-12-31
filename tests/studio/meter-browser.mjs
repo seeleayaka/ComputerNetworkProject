@@ -20,7 +20,9 @@ await withBrowser(url, async ctx => {
     assert.deepEqual(overflow, [], '仪表横向溢出 ' + width + 'px · ' + JSON.stringify(overflow));
   };
 
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.time-setup summary').click();
   const inputs = label('记录协议输入'), full = label('完整记录（含内置处理）');
   assert.ok(await inputs.isChecked() && await full.isChecked());
   await inputs.uncheck();
@@ -32,7 +34,9 @@ await withBrowser(url, async ctx => {
   assert.equal(saved.settings.captureBuiltins, false);
   await upload(saved);
   await click('仅导入草稿');
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.time-setup summary').click();
   assert.ok(await inputs.isChecked() && !await full.isChecked());
   await click('新建工程');
   await click('选择场景');
@@ -40,7 +44,8 @@ await withBrowser(url, async ctx => {
   assert.ok(JSON.parse(await save()).settings.captureBuiltins);
 
   await click('新建工程');
-  await click('五层联动回放');
+  await click('仪表查看');
+  await click('打开五层联动示例');
   await wait('[data-overview=app]');
   assert.deepEqual(await scopes(), [82,81,80,77,75]);
   assert.equal(await meter.locator('.overview-row figure svg').count(), 5);
@@ -91,7 +96,7 @@ await withBrowser(url, async ctx => {
   await click('网络层');
   await btn('暂停').waitFor();
   await click('网络拓扑');
-  await click('分层仪表');
+  await click('仪表查看');
   await click('暂停');
   await click('物理层');
   await jump(100);
@@ -106,9 +111,10 @@ await withBrowser(url, async ctx => {
   await checkLayout(1440,900);
   await click('网络拓扑');
   await click('新建工程');
-  await click('查看校园网故障回放');
+  await click('示例和回放');
+  await click('校园网故障切换');
   await btn('数据报').waitFor();
-  await click('分层仪表');
+  await click('仪表查看');
   await wait('.meter-detail .signal');
   await shot('campus-wave');
   await click('查看事件');
@@ -118,9 +124,9 @@ await withBrowser(url, async ctx => {
   await click('五层同看');
   assert.equal(await page.locator('[data-piece-range]').count(), 3);
   await upload({ format: 'python-lab-replay', version: 1, ...samples.arp });
-  await click('仅导入草稿');
+  await wait('.notice-bar');
   await click('跳到终点');
-  await click('分层仪表');
+  await click('仪表查看');
   assert.match(await meter.innerText(), /未记录内置处理/);
   assert.equal(await wave.count(), 0);
   assert.deepEqual(messages, []);
