@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from netsim.core.plan import plan
-from netsim.hardware.signals import bindings
+from netsim.hardware.signals import bindings, reading_catalog
 from netsim.study.variables import variables
 from netsim.wire import LIMITS, WireError, validate_project
 from netsim.wire.calls import input_digest, source_digests
@@ -10,7 +10,7 @@ from netsim.wire.common import check_size
 from netsim.wire.extensions import LAYERS
 from netsim.wire.lab import CATALOG, RELEASE, REQUIRED
 from netsim.wire.library import DEVICE_ROLES
-from netsim.wire.release import check_eligibility
+from netsim.wire.release import check_eligibility, published_interfaces
 from netsim.wire.runtime import PARAMETERS, configurations
 from netsim.wire.study import Sweep
 from netsim.wire.workspace import MAX_DRAFT, MAX_PLANS, Prepare, Snapshot, fields, parse
@@ -19,11 +19,13 @@ DEFAULTS = dict(periodMs=2000, warmupMs=0, coldArp=True, captureInputs=True, cap
 
 
 def catalog():
-    return dict(version=2, protocols=RELEASE["entries"], layers=CATALOG, requires=REQUIRED,
+    data = dict(version=2, protocols=RELEASE["entries"], layers=CATALOG, requires=REQUIRED,
                 carriers=RELEASE["carriers"], deviceRoles=DEVICE_ROLES, meters=RELEASE["meters"],
+                interfaces=published_interfaces(), readings=reading_catalog(),
                 parameters=PARAMETERS, controls=["link", "fragment", "tcp", "port", "direction", "protocol", "arpClear"],
                 limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=12,
                             maxEndMs=90_000, maxControls=512))
+    return deepcopy(data)
 
 
 def check_snapshot(raw, *, validated=False):

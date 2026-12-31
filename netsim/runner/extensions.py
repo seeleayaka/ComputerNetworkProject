@@ -5,7 +5,7 @@ import re
 from struct import Struct
 
 from netsim.wire.common import ID_PATTERN, RESERVED
-from netsim.wire.extensions import fits, interface
+from netsim.wire.extensions import ACTION_FIELDS, EXTENSION_CALLBACKS, fits, interface
 from .programs import _Source, _instantiate, readings
 
 _FORMAT = {k: Struct("!" + v) for k, v in
@@ -58,8 +58,7 @@ def _command(action, layout):
     if type(action) is not dict:
         raise ValueError
     kind = action["action"]
-    required = {"down": {"raw"}, "up": {"payload"}, "wait": {"key", "delay"},
-                "cancel": {"key"}, "observe": set(), "drop": {"note"}}[kind]
+    required = set(ACTION_FIELDS[kind])
     allowed = required | {"note", "fields", "action"}
     if kind in ("up", "down"):
         allowed.add("opened")
@@ -118,11 +117,8 @@ class Programs:
                 origin = _Source(j, version, self.node, protocol, extension=i)
                 # One instance per local version so the same TCP state can be
                 # used for both directions. A separate version never shares it.
-                specs = [dict(callback="on_send", inputs=range(3), optional=True),
-                         dict(callback="on_receive", inputs=range(2), optional=True),
-                         dict(callback="on_timer", inputs=range(2), optional=True)]
                 helpers = {"pack_fields": layout.pack, "unpack_fields": layout.unpack}
-                self.instances[version] = origin, _instantiate(origin, program["source"], specs, helpers=helpers)
+                self.instances[version] = origin, _instantiate(origin, program["source"], EXTENSION_CALLBACKS, helpers=helpers)
             origin, program = self.instances[version]
             method = getattr(program, callback, None)
             if not callable(method):

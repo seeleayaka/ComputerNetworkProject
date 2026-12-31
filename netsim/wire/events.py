@@ -299,6 +299,7 @@ class Decision(Model):
     decisionMetric: Metric | None = None
     prefix: Prefix
     advertised: Metric
+    interfaceCost: Annotated[int, Field(ge=1, le=1)] | None = None
     candidate: Metric
     action: Literal["install", "refresh", "ignore", "invalidate"]
     reason: Text

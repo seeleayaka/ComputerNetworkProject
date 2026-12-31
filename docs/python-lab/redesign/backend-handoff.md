@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**接入状态**　已开放 catalog、prepare、batch、files 下三项、plans/import、observe、compare 和七种 controls，执行沿用 v1 WS。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　下表 14 个 v2 接口已开放，执行沿用 v1 WS。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -17,7 +17,7 @@
 | POST `/api/v1/extract` | 传 `{project,message}` 列出可复测的用户调用，加 `seq`、RIP 的零基 `entry` 及 `part:"experiment"` 可取原版本、输入、预期输出。没有采集时拒绝提取 |
 | POST `/api/v1/study/catalog`、`/api/v1/study/plan` | 原有变量和分组预检。保留旧文件，不要求新版填写判题规则 |
 
-单一虚拟时钟和每轮独立子进程已存在。已有原生帧、无主机业务、按事件触发、断链恢复、指定丢片、TCP 首数据或首确认丢失、逐设备角色覆盖、回放配对。现版高层会自动补网段、IP 与网关，RIP 周期为全局值，ARP 缺少手动清表。场景与活动输入分散，缺少冻结快照、临时操作与只读记录的统一边界。旧 WebSocket 仅发终态，不能用进度推断交付。
+基线已有单一虚拟时钟、每轮独立子进程、原生帧、无主机业务、按事件触发、断链恢复、指定丢片、TCP 首数据或首确认丢失、逐设备角色覆盖和回放配对。基线高层会自动补网段、IP 与网关，RIP 周期为全局值，ARP 缺少手动清表。新版采用显式地址、逐设备配置和统一操作。新快照、临时操作与只读记录通过下表的接口区分。WebSocket 仅发送受理和终态，不能用进度推断交付。
 
 ## 新版调用顺序
 
@@ -25,7 +25,7 @@
 
 | 接口 | 请求 JSON | 成功响应 |
 | --- | --- | --- |
-| GET `/api/v2/catalog` | 无 | `{version,protocols,meters,parameters,controls,limits}`。参数含键、适用对象、类型、分组、单位、默认值及范围 |
+| GET `/api/v2/catalog` | 无 | `{version,protocols,layers,requires,carriers,deviceRoles,meters,parameters,interfaces,readings,controls,limits}`。参数含键、适用对象、类型、分组、单位、默认值及范围 |
 | POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables,bindings,sourceDigests,configurations,budget}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
 | POST `/api/v2/batch` | `{request,variable,values}`，2–12 个整数 | `{groups:[{value,inputDigest,warnings}]}`。逐组将 `variation:{variable,value}` 放回同一个 request，分别 prepare、运行。只保存主动选中的组 |
 | POST `/api/v2/files/topology` | `{project}` | 仅物理接线的工程对象 |
@@ -39,6 +39,14 @@
 | POST `/api/v2/calls` | `{project,message,seq?,entry?,offset?,limit?}` | 省略 seq 取得调用目录，指定 seq 取得原版输入、输出、来源及可用的独测请求。不携带执行授权 |
 | POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
 | POST `/api/v2/report` | `{project?,message,seq?,linkId?,route?}` | 完整轮次或指定游标的报告材料，含统计范围、来源、单位、逐包、分片接收、链路窗口与路由变化，无程序源码 |
+
+### 从目录生成表单和仪表
+
+- `interfaces.builtin[协议][角色]` 给出与 v1 同源的回调签名、输出和动作。`optionalSignals` 是内置协议允许额外声明的读数，不保证算法已提供。部署前仍要查本次的 bindings。
+- `interfaces.extensions[协议]` 标明 available，缺少安装资源时附 reason。可用时提供 layer、lower、number、openEvent、fields、ports、signals，均来自发布方固定声明，不读取工程代码。字段 access 为 input 或 output，initial 为原值，scale 默认 1。示例 temperature.temp 初值 234，比例 0.1，显示 23.4 °C。整数边界查 `interfaces.ranges[type]`，文本上限 maxTextBytes 个 UTF-8 字节。
+- `interfaces.callbacks` 为扩展的三个可选方法签名，实际调用的方法必须实现。返回单个动作或最多 16 个动作，`interfaces.actions` 按动作列出必要字段。wait.delay 用毫秒，范围 1–1500，需有 on_timer。VLAN 发送只能返回一个 down 或 drop，接收只能返回一个 up 或 drop。
+- `readings.fields` 按观测键给出 name、type、unit、source。例如 TX.queuedMs 的单位为 ms。`*.fdb` 等星号匹配实际产生表变更的事件类型。`readings.compatible` 给出 number、text 或 event 对应的仪表集合。专用图形还需要相应的实际事件。叠加须确认同单位同口径。目录声明不代表已有样本。
+- 显式网络的 RIP_RX.entries 新增 interfaceCost，当前每跳 1。接收通告、接口代价、平台候选值、程序返回与 ROUTE 生效值分别展示。缺接口代价的历史记录保持缺失。不开 captureInputs 时没有 decisionMetric。captureBuiltins 为 true 需要同时开启 captureInputs，组合无效时返回 `/settings/captureBuiltins`。
 
 ### 最小发帧请求
 

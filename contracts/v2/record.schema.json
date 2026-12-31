@@ -850,6 +850,20 @@
           "title": "Advertised",
           "type": "integer"
         },
+        "interfaceCost": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interfacecost"
+        },
         "candidate": {
           "maximum": 16,
           "minimum": 1,

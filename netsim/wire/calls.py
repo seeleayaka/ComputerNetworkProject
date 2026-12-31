@@ -137,6 +137,10 @@ def verify_call(protocol, role, callback, inputs, result):
 def check_record(event, digests, path):
     if event.kind not in ("PROTOCOL", "SWITCH", "RIP_RX"):
         return
+    if event.kind == "RIP_RX":
+        for index, row in enumerate(event.data.entries):
+            if row.interfaceCost is not None and row.candidate != min(16, row.advertised + row.interfaceCost):
+                raise WireError(f"{path}/data/entries/{index}/candidate", "候选度量与收到的通告和接口代价不符")
     if digests is None:
         rows = event.data.entries if event.kind == "RIP_RX" else (event.data,)
         if any(row.inputs is not None or getattr(row, "decisionMetric", None) is not None for row in rows):

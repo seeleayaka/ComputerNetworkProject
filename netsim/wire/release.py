@@ -2,8 +2,10 @@
 from functools import lru_cache
 from pathlib import Path
 
+from netsim.api import protocol_catalog
+
 from .common import WireError, loads_json
-from .extensions import Extension, Interface, Reading, interface
+from .extensions import ACTION_FIELDS, EXTENSION_CALLBACKS, TYPES, Extension, Interface, Reading, interface
 from .lab import CATALOG
 
 # Public built-in callbacks are fixed by the role catalog. Optional diagnostics
@@ -50,6 +52,25 @@ def check_builtin(programs, prefix):
         if (key not in CATALOG or spec.fields or spec.ports
                 or spec.signals and spec != Interface(signals=[AMOUNT])):
             raise WireError(path, "只能使用该协议公开的参数和已登记的读数")
+
+
+def published_interfaces():
+    """Expose fixed signatures and literal declarations, even before a network exists."""
+    builtin = protocol_catalog()["protocols"]
+    extensions = {}
+    for protocol in EXTENSIONS:
+        try:
+            item = reference(protocol)
+        except WireError as error:
+            # A core-only build can still inspect the platform contracts.
+            extensions[protocol] = dict(available=False, reason=error.message)
+            continue
+        spec = interface(item.programs[0].source)
+        extensions[protocol] = dict(available=True, layer=item.layer, lower=item.lower, number=item.number,
+                                    openEvent=item.openEvent, **spec.model_dump())
+    return dict(builtin=builtin, optionalSignals=[AMOUNT.model_dump()], extensions=extensions,
+                callbacks=list(EXTENSION_CALLBACKS), actions=ACTION_FIELDS,
+                ranges={key: dict(min=lo, max=hi) for key, (lo, hi) in TYPES.items()}, maxTextBytes=1024)
 
 
 def check_eligibility(project):

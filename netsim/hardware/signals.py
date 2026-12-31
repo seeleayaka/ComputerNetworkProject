@@ -21,8 +21,25 @@ FIELDS = {
     "ICMP": {"mtu": ("通告 MTU", "B")},
     "EXTENSION": {"delayMs": ("定时器延时", "ms")},
 }
-METRICS = {"advertised": "邻居通告", "candidate": "平台候选值", "decisionMetric": "程序返回"}
-NUMBER = ["value", "line", "bars"]
+METRICS = {"advertised": "邻居通告", "interfaceCost": "接口代价", "candidate": "平台候选值",
+           "decisionMetric": "程序返回"}
+COMPATIBLE = {"number": ["value", "line", "bars"], "text": ["value"],
+              "event": ["wave", "bits", "ranges", "sequence", "state"]}
+TABLES = ("routes", "arp", "reassembly", "fdb")
+EXTRA = {"SPLIT.fragments": ("本次产生的分片", "片"), "SWITCH.outputs": ("转发出口数", "个"),
+         **{f"RIP_RX.{key}": (name, "跳") for key, name in METRICS.items()},
+         "RIP_TX.metric": ("发出通告", "跳"), "ROUTE.metric": ("生效路由", "跳")}
+
+
+def reading_catalog():
+    fields = {f"{kind}.{key}": spec for kind, group in FIELDS.items() for key, spec in group.items()}
+    fields.update(EXTRA)
+    fields.update({f"*.{key}": ("表项数", "条") for key in TABLES})
+    return dict(compatible=COMPATIBLE, fields={
+        key: dict(name=name, type="number", unit=unit,
+                  source="program" if key == "RIP_RX.decisionMetric" else "runtime")
+        for key, (name, unit) in fields.items()
+    })
 
 
 def programs(project):
@@ -76,9 +93,9 @@ def _values(kind, data):
         if data.get(field) is not None:
             yield field, name, unit, data[field], {}
     if kind == "SPLIT":
-        yield "fragments", "本次产生的分片", "片", len(data["headersOut"]), {"portId": data["egress"]}
+        yield "fragments", *EXTRA["SPLIT.fragments"], len(data["headersOut"]), {"portId": data["egress"]}
     elif kind == "SWITCH":
-        yield "outputs", "转发出口数", "个", len(data["outputs"]), {}
+        yield "outputs", *EXTRA["SWITCH.outputs"], len(data["outputs"]), {}
     elif kind == "RIP_RX":
         for i, entry in enumerate(data["entries"]):
             for key, label in METRICS.items():
@@ -90,20 +107,20 @@ def _values(kind, data):
                 yield key, label, "跳", entry[key], extra
     elif kind == "RIP_TX":
         for i, entry in enumerate(data["entries"]):
-            yield "metric", "发出通告", "跳", entry["metric"], dict(entry=i, prefix=entry["prefix"])
+            yield "metric", *EXTRA["RIP_TX.metric"], entry["metric"], dict(entry=i, prefix=entry["prefix"])
     elif kind == "ROUTE" and data["after"] is not None:
         row = data["after"]
-        yield "metric", "生效路由", "跳", row["metric"], dict(prefix=row["prefix"], portId=row["portId"])
+        yield "metric", *EXTRA["ROUTE.metric"], row["metric"], dict(prefix=row["prefix"], portId=row["portId"])
     for change in data.get("patch", []):
         key = change["path"].split("/")[-1]
-        if key in ("routes", "arp", "reassembly", "fdb"):
+        if key in TABLES:
             yield key, "表项数", "条", len(change["value"]), {}
 
 
 def _read(event, key, name, unit, value, **attrs):
     sample = {k: event[k] for k in ("seq", "tMs", "traceId", "nodeId", "portId")}
     sample.update(kind=event["kind"], source="runtime", key=key, name=name, unit=unit, value=value,
-                  meters=NUMBER if type(value) in (int, float) else ["value"], programId=None)
+                  meters=list(COMPATIBLE["number" if type(value) in (int, float) else "text"]), programId=None)
     sample.update(attrs)
     return sample
 

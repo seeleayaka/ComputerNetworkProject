@@ -11,6 +11,7 @@ from .wire import FrameError
 GROUP = "224.0.0.9"
 RESPONSE = bytes.fromhex("02020000")
 ENTRY = Struct("!HH4s4sII")
+INTERFACE_COST = 1
 
 
 # Ports and update periods often repeat a prefix. Only share immutable address
@@ -144,9 +145,12 @@ class DistanceVector:
             current = route_snapshot(old) if old else None
             choice = self.program.on_entry(port.id, packet.src, entry, current, self.ctx.now_ms)
             action = choice["action"]
-            decisions.append(dict(prefix=prefix, advertised=entry["metric"],
-                                  candidate=min(16, entry["metric"] + 1), action=action,
-                                  reason=choice["reason"]))
+            decision = dict(prefix=prefix, advertised=entry["metric"],
+                            candidate=min(16, entry["metric"] + INTERFACE_COST), action=action,
+                            reason=choice["reason"])
+            if getattr(self.ctx, "explicit_network", False):
+                decision["interfaceCost"] = INTERFACE_COST
+            decisions.append(decision)
             if action != "ignore":
                 metric = old["metric"] if action == "refresh" else choice["metric"]
                 changes.append((prefix, metric, choice["reason"]))
