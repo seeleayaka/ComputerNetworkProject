@@ -340,6 +340,7 @@ export function canvas(ui) {
         <button class="primary" @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
         <button @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
       </div>
+      ${!ui.data.lab?.goal && ui.left !== 'roles' ? html`<button class="text start-goal" @click=${() => ui.chooseGoal()}>选择实验目标</button>` : nothing}
     </section>` : nothing}
     ${instruction ? html`<div class="hint">${instruction}${button('X', '取消操作', () => ui.quick?.picking ? ui.clear() : ui.choose('pick'))}</div>` : nothing}
   </div>`;

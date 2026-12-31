@@ -1,11 +1,12 @@
 import {html,render,icon} from './ui.js';
 
+import {exercises} from './practice.js';
 import C from './lesson-model.js';
 
 const {names,experiments}=C.lessons;
 const dual=C.dualLesson;
 const pad=n=>String(n+1).padStart(2,'0');
-let host,previous;
+let host,previous,enterPractice;
 const options=names.map(()=>({ttl:64,size:1500,bits:24,reverse:false,lose:false,rate:1,capacity:4,gap:3}));
 const flags=names.map(()=>new Map());
 let index=4,lab,stage=1,q=.55,playing=false,frame,last,rate=1;
@@ -107,6 +108,12 @@ function refresh(){
     <h2>${names[index]}</h2>
     ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index)}}>
     ${c.list.map(([v,name],j)=>html`<option value=${j} .selected=${options[index][c.key]===v}>${name}</option>`)}</select></label>`)}
+    <select aria-label="动手练习" class="practice-select" @change=${e=>{
+      const id=e.target.value;
+      if(id){close();enterPractice(id)}
+    }}><option value="">动手练习</option>
+      ${Object.entries(exercises).map(([key,item])=>html`<option value=${key}>${item.name}</option>`)}
+    </select>
     <button class="text lesson-mobile" @click=${close}>返回工作台</button>
   </header>
   <div class="lesson-stage">
@@ -137,6 +144,7 @@ function refresh(){
 }
 export function openSteps(ui){
   if(host)return;
+  enterPractice=ui.switchMode;
   ui.pause();ui.space=false;ui.draw();previous=document.activeElement;
   host=document.createElement('div');host.className='school';host.tabIndex=-1;
   document.body.append(host);document.querySelector('#app').inert=true;

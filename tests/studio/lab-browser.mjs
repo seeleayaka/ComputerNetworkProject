@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inputTargetBrowser } from './input-target-browser.mjs';
-import { workbenchBrowser } from './workbench-browser.mjs';
+import { workbenchBrowser, teachingMode, routingAndBatch } from './workbench-browser.mjs';
 import { topicBrowser } from './topic-browser.mjs';
 import { withBrowser, root } from './helpers.mjs';
 
@@ -34,6 +34,7 @@ async function suite(ctx, mode = 'lab') {
   page.on('pageerror', e => console.error('页面异常', e.message));
   await until(() => messages.some(m => m.type === 'session.ready'));
   const run = async () => {
+    if (await btn('实验编排').getAttribute('aria-current') === 'page') await click('网络工作台');
     if (await btn('待审阅').count()) {
       await click('待审阅');
       await click('确认信任源码');
@@ -50,6 +51,8 @@ async function suite(ctx, mode = 'lab') {
     return msg.payload;
   };
   if (mode === 'workbench') return workbenchBrowser(ctx);
+  if (mode === 'teaching') return teachingMode(ctx);
+  if (mode === 'routing') return routingAndBatch(ctx);
   if (mode === 'goals') return inputTargetBrowser(ctx, run);
   if (mode === 'topics') return topicBrowser(ctx, run);
   await click('新建工程');
@@ -63,8 +66,8 @@ async function suite(ctx, mode = 'lab') {
     await click('交换机 S1');
     await page.locator('.port-options button').filter({ hasText: 'p' + i }).click();
   }
-  await click('实验');
-  await click('设置实验目标');
+  await click('实验编排');
+  await click('选择实验目标');
   await label('最高层').selectOption('link');
   await label('测试目标').selectOption('bridge');
   await fill('截止时间 (ms)', 1000);
@@ -78,8 +81,8 @@ async function suite(ctx, mode = 'lab') {
     }
   }
   assert.equal(await label('TTL').count(), 0);
-  await click('保存或载入场景');
-  await fill('新场景名称', '三帧学习');
+  await click('管理编排');
+  await fill('编排名称', '三帧学习');
   await click('保存当前编排');
   await shot('lab-link');
   const baseline = await run();
@@ -89,7 +92,8 @@ async function suite(ctx, mode = 'lab') {
   assert.deepEqual(baseline.events.filter(e => e.kind === 'LAB_OUTPUT').map(e => e.nodeId), ['H2', 'H1', 'H2']);
   assert.ok(!baseline.events.some(e => e.kind === 'PROTOCOL' && e.data.protocol !== 'ethernet'));
   console.log('空白搭网 → 三帧学习', baseline.events.length, '条事件');
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
   await click('新增动作');
   await label('定时链路').selectOption({ index: 1 });
   await label('触发方式').selectOption('learn');
@@ -104,8 +108,9 @@ async function suite(ctx, mode = 'lab') {
   assert.ok(changed.events.some(e => e.data.reason === 'fdb_link_down'));
   assert.equal(changed.events.filter(e => e.kind === 'LAB_OUTPUT').length, 2);
   console.log('条件断链与表项清除', cause.tMs, cut.tMs);
+  await click('实验编排');
   await click('实验输入');
-  await click('保存或载入场景');
+  await click('管理编排');
   await click('载入 三帧学习');
   await click('设置实验目标');
   await label('数字线路').check();
@@ -114,7 +119,7 @@ async function suite(ctx, mode = 'lab') {
   assert.ok(coded.events.some(e => e.data.protocol === 'line' && e.data.outputs?.raw));
   assert.equal(coded.events.filter(e => e.kind === 'LAB_OUTPUT').length, 3);
   await fill('事件序号', coded.events.length);
-  await click('分层仪表');
+  await click('仪表查看');
   assert.deepEqual(await page.locator('[data-layer]').evaluateAll(nodes => nodes.map(n => n.dataset.layer)), ['line', 'link']);
   assert.equal(await btn('跟踪任务').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await page.locator('[data-overview]').evaluateAll(nodes => nodes.map(n => n.dataset.overview)), ['link', 'line']);
@@ -165,8 +170,8 @@ async function suite(ctx, mode = 'lab') {
 
   // Write a replacement in the library, then apply it only to S1.
   await click('网络拓扑');
-  await click('实验');
-  await click('测试单层协议');
+  await click('协议库');
+  await click('单层测试');
   await click('交换转发');
   await click('复制编辑');
   const code = page.locator('#modal .cm-content');
@@ -194,11 +199,12 @@ async function suite(ctx, mode = 'lab') {
   assert.ok(decisions.every(e => e.nodeId === 'S1' && e.data.programId === revision && !e.data.learn));
   assert.equal(custom.events.filter(e => e.kind === 'LAB_OUTPUT').length, 3);
   await fill('事件序号', decisions[2].seq);
-  await click('分层仪表');
+  await click('仪表查看');
   await shot('lab-own-bridge');
   await click('网络拓扑');
+  await click('实验编排');
   await click('实验输入');
-  await click('保存或载入场景');
+  await click('管理编排');
   await click('载入 三帧学习');
   const restored = await run();
   assert.deepEqual(restored.events, baseline.events);
@@ -206,7 +212,7 @@ async function suite(ctx, mode = 'lab') {
 }
 
 async function verify() {
-  const requested = ['topics', 'goals', 'workbench'].filter(name => process.argv.includes('--' + name));
+  const requested = ['topics', 'goals', 'workbench', 'teaching', 'routing'].filter(name => process.argv.includes('--' + name));
   const suites = requested.length ? requested : process.argv.includes('--running') ? ['lab', 'topics', 'goals'] : ['lab'];
   for (const mode of suites) await withBrowser(url, ctx => suite(ctx, mode));
 }

@@ -5,7 +5,7 @@ import { labInputs, openInputs, chooseGoal, condition, taskEditor } from './lab-
 import { flowScope, activeFlows, deviceScope } from './scope.js';
 import { inScope, lowerOnly, names, trafficId } from './lab-model.js';
 import { gallery } from './contrast-view.js';
-import { configureRoles } from './role-view.js';
+import { configureRoles, configureGroup } from './role-view.js';
 import { extensionTraffic } from './extension-setup.js';
 import { trafficFor, byKey } from './extension-model.js';
 
@@ -90,6 +90,8 @@ function roles(ui) {
     <p class="muted">按协议查看可配置的设备。</p>
     ${[...groups].map(([id, nodes]) => html`<details class="role-group">
       <summary>${names[id] || id} · ${nodes.length}</summary>
+      ${nodes.length > 1 && !ui.old && deviceScope(p, nodes[0]).keys.includes(id) ? html`<button class="row-link"
+        ?disabled=${!!ui.session.active} @click=${() => configureGroup(ui, id, nodes)}>${icon('Settings2')}批量配置</button>` : nothing}
       ${nodes.map(n => html`<button class="row-link" @click=${() => configureRoles(ui, n, id)}>
         ${icon(symbols[n.type])}${n.id}<small>${types[n.type]}</small></button>`)}
     </details>`)}

@@ -7,6 +7,7 @@ import { labLayer } from './task.js';
 import { Session, SERVICE } from './transport.js';
 import { setupPanel, batch } from './setup.js';
 import { chooseGoal } from './lab-view.js';
+import { practiceBar, practiceProject, exercises } from './practice.js';
 import { navigation, toolsRail } from './navigation.js';
 import { pickDestination, stopPicking } from './quick.js';
 import { planner } from './planner.js';
@@ -65,6 +66,7 @@ function statusTools(ui) {
 function workspace(ui) {
   const error = ui.errors[0];
   return html`<main>
+    ${practiceBar(ui)}
     ${notice(ui)}
     ${!ui.old && error && ui.data.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
       ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
@@ -106,7 +108,8 @@ class Studio {
   draft = new Draft();
   draftLabels = new WeakMap();
   lab = labState();
-  session = new Session((type, data) => this.receive(type, data));
+  session = connection;
+  switchMode = switchMode;
   name = '未命名工程';
   documentId = 0;
   view = 'topology';
@@ -173,6 +176,7 @@ class Studio {
   }
 
   draw() {
+    if (this !== ui) return;
     const library = this.view === 'library', network = this.view === 'topology';
     const close = button('X', '收起工具栏', () => this.toggleSidebar(), 'mobile');
     render(html`${navigation(this, fileTools(this), commands(this))}
@@ -737,6 +741,7 @@ class Studio {
   }
 
   batch() { return batch(this); }
+  chooseGoal() { return chooseGoal(this); }
   experiments() { return experiments(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
   testRole(node, result) { openDeviceTrial(this, node, result); }
@@ -752,7 +757,39 @@ class Studio {
   help() { return actions.help(this); }
 }
 
-const ui = new Studio();
+// Only the active workspace owns the UI and the idle transport. Each keeps
+// its own draft, playback, per-device inputs, undo history and trust decisions.
+const connection = new Session((type, data) => ui.receive(type, data));
+let ui = new Studio();
+const workspaces = new Map([['free', ui]]);
+function switchMode(id) {
+  if (ui.session.active || modal.open || ui.studyBatch || id === (ui.practice || 'free')) return;
+  if (!workspaces.has(id)) {
+    if (!Object.hasOwn(exercises, id)) return;
+    const exercise = new Studio();
+    exercise.practice = id;
+    exercise.name = exercises[id].name;
+    exercise.draft.reset(practiceProject(id));
+    exercise.lastKey = exercise.draft.key;
+    workspaces.set(id, exercise);
+  }
+  ui.pause();
+  ui.pendingImport = null;
+  ui.layoutObserver.disconnect();
+  ui.observed = ui.drag = ui.pointer = null;
+  const previous = ui;
+  ui = workspaces.get(id);
+  ui.retryCount = previous.retryCount;
+  ui.retryFailed = previous.retryFailed;
+  ui.errors = problems(ui.draft.data, connection.budget);
+  const blocked = eligibilityError(ui.draft.data);
+  if (blocked) ui.errors.unshift(blocked);
+  render(nothing, root);
+  ui.draw();
+  if (!ui.cameraManual) ui.fit();
+  follow(ui);
+}
+
 ui.changed();
 if (location.hash === '#steps') openSteps(ui);
 if (location.origin === SERVICE) ui.connect();
@@ -770,11 +807,11 @@ root.addEventListener('focusin', e => {
   }
 });
 window.addEventListener('beforeunload', e => {
-  if (ui.draft.dirty || ui.chain?.dirty || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
+  if ([...workspaces.values()].some(w => w.draft.dirty || w.chain?.dirty) || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('pagehide', () => {
   ui.leaving = true;
-  clearTimeout(ui.retryTimer);
+  for (const w of workspaces.values()) clearTimeout(w.retryTimer);
   ui.pause();
   if (ui.session.status !== 'offline') ui.session.disconnect('已离开实验页面');
 });

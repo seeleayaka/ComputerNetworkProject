@@ -1,3 +1,4 @@
+import { devicesView } from './devices-view.js';
 import { html, icon, button, nothing } from './ui.js';
 import { compare } from './compare.js';
 import { objectiveText } from './objective.js';
@@ -40,12 +41,20 @@ function recordList(ui) {
 }
 
 export function meters(ui) {
-  const view = ui.view, pair = view === 'compare';
+  const view = ui.view, pair = view === 'compare', multi = view === 'layers' && ui.live && ui.meter?.multi;
+  const show = enabled => {
+    const meter = ui.meter ??= {};
+    meter.multi = enabled;
+    if (view !== 'layers') ui.navigate('layers');
+    else ui.draw();
+  };
   return html`<div class="instrument-workspace">
     <div class="record-tools row">
       <nav class="row" aria-label="仪表页面">
-        <button class="text" aria-pressed=${view === 'layers'} @click=${() => ui.navigate('layers')}>
+        <button class="text" aria-pressed=${view === 'layers' && !multi} @click=${() => show(false)}>
           ${icon('Activity', 15)}本轮仪表</button>
+        ${ui.live ? html`<button class="text" aria-pressed=${!!multi} @click=${() => show(true)}>
+          ${icon('LayoutGrid', 15)}多设备</button>` : nothing}
         <button class="text" aria-label="实验记录" aria-pressed=${view !== 'layers'} @click=${() => ui.setView('records')}>
           ${icon('History', 15)}实验记录${ui.records.length ? ' ' + ui.records.length : ''}</button>
       </nav>
@@ -55,6 +64,6 @@ export function meters(ui) {
           ${!ui.live.atEnd && !ui.old ? button('Save', '保存实验记录', () => saveRecord(ui)) : nothing}
           ${reportMenu(ui, [{ name: ui.runName, run: ui.live }])}</div>` : nothing}
     </div>
-    ${view === 'records' ? recordList(ui) : pair ? compare(ui) : layerView(ui)}
+    ${view === 'records' ? recordList(ui) : pair ? compare(ui) : multi ? devicesView(ui) : layerView(ui)}
   </div>`;
 }

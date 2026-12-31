@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { presets } from '../../studio/src/project.js';
 
 async function wireLan({ click, fill, page }, hosts) {
   await click('批量添加');
@@ -74,6 +75,29 @@ export async function workbenchBrowser(ctx) {
   await click('追踪此帧');
   await wait('.meter');
   await shot('frame-trace');
+  await click('多设备');
+  const extra = label('添加设备仪表');
+  for (const node of ['H1','S1','H2']) {
+    if (await extra.locator('option[value="' + node + '"]').count()) await extra.selectOption(node);
+  }
+  const multi = page.locator('[data-instrument]');
+  assert.equal(await multi.count(), 3);
+  const evidence = page.locator('[data-instrument=S1] [data-table=fdb]');
+  assert.match(await evidence.innerText(), /p1/);
+  await shot('same-cursor');
+  const sw = first.events.find(e => e.kind === 'SWITCH');
+  await ctx.fill('事件序号', sw.seq - 1);
+  assert.doesNotMatch(await evidence.innerText(), /p1/);
+  assert.ok(await multi.locator('[data-current]').evaluateAll((els, seq) =>
+    els.every(e => Number(e.dataset.current) < seq), sw.seq));
+  await click('下一步 (→)');
+  assert.match(await evidence.innerText(), /p1/);
+  await click('回到初态');
+  assert.equal(await multi.locator('[data-current]').count(), 0);
+  await resize(320, 640);
+  await resize(1440, 900);
+  await click('本轮仪表');
+  await click('跳到终点');
   await click('网络工作台');
   assert.equal(await events(), seq);
   assert.equal(await page.locator('#inspector h2').innerText(), 'H1');
@@ -146,6 +170,8 @@ export async function workbenchBrowser(ctx) {
   await resize(1440, 900);
   await roundTrip(ctx, record);
   await linkAndHost(ctx);
+  await routingAndBatch(ctx);
+  await teachingMode(ctx);
   console.log('真实服务 · 无 IP 三帧学习、游标回退、教学隔离、临时动作与编排结果一致');
 }
 
@@ -284,4 +310,120 @@ async function linkAndHost(ctx) {
   await click('回到初态');
   assert.doesNotMatch(await page.locator('#inspector [data-table=arp]').innerText(), /192\.168\.3\.2/);
   console.log('链路通断零业务、与编排等价、UDP 字段保留、缺 IP 拦截、实际 ARP 查询与回退通过');
+}
+
+export async function routingAndBatch(ctx) {
+  const { click, page, label, fill, btn, save, upload, messages, shot } = ctx;
+  await click('仪表查看');
+  await click('实验记录');
+  const initialRows = await page.locator('.record-row').count();
+  await save();
+  await upload(presets.campus);
+  await click('信任并导入');
+  await click('路由器 R1');
+  await click('本机协议');
+  await page.locator('[data-group=rip]').click();
+  await page.locator('.protocol-settings summary').click();
+  await fill('RIP 更新周期', 1500);
+  await click('恢复本项默认值');
+  assert.equal(await label('RIP 更新周期').inputValue(), '2000');
+  await fill('RIP 更新周期', 1500);
+  await click('应用本机与全网设置');
+  await click('实验编排');
+  await click('选择实验目标');
+  await label('最高层').selectOption('network');
+  await label('测试目标').selectOption('rip');
+  await click('应用目标');
+  const before = JSON.parse(await save());
+  assert.equal(before.settings.periodMs, 1500);
+  assert.equal(before.flows.length, 0);
+  assert.equal(before.lab.goal, 'rip');
+  const rip = await runAndRead(ctx, '运行');
+  assert.equal(rip.events.some(e => e.kind === 'SEND'), false);
+  const times = [...new Set(rip.events.filter(e => e.kind === 'RIP_TX' && e.nodeId === 'R1').map(e => e.tMs))];
+  assert.ok(times.some((v, i) => i && v - times[i-1] === 1500));
+  await click('跳到终点');
+  await click('路由器 R1');
+  assert.match(await page.locator('#inspector [data-table=routes]').innerText(), /192\.168\.20\.0/);
+
+  await upload(presets.direct);
+  await click('信任并导入');
+  await click('实验编排');
+  await click('批量实验');
+  const variable = label('对照变量');
+  await variable.waitFor();
+  // PC-A to PC-B uses R1.lan2 for egress. lan1 is the inbound interface.
+  await variable.selectOption('port.R1.lan2.mtu');
+  await fill('变量取值', '620,1500');
+  const index = messages.length;
+  await click('开始对照');
+  await btn('编辑参数').waitFor({ timeout: 30000 });
+  const rows = messages.slice(index).filter(m => m.type === 'run.completed');
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(r => r.payload.metrics.fragments), [3, 0]);
+  await shot('batch-mtu');
+  const result = page.locator('#modal tbody tr');
+  assert.equal(await result.count(), 2);
+  assert.doesNotMatch(await page.locator('#modal').innerText(), /评分|过关|达标/);
+  const download = page.waitForEvent('download');
+  await result.last().getByText('保存实验记录').click();
+  const file = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  assert.equal(file.message.runId, rows[1].runId);
+  await page.locator('#modal footer').getByText('关闭', { exact: true }).click();
+  assert.deepEqual(JSON.parse(await save()), presets.direct);
+  await click('仪表查看');
+  await click('实验记录');
+  assert.equal(await page.locator('.record-row').count(), initialRows + 1, '批量实验只保留指定轮次');
+  console.log('只开 RIP 观察定时通告、恢复高级参数、两组 MTU 实测与单独保存通过');
+}
+
+export async function teachingMode(ctx) {
+  const { page, click, label, fill, messages, events, save, shot } = ctx;
+  await click('网络工作台');
+  if (!await page.locator('[data-node="PC-A"]').count()) {
+    await ctx.upload(presets.direct);
+    await click('仅导入草稿');
+  }
+  await click('仪表查看');
+  await click('实验记录');
+  const saved = await page.locator('.record-row').count();
+  await click('网络工作台');
+  await click('主机 PC-A');
+  await fill('出口 MTU', 1400);
+  assert.equal(await page.locator('[aria-label=尚未保存]').count(), 1);
+  const index = messages.length;
+  const exercise = async id => {
+    await click('NetLab 切换模式');
+    await click('教学场景');
+    await label('动手练习').selectOption(id);
+  };
+  await exercise('lan');
+  assert.equal(await page.locator('[data-node]').count(), 4);
+  assert.equal(await page.locator('[aria-label=尚未保存]').count(), 0);
+  await shot('practice-switch');
+  await send(ctx, 'A', 'B');
+  const cursor = await events();
+  await save('保存实验记录');
+  await click('仪表查看');
+  await click('实验记录');
+  assert.equal(await page.locator('.record-row').count(), 1);
+  await click('网络工作台');
+  await click('返回自由实验');
+  assert.equal(await label('出口 MTU').inputValue(), '1400');
+  assert.equal(await page.locator('[aria-label=尚未保存]').count(), 1);
+  await click('仪表查看');
+  await click('实验记录');
+  assert.equal(await page.locator('.record-row').count(), saved);
+  await exercise('lan');
+  assert.equal(await events(), cursor);
+  assert.equal(await page.locator('#inspector h2').innerText(), 'A');
+  await exercise('rip');
+  const route = JSON.parse(await save());
+  assert.equal(route.flows.length, 0);
+  assert.equal(route.lab.goal, 'rip');
+  await click('NetLab 切换模式');
+  await click('自由实验');
+  assert.equal(await page.locator('.record-row').count(), saved);
+  assert.equal(messages.slice(index).filter(m => m.type === 'run.start').length, 1);
+  console.log('交换机、RIP 两个独立练习与自由实验之间互不改变草稿、设备、游标和保存记录');
 }

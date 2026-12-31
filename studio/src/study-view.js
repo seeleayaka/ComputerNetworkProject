@@ -289,7 +289,8 @@ function edit(ctx) {
     ${variable ? html`<div class="study-sweep">
       <label class="field">对照变量${select('对照变量', variable.id,
         variables.map(v => [v.id, v.label + unit(v.unit)]), setVariable)}
-        <small>${variable.id} · 当前 ${variable.current}${unit(variable.unit)}</small></label>
+        <small>${variable.id} · 当前 ${variable.current}${unit(variable.unit)}</small>
+        ${variable.id.endsWith('.mtu') ? html`<small>只影响从这个端口发出的数据报。检查实验路径上的出接口。</small>` : nothing}</label>
       <label class="field">变量取值 · 2 至 ${maxRows} 个不同整数
         ${input('变量取值', form.values, v => {
           form.values = v;

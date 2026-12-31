@@ -1,7 +1,7 @@
-import { html, icon, nothing, select, showDialog, toast } from './ui.js';
+import { html, icon, nothing, select, showDialog, toast, field, toggle } from './ui.js';
 import { byId } from './project.js';
 import { roleEntries, roleNames, roleTitle, titles, templatesFor, useTemplate, program, selectedId } from './library.js';
-import { capabilities, setRole, sourceFor } from './roles.js';
+import { capabilities, setRole, sourceFor, supportsRole } from './roles.js';
 import { deviceScope, clearVisibleRoles } from './scope.js';
 import { roleSettings } from './extension-setup.js';
 
@@ -31,9 +31,77 @@ function state(node, protocol) {
   return count ? count + ' 项关闭' : ids.length + ' 项指定';
 }
 
+function advanced(protocol, node, settings, refresh, readonly) {
+  if (protocol !== 'rip' && protocol !== 'arp') return nothing;
+  const rip = protocol === 'rip';
+  const ports = node.ports.filter(p => p.medium === (rip ? 'ppp' : 'ethernet')).map(p => p.id);
+  const changed = rip ? settings.periodMs !== 2000 : !settings.coldArp;
+  const apply = v => { Object.assign(settings, v); refresh(); };
+  return html`<div class="protocol-settings">
+    <small>${rip ? 'PPP 接口' : '以太网接口'} · ${ports.join('、') || '暂无'}</small>
+    <details>
+      <summary>高级配置${changed ? ' · 已修改 1 项' : ''}</summary>
+      <p class="muted">${rip ? '更新周期作用于本次实验的全部路由器。' :
+        '设置本次实验的初始 ARP 缓存。重新运行时作用于全网。'}</p>
+      ${readonly ? html`<span>${rip ? settings.periodMs + ' ms' : settings.coldArp ? '从空缓存开始' : '运行前预热'}</span>` :
+        html`${rip ? field('RIP 更新周期', settings.periodMs, periodMs => apply({ periodMs }),
+          { min: 1000, max: 4000, required: true, unit: 'ms' }) :
+          toggle('从空缓存开始', settings.coldArp, coldArp => apply({ coldArp }))}
+        ${!rip && !settings.coldArp ? html`<small>请在编排的实验准备中设置至少 1650 ms 的预热时长。</small>` : nothing}
+        <button class="text" ?disabled=${!changed}
+          @click=${() => apply(rip ? { periodMs: 2000 } : { coldArp: true })}>${icon('RotateCcw', 14)}恢复本项默认值</button>`}
+    </details>
+  </div>`;
+}
+
+// Stage the entire batch locally. Cancel has no side effects, Apply is one undo step.
+export async function configureGroup(ui, protocol, nodes) {
+  const project = ui.draft.data;
+  if (ui.old || ui.session.active) return;
+  ui.pause();
+  const possible = [...new Set(nodes.flatMap(n => capabilities[n.type][protocol] ?? []))];
+  if (!possible.length) return;
+  const versions = project.protocols?.programs.filter(v => v.protocol === protocol) ?? [];
+  const selected = new Set();
+  let role = possible[0], value = inherit;
+  const ok = await showDialog(titles[protocol] + ' · 批量配置', (done, refresh) => {
+    const eligible = nodes.filter(n => supportsRole(n, protocol, role));
+    return html`<div class="stack">
+      <label class="field">角色${select('批量角色', role, possible.map(key => [key, roleNames[key]]), key => {
+        role = key;
+        selected.clear();
+        refresh();
+      })}</label>
+      <label class="field">应用设置${select('批量设置', value, [[inherit, '继承'], [off, '模拟停用'],
+        ...versions.map(v => [v.id, v.name + ' · ' + v.id])], key => { value = key; refresh(); })}</label>
+      <div class="section-title"><h3>选择设备</h3>
+        <button class="text" @click=${() => {
+          if (selected.size === eligible.length) selected.clear();
+          else for (const n of eligible) selected.add(n.id);
+          refresh();
+        }}>${selected.size === eligible.length ? '取消全选' : '全选'}</button></div>
+      ${eligible.map(n => html`<div class="row">
+        ${toggle(n.id, selected.has(n.id), yes => {
+          if (yes) selected.add(n.id); else selected.delete(n.id);
+          refresh();
+        })}
+        <small class="right">${sourceText(sourceFor(project, n, protocol, role))}</small>
+      </div>`)}
+      <small>只更改勾选设备的这个角色。可一次撤销。</small>
+    </div>`;
+  }, (done, back) => html`<button @click=${back}>取消</button>
+    <button class="primary" ?disabled=${!selected.size} @click=${() => done(true)}>应用到 ${selected.size} 台设备</button>`);
+  if (!ok || project !== ui.draft.data || ui.session.active || ui.old) return;
+  ui.edit(p => {
+    for (const id of selected) setRole(byId(p.nodes, id), protocol, role, asId(value));
+  }, () => toast('已更新 ' + selected.size + ' 台设备的' + roleTitle(protocol, role) + '设置'));
+}
+
 export async function configureRoles(ui, original, initial) {
   ui.pause();
   const project = ui.data, node = structuredClone(original);
+  const settings = { ...project.settings };
+  const globalChange = () => settings.periodMs !== project.settings.periodMs || settings.coldArp !== project.settings.coldArp;
   const localLibrary = { programs: project.programs, protocols: structuredClone(project.protocols) };
   const { groups, keys, custom, ids } = deviceScope(project, node);
   if (!ids.length) return toast('此设备没有本次选配的协议');
@@ -70,6 +138,7 @@ export async function configureRoles(ui, original, initial) {
             <button ?disabled=${readonly} @click=${() => set(roles, off)}>整组关闭</button>
           </div></div>
         <p class="muted">${descriptions[protocol]}</p>
+        ${advanced(protocol, node, settings, refresh, readonly)}
         ${roles.map(role => {
           const local = node.protocolRoles?.[protocol]?.[role];
           const inherited = sourceFor(project, node, protocol, role, true);
@@ -104,10 +173,11 @@ export async function configureRoles(ui, original, initial) {
       <button class="text push" @click=${() => { clearVisibleRoles(node, ids); refresh(); }}>${project.lab ? '本次选配全部继承' : '本机全部继承'}</button>
       <small role="status">${count()} 项本机选择</small>`}
     <button @click=${back}>${readonly ? '返回' : '取消'}</button>
-    ${readonly ? nothing : html`<button class="primary" @click=${() => done(true)}>应用到本机</button>`}`, 'wide role-dialog');
+    ${readonly ? nothing : html`<button class="primary" @click=${() => done(true)}>${globalChange() ? '应用本机与全网设置' : '应用到本机'}</button>`}`, 'wide role-dialog');
   if (!result || readonly || ui.data !== project || ui.session.active) return;
   if (result !== true) return ui.testRole(node, result);
   ui.edit(q => {
+    if (globalChange()) q.settings = settings;
     const target = byId(q.nodes, node.id);
     const selected = new Set(roleEntries(node.protocolRoles).map(v => v.id));
     const added = localLibrary.protocols?.programs.filter(v => selected.has(v.id) && !program(q.protocols, v.id)) || [];
@@ -121,7 +191,7 @@ export async function configureRoles(ui, original, initial) {
       if (node[key]) target[key] = node[key];
       else delete target[key];
     }
-  }, () => toast('已更新 ' + node.id + ' 的协议选择，可用 Ctrl Z 撤销'));
+  }, () => toast(globalChange() ? '本机与全网设置已应用，可用 Ctrl Z 撤销' : '已更新 ' + node.id + ' 的协议选择，可用 Ctrl Z 撤销'));
 }
 
 export function roleButton(ui, node) {

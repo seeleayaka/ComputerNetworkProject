@@ -49,8 +49,10 @@ function summaryRows(ui, a, b) {
   return table(['实验', ...stats.map(([, name]) => name)], [a, b].map((run, i) => [
     headline(run, (i ? '右侧' : '左侧') + ' · ' + ui.marked[i].name),
     ...stats.map(([key]) => {
-      const amount = values.get(run)[key] ?? 0;
-      const change = amount - (values.get(a)[key] ?? 0);
+      const measure = r => lab && !Object.hasOwn(taskMetrics(r.project), key) ? null : values.get(r)[key];
+      const amount = measure(run), reference = measure(a);
+      if (amount == null) return html`<span title="此轮没有对应指标">—</span>`;
+      const change = reference == null ? null : amount - reference;
       return html`<b>${amount}</b>${change ? html`<small>（${change > 0 ? '+' : ''}${change}）</small>` : nothing}`;
     }),
   ]));

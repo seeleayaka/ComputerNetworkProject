@@ -19,9 +19,10 @@ function switchMode(ui) {
     <img src="./mark.svg" width="24" height="24" alt=""><b>NetLab</b>${icon('ChevronDown', 14)}
   </button>
   <div id="modes" class="file-menu" popover>
-    <button class="row-link" aria-current="true" @click=${hide}>${icon('Network')}自由实验${icon('Check', 15)}</button>
-    <button class="row-link" aria-label="教学场景" ?disabled=${!!ui.session.active} @click=${() => { hide(); openSteps(ui); }}>
-      ${icon('BookOpen')}教学场景<small>分步动画</small>
+    <button class="row-link" aria-label="自由实验" aria-current=${String(!ui.practice)} ?disabled=${!!ui.session.active}
+      @click=${() => { hide(); ui.switchMode('free'); }}>${icon('Network')}自由实验${ui.practice ? nothing : icon('Check', 15)}</button>
+    <button class="row-link" aria-label="教学场景" aria-current=${String(!!ui.practice)} ?disabled=${!!ui.session.active} @click=${() => { hide(); openSteps(ui); }}>
+      ${icon('BookOpen')}教学场景${ui.practice ? icon('Check', 15) : html`<small>演示与练习</small>`}
     </button>
   </div>`;
 }

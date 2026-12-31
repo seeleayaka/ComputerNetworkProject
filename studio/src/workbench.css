@@ -184,3 +184,36 @@
 .plan-fields .suggestions { margin-top: 18px; border-top: 1px solid var(--line); }
 .plan-fields .suggestions summary { cursor: pointer; padding-block: 12px; }
 .plan-fields .suggestions .rail-note { margin-block: 8px; }
+
+.protocol-settings { margin: 7px 0; }
+.protocol-settings details { margin: 8px 0; }
+.protocol-settings summary { cursor: pointer; font-weight: 600; }
+.protocol-settings .field { max-width: 210px; }
+.quick-form.stack { width: 100%; }
+
+.welcome .start-goal { pointer-events: auto; }
+.school .lesson-title .practice-select { width: 110px; max-width: 100%; margin-left: auto; }
+.practice-bar { flex: none; padding: 7px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
+.practice-bar span { min-width: 0; color: var(--muted); }
+.practice-bar strong, .practice-bar button { flex-shrink: 0; }
+@media (max-width: 760px) {
+  .practice-bar { flex-wrap: wrap; gap: 3px 8px; }
+  .practice-bar span { order: 1; flex-basis: 100%; }
+}
+
+.device-readings { min-height: 0; display: flex; flex-direction: column; flex: 1; }
+.device-readings > .row { flex: none; padding: 8px var(--gutter); gap: 12px; }
+.device-readings .seq input { width: 6em; }
+.device-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); align-content: start; }
+.device-reading { padding: 15px var(--gutter); border-top: 1px solid var(--line); min-width: 0; }
+.device-reading + .device-reading { border-left: 1px solid var(--line); }
+.device-reading .section-title h3 { margin-right: auto; overflow-wrap: anywhere; }
+.device-reading .observation { white-space: normal; min-width: 0; margin-block: 8px; }
+.device-reading .observation span { overflow-wrap: anywhere; }
+.device-reading .observation small { display: block; }
+.device-reading .state-table { overflow-x: auto; margin-block: 15px; }
+.record-tools nav { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .record-tools nav button { padding-inline: 4px; }
+  .record-tools nav .icon { display: none; }
+}
