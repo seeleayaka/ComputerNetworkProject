@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**接入状态**　已实现 v1 可选 runtime 配置、显式地址和缺地址时的 BLOCKED 事件。下文 v2 HTTP 仍为约定，未开放。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　已开放 catalog、prepare、batch、files 下三项及 plans/import，执行沿用 v1 WS。观察、记录对比与新增动态控制尚待接入。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -176,3 +176,9 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 - `runtime` 放在 project 根。新网显式模式需配置 lab、coldArp 为 true，允许零主动输入。缺少地址或掩码时保留草稿，计划返回设备和端口警告。发包受阻产生 `BLOCKED`，例如 `data={"flowId":"U","ordinal":1,"reason":"missing_ipv4"}`，事件的 nodeId 和 portId 指向缺项。未生成原报，不计入 sent 或 lost，同轮低层发帧继续。显式模式 RIP_TX.portId 为真实出口。
 - 新设备配置已纳入运行摘要。旧文件未带 runtime 时保持旧摘要和自动装配。运行前校验以本分支生成的 project.schema.json、message.schema.json 为准。A 需让枚举与只读事件检查识别 BLOCKED。
 - 基线 Python 3.12.16 全量 988 项及 66 子测试通过。本批 `python -m pytest -q tests/core/test_explicit.py tests/core/test_lab.py` 通过 56 项，覆盖未配置地址的混合输入、空载 RIP、周期、接口参与与 ARP 参数。新版本全量验收后补。
+
+### 文件与预检
+
+- [v2 契约](../../../contracts/v2)随 `python -m netsim.wire --check` 核对。浏览器同源路径为 `/contracts/v2/` 加文件名。新网无 lab 时，prepare 从输入推导参与协议，返回实际选配供审阅。指定 lab 时保留原有选择。快照可含 0–25 套编排。新快照可直接按 schema 保存，文件和预检内容不带 trusted。
+- 旧工程打开后选择 `planId:"current"`，其他场景依次为 scene1、scene2 等。编排里原生输入统一放 inputs，覆盖 lab 时其 inputs 必须为空。大文件建议用紧凑 JSON。prepare 上限 2 MiB，编译后运行消息仍限 1 MiB。
+- `python -m pytest -q tests/core/test_workspace.py` 首轮 47 项通过，含真实 HTTP 预检、WS 发送和只读重开。38 组迁移后摘要与完整运行结果逐项相等。旧演示目录四份无摘要回放与一份独测文件另作只读检查，均可读取，无摘要不推定可重跑。

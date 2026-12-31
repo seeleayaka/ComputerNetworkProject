@@ -18,7 +18,7 @@ from netsim.wire.files import read_json
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNED = {
-    "A": ("netsim", "contracts/v1", "tests/core", "docs/python-lab", "requirements-dev.lock"),
+    "A": ("netsim", "contracts/v1", "contracts/v2", "tests/core", "docs/python-lab", "requirements-dev.lock"),
     "C": ("protocols", "scenarios", "tests/protocols"),
     "B": ("studio", "tests/studio"),
 }

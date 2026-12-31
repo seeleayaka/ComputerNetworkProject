@@ -23,7 +23,7 @@ def computation_inputs(project):
     data.pop("scenes", None)
     # Author annotations describe the observation, not the simulated input.
     data.pop("objective", None)
-    if data["runtime"] is None:
+    if data["runtime"] is None or data["runtime"] == {"addressing": "legacy"}:
         del data["runtime"]
     # New optional schedule fields must not invalidate historic v1 replays.
     if data.get("lab") is None:

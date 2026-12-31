@@ -14,6 +14,7 @@ from .project import Project
 from .lab import RELEASE
 from .release import EXTENSIONS
 from .study import Study
+from .workspace import Prepare, RecordFile, Snapshot, TopologyFile
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 
@@ -26,6 +27,13 @@ def schemas():
                         ("study", Study.model_json_schema)):
         schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model()}
         yield CONTRACTS / f"{name}.schema.json", json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+    for name, model in (("topology", TopologyFile), ("snapshot", Snapshot), ("prepare", Prepare),
+                        ("record", RecordFile)):
+        schema = {"$schema": "https://json-schema.org/draft/2020-12/schema", **model.model_json_schema()}
+        if model is RecordFile:
+            schema["properties"]["message"] = {"$ref": "../v1/message.schema.json",
+                                                "properties": {"type": {"const": "run.completed"}}}
+        yield CONTRACTS.parent / "v2" / f"{name}.schema.json", json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
 
 
 def examples():

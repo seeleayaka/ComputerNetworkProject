@@ -1,0 +1,2594 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tMs": {
+          "maximum": 90000,
+          "minimum": -10000,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tMs",
+        "linkId",
+        "up"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "ArpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "ArpRoles",
+      "type": "object"
+    },
+    "Arrangement": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/NativeInput"
+          },
+          "maxItems": 60,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/Flow"
+          },
+          "maxItems": 60,
+          "title": "Flows",
+          "type": "array"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "maxItems": 512,
+          "title": "Actions",
+          "type": "array"
+        },
+        "controls": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "fragment": "#/$defs/FragmentCommand",
+                "link": "#/$defs/LinkCommand",
+                "tcp": "#/$defs/TcpCommand"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/LinkCommand"
+              },
+              {
+                "$ref": "#/$defs/FragmentCommand"
+              },
+              {
+                "$ref": "#/$defs/TcpCommand"
+              }
+            ]
+          },
+          "maxItems": 512,
+          "title": "Controls",
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Settings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Objective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "devices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SceneDevice"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Devices",
+          "type": "object"
+        },
+        "roles": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "title": "Roles",
+          "type": "object"
+        },
+        "versions": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Id"
+            },
+            "propertyNames": {
+              "enum": [
+                "send",
+                "receive"
+              ]
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Arrangement",
+      "type": "object"
+    },
+    "Bits": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "bits",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "maxLength": 4096,
+          "pattern": "^(?:[0-9a-fA-F]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        },
+        "levels": {
+          "maxLength": 8192,
+          "pattern": "^(?:[0-9a-fA-F]{2})+$",
+          "title": "Levels",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "Bits",
+      "type": "object"
+    },
+    "BridgeRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "forward"
+      ],
+      "title": "BridgeRoles",
+      "type": "object"
+    },
+    "DeviceBridge": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceBridge",
+      "type": "object"
+    },
+    "DeviceEndpoints": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceEndpoints",
+      "type": "object"
+    },
+    "DeviceIcmp": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "initiator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "responder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceIcmp",
+      "type": "object"
+    },
+    "DeviceIp": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DeviceIp",
+      "type": "object"
+    },
+    "DeviceOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "rip": {
+          "$ref": "#/$defs/Routing"
+        },
+        "arp": {
+          "$ref": "#/$defs/Resolution"
+        }
+      },
+      "title": "DeviceOptions",
+      "type": "object"
+    },
+    "DevicePair": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "receive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "title": "DevicePair",
+      "type": "object"
+    },
+    "DeviceRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "dns": {
+          "$ref": "#/$defs/DeviceEndpoints"
+        },
+        "arp": {
+          "$ref": "#/$defs/DeviceEndpoints"
+        },
+        "bridge": {
+          "$ref": "#/$defs/DeviceBridge"
+        },
+        "rip": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "ppp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "udp": {
+          "$ref": "#/$defs/DevicePair"
+        },
+        "icmp": {
+          "$ref": "#/$defs/DeviceIcmp"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/DeviceIp"
+        }
+      },
+      "title": "DeviceRoles",
+      "type": "object"
+    },
+    "DnsRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "DnsRoles",
+      "type": "object"
+    },
+    "DnsTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "dns",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 63,
+          "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "answerIp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "answerIp"
+      ],
+      "title": "DnsTraffic",
+      "type": "object"
+    },
+    "DropOnce": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "exclusiveMinimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "fragmentIndex": {
+          "exclusiveMinimum": 0,
+          "title": "Fragmentindex",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "nodeId",
+        "portId",
+        "flowId",
+        "ordinal",
+        "fragmentIndex"
+      ],
+      "title": "DropOnce",
+      "type": "object"
+    },
+    "EchoTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "echo",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reply": {
+          "title": "Reply",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "reply"
+      ],
+      "title": "EchoTraffic",
+      "type": "object"
+    },
+    "Endpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "nodeId",
+        "portId"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    },
+    "Ethernet": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ethernet",
+          "title": "Kind",
+          "type": "string"
+        },
+        "dst": {
+          "$ref": "#/$defs/Mac"
+        },
+        "src": {
+          "$ref": "#/$defs/Mac"
+        },
+        "etherType": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Ethertype",
+          "type": "integer"
+        },
+        "payload": {
+          "maxLength": 3000,
+          "pattern": "^(?:[0-9a-fA-F]{2})*$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "dst",
+        "etherType",
+        "payload"
+      ],
+      "title": "Ethernet",
+      "type": "object"
+    },
+    "EventInstrument": {
+      "additionalProperties": false,
+      "properties": {
+        "signal": {
+          "const": "event",
+          "title": "Signal",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "wave",
+            "bits",
+            "ranges",
+            "sequence",
+            "state"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "kind"
+      ],
+      "title": "EventInstrument",
+      "type": "object"
+    },
+    "Extension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "layer": {
+          "enum": [
+            "application",
+            "transport",
+            "network",
+            "link",
+            "physical"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "lower": {
+          "$ref": "#/$defs/Id"
+        },
+        "openEvent": {
+          "default": false,
+          "title": "Openevent",
+          "type": "boolean"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/Revision"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Programs",
+          "type": "array"
+        },
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "lower",
+        "programs",
+        "send",
+        "receive"
+      ],
+      "title": "Extension",
+      "type": "object"
+    },
+    "ExtensionTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "extension",
+          "title": "Kind",
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/Id"
+        },
+        "values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maximum": 4294967295,
+                "minimum": -2147483648,
+                "type": "integer"
+              },
+              {
+                "maxLength": 1024,
+                "type": "string"
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Values",
+          "type": "object"
+        },
+        "srcPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Srcport",
+          "type": "integer"
+        },
+        "dstPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Dstport",
+          "type": "integer"
+        },
+        "body": {
+          "maxLength": 2920,
+          "pattern": "^(?:[0-9a-fA-F]{2})*$",
+          "title": "Body",
+          "type": "string"
+        },
+        "fault": {
+          "enum": [
+            "first_data",
+            "first_ack"
+          ],
+          "title": "Fault",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "protocol",
+        "values",
+        "srcPort",
+        "dstPort"
+      ],
+      "title": "ExtensionTraffic",
+      "type": "object"
+    },
+    "Flow": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Id"
+        },
+        "target": {
+          "$ref": "#/$defs/Id"
+        },
+        "startMs": {
+          "minimum": 0,
+          "title": "Startms",
+          "type": "integer"
+        },
+        "intervalMs": {
+          "exclusiveMinimum": 0,
+          "title": "Intervalms",
+          "type": "integer"
+        },
+        "count": {
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "ipBytes": {
+          "anyOf": [
+            {
+              "maximum": 1500,
+              "minimum": 21,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ipbytes"
+        },
+        "ttl": {
+          "maximum": 255,
+          "minimum": 1,
+          "title": "Ttl",
+          "type": "integer"
+        },
+        "df": {
+          "title": "Df",
+          "type": "boolean"
+        },
+        "traffic": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "dns": "#/$defs/DnsTraffic",
+                  "echo": "#/$defs/EchoTraffic",
+                  "extension": "#/$defs/ExtensionTraffic",
+                  "ipv4": "#/$defs/IPv4Traffic",
+                  "udp": "#/$defs/UdpTraffic"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/IPv4Traffic"
+                },
+                {
+                  "$ref": "#/$defs/UdpTraffic"
+                },
+                {
+                  "$ref": "#/$defs/EchoTraffic"
+                },
+                {
+                  "$ref": "#/$defs/DnsTraffic"
+                },
+                {
+                  "$ref": "#/$defs/ExtensionTraffic"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Traffic"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target",
+        "startMs",
+        "intervalMs",
+        "count",
+        "ipBytes",
+        "ttl",
+        "df"
+      ],
+      "title": "Flow",
+      "type": "object"
+    },
+    "FragmentCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "exclusiveMinimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "fragmentIndex": {
+          "exclusiveMinimum": 0,
+          "title": "Fragmentindex",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "fragment",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nodeId",
+        "portId",
+        "flowId",
+        "ordinal",
+        "fragmentIndex",
+        "kind"
+      ],
+      "title": "FragmentCommand",
+      "type": "object"
+    },
+    "IPv4": {
+      "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
+      "type": "string"
+    },
+    "IPv4Traffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ipv4",
+          "title": "Kind",
+          "type": "string"
+        },
+        "protocol": {
+          "enum": [
+            253,
+            254
+          ],
+          "title": "Protocol",
+          "type": "integer"
+        },
+        "payload": {
+          "maxLength": 2960,
+          "pattern": "^(?:[0-9A-Fa-f]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "protocol"
+      ],
+      "title": "IPv4Traffic",
+      "type": "object"
+    },
+    "IcmpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        },
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "IcmpRoles",
+      "type": "object"
+    },
+    "Id": {
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "toString",
+          "valueOf",
+          "toLocaleString",
+          "hasOwnProperty",
+          "isPrototypeOf",
+          "propertyIsEnumerable"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "type": "string"
+    },
+    "IpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        },
+        "forward": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "IpRoles",
+      "type": "object"
+    },
+    "LabPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "enum": [
+            "application",
+            "transport",
+            "network",
+            "link",
+            "physical"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "enum": [
+                "line",
+                "ethernet",
+                "ppp",
+                "bridge",
+                "vlan",
+                "arp",
+                "ipv4",
+                "icmp",
+                "rip",
+                "udp",
+                "tcp",
+                "dns",
+                "http",
+                "mail",
+                "temperature",
+                "water"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal"
+        },
+        "enabled": {
+          "items": {
+            "enum": [
+              "line",
+              "ethernet",
+              "ppp",
+              "bridge",
+              "vlan",
+              "arp",
+              "ipv4",
+              "icmp",
+              "rip",
+              "udp",
+              "tcp",
+              "dns",
+              "http",
+              "mail",
+              "temperature",
+              "water"
+            ],
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Enabled",
+          "type": "array"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/NativeInput"
+          },
+          "maxItems": 60,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "endMs": {
+          "maximum": 90000,
+          "minimum": 1,
+          "title": "Endms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "layer",
+        "enabled",
+        "inputs",
+        "endMs"
+      ],
+      "title": "LabPlan",
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "a": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "b": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "rateKbps": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Ratekbps",
+          "type": "integer"
+        },
+        "delayMs": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Delayms",
+          "type": "integer"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "a",
+        "b",
+        "rateKbps",
+        "delayMs",
+        "up"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "LinkCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tMs": {
+          "maximum": 90000,
+          "minimum": -10000,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Id"
+        },
+        "up": {
+          "title": "Up",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "link",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tMs",
+        "linkId",
+        "up",
+        "kind"
+      ],
+      "title": "LinkCommand",
+      "type": "object"
+    },
+    "Mac": {
+      "pattern": "^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$",
+      "type": "string"
+    },
+    "NativeInput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "startMs": {
+          "maximum": 90000,
+          "minimum": 0,
+          "title": "Startms",
+          "type": "integer"
+        },
+        "intervalMs": {
+          "maximum": 90000,
+          "minimum": 1,
+          "title": "Intervalms",
+          "type": "integer"
+        },
+        "count": {
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "body": {
+          "discriminator": {
+            "mapping": {
+              "arp": "#/$defs/Resolve",
+              "bits": "#/$defs/Bits",
+              "ethernet": "#/$defs/Ethernet",
+              "ppp": "#/$defs/PointToPoint",
+              "raw": "#/$defs/RawFrame"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Bits"
+            },
+            {
+              "$ref": "#/$defs/Ethernet"
+            },
+            {
+              "$ref": "#/$defs/PointToPoint"
+            },
+            {
+              "$ref": "#/$defs/RawFrame"
+            },
+            {
+              "$ref": "#/$defs/Resolve"
+            }
+          ],
+          "title": "Body"
+        }
+      },
+      "required": [
+        "id",
+        "nodeId",
+        "portId",
+        "startMs",
+        "intervalMs",
+        "count",
+        "body"
+      ],
+      "title": "NativeInput",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "enum": [
+            "host",
+            "switch",
+            "router"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/Port"
+          },
+          "title": "Ports",
+          "type": "array"
+        },
+        "bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Id"
+          },
+          "propertyNames": {
+            "enum": [
+              "bridge",
+              "rip"
+            ]
+          },
+          "title": "Bindings",
+          "type": "object"
+        },
+        "protocolRoles": {
+          "$ref": "#/$defs/DeviceRoles"
+        },
+        "extensionRoles": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "send",
+                "receive"
+              ]
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Extensionroles",
+          "type": "object"
+        },
+        "vlan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VlanConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "ports"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "Objective": {
+      "additionalProperties": false,
+      "description": "The author's research focus. It never selects the simulated stack or tasks.",
+      "properties": {
+        "layer": {
+          "enum": [
+            "application",
+            "transport",
+            "network",
+            "link",
+            "physical"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "question": {
+          "default": "",
+          "maxLength": 120,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer"
+      ],
+      "title": "Objective",
+      "type": "object"
+    },
+    "Operations": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/NativeInput"
+          },
+          "maxItems": 60,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/Flow"
+          },
+          "maxItems": 60,
+          "title": "Flows",
+          "type": "array"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "maxItems": 512,
+          "title": "Actions",
+          "type": "array"
+        },
+        "controls": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "fragment": "#/$defs/FragmentCommand",
+                "link": "#/$defs/LinkCommand",
+                "tcp": "#/$defs/TcpCommand"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/LinkCommand"
+              },
+              {
+                "$ref": "#/$defs/FragmentCommand"
+              },
+              {
+                "$ref": "#/$defs/TcpCommand"
+              }
+            ]
+          },
+          "maxItems": 512,
+          "title": "Controls",
+          "type": "array"
+        }
+      },
+      "title": "Operations",
+      "type": "object"
+    },
+    "PairRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "PairRoles",
+      "type": "object"
+    },
+    "PointToPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ppp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "payload": {
+          "maxLength": 4096,
+          "pattern": "^(?:[0-9a-fA-F]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "payload"
+      ],
+      "title": "PointToPoint",
+      "type": "object"
+    },
+    "Port": {
+      "additionalProperties": false,
+      "properties": {
+        "medium": {
+          "enum": [
+            "ethernet",
+            "ppp"
+          ],
+          "title": "Medium",
+          "type": "string"
+        },
+        "mtu": {
+          "maximum": 1500,
+          "minimum": 68,
+          "title": "Mtu",
+          "type": "integer"
+        },
+        "mac": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mac"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bits": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bits"
+        },
+        "gateway": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IPv4"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "medium",
+        "mtu",
+        "mac",
+        "ip",
+        "bits",
+        "gateway",
+        "id"
+      ],
+      "title": "Port",
+      "type": "object"
+    },
+    "Prepare": {
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        },
+        "planId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "temporary": {
+          "$ref": "#/$defs/Operations"
+        },
+        "variation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "snapshot"
+      ],
+      "title": "Prepare",
+      "type": "object"
+    },
+    "Program": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "slot": {
+          "enum": [
+            "bridge",
+            "rip"
+          ],
+          "title": "Slot",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "slot",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "Program",
+      "type": "object"
+    },
+    "Project": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "python-lab",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "maxItems": 32,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "maxItems": 48,
+          "title": "Links",
+          "type": "array"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/Program"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "protocols": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProtocolLibrary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "extensions": {
+          "items": {
+            "$ref": "#/$defs/Extension"
+          },
+          "maxItems": 32,
+          "title": "Extensions",
+          "type": "array"
+        },
+        "instruments": {
+          "additionalProperties": {
+            "discriminator": {
+              "mapping": {
+                "bars": "#/$defs/ReadingInstrument",
+                "bits": "#/$defs/EventInstrument",
+                "line": "#/$defs/ReadingInstrument",
+                "ranges": "#/$defs/EventInstrument",
+                "sequence": "#/$defs/EventInstrument",
+                "state": "#/$defs/EventInstrument",
+                "value": "#/$defs/ReadingInstrument",
+                "wave": "#/$defs/EventInstrument"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ReadingInstrument"
+              },
+              {
+                "$ref": "#/$defs/EventInstrument"
+              }
+            ]
+          },
+          "propertyNames": {
+            "enum": [
+              "application",
+              "transport",
+              "network",
+              "link",
+              "physical"
+            ]
+          },
+          "title": "Instruments",
+          "type": "object"
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/Flow"
+          },
+          "title": "Flows",
+          "type": "array"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Runtime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Objective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/Scene"
+          },
+          "maxItems": 24,
+          "title": "Scenes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "nodes",
+        "links",
+        "flows",
+        "actions",
+        "settings"
+      ],
+      "title": "Project",
+      "type": "object"
+    },
+    "ProtocolLibrary": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "python-lab-protocols",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/ProtocolProgram"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "roles": {
+          "$ref": "#/$defs/Roles"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "programs",
+        "roles"
+      ],
+      "title": "ProtocolLibrary",
+      "type": "object"
+    },
+    "ProtocolProgram": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "protocol": {
+          "enum": [
+            "arp",
+            "bridge",
+            "rip",
+            "ethernet",
+            "ppp",
+            "ipv4",
+            "icmp",
+            "udp",
+            "line",
+            "dns"
+          ],
+          "title": "Protocol",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "protocol",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "ProtocolProgram",
+      "type": "object"
+    },
+    "RawFrame": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "raw",
+          "title": "Kind",
+          "type": "string"
+        },
+        "raw": {
+          "maxLength": 4096,
+          "pattern": "^(?:[0-9a-fA-F]{2})+$",
+          "title": "Raw",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "raw"
+      ],
+      "title": "RawFrame",
+      "type": "object"
+    },
+    "ReadingInstrument": {
+      "additionalProperties": false,
+      "properties": {
+        "signal": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,191}$",
+          "title": "Signal",
+          "type": "string"
+        },
+        "overlay": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,191}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlay"
+        },
+        "kind": {
+          "enum": [
+            "line",
+            "bars",
+            "value"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "kind"
+      ],
+      "title": "ReadingInstrument",
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "timeoutMs": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Timeoutms",
+          "type": "integer"
+        },
+        "ageMs": {
+          "maximum": 120000,
+          "minimum": 1,
+          "title": "Agems",
+          "type": "integer"
+        }
+      },
+      "title": "Resolution",
+      "type": "object"
+    },
+    "Resolve": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "arp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "targetIp": {
+          "$ref": "#/$defs/IPv4"
+        }
+      },
+      "required": [
+        "kind",
+        "targetIp"
+      ],
+      "title": "Resolve",
+      "type": "object"
+    },
+    "Revision": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 65536,
+          "pattern": "^[^\\r]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "source"
+      ],
+      "title": "Revision",
+      "type": "object"
+    },
+    "Roles": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "dns": {
+          "$ref": "#/$defs/DnsRoles"
+        },
+        "arp": {
+          "$ref": "#/$defs/ArpRoles"
+        },
+        "bridge": {
+          "$ref": "#/$defs/BridgeRoles"
+        },
+        "rip": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ethernet": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "ppp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "udp": {
+          "$ref": "#/$defs/PairRoles"
+        },
+        "icmp": {
+          "$ref": "#/$defs/IcmpRoles"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/IpRoles"
+        }
+      },
+      "title": "Roles",
+      "type": "object"
+    },
+    "Routing": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "periodMs": {
+          "maximum": 4000,
+          "minimum": 1000,
+          "title": "Periodms",
+          "type": "integer"
+        },
+        "interfaces": {
+          "additionalProperties": {
+            "enum": [
+              "active",
+              "passive",
+              "off"
+            ],
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Interfaces",
+          "type": "object"
+        }
+      },
+      "title": "Routing",
+      "type": "object"
+    },
+    "Runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "addressing": {
+          "enum": [
+            "explicit",
+            "legacy"
+          ],
+          "title": "Addressing",
+          "type": "string"
+        },
+        "devices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DeviceOptions"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Devices",
+          "type": "object"
+        }
+      },
+      "title": "Runtime",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "description": "A named overlay. Ports, cables, positions and version sources live only once.",
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Objective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/Flow"
+          },
+          "title": "Flows",
+          "type": "array"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "devices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SceneDevice"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Devices",
+          "type": "object"
+        },
+        "roles": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "title": "Roles",
+          "type": "object"
+        },
+        "versions": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Id"
+            },
+            "propertyNames": {
+              "enum": [
+                "send",
+                "receive"
+              ]
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "settings",
+        "flows",
+        "actions",
+        "devices"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "SceneDevice": {
+      "additionalProperties": false,
+      "properties": {
+        "bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Id"
+          },
+          "propertyNames": {
+            "enum": [
+              "bridge",
+              "rip"
+            ]
+          },
+          "title": "Bindings",
+          "type": "object"
+        },
+        "protocolRoles": {
+          "$ref": "#/$defs/DeviceRoles"
+        },
+        "extensionRoles": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "send",
+                "receive"
+              ]
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Extensionroles",
+          "type": "object"
+        },
+        "vlan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VlanConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SceneDevice",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "properties": {
+        "periodMs": {
+          "maximum": 4000,
+          "minimum": 1000,
+          "title": "Periodms",
+          "type": "integer"
+        },
+        "coldArp": {
+          "title": "Coldarp",
+          "type": "boolean"
+        },
+        "warmupMs": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Warmupms",
+          "type": "integer"
+        },
+        "dropOnce": {
+          "$ref": "#/$defs/DropOnce"
+        },
+        "captureInputs": {
+          "title": "Captureinputs",
+          "type": "boolean"
+        },
+        "captureBuiltins": {
+          "title": "Capturebuiltins",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "periodMs",
+        "coldArp",
+        "warmupMs"
+      ],
+      "title": "Settings",
+      "type": "object"
+    },
+    "Snapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "netlab-snapshot",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 2,
+          "minimum": 2,
+          "title": "Version",
+          "type": "integer"
+        },
+        "project": {
+          "$ref": "#/$defs/Project"
+        },
+        "plans": {
+          "items": {
+            "$ref": "#/$defs/Arrangement"
+          },
+          "maxItems": 25,
+          "title": "Plans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "version",
+        "project"
+      ],
+      "title": "Snapshot",
+      "type": "object"
+    },
+    "TcpCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "tcp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fault": {
+          "enum": [
+            "first_data",
+            "first_ack"
+          ],
+          "title": "Fault",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "flowId",
+        "fault"
+      ],
+      "title": "TcpCommand",
+      "type": "object"
+    },
+    "Text": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "UdpTraffic": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "udp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "srcPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Srcport",
+          "type": "integer"
+        },
+        "dstPort": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Dstport",
+          "type": "integer"
+        },
+        "payload": {
+          "maxLength": 2944,
+          "pattern": "^(?:[0-9A-Fa-f]{2})+$",
+          "title": "Payload",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "srcPort",
+        "dstPort"
+      ],
+      "title": "UdpTraffic",
+      "type": "object"
+    },
+    "Variation": {
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Variable",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "variable",
+        "value"
+      ],
+      "title": "Variation",
+      "type": "object"
+    },
+    "Version": {
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "VlanConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/Id"
+        },
+        "ports": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VlanPort"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Ports",
+          "type": "object"
+        }
+      },
+      "required": [
+        "protocol",
+        "ports"
+      ],
+      "title": "VlanConfig",
+      "type": "object"
+    },
+    "VlanPort": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "access",
+            "trunk"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "vlans": {
+          "items": {
+            "maximum": 4094,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Vlans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "mode",
+        "vlans"
+      ],
+      "title": "VlanPort",
+      "type": "object"
+    },
+    "When": {
+      "additionalProperties": false,
+      "description": "One shot. The regular startMs/tMs becomes a delay from this event.",
+      "properties": {
+        "event": {
+          "enum": [
+            "learn",
+            "RX",
+            "ROUTE",
+            "SPLIT",
+            "DELIVER",
+            "DROP",
+            "LAB_OUTPUT",
+            "LINK",
+            "RIP_RX",
+            "reply"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "nth": {
+          "maximum": 50000,
+          "minimum": 1,
+          "title": "Nth",
+          "type": "integer"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "portId": {
+          "$ref": "#/$defs/Id"
+        },
+        "mac": {
+          "$ref": "#/$defs/Mac"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "event",
+        "nth"
+      ],
+      "title": "When",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "netlab-record",
+      "title": "Format",
+      "type": "string"
+    },
+    "version": {
+      "maximum": 2,
+      "minimum": 2,
+      "title": "Version",
+      "type": "integer"
+    },
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "Name",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Note",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/Prepare"
+    },
+    "message": {
+      "$ref": "../v1/message.schema.json",
+      "properties": {
+        "type": {
+          "const": "run.completed"
+        }
+      }
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "name",
+    "request",
+    "message"
+  ],
+  "title": "RecordFile",
+  "type": "object"
+}
