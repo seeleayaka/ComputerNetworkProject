@@ -8,11 +8,19 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   const box = selector => page.locator(selector).boundingBox();
   const width = async selector => (await box(selector)).width;
   const name = btn('重命名工程'), field = label('工程名称');
-  for (const width of [1920, 1464, 1366, 1280]) {
+  for (const width of [1920, 1464, 1366, 1280, 1024, 900, 768, 590, 390, 320]) {
     await resize(width, 840);
-    const tabs = await box('.page-links'), tools = await box('.navigation .workspace-heading');
-    assert.ok(tabs.x + tabs.width <= tools.x, '导航不能遮挡缩放和撤销工具');
-    if (width === 1464) assert.ok(tools.x - (tabs.x + tabs.width) <= 26);
+    const tabs = await box('.page-links'), graph = await box('#surface');
+    assert.ok(width - tabs.x - tabs.width <= 17, '四个页面入口靠右');
+    assert.equal(await page.locator('.navigation .edit-actions, .navigation .zoom').count(), 0);
+    assert.equal(await page.locator('.canvas-controls .zoom button:visible').count(), 4);
+    const select = await box('.tools'), actions = await box('.action-strip'), run = await box('.edit-actions .run');
+    assert.ok(run.x + run.width <= graph.x + graph.width && graph.x + graph.width - run.x - run.width <= 28);
+    for (const b of [select, actions, run]) {
+      assert.ok(b.y >= tabs.y + tabs.height && b.y + b.height <= graph.y && b.x >= graph.x);
+    }
+    assert.ok(select.x + select.width <= actions.x || select.y + select.height <= actions.y);
+    if (width >= 1024) assert.ok(Math.abs(select.y - actions.y) < 2);
   }
   await resize(1440, 900);
   await click('选择实验目标');

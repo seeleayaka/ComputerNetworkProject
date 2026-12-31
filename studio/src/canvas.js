@@ -39,10 +39,12 @@ export function fit(ui) {
     // Reserve room for host addresses and labels even when glyphs stop shrinking.
     const upperHost = nodes.some(node => node.y === y && node.type === 'host');
     const top = upperHost ? 74 : 58;
-    const bottom = 74;
-    const usable = Math.max(height * 0.35, height - top - bottom);
+    // The replay handle sits inside the lower edge of the drawing area.
+    const inset = ui.live ? Math.min(height * 0.2, 28) : 0;
+    const bottom = 74 + inset;
+    const usable = Math.max((height - inset) * 0.35, height - top - bottom);
     const k = Math.min(1.32, clamp(Math.min((width - pad) / Math.max(w, 1),
-      (height - 44) / (h + 126), usable / Math.max(1, h))));
+      (height - inset - 44) / (h + 126), usable / Math.max(1, h))));
     ui.camera = { x: width / 2 - (x + w / 2) * k, y: (height + top - bottom) / 2 - (y + h / 2) * k, k };
   }
   ui.draw();
@@ -265,6 +267,7 @@ function device(ui, n) {
     return neighbor && position(ui, neighbor).y > y + 70;
   });
   const offset = 29 * size(ui) + 17 * annotation(ui);
+  const labelY = above ? 10 - offset : offset;
   return svg`<g transform="translate(${x} ${y})" role="button" tabindex="0"
     class="device ${n.type} ${selected ? 'selected' : ''}" aria-pressed=${selected}
     aria-label="${types[n.type]} ${n.id}" data-node=${n.id}
@@ -275,7 +278,8 @@ function device(ui, n) {
       <rect class="plate" x="-41" y="-29" width="82" height="58" rx="12"/>
       ${deviceShape(n.type)}
     </g>
-    <g transform="translate(0 ${above ? 10 - offset : offset}) scale(${annotation(ui)})">
+    <rect x="-16" y=${Math.min(0, labelY)} width="32" height=${Math.abs(labelY)} fill="transparent"/>
+    <g transform="translate(0 ${labelY}) scale(${annotation(ui)})">
       <text class="name">${name}</text>
       ${ui.showLabels && address ? svg`<text class="ip" y=${above ? -20 : 21}>${address}</text>` : nothing}
     </g>
@@ -306,7 +310,7 @@ function editTools(ui) {
   </div>`;
 }
 
-export function canvas(ui) {
+export function canvas(ui, actions) {
   const { x, y, k } = ui.camera;
   const empty = !ui.data.nodes.length;
   const source = ui.wire && byId(ui.data.nodes, ui.wire.nodeId);
@@ -316,6 +320,11 @@ export function canvas(ui) {
   const trace = packetView(ui.live);
   const occupied = new Set(Array.from(ui.live?.state.flights.values() ?? [], e => e.data.linkId));
   return html`<div class="canvas-wrap">
+    <div class="canvas-controls">
+      ${!ui.live || ui.palette || ui.tool !== 'pick' || ui.panel === 'right' ? editTools(ui) : nothing}
+      ${actions}
+    </div>
+    <div class="drawing-area">
     <svg id="surface" aria-label="网络拓扑画布" class="tool-${ui.tool} ${ui.drag?.moved ? 'dragging' : ''}"
       @wheel=${e => { e.preventDefault(); zoom(ui, e.deltaY > 0 ? 0.89 : 1.12, local(e)); }}
       @pointerdown=${e => down(ui, e)} @pointermove=${e => movePointer(ui, e)}
@@ -333,7 +342,6 @@ export function canvas(ui) {
         ${frames(ui, trace)}
       </g>
     </svg>
-    ${!ui.live || ui.palette || ui.tool !== 'pick' || ui.panel === 'right' ? editTools(ui) : nothing}
     ${empty && !instruction ? ui.guide ? practiceWelcome(ui) : html`<section class="welcome">
       <svg viewBox="0 0 232 56" aria-hidden="true">
         <path d="M50 28H181" stroke="#898989" stroke-width="1.5" stroke-dasharray="4 4"/>
@@ -348,5 +356,6 @@ export function canvas(ui) {
       ${!ui.data.lab?.goal && ui.left !== 'roles' ? html`<button class="text start-goal" @click=${() => ui.chooseGoal()}>选择实验目标</button>` : nothing}
     </section>` : nothing}
     ${instruction ? html`<div class="hint">${instruction}${button('X', '取消操作', () => ui.quick?.picking ? ui.clear() : ui.choose('pick'))}</div>` : nothing}
+    </div>
   </div>`;
 }

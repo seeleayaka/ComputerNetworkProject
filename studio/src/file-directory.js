@@ -24,9 +24,8 @@ export const categories = {
   topology: ['网络拓扑', 'Network'], snapshot: ['网络快照', 'Boxes'], record: ['实验记录', 'History'],
 };
 
-// The directory belongs to one workspace in the current tab. Keep the exact
-// document, never its trust decision or a reference to the editable draft.
-function labelAllocator(entries) {
+// Labels disambiguate revisions. Trust and editable state are never stored here.
+export function labelAllocator(entries) {
   const used = new Set(entries.map(e => e.label));
   const next = new Map();
   return name => {
@@ -147,7 +146,7 @@ export function rememberFilename(entry, filename) {
 
 function searchable(entry) {
   if (!searchTerms.has(entry)) {
-    searchTerms.set(entry, normalize([entry.label || entry.name, entry.id, entry.remote?.file, entry.local?.name, entry.filenames?.join(' '), entry.run?.runId].join(' ')));
+    searchTerms.set(entry, normalize([entry.label || entry.name, entry.id, entry.remote?.file, entry.filename, entry.local?.name, entry.filenames?.join(' '), entry.run?.runId].join(' ')));
   }
   return searchTerms.get(entry);
 }

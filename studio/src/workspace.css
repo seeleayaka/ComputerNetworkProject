@@ -61,6 +61,15 @@
 .directory-tools { position: sticky; top: -14px; z-index: 1; padding: 7px 0; margin-top: -7px; background: var(--sidebar); }
 .directory-tools .section-title { margin: 0 2px 7px 9px; }
 .directory-tools h3 { font-size: .875rem; }
+.archive-tools { margin: 0 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.archive-tools .row-link { min-height: 32px; padding: 4px 6px; font-size: .8125rem; color: var(--muted); gap: 6px; }
+.archive-tools .row-link span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.archive-tools small { display: block; padding: 4px 8px 6px; line-height: 1.65; }
+.archive-tools > small { color: var(--ink); }
+.archive-options > div { display: flex; flex-wrap: wrap; margin: 0 0 4px; gap: 2px; }
+.archive-options .text { font-size: .8125rem; padding: 4px 7px; }
+.archive-entry { display: flex; align-items: center; }
+.archive-entry .row-link { min-width: 0; flex: 1; }
 .batch-result { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 9px; }
 .batch-errors { padding: 5px 9px 10px; font-size: .8125rem; }
 .batch-errors small { display: block; margin-top: 6px; overflow-wrap: anywhere; }
@@ -193,7 +202,7 @@ aside .stack { margin-top: 12px; }
   .draft-bar { gap: 8px; }
 }
 @media (max-width: 520px) {
-  .zoom .percent, .zoom button:nth-child(1), .zoom button:nth-child(3), .draft-bar > span:nth-child(2) { display: none; }
+  .draft-bar > span:nth-child(2) { display: none; }
   .baseline { gap: 0; }
   .topbar:has(.baseline) .undo-tools button:disabled { display: none; }
   .topbar:has(.baseline) .icon-button { width: 29px; min-width: 29px; }

@@ -45,7 +45,7 @@ function ruler(ui, steps, current) {
   </div>`;
 }
 
-export function planner(ui) {
+export function planner(ui, actions) {
   const p = ui.data, busy = !!ui.session.active;
   const request = ui.draft.workspace?.request;
   const name = request?.snapshot.plans?.find(item => item.id === request.planId)?.name;
@@ -60,6 +60,7 @@ export function planner(ui) {
         <button @click=${() => scenes(ui)} ?disabled=${busy}>${icon('FolderOpen')}管理编排</button>
         <button @click=${() => openStudy(ui)} ?disabled=${!canStudy}
           title=${canStudy ? '改变一个参数，逐组实验' : '连接本机服务并搭好网络后可用'}>${icon('GitCompareArrows')}批量实验</button>
+        ${actions}
       </div>
       ${all.length ? html`<div class="plan-search row">
         <b>${all.length} 个步骤</b>

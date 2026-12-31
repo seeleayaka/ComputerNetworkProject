@@ -14,7 +14,7 @@ import { setupPanel, batch } from './setup.js';
 import { chooseGoal } from './lab-view.js';
 import { practiceBar, practiceState } from './practice.js';
 import { courseById } from './course-catalog.js';
-import { navigation, toolsRail } from './navigation.js';
+import { navigation, toolsRail, editActions } from './navigation.js';
 import { sidePanels } from './panel-layout.js';
 import { pickDestination, stopPicking } from './quick.js';
 import { planner } from './planner.js';
@@ -33,6 +33,7 @@ import { current, testRequest, locateExtension } from './extension-view.js';
 import { byKey, trafficFor } from './extension-model.js';
 import { eligibilityError } from './release.js';
 import { experiments } from './experiments-view.js';
+import { LocalArchive } from './local-archive.js';
 import { FileDirectory, rememberFilename } from './file-directory.js';
 import { quickSelect } from './file-picker.js';
 import * as actions from './actions.js';
@@ -80,8 +81,8 @@ function workspace(ui, panels) {
     ${!ui.old && error && ui.data.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
       ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
     <div class="stage">
-      ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) :
-        ui.view === 'planner' ? planner(ui) : meters(ui)}
+      ${ui.view === 'topology' ? canvas(ui, editActions(ui, commands(ui))) : ui.view === 'protocol' ? protocol(ui) :
+        ui.view === 'planner' ? planner(ui, editActions(ui, commands(ui))) : meters(ui)}
       ${panels.right}
       ${ui.panel === 'right' && ['topology', 'protocol'].includes(ui.view) ? inspector(ui) : nothing}
     </div>
@@ -145,6 +146,7 @@ class Studio {
   playbackMode = 'time';
   filter = { node: '', trace: '', kind: '' };
   logScroll = 0;
+  archive = archive;
   directory = new FileDirectory();
   records = [];
   marked = [];
@@ -407,15 +409,21 @@ class Studio {
     this.restoreSelection();
   }
 
-  importRecord(name, run, source) {
+  async importRecord(name, run, source) {
     if (source?.local) this.directory.record = this.directory.record.filter(item => item !== source);
     const entry = rememberRecord(this, name, run, true);
     rememberFilename(entry, source?.local?.name || source?.filename);
+    if (source?.key) entry.key = source.key;
     this.directory.reveal('record');
     if (!this.practice) this.left = 'files';
     entry.run.seek(0, 0);
     this.previewRecord(entry);
     toast('已打开只读记录，原草稿保留');
+    if (source?.document) {
+      const saved = await this.archive.save('record', source.filename, source.document, run.runId);
+      if (saved) entry.key = saved.key;
+      this.draw();
+    }
   }
 
   returnToEdit() {
@@ -822,6 +830,7 @@ class Studio {
 // Only the active workspace owns the UI and the idle transport. Each keeps
 // its own draft, playback, per-device inputs, undo history and trust decisions.
 const connection = new Session((type, data) => ui.receive(type, data));
+const archive = new LocalArchive();
 let ui = new Studio();
 const workspaces = new Map([['free', ui]]);
 function switchMode(id) {
@@ -853,6 +862,7 @@ function switchMode(id) {
 }
 
 ui.changed();
+archive.start(() => ui.draw());
 if (location.hash === '#steps') openSteps(ui);
 if (location.origin === SERVICE) ui.connect();
 picker.oncancel = () => { picker.multiple = false; };
@@ -874,7 +884,7 @@ root.addEventListener('focusin', e => {
   }
 });
 window.addEventListener('beforeunload', e => {
-  if ([...workspaces.values()].some(w => w.draft.dirty || w.chain?.dirty) || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
+  if (archive.saving || [...workspaces.values()].some(w => w.draft.dirty || w.chain?.dirty) || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('pagehide', () => {
   ui.leaving = true;

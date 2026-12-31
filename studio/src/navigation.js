@@ -92,8 +92,8 @@ function projectTitle(ui) {
 }
 
 export function navigation(ui, files, commands) {
-  const { draft } = ui;
-  const graph = ui.view === 'topology', editing = graph || ui.view === 'planner';
+  const back = !['topology', 'planner', 'library'].includes(ui.view);
+  const cancel = ui.session.active && !['topology', 'planner'].includes(ui.view);
   return html`<header class="topbar navigation">
     <div class="brand">
       ${switchMode(ui)}${files}
@@ -102,19 +102,27 @@ export function navigation(ui, files, commands) {
       ${projectTitle(ui)}
       ${objectiveHeading(ui)}
     </div>
-    ${pageLinks(ui)}
-    <div class="workspace-heading">
-      ${editing ? html`<div class="row undo-tools">
-        ${button('Undo2', '撤销 (Ctrl+Z)', () => ui.undo(false), '', ui.old || !draft.undoStack.length)}
-        ${button('Redo2', '重做 (Ctrl+Y)', () => ui.undo(true), '', ui.old || !draft.redoStack.length)}
-      </div>` : nothing}
-      ${graph ? html`${zoomTools(ui)}
-        ${panelToggle(ui, 'right')}
-      ` : !editing && ui.view !== 'library' ? html`<button class="text back" aria-label="网络拓扑"
+    ${back || cancel ? html`<div class="workspace-heading">
+      ${back ? html`<button class="text back" aria-label="网络拓扑"
         @click=${() => ui.navigate('topology')}>${icon('ArrowLeft')}<span>返回网络</span></button>` : nothing}
-      ${editing || ui.session.active ? commands : nothing}
-    </div>
+      ${cancel ? commands : nothing}
+    </div>` : nothing}
+    ${pageLinks(ui)}
   </header>`;
+}
+
+export function editActions(ui, commands) {
+  const graph = ui.view === 'topology';
+  return html`<div class="edit-actions" role="group" aria-label=${graph ? '画布操作' : '编排操作'}>
+    <div class="action-strip">
+      <div class="row undo-tools">
+        ${button('Undo2', '撤销 (Ctrl+Z)', () => ui.undo(false), '', ui.old || !ui.draft.undoStack.length)}
+        ${button('Redo2', '重做 (Ctrl+Y)', () => ui.undo(true), '', ui.old || !ui.draft.redoStack.length)}
+      </div>
+      ${graph ? html`${zoomTools(ui)}${panelToggle(ui, 'right')}` : nothing}
+    </div>
+    ${commands}
+  </div>`;
 }
 
 const panels = [['devices', 'Boxes', '设备库'], ['objects', 'List', '对象列表'],

@@ -306,3 +306,13 @@
   .play-settings .mode { grid-column: 2; }
   .play-settings .speed { justify-self: end; }
 }
+@container (max-width: 366px) {
+  .player { column-gap: 1px; }
+  .player .mode { width: auto; min-width: 0; white-space: nowrap; }
+  .player .play-settings { grid-template-columns: 22px auto; }
+  .playback { gap: 0; }
+  .player .playback > button:not(.play) { width: 26px; min-width: 26px; padding: 1px; }
+}
+@media (max-width: 535px) and (max-height: 740px) {
+  .dock-body { height: clamp(88px, calc(100dvh - 532px), 178px); }
+}

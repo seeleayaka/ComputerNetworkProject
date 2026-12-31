@@ -99,6 +99,9 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.school').count(), 0);
   assert.equal(await time.inputValue(), '0');
+  const bottom = await page.locator('[data-node="B"] .ip').boundingBox();
+  const handle = await btn('收起底栏').boundingBox();
+  assert.ok(bottom.y + bottom.height <= handle.y, '底栏箭头不应挡住主机地址');
   await click('主机 A');
   await click('编辑设备属性');
   await fill('出口 MTU', '900');

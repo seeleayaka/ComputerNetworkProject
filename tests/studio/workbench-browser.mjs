@@ -24,7 +24,7 @@ async function runAndRead({ page, messages, click, btn }, button) {
   if (await btn('信任并运行').count()) await click('信任并运行');
   await page.waitForFunction(() => document.querySelector('.seq input') || document.querySelector('[role="alert"]'));
   await page.locator('.notice-bar [data-cursor],.notice-bar.error,.quick-form[aria-busy]').first().waitFor({ state: 'hidden' });
-  await page.locator('.quick-form, .navigation .danger').first().waitFor({ state: 'hidden' });
+  await page.locator('.quick-form, .edit-actions .danger').first().waitFor({ state: 'hidden' });
   const sent = messages.slice(before).filter(m => m.type === 'run.start');
   const result = messages.slice(before).find(m => m.type === 'run.completed' || m.type === 'run.error');
   assert.equal(sent.length, 1);

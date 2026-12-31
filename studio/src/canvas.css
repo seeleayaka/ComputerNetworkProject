@@ -1,6 +1,43 @@
-.canvas-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: white; }
+.canvas-wrap {
+  display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0;
+  overflow: hidden; background: white; container: drawing / inline-size;
+}
+.drawing-area { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.canvas-controls { display: flex; flex-wrap: wrap; flex: none; gap: 6px; align-items: center; padding: 14px var(--gutter) 3px; }
+.canvas-controls .edit-actions { margin-left: auto; }
+.edit-actions, .action-strip { display: flex; align-items: center; }
+.edit-actions { gap: 9px; }
+.action-strip { padding: 3px; background: white; border: 1px solid var(--line); border-radius: 9px; }
+.action-strip .undo-tools, .action-strip .zoom { gap: 1px; }
+.action-strip .zoom { margin-inline: 4px; padding-inline: 4px; border-inline: 1px solid var(--line); }
+.action-strip .panel-toggle[aria-expanded=true] { background: var(--selected); }
+.edit-actions :is(.run, .danger) { min-height: 37px; min-width: 72px; border-radius: 8px; }
+@container drawing (max-width: 614px) {
+  .canvas-controls { padding: 8px 9px 2px; }
+}
+@container drawing (max-width: 397px) {
+  .canvas-controls { padding-inline: 5px; gap: 4px; }
+  .canvas-controls .edit-actions { display: contents; }
+  .canvas-controls :is(.run, .danger) { margin-left: auto; padding-inline: 6px; min-width: 0; }
+  .canvas-controls .action-strip { order: 1; margin-left: auto; }
+  .canvas-controls .icon-button { min-width: 0; width: 29px; }
+  .canvas-controls .zoom { margin-inline: 2px; padding-inline: 2px; }
+  .canvas-controls .zoom .percent { width: 42px; }
+}
+/* With the editing palette hidden during playback, keep a single toolbar. */
+@container drawing (min-width: 268px) and (max-width: 397px) {
+  .canvas-controls:not(:has(.tools)) :is(.run, .danger) { order: 2; margin-left: 0; }
+}
+@container drawing (max-width: 315px) {
+  .canvas-controls:not(:has(.tools)) .icon-button { width: 25px; }
+  .canvas-controls:not(:has(.tools)) .zoom .percent { width: 37px; }
+  .canvas-controls:not(:has(.tools)) :is(.run, .danger) .icon { display: none; }
+}
+@container drawing (max-width: 260px) {
+  .canvas-controls .icon-button { width: 26px; }
+  .canvas-controls .run .icon { display: none; }
+}
 #surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
-.canvas-wrap:has(.tools) #surface { top: 56px; height: calc(100% - 56px); }
 #surface.tool-pick { cursor: default; }
 #surface.tool-pan, .tool-pick .device { cursor: grab; }
 #surface.dragging, #surface.dragging .device { cursor: grabbing; }
@@ -31,14 +68,14 @@
   .wire:hover:not(.off) .line { stroke: #565656; }
 }
 .tools, .hint {
-  position: absolute; top: 14px; left: var(--gutter); display: flex; gap: 2px; align-items: center;
+  display: flex; gap: 2px; align-items: center;
   padding: 3px; background: white; border: 1px solid var(--line); border-radius: 9px;
 }
 .tools .divider { margin: 0 4px; }
-.hint { left: 50%; transform: translateX(-50%); gap: 10px; padding-left: 14px; bottom: 16px; top: auto; white-space: nowrap; }
+.hint { position: absolute; left: 50%; transform: translateX(-50%); gap: 10px; padding-left: 14px; bottom: 16px; top: auto; white-space: nowrap; }
 .welcome, .empty-center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
 .welcome {
-  position: absolute; inset: 58px 0 14px; justify-content: center; max-width: 100%;
+  position: absolute; inset: 0 0 14px; justify-content: center; max-width: 100%;
   color: var(--ink); user-select: none; pointer-events: none;
 }
 .welcome > svg { width: 215px; margin-bottom: 15px; max-height: 24%; }
@@ -50,7 +87,7 @@
 .empty-center { flex: 1; justify-content: center; padding: 20px; overflow: auto; }
 .empty-center > .icon { margin-bottom: 8px; }
 @media (max-height: 475px) {
-  .tools { top: 5px; }
+  .canvas-controls { padding-block: 3px; }
   .welcome { gap: 4px; }
   .welcome > svg { display: none; }
 }

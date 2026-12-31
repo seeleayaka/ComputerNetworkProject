@@ -79,7 +79,7 @@ export async function importWorkspace(ui, file, name, current, load, openRecord,
     if (!current()) return;
     replay.request = opened.request;
     replay.record = file;
-    ui.importRecord(opened.name || name, replay, source);
+    await ui.importRecord(opened.name || name, replay, source);
     return;
   }
   if (opened.readOnly) throw new Issue(opened.warnings[0] || '这份快照的协议版本需要先核对，未替换当前草稿');

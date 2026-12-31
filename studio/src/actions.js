@@ -4,7 +4,7 @@ import { networkInputIssue } from './network-inputs.js';
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
 import { presets, byId, bound, workspaceProject } from './project.js';
 import { Issue, checkDraft } from './contract.js';
-import { documentName, indexFiles, readDocument } from './file-import.js';
+import { describe, documentName, indexFiles, readDocument } from './file-import.js';
 import { review, editCode } from './editor.js';
 import { configureRoles } from './role-view.js';
 import { categories, fileKind } from './file-directory.js';
@@ -91,7 +91,7 @@ async function openProject(ui, project, kind, name, current, importing) {
 
 export async function openFile(ui, item) {
   if (ui.session.active) return;
-  if (item.file || item.local) return importFile(ui, item.local, item);
+  if (item.file || item.local || item.read) return importFile(ui, item.local, item);
   ui.pause();
   const token = ui.pendingImport = Symbol();
   const current = ui.draft.data, doc = ui.documentId;
@@ -207,7 +207,7 @@ export async function addFiles(ui, files) {
   dir.summary = null;
   ui.draw();
   try {
-    dir.summary = await indexFiles(dir, files, progress, () => ui.draw());
+    dir.summary = await indexFiles(dir, files, progress, () => ui.draw(), ui.archive);
   } catch (error) { ui.error(error); }
   finally {
     dir.batch = null;
@@ -224,18 +224,26 @@ export async function importFile(ui, file, stored) {
   const current = () => token === ui.pendingImport && data === ui.draft.data && documentId === ui.documentId &&
     run === ui.run && !ui.session.active;
   try {
+    if (stored?.read) file = await stored.read();
     const input = stored?.file ?? await readDocument(file);
     if (!current()) return;
+    if (stored?.read && describe(file, input).kind !== stored.kind)
+      throw new Issue('文件内容与所在分类不符，请移至对应的子文件夹后刷新目录');
     const name = stored?.name ?? documentName(file);
-    const source = stored ?? { filename: file.name };
-    const remember = document => {
+    const source = stored ?? { filename: file.name, document: input };
+    const remember = async document => {
       if (!document) return;
-      ui.directory.current = stored ?? ui.directory.remember(fileKind(document, file.name), name, document, file.name);
+      const kind = stored?.kind ?? fileKind(document, file.name);
+      const opened = ui.documentId;
+      const entry = stored ?? await ui.archive.save(kind, file.name, document);
+      if (opened !== ui.documentId || token !== ui.pendingImport) return;
+      ui.directory.current = entry ?? ui.directory.remember(kind, name, document, file.name);
+      if (!stored) ui.directory.reveal(kind);
       if (!ui.practice) ui.left = 'files';
       ui.draw();
     };
     if (isWorkspaceFile(input)) {
-      remember(await importWorkspace(ui, input, name, current, load, importedReplay, true, source));
+      await remember(await importWorkspace(ui, input, name, current, load, importedReplay, true, source));
     } else if (input?.format === 'python-lab-experiment') {
       await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
     } else if (input?.format === 'python-lab-library' && input.version === 1 && Array.isArray(input.extensions)) {
@@ -246,7 +254,7 @@ export async function importFile(ui, file, stored) {
       if (input.version !== 1 || !input.message) throw new Issue('实验记录版本不符或缺少完整消息');
       const replay = await importedReplay(ui, input.project, input.message);
       replay.legacyImport = true;
-      if (current()) ui.importRecord(name, replay, source);
+      if (current()) await ui.importRecord(name, replay, source);
     } else if (input?.type === 'run.completed') {
       if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含网络配置，请先打开对应的网络快照');
       const replay = await importedReplay(ui, data, input);
@@ -263,7 +271,7 @@ export async function importFile(ui, file, stored) {
     } else {
       checkDraft(input);
       const kind = stored?.kind ?? fileKind(input, file.name);
-      remember(await openProject(ui, input, kind, name, current, true));
+      await remember(await openProject(ui, input, kind, name, current, true));
     }
   } catch (e) {
     if (current()) ui.error(e);
@@ -280,11 +288,18 @@ export async function save(ui, type = 'snapshot') {
       return toast('保存期间草稿已改变，请重新保存');
     const suffix = file.format === 'netlab-topology' ? '.topology.json' : '.project.json';
     const filename = name + (wiringOnly ? suffix : '.snapshot.json');
-    download(filename, file);
-    ui.directory.current = ui.directory.remember(wiringOnly ? 'topology' : 'snapshot', name, file, filename);
+    const kind = wiringOnly ? 'topology' : 'snapshot';
+    const entry = await ui.archive.save(kind, filename, file);
+    const onDisk = entry?.key.startsWith('disk/');
+    if (!onDisk) download(filename, file);
+    if (draft !== ui.draft || current !== draft.data || name !== ui.name)
+      return toast('已保存修改前的版本，当前草稿仍需保存');
+    ui.directory.current = entry ?? ui.directory.remember(kind, name, file, filename);
+    ui.directory.reveal(kind);
     draft.markSaved(type);
     ui.draw();
-    toast(wiringOnly ? '已保存网络拓扑，配置和编排仅保留在当前草稿' : '网络快照已保存，包括配置、程序版本和编排');
+    const result = wiringOnly ? '已保存网络拓扑，配置和编排仅保留在当前草稿' : '网络快照已保存，包括配置、程序版本和编排';
+    toast(onDisk ? '已存入本地文件夹 · ' + entry.filename : ui.archive.root ? '文件夹不可用，已改为下载' : result);
   } catch (err) { ui.error(err); }
 }
 

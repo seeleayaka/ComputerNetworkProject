@@ -1,6 +1,8 @@
 import { until } from 'lit-html/directives/until.js';
 import { html, icon, live, nothing, showDialog } from './ui.js';
 import { miniGraph } from './canvas.js';
+import { personalFiles } from './local-archive.js';
+import { describe, readDocument } from './file-import.js';
 import { readScenario } from './transport.js';
 import { builtins, categories, filePage, remoteSnapshots, testNetworks } from './file-directory.js';
 
@@ -42,7 +44,7 @@ export function pager({ page, pages }, change, label) {
 // The sidebar and the picker share the same sources, ordering and search rules.
 export function browseFiles(ui, kind, query, page, size, render, loading) {
   const show = remote => {
-    const groups = [['本页', ui.directory[kind]], ['本机服务', remote || []], ['网页内置', builtins(kind)]];
+    const groups = [...personalFiles(ui, kind), ['本机服务', remote || []], ['网页内置', builtins(kind)]];
     return render({ ...filePage(groups, query, page, size), failed: remote === null });
   };
   const files = kind === 'snapshot' ? remoteSnapshots(ui) : [];
@@ -62,33 +64,39 @@ function preview(project) {
 }
 
 // Do not request every intermediate result while a user is typing a filename.
-async function readPreview(remote, signal) {
+async function readPreview(item, signal) {
   if (document.activeElement?.matches('.file-picker input[type=search]')) {
     await new Promise(resolve => setTimeout(resolve, 160));
     if (signal.aborted) return null;
   }
-  return readScenario(remote.url, signal);
+  if (item.read) {
+    const file = await item.read();
+    if (signal.aborted) return null;
+    const info = describe(file, await readDocument(file));
+    return info.kind === item.kind ? info.project : null;
+  }
+  return readScenario(item.remote.url, signal);
 }
 
 function pickerItem(item, cache, choose) {
   const { remote, project } = item;
   const name = item.label || item.name;
-  if (remote && view === 'grid' && !cache.has(item)) {
+  if ((remote || item.read) && view === 'grid' && !cache.has(item)) {
     const pending = new AbortController();
     const slot = { pending };
-    slot.loading = readPreview(remote, pending.signal).catch(() => null).then(p => slot.project = p);
+    slot.loading = readPreview(item, pending.signal).catch(() => null).then(p => slot.project = p);
     cache.set(item, slot);
   }
   const slot = cache.get(item);
   const diagram = p => html`<span class="file-preview">${preview(p)}</span>`;
   const info = p => p ? `${p.nodes.length} 台设备 · ${p.links.length} 条链路` : '无法预览，点击重试';
-  const select = () => choose(slot?.project ? { ...item, project: slot.project, source: item } : item);
-  return html`<button data-file=${remote?.file || item.id || name} title=${remote?.file || name}
+  const select = () => choose(remote && slot?.project ? { ...item, project: slot.project, source: item } : item);
+  return html`<button data-file=${remote?.file || item.id || name} title=${remote?.file || item.filename || name}
     aria-label=${name} @click=${select}>
     ${view === 'list' ? icon(categories[item.kind][1], 18) : slot ?
       until(slot.loading.then(diagram), html`<span class="file-preview"></span>`) : diagram(project)}
     <span class="file-label"><span>${name}</span><small>${slot ? until(slot.loading.then(info), '读取中…') :
-      project ? info(project) : remote.file}</small></span>
+      project ? info(project) : remote?.file || item.filename}</small></span>
     ${view === 'list' ? icon('ChevronRight', 15) : nothing}</button>`;
 }
 
@@ -119,6 +127,7 @@ export function chooseTestNetwork() {
 
 export async function quickSelect(ui) {
   ui.pause();
+  await ui.archive.ready;
   let kind = 'topology', query = '', pages = {};
   let revision = 0;
   const cache = new Map();
@@ -153,7 +162,7 @@ export async function quickSelect(ui) {
         </div>
         <div class="file-count"><small>共 ${result.count} 份</small>${pager(result, update, '')}<button @click=${() => done(null)}>取消</button></div>`)}
       `;
-    }, null, ui.online || ui.directory.snapshot.length > 3 || ui.directory.topology.length > 5 ?
+    }, null, ui.online || ['snapshot', 'topology'].some(k => personalFiles(ui, k).some(([, files]) => files.length)) ?
       'wide file-picker roomy' : 'wide file-picker');
   } finally { clear(); }
   if (item) await ui.openFile(item);

@@ -88,10 +88,16 @@ export async function saveRecord(ui, run = ui.run, name = ui.runName || ui.name)
     archive.seek(seq, tMs);
     if (ui.view !== 'records') ui.directory.reveal('record');
     const filename = name + '-' + run.runId + (body.request ? '.record.json' : '.replay.json');
-    rememberFilename(rememberRecord(ui, name, archive), filename);
-    download(filename, body);
+    const entry = rememberRecord(ui, name, archive);
+    rememberFilename(entry, filename);
+    const downloadCopy = ui.view === 'records';
+    const saved = downloadCopy && entry.key ? null : await ui.archive.save('record', filename, body, run.runId);
+    if (saved) entry.key = saved.key;
+    const onDisk = !downloadCopy && saved?.key.startsWith('disk/');
+    if (!onDisk) download(filename, body);
     ui.draw();
-    toast(run.manuallyPaired || unverifiedInput ? '已保留原始记录，未验证运行起点' : '已下载实验记录，可在仪表查看中对比');
+    const result = onDisk ? '已存入本地文件夹 · ' + saved.filename : '已下载实验记录，可在仪表查看中对比';
+    toast(run.manuallyPaired || unverifiedInput ? '已保留原始记录，未验证运行起点' : result);
   } catch (err) { ui.error(err); }
 }
 

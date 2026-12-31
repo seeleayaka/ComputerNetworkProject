@@ -1,4 +1,5 @@
 import { Issue, checkDraft, checkMessage, parseJSON, limits } from './contract.js';
+import { fingerprint } from './archive-store.js';
 import { fileKind } from './file-directory.js';
 
 const maxBytes = limits.maxResultBytes + 2 * limits.maxInputBytes + 8192;
@@ -25,7 +26,7 @@ function geometry({ nodes, links }) {
     links: links.map(({ a, b }) => ({ a: { nodeId: a.nodeId }, b: { nodeId: b.nodeId } })) };
 }
 
-function describe(file, data) {
+export function describe(file, data) {
   if (data?.format === 'python-lab') {
     const project = checkDraft(data);
     return { kind: fileKind(project, file.name), project: geometry(project) };
@@ -46,9 +47,9 @@ function describe(file, data) {
   throw new Issue('请单独打开其他类型的文件');
 }
 
-// Read one file at a time. File objects are scoped to the tab, and a canceled
-// batch never publishes a partial catalog or replaces any editor state.
-export async function indexFiles(directory, files, progress, refresh) {
+// Finish validation before the first durable write. Cancellation while
+// scanning publishes nothing and leaves the active editor untouched.
+export async function indexFiles(directory, files, progress, refresh, archive) {
   const items = [], skipped = [];
   let last = performance.now();
   for (const local of files) {
@@ -56,9 +57,7 @@ export async function indexFiles(directory, files, progress, refresh) {
     try {
       const raw = await read(local);
       const brief = describe(local, decode(raw));
-      const hash = await crypto.subtle.digest('SHA-256', raw);
-      const fingerprint = Array.from(new Uint8Array(hash)).join('.');
-      items.push({ ...brief, name: documentName(local), local, fingerprint });
+      items.push({ ...brief, name: documentName(local), local, fingerprint: await fingerprint(raw) });
     } catch (error) {
       skipped.push({ name: local.name, reason: error.message });
     }
@@ -69,6 +68,18 @@ export async function indexFiles(directory, files, progress, refresh) {
     }
   }
   if (progress.cancelled) return;
+  if (archive && items.length) {
+    Object.assign(progress, { saving: true, done: 0, total: items.length });
+    refresh();
+    const results = await archive.write(items, done => {
+      progress.done = done;
+      if (performance.now() - last > 125) { refresh(); last = performance.now(); }
+    });
+    const temporary = directory.addFiles(items.filter((_, i) => !results[i].entry));
+    const added = temporary + results.filter(r => r.entry && !r.duplicate).length;
+    for (const kind of new Set(items.map(i => i.kind))) directory.reveal(kind);
+    return { added, skipped, repeated: items.length - added, temporary };
+  }
   const added = directory.addFiles(items);
   return { added, skipped, repeated: items.length - added };
 }

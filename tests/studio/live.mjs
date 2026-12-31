@@ -114,6 +114,10 @@ async function suite(ctx) {
     const { catalogSuite } = await import('./directory-live.mjs');
     return catalogSuite(ctx, { starts, run, open, trust });
   }
+  if (process.argv.includes('--persistence')) {
+    const { persistenceSuite } = await import('./persistence-live.mjs');
+    return persistenceSuite(ctx, { starts, run });
+  }
   if (process.argv.includes('--files')) {
     const { directorySuite } = await import('./directory-live.mjs');
     return directorySuite(ctx, { starts, run });
