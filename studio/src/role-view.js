@@ -1,4 +1,4 @@
-import { html, icon, nothing, select, showDialog, toast, field, toggle } from './ui.js';
+import { html, icon, nothing, select, optionGroups, showDialog, toast, field, toggle } from './ui.js';
 import { deviceParameters, countParameters } from './device-parameters.js';
 import { byId } from './project.js';
 import { roleEntries, roleNames, roleTitle, titles, templatesFor, useTemplate, program, selectedId } from './library.js';
@@ -73,8 +73,8 @@ export async function configureGroup(ui, protocol, nodes) {
         selected.clear();
         refresh();
       })}</label>
-      <label class="field">应用设置${select('批量设置', value, [[inherit, '继承'], [off, '模拟停用'],
-        ...versions.map(v => [v.id, v.name + ' · ' + v.id])], key => { value = key; refresh(); })}</label>
+      <label class="field">应用设置${select('批量设置', value, optionGroups([[inherit, '继承'], [off, '模拟停用']],
+        versions.map(v => [v.id, v.name + ' · ' + v.id])), key => { value = key; refresh(); })}</label>
       <div class="section-title"><h3>选择设备</h3>
         <button class="text" @click=${() => {
           if (selected.size === eligible.length) selected.clear();
@@ -154,7 +154,7 @@ export async function configureRoles(ui, original, initial) {
             <div class="role-label"><strong>${roleNames[role]}</strong><small>${role}</small></div>
             <div>
               ${select(roleTitle(protocol, role), asValue(local),
-                [[inherit, '继承', sourceText(inherited)], [off, '关闭', '本机不执行此角色'], ...versions, ...copy],
+                optionGroups([[inherit, '继承', sourceText(inherited)], [off, '关闭', '本机不执行此角色']], versions, copy),
                 value => set([role], value), 'wide-input', readonly)}
               <small class=${local === null ? 'bad' : ''}>${sourceText(effective)}
                 ${local !== undefined ? '　继承时使用' + sourceText(inherited) : ''}</small>

@@ -1,4 +1,4 @@
-import { html, nothing, icon, button, select, showDialog, confirmAction, toast, download, live } from './ui.js';
+import { html, nothing, icon, button, select, optionGroups, showDialog, confirmAction, toast, download, live } from './ui.js';
 import { checkLibrary, Issue, parseJSON } from './contract.js';
 import { catalog, specFor, roleTitle, selectedId, program, standard, exampleFor, useTemplate, templatesFor } from './library.js';
 import { experimentList, extractExperiment, readExperiment } from './transport.js';
@@ -276,7 +276,6 @@ function editor(ui, step) {
   const { protocols: lib, selected, steps } = ui.chain;
   const id = selectedId(lib, step.protocol, step.role);
   const options = lib.programs.filter(v => v.protocol === step.protocol).map(v => [v.id, versionName(v) + ' · ' + v.id]);
-  options.push(['@template', '复制本角色模板到实验']);
   const change = value => {
     if (!value) return;
     try {
@@ -307,7 +306,8 @@ function editor(ui, step) {
       <div class="section-title"><strong>${title(step)}</strong>
         <button class="text" @click=${() => insertStep(ui, true)}>更换回调</button></div>
       <label class="field">本实验角色版本${select('本实验角色版本', id || '',
-        id ? options : [['', '未启用 · 请选择程序'], ...options], change)}</label>
+        optionGroups(id ? options : [['', '未启用 · 请选择程序'], ...options],
+          [['@template', '复制本角色模板到实验']]), change)}</label>
       <small>同角色共用程序版本，同实例共享本轮状态。时间由 now_ms 指定。</small>
       ${specFor(step).inputs.map(key => stepInput(ui, step, key))}
       <label class="field">预期输出 · JSON（可选）<textarea aria-label="预期输出" rows="3" spellcheck="false" data-step-field="expect"

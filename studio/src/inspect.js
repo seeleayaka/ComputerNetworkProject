@@ -1,7 +1,7 @@
 import { controlSummary } from './runtime-model.js';
 import { renameWorkspace } from './workspace-model.js';
 import { preview, clearPreview } from './topology-select.js';
-import { html, icon, toast, button, field, toggle, select, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
+import { html, icon, toast, button, field, toggle, select, optionGroups, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
@@ -46,12 +46,12 @@ function program(ui, node) {
     [item.id, versionName(item) + ' · ' + item.id]);
   if (!v || v.slot !== slot) options.unshift(['', '请选择兼容版本']);
   const builtins = templates.filter(t => t.slot === slot && !p.programs?.some(a => a.slot === slot && a.source === t.source));
-  for (const t of builtins) options.push(['@' + t.id, '内置 · ' + t.name]);
+  const templatesList = builtins.map(t => ['@' + t.id, '内置 · ' + t.name]);
   const refs = v ? users(p, v.id) : [];
   return html`<section>
     <div class="section-title"><h3>${icon('Code2')}Python 程序</h3><code class="tag">${slot}</code></div>
     ${pendingSlot(ui, node)}
-    ${select('绑定版本', v?.slot === slot ? v.id : '', options, id => {
+    ${select('绑定版本', v?.slot === slot ? v.id : '', optionGroups(options, templatesList), id => {
       if (id) ui.edit(q => bind(q, node.id, id.startsWith('@') ? byId(templates, id.slice(1)) : id));
     }, 'wide-input', ui.old)}
     <p class="muted">引用设备 · ${refs.map(n => n.id).join('、') || '无'}</p>

@@ -25,6 +25,9 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
     assert.ok(await role.evaluate(s => s.matches(':open') &&
       parseFloat(getComputedStyle(s, '::picker(select)').borderRadius) > 0));
     assert.ok(await role.locator('option:checked .option-hint').isVisible());
+    assert.equal(await role.locator('option.group-start').count(), 1);
+    assert.equal(await role.locator('option.group-start').evaluate(o => getComputedStyle(o, '::before').height), '1px');
+    assert.equal(await role.locator('option[value="@off"]').evaluate(o => getComputedStyle(o, '::before').content), 'none');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.equal(await role.inputValue(), '@off');

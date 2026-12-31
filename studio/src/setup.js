@@ -2,7 +2,7 @@ import { hasPlan } from './lab-model.js';
 import { runtimeControls, addressOptions } from './runtime-controls.js';
 import { explicitNetwork } from './runtime-model.js';
 import { topologySelect } from './topology-select.js';
-import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
+import { html, icon, button, deviceIcon, field, select, optionGroups, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { ipTools } from './datagram-view.js';
 import { labInputs, openInputs, chooseGoal, condition, taskEditor } from './lab-view.js';
@@ -123,10 +123,10 @@ function trafficFields(p, flow, set) {
   const port = (key, name) => field(name, t[key], setValue(key), { min: 1, max: 65535, required: true });
   return html`<div class="stack traffic">
     <label class="field">业务类型${select('业务类型', t?.kind === 'extension' ? 'ext:' + t.protocol : t?.kind ?? 'default',
-      [...(offered.has('ipv4') ? [['ipv4', 'IPv4 数据报']] : []),
+      optionGroups([...(offered.has('ipv4') ? [['ipv4', 'IPv4 数据报']] : []),
         ...(offered.has('udp') ? [['default', '默认 UDP'], ['udp', '自定义 UDP']] : []),
-        ...(offered.has('icmp') ? [['echo', 'ICMP Echo']] : []), ...(offered.has('dns') ? [['dns', 'DNS 查询']] : []),
-        ...(p.extensions || []).filter(x => x.lower !== 'bridge' && offered.has(x.id)).map(x => ['ext:' + x.id, x.name])], change)}</label>
+        ...(offered.has('icmp') ? [['echo', 'ICMP Echo']] : []), ...(offered.has('dns') ? [['dns', 'DNS 查询']] : [])],
+        (p.extensions || []).filter(x => x.lower !== 'bridge' && offered.has(x.id)).map(x => ['ext:' + x.id, x.name])), change)}</label>
     ${t?.kind === 'ipv4' ? html`
       <label class="field">协议号${select('协议号', t.protocol, [[253, '253'], [254, '254']], x => setValue('protocol')(Number(x)))}</label>
       ${field('IPv4 载荷（十六进制）', t.payload, v => setValue('payload')(v?.replace(/\s/g, '') || null),

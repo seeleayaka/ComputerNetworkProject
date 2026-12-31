@@ -68,10 +68,17 @@ export const field = (label, value, change, options = {}) => {
   </span></label>`;
 };
 
+// Keep the native option order and keyboard behavior, even without base-select.
+export function optionGroups(...groups) {
+  return groups.filter(group => group.length).flatMap((group, i) =>
+    group.map(([id, label, hint], j) => [id, label, hint, i > 0 && j === 0]));
+}
+
 export function select(label, value, options, change, cls = '', disabled = false) {
   return html`<select title=${label} aria-label=${label} class=${cls} ?disabled=${disabled}
     @change=${e => change(e.target.value)}>
-    ${options.map(([id, text, hint]) => html`<option value=${id} .selected=${live(String(id) === String(value))}>${hint ?
+    ${options.map(([id, text, hint, start]) => html`<option value=${id} class=${start ? 'group-start' : nothing}
+      .selected=${live(String(id) === String(value))}>${hint ?
       html`<span>${text}<span class="option-separator"> · </span><span class="option-hint">${hint}</span></span>` : text}</option>`)}
   </select>`;
 }

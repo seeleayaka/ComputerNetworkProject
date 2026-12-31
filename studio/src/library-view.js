@@ -1,5 +1,5 @@
 import { previewRole, deployment, discardPreview } from './version-preview.js';
-import { html, icon, button, select, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
+import { html, icon, button, select, optionGroups, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
 import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
 import { signature, outputRows, inputRows, namedField, fieldComparison } from './decision-fields.js';
@@ -216,7 +216,7 @@ function sourcePane(ui) {
   const options = [['@default', legacy ? '沿用设备绑定' : '标准处理']];
   if (record) options.unshift(['@recorded', '原调用 · ' + record.programId]);
   if (isResponder && !missing) options.push(['@off', '关闭应答']);
-  for (const v of entries) options.push([v.id, versionName(v) + ' · ' + v.id]);
+  const versions = entries.map(v => [v.id, versionName(v) + ' · ' + v.id]);
   const busy = blocked(ui);
   const update = key => {
     try {
@@ -243,7 +243,7 @@ function sourcePane(ui) {
       ${device ? html`<span>试验副本 · <code>${id}</code></span>
         <button ?disabled=${busy} @click=${() => openLibrary(ui, protocol, role)}>返回全局配置</button>` : html`
       <label>角色版本</label>
-      ${select('角色版本', original ? '@recorded' : id === null ? '@off' : id ?? '@default', options, update, '', busy)}
+      ${select('角色版本', original ? '@recorded' : id === null ? '@off' : id ?? '@default', optionGroups(options, versions), update, '', busy)}
       ${active ? html`<button ?disabled=${busy} @click=${() => templateDialog(ui, template)}>查看模板</button>` :
         html`<button ?disabled=${busy} @click=${enable}>启用模板</button>`}
       <button ?disabled=${busy} @click=${() => editLibraryCode(ui, protocol, role, view)}>

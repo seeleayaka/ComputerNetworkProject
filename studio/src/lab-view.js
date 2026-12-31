@@ -1,4 +1,4 @@
-import { html, button, field, select, toggle, showDialog, nothing, toast } from './ui.js';
+import { html, button, field, select, optionGroups, toggle, showDialog, nothing, toast } from './ui.js';
 import { Issue, limits, parseJSON } from './contract.js';
 import { workspacePlans } from './workspace-plans.js';
 import { keepWorkspacePlan } from './workspace-model.js';
@@ -287,7 +287,8 @@ function inputForm(ui, task, i) {
       [next.nodeId, next.portId] = v.split('/');
     }))}
     ${b.kind === 'ethernet' ? html`
-      ${options('目标设备', preset, [['', '手填 MAC'], [broadcast, '广播'], ...targets.map(e => [e.mac, e.nodeId + ' · ' + e.portId])],
+      ${options('目标设备', preset, optionGroups([['', '手填 MAC'], [broadcast, '广播']],
+        targets.map(e => [e.mac, e.nodeId + ' · ' + e.portId])),
         v => { if (v) data('dst')(v); })}
       ${field('目的 MAC', b.dst, data('dst'), { required: true })}
       ${field('源 MAC', b.src, data('src'), { placeholder: own?.mac || '端口地址' })}

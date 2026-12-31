@@ -1,6 +1,6 @@
 import { runWorkspace } from './workspace-api.js';
 import { networkInputIssue } from './network-inputs.js';
-import { html, icon, button, field, select, kv, toggle, nothing, toast } from './ui.js';
+import { html, icon, button, field, select, optionGroups, kv, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
 import { broadcast, sources } from './lab-model.js';
 import { labels, summary } from './report.js';
@@ -107,10 +107,10 @@ function destination(ui, p, f) {
         if (ui.mobile.matches && !f.picking) ui.panel = '';
         change(ui, { picking: !f.picking });
       }} ?disabled=${!ends.length}>${icon('Focus', 15)}${f.picking ? '取消选取' : '在图中选'}</button></div>
-    ${select('目标设备', f.dst === broadcast ? 'broadcast' : f.to, [
-      ['', f.targetNode ? '请选择端口' : '选择接收设备'], ...options.map(e => [endId(e), endpoint(e)]),
-      ...(f.kind === 'ethernet' ? [['broadcast', '广播']] : []),
-    ], setTarget, 'full')}
+    ${select('目标设备', f.dst === broadcast ? 'broadcast' : f.to, optionGroups(
+      [['', f.targetNode ? '请选择端口' : '选择接收设备'], ...options.map(e => [endId(e), endpoint(e)])],
+      f.kind === 'ethernet' ? [['broadcast', '广播']] : []
+    ), setTarget, 'full')}
     ${f.targetNode ? html`<button class="text" @click=${() => setTarget('')}>重新选设备</button>` : nothing}
     ${f.kind === 'ethernet' ? field('目的 MAC', f.dst, value => change(ui, { dst: value || '', to: '', targetNode: '' }),
       { placeholder: '选择设备或手动输入' }) : nothing}

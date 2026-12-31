@@ -1,4 +1,4 @@
-import { html, field, select, nothing, toast } from './ui.js';
+import { html, field, select, optionGroups, nothing, toast } from './ui.js';
 import { layers, bounds, byKey, api, userFields, assigned } from './extension-model.js';
 import { addNodes, byId, connect, nextFlowId } from './project.js';
 import { flowScope } from './scope.js';
@@ -75,8 +75,8 @@ export function roleSettings(x, node, readonly, refresh) {
       return html`<div class="role-row">
         <strong>${label}</strong><div>
           ${select(x.name + ' · ' + label, local === undefined ? '@inherit' : local ?? '@off',
-            [['@inherit', '继承', x[role]], ['@off', '关闭', '本机不执行此角色'],
-              ...x.programs.map(p => [p.id, p.name, p.id])], val => set(role, val), 'wide-input', readonly)}
+            optionGroups([['@inherit', '继承', x[role]], ['@off', '关闭', '本机不执行此角色']],
+              x.programs.map(p => [p.id, p.name, p.id])), val => set(role, val), 'wide-input', readonly)}
           ${v ? html`<details class="source"><summary>查看源码 · ${v.id}</summary><pre>${v.source}</pre></details>` :
             html`<small class="bad">本机已关闭</small>`}
         </div></div>`;
