@@ -10,7 +10,7 @@ from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
 from .lab import Body, CatalogId
 from .runtime import Control
 from .library import ProtocolName
-from .extensions import Layer, Values, Label, Observations
+from .extensions import Layer, Values, Label, Number, Observations, VlanPort
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
 Byte = Annotated[int, Field(ge=0, le=255)]
@@ -377,7 +377,41 @@ class ExtensionIO(Model):
     hex: str = Field(pattern=r"^(?:[0-9a-f]{2})*$", max_length=4096)
 
 
+class CallSite(Model):
+    now_ms: int = Field(ge=0, le=120_000)
+    node_id: Id
+    port_id: Id
+    role: Literal["send", "receive"]
+
+
+class VlanSite(CallSite, VlanPort):
+    pass
+
+
+class ServiceSite(CallSite):
+    initiator: bool
+    local_ip: IPv4
+    peer_ip: IPv4
+    local_port: Number
+    peer_port: Number
+    packet_id: PositiveInt
+    flow_id: Id
+    ordinal: PositiveInt
+    upper: Id | None
+    lower: Id
+    close: bool
+    opened: bool
+
+
+class Invocation(Model):
+    meta: VlanSite | ServiceSite
+    timerKey: Id | None
+    count: int = Field(ge=1, le=16)
+
+
 class ExtensionCall(Data):
+    callSeq: PositiveInt | None = None
+    invocation: Invocation | None = None
     observations: Observations | None = None
     protocol: Id
     name: Label
@@ -397,6 +431,12 @@ class ExtensionCall(Data):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.callSeq is not None and (self.inputs is None or self.programId is None):
+            raise ValueError("调用索引必须有实际版本与输入")
+        if self.invocation is not None and (not self.callSeq or self.invocation.meta.role != self.role
+                or (self.callback == "on_timer") != (self.invocation.timerKey is not None)
+                or (self.lower == "bridge") != isinstance(self.invocation.meta, VlanSite)):
+            raise ValueError("调用上下文、方向或定时器不匹配")
         if self.patch or (self.inputs is None) != (self.outputs is None):
             raise ValueError("扩展事件只能记录完整的输入输出")
         if self.callback != "on_timer" and self.callback != "on_" + self.role:

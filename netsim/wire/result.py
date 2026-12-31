@@ -302,6 +302,54 @@ def _check_selection(event, result, selections, path, suspended):
         raise WireError(path, "协议事件与本轮角色不符")
 
 
+def _invocation(event, sent, events, pending, path):
+    """A callback may emit multiple actions interleaved with nested calls."""
+    data = event.data
+    key = data.callSeq
+    if key is None:
+        return
+    if key != event.seq:
+        base = pending.get(key)
+        if base is None or data.invocation is not None:
+            raise WireError(path, "调用索引缺少起始事件或重复结束")
+        first, left = base
+        if (any(getattr(first, k) != getattr(event, k) for k in ("tMs", "nodeId", "portId", "traceId"))
+                or any(getattr(first.data, k) != getattr(data, k) for k in (
+                    "programId", "protocol", "name", "layer", "lower", "role", "callback", "inputs"))
+                or data.observations is not None):
+            raise WireError(path, "同一次调用的上下文与采集输入不一致")
+        if left == 1:
+            del pending[key]
+        else:
+            pending[key] = first, left - 1
+        return
+    if not data.invocation:
+        raise WireError(path, "调用首个动作缺少上下文")
+    invocation = data.invocation
+    meta = invocation.meta
+    if (meta.now_ms, meta.node_id, meta.port_id) != (event.tMs, event.nodeId, event.portId):
+        raise WireError(path, "调用时间、设备或端口不符")
+    if data.callback == "on_timer":
+        timer = events[event.parentSeq - 1] if event.parentSeq else None
+        if (not timer or timer.kind != "EXTENSION" or timer.data.action != "wait"
+                or timer.data.key != invocation.timerKey or timer.tMs + timer.data.delayMs != event.tMs
+                or timer.nodeId != event.nodeId or timer.traceId != event.traceId
+                or timer.data.protocol != data.protocol or timer.data.role != data.role):
+            raise WireError(path, "定时回调与原等待动作不符")
+    if data.lower != "bridge":
+        origin = sent.data
+        source = sent.nodeId == event.nodeId
+        src, dst = origin.src, origin.dst
+        local, peer = origin.traffic["srcPort"], origin.traffic["dstPort"]
+        if (meta.initiator != source or meta.lower != data.lower
+                or (meta.flow_id, meta.packet_id, meta.ordinal) != (origin.flowId, origin.packetId, origin.ordinal)
+                or (meta.local_ip, meta.peer_ip) != ((src, dst) if source else (dst, src))
+                or (meta.local_port, meta.peer_port) != ((local, peer) if source else (peer, local))):
+            raise WireError(path, "扩展调用的原报和端点不匹配")
+    if invocation.count > 1:
+        pending[key] = event, invocation.count - 1
+
+
 def check_completed(result: Completed):
     lab = LabEvidence(result)
     selections = _role_choices(result)
@@ -313,6 +361,7 @@ def check_completed(result: Completed):
     transport = _Transport(result.initial)
     routes = RouteHistory(result.initial)
     originals = set()
+    invocations = {}
     fragments = Counter()
     previous = 0
     for i, event in enumerate(result.events):
@@ -409,6 +458,7 @@ def check_completed(result: Completed):
                 sent = sends.get(trace)
                 if not sent or not sent.data.traffic or sent.data.traffic["kind"] != "extension":
                     raise WireError(path, "扩展调用缺少对应业务")
+            _invocation(event, sends.get(trace), result.events, invocations, path)
         elif event.kind == "ECHO":
             check_echo(event, sends.get(trace), terminals.get(trace), echoes.get(trace), result.events, path)
         elif event.kind == "SPLIT":
@@ -453,6 +503,8 @@ def check_completed(result: Completed):
         elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
             raise WireError(path, "DNS 事件没有对应业务")
 
+    if invocations:
+        raise WireError("/payload/events", "回放缺少同一次调用返回的动作")
     changes.finish()
     lab.finish()
     transport.finish(result.endMs)

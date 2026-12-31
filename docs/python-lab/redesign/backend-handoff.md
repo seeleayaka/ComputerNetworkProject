@@ -36,6 +36,7 @@
 | POST `/api/v2/versions/import` | `{snapshot,library,programId,asId?}` | `{snapshot,programId,protocol,added,sourceDigest,deployed:false}`。只保存选中版本，不继承外部角色 |
 | POST `/api/v2/versions/apply` | `{snapshot,assignments}` | `{snapshot,before,after,warnings}`。批量修改指定设备的角色副本，任一项冲突则整组拒绝 |
 | POST `/api/v2/observe` | `{project?,message,seq?,nodeId?,traceId?,offset?,limit?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到终点。读数带事件号、时间、单位、来源 |
+| POST `/api/v2/calls` | `{project,message,seq?,entry?,offset?,limit?}` | 省略 seq 取得调用目录，指定 seq 取得原版输入、输出、来源及可用的独测请求。不携带执行授权 |
 | POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
 
 ### 最小发帧请求
@@ -238,3 +239,18 @@ const diff = await post('compare', { left: firstRecord, right: secondRecord });
 - 例 `assignments:[{"nodeId":"R1","protocol":"rip","role":"receive","programId":"rip-edited"}]`。programId 为 null 表示关闭角色。恢复继承用 `{"nodeId":"R1","protocol":"rip","role":"receive","inherit":true}`，省略 programId。一次 1–512 条。before 和 after 给出当前选配的绑定，旧场景的独立设备覆盖不随之改写，运行前仍要预检实际使用的编排。
 - 显式网络中，同一设备使用同一版本的收发回调共享实例，R1 与 R2 以及不同轮次各自初始化。多步独测用 step.instance 指定局部实例名。同名实例上的同一版本可跨回调保留状态，不导入整网运行内存。旧工程及未命名独测保留原有角色作用域。
 - 跨快照导入会核对引用的设备类型、端口、介质、接线、条件与版本。只交换一条线的 a/b 顺序不改变物理端点。配置有差异时检查 warnings、sourceBindings 和 targetBindings。成功后仍需 A 接受返回的副本，用户取消时保留原草稿。
+
+### 在同一面板独测与带入实际调用
+
+1. POST `/api/v2/calls`。省略 seq 时返回 `{total,offset,calls:[origin]}`，offset 默认 0，limit 默认 500，范围 1–2000。指定从 1 开始的事件号，只有 RIP_RX 同时传从 0 开始的 entry。返回 `{origin,inputs,outputs,observations,trialType,payload}`。origin 含 build、runId、seq、eventSeq、tMs、traceId、nodeId、portId、protocol、role、callback、entry、programId、sourceDigest、reason。多动作共享首次调用序号 seq，eventSeq 含该次返回的全部动作，中间可以穿插下层事件。保存进入面板前原始游标，勿将这个 seq 覆写为返回位置。
+2. reason 为 null 时可以独测。其余值为 disabled（未调用）、not_captured（未采输入）、builtin（无用户版本）、missing_context（旧回放缺调用上下文）或 unsupported（旧协议不在本版目录）。这些情况只展示已有证据，trialType、payload 为 null。内置输入可另选兼容的实现作对照。
+3. 用户确认后发送 WS 消息 `{v:1,type:trialType,runId:新ID,payload:{...payload,trusted:true}}`。普通角色走 protocol.chain，实验最多 32 步，expect 是原输出，返回 differences。前一步的报文可以用 `{"$from":"call","field":"raw"}` 带入后续字段。扩展沿用 extension.test 的旧双端方式，也接受下述逐次调用。只执行显式列出的回调，无自动收发或触发定时器。
+4. 扩展逐次调用含 extensions（本协议和依赖声明）、protocol 和 calls（1–16 次）。每步 programId、callback、meta、values、hex 必填。meta 是实际 API 用的参数，now_ms 单位 ms。VLAN 带 mode、vlans。其他协议带本端和对端地址、端口、原报编号、上下层与开关。on_timer 传 timerKey 字符串，其余省略或 null。只允许 on_send 传非空 values。下例是把第一步第一条 up/down 动作的字节传给第二步的改法，两个索引均从 0 开始。
+
+```js
+const test = structuredClone(sendDetail.payload)
+const peer = structuredClone(receiveDetail.payload.calls[0])
+test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
+```
+
+返回 extension.completed 的 steps 按 inputIndex 对应输入，含 tMs、nodeId、data。data 中的动作、outputs、observations 取自试跑，可与原 outputs 数组及 observations 对照。整网 EXTENSION 在显式网络开启 captureInputs 后用 data.callSeq 分组，首条另有 invocation（meta、timerKey、count）。新试验重新初始化实例，连续步骤按 node_id 和 programId 共享状态。缺少原先状态时允许输出不同，需补前置步骤或从工程重算。

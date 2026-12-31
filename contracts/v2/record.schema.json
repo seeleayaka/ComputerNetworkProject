@@ -1641,6 +1641,30 @@
           "title": "Patch",
           "type": "array"
         },
+        "callSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Callseq"
+        },
+        "invocation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Invocation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "observations": {
           "anyOf": [
             {
@@ -2675,6 +2699,45 @@
         "links"
       ],
       "title": "Initial",
+      "type": "object"
+    },
+    "Invocation": {
+      "additionalProperties": false,
+      "properties": {
+        "meta": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VlanSite"
+            },
+            {
+              "$ref": "#/$defs/ServiceSite"
+            }
+          ],
+          "title": "Meta"
+        },
+        "timerKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "count": {
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meta",
+        "timerKey",
+        "count"
+      ],
+      "title": "Invocation",
       "type": "object"
     },
     "IpRoles": {
@@ -7372,6 +7435,107 @@
       "title": "Send",
       "type": "object"
     },
+    "ServiceSite": {
+      "additionalProperties": false,
+      "properties": {
+        "now_ms": {
+          "maximum": 120000,
+          "minimum": 0,
+          "title": "Now Ms",
+          "type": "integer"
+        },
+        "node_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "port_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "enum": [
+            "send",
+            "receive"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "initiator": {
+          "title": "Initiator",
+          "type": "boolean"
+        },
+        "local_ip": {
+          "$ref": "#/$defs/IPv4"
+        },
+        "peer_ip": {
+          "$ref": "#/$defs/IPv4"
+        },
+        "local_port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Local Port",
+          "type": "integer"
+        },
+        "peer_port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Peer Port",
+          "type": "integer"
+        },
+        "packet_id": {
+          "exclusiveMinimum": 0,
+          "title": "Packet Id",
+          "type": "integer"
+        },
+        "flow_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "exclusiveMinimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lower": {
+          "$ref": "#/$defs/Id"
+        },
+        "close": {
+          "title": "Close",
+          "type": "boolean"
+        },
+        "opened": {
+          "title": "Opened",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "now_ms",
+        "node_id",
+        "port_id",
+        "role",
+        "initiator",
+        "local_ip",
+        "peer_ip",
+        "local_port",
+        "peer_port",
+        "packet_id",
+        "flow_id",
+        "ordinal",
+        "upper",
+        "lower",
+        "close",
+        "opened"
+      ],
+      "title": "ServiceSite",
+      "type": "object"
+    },
     "Settings": {
       "additionalProperties": false,
       "properties": {
@@ -7975,6 +8139,60 @@
         "vlans"
       ],
       "title": "VlanPort",
+      "type": "object"
+    },
+    "VlanSite": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "access",
+            "trunk"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "vlans": {
+          "items": {
+            "maximum": 4094,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Vlans",
+          "type": "array"
+        },
+        "now_ms": {
+          "maximum": 120000,
+          "minimum": 0,
+          "title": "Now Ms",
+          "type": "integer"
+        },
+        "node_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "port_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "enum": [
+            "send",
+            "receive"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "vlans",
+        "now_ms",
+        "node_id",
+        "port_id",
+        "role"
+      ],
+      "title": "VlanSite",
       "type": "object"
     },
     "When": {

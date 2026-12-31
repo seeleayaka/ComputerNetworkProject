@@ -25,7 +25,7 @@
     "CONTROL": {"label": "动态操作", "view": "exchange-timeline", "fields": ["index", "command"]},
     "BLOCKED": {"label": "发包条件不足", "view": "indicator", "fields": ["flowId", "ordinal", "reason"]},
     "PROTOCOL": {"label": "协议输入输出", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs", "inputs", "builtin", "observations"]},
-    "EXTENSION": {"label": "自定义协议", "view": "decision", "fields": ["protocol", "name", "layer", "lower", "role", "callback", "programId", "action", "note", "key", "delayMs", "close", "opened", "inputs", "outputs", "observations"]},
+    "EXTENSION": {"label": "自定义协议", "view": "decision", "fields": ["protocol", "name", "layer", "lower", "role", "callback", "programId", "action", "note", "key", "delayMs", "close", "opened", "inputs", "outputs", "observations", "callSeq", "invocation"]},
     "PROTOCOL_OFF": {"label": "本机角色已关闭", "view": "indicator", "fields": ["protocol", "role", "controlSeq"]},
     "LINK": {"label": "链路通断", "view": "indicator", "fields": ["linkId", "up", "epoch"]},
     "TX": {"label": "排队、发送与传播", "view": "time-bar", "fields": ["frameId", "linkId", "from", "to", "medium", "frameBytes", "queuedMs", "txMs", "delayMs", "arrivalMs", "frameHex", "preheatLevels", "epoch"]},
