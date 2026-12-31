@@ -319,8 +319,8 @@ export function labInputs(ui) {
     </div>
     ${lab.goal === 'rip' ? html`<p class="muted">${p.nodes.filter(n => n.type === 'router').length < 2 ?
       '用 PPP 连接两台路由器即可观察路由通告，无需主机或主动输入。' :
-      '路由器会自动通告。可直接运行，或在“时序”中设置断链和恢复。'}</p>` :
-      !lab.inputs.length && !p.flows.length ? html`<p class="muted">主动输入可留空。只观察链路通断时，在“时序”中添加动作即可。</p>` : nothing}
+      '路由器会自动通告。可直接运行，或在“实验编排”的“时序与故障”中设置断链和恢复。'}</p>` :
+      !lab.inputs.length && !p.flows.length ? html`<p class="muted">主动输入可留空。只观察链路通断时，在“实验编排”的“时序与故障”中添加动作即可。</p>` : nothing}
     ${lab.inputs.map((task, i) => inputForm(ui, task, i))}
   </section>`;
 }

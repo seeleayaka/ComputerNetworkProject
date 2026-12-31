@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { presets } from '../../studio/src/project.js';
 
@@ -133,6 +134,21 @@ export async function workbenchBrowser(ctx) {
   await click('对比');
   assert.equal(await page.locator('.cursors input[type=range]').count(), 2);
   await click('交换左右');
+  const firstChange = third.events.findIndex((event, i) => !isDeepStrictEqual(event, first.events[i])) + 1;
+  assert.ok(firstChange > 0);
+  const locate = btn('定位首个不同事件');
+  assert.equal(await locate.innerText().then(s => s.trim()), '定位 #' + firstChange);
+  await locate.click();
+  const cursors = page.locator('.compare-timeline p');
+  const points = await cursors.allInnerTexts();
+  assert.equal(points.length, 2);
+  for (const [index, length] of [first.events.length, third.events.length].entries()) {
+    assert.ok(points[index].startsWith('#' + Math.min(length, firstChange) + ' '));
+  }
+  await page.locator('.compare-timeline').last().getByRole('button', { name: '对照上一步' }).click();
+  assert.equal(await cursors.first().innerText(), points[0]);
+  assert.notEqual(await cursors.last().innerText(), points[1]);
+  assert.equal(await page.locator('.compare-timeline [data-metric=sent]').count(), 0);
   await checkPdf(ctx, 3);
   await shot('records-compare');
   await page.locator('.cursors button').first().click();

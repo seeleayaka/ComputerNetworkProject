@@ -113,7 +113,26 @@ export async function chainSuite(ctx, { run, seek, until }) {
   assert.equal(fromLive.steps[0].expect.action, 'request');
   await review();
   assert.deepEqual((await execute())[0].differences, []);
-  await click('网络拓扑');
+  await click('返回原回放');
   assert.equal(await events(), String(e.seq));
+  // An archive is independent of the project and replay underneath it.
+  await click('跳到终点');
+  const recording = JSON.parse(await save('保存实验记录'));
+  await click('新建工程');
+  const empty = JSON.parse(await save());
+  assert.equal(empty.nodes.length, 0);
+  await upload(recording, '已归档.replay.json');
+  await btn('返回草稿').waitFor();
+  await seek(e.seq);
+  await click('协议决策');
+  await page.locator('.returned .capture-tools button').click();
+  await click('提取为测试步骤');
+  if (await btn('替换测试步骤').count()) await click('替换测试步骤');
+  await btn('审阅实验源码').waitFor();
+  assert.deepEqual(JSON.parse(await save('导出实验')), fromLive);
+  await click('返回原回放');
+  assert.equal(await events(), String(e.seq));
+  await click('返回草稿');
+  assert.deepEqual(JSON.parse(await save()), empty);
   console.log('组合模板四组、单变量、阻塞、取消重跑、导入导出、提取及原游标检查通过');
 }

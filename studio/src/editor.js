@@ -12,12 +12,12 @@ const owners = (p, v) => users(p, v.id).filter(n => effectiveId(p, n, v.slot) ==
 const allPrograms = p => [...(p.protocols?.programs || []), ...(p.programs || []),
   ...(p.extensions || []).flatMap(x => x.programs.map(v => ({ ...v, extension: x.name })))];
 
-export function reviewContent(p, previous) {
+export function reviewContent(p, previous, execute = false) {
   const roles = roleEntries(p.protocols?.roles);
   const local = p.nodes.flatMap(n => roleEntries(n.protocolRoles).map(r => ({ ...r, node: n.id })));
   const versions = allPrograms(p), originals = allPrograms(previous);
   return html`<div class="notice warning">${icon('ShieldQuestion', 20)}
-    <div>Python 程序可使用本机权限。请核对源码、角色和设备绑定。确认后仍需手动运行。</div>
+    <div>Python 程序可使用本机权限。请核对源码、角色和设备绑定。${execute ? '确认后立即运行本次实验。' : '确认后仍需手动运行。'}</div>
   </div>
   ${objectiveSummary(p)}
   ${p.protocols ? html`<h3>协议库 · 全局选择</h3>
@@ -54,7 +54,7 @@ export function reviewContent(p, previous) {
 }
 
 export function review(p, previous, importing = false, execute = false) {
-  return showDialog(importing ? '导入前审阅' : '审阅本轮程序', reviewContent(p, previous),
+  return showDialog(importing ? '导入前审阅' : '审阅本轮程序', reviewContent(p, previous, execute),
     (done, back) => html`<button @click=${back}>取消</button>
       ${importing ? html`<button @click=${() => done('draft')}>仅导入草稿</button>` : nothing}
       <button class="primary" @click=${() => done('trust')}>${icon('ShieldCheck')}${importing ? '信任并导入' : execute ? '信任并运行' : '确认信任源码'}</button>`, 'wide');

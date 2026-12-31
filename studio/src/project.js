@@ -104,7 +104,7 @@ export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId
 export function setFlow(p, index, key, value) {
   const flow = p.flows[index];
   if ((key === 'source' || key === 'target') && value !== flow[key] && p.settings.dropOnce?.flowId === flow.id) {
-    throw new Issue('此流已有丢片条件，请先在“时序”清除，再更换主机', '/settings/dropOnce');
+    throw new Issue('此流已有丢片条件，请先在“实验编排”的“时序与故障”中清除，再更换主机', '/settings/dropOnce');
   }
   if (key === 'traffic' && value === undefined) delete flow.traffic;
   else flow[key] = value;
@@ -279,7 +279,7 @@ export function connect(p, a, b, budget = limits) {
   if (p.links.length >= budget.maxLinks) throw new Issue(`链路上限 ${budget.maxLinks} 条，还可添加 0 条`);
   const drop = p.settings.dropOnce;
   if (drop && [a, b].some(end => same(drop, end)) && !linkAt(p, drop)) {
-    throw new Issue('此端口仍有旧丢片条件，请先在“时序”清除，再重新连线', '/settings/dropOnce');
+    throw new Issue('此端口仍有旧丢片条件，请先在“实验编排”的“时序与故障”中清除，再重新连线', '/settings/dropOnce');
   }
   const id = nextId(p.links, 'L', p.actions.map(action => action.linkId));
   p.links.push({ id, a, b, rateKbps: portAt(p, a)?.medium === 'ppp' ? 256 : 1000, delayMs: 10, up: true });

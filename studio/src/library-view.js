@@ -42,13 +42,37 @@ export function openDeviceTrial(ui, node, { protocol, role, v, effective }) {
   openLibrary(ui);
 }
 
+// The editable draft can be different from the read-only recording being inspected.
+function captureOrigin(ui) {
+  const { run, recordPreview, view, meter, selected, link, port, picked, panel, selectionPanel,
+    dock, filter, logScroll, fragment, logs, camera, cameraManual } = ui;
+  const { seq, tMs } = run.state;
+  return { run, recordPreview, seq, tMs, position: {
+    view, meter, selected, link, port, picked, panel, selectionPanel,
+    dock, filter, logScroll, fragment, logs, camera, cameraManual,
+  } };
+}
+
+function returnToCapture(ui, origin) {
+  if (blocked(ui)) return;
+  const { run, recordPreview, seq, tMs, position } = origin;
+  ui.pause();
+  if (recordPreview?.run === run) ui.previewRecord(recordPreview);
+  else if (ui.run !== run) ui.viewEvidence(run, seq);
+  ui.editing = false;
+  ui.old = ui.stale;
+  ui.run.seek(seq, tMs);
+  Object.assign(ui, position);
+  ui.restoreSelection();
+}
+
 export function openCaptured(ui, event, entry) {
   if (blocked(ui)) return;
   ui.pause();
   try {
     const record = captureAt(ui.live, event, entry);
     const { protocol, role, callback, inputs } = record.case;
-    ui.lab = { ...labState(protocol, role, callback, inputs), record, original: true };
+    ui.lab = { ...labState(protocol, role, callback, inputs), record, captureOrigin: captureOrigin(ui), original: true };
     ui.extension = null;
     openLibrary(ui);
   } catch (error) { ui.error(error); }
@@ -146,12 +170,15 @@ export function libraryPanel(ui, brand, commands) {
 
 function libraryHeader(ui) {
   const single = ui.chainOpen || current(ui) && ui.extension.fromExperiment;
+  const origin = ui.chainOpen ? ui.chain.captureOrigin : !current(ui) && ui.lab.captureOrigin;
   const tool = (glyph, title, fn, disabled) => html`<button class="lab-tool" title=${title} aria-label=${title}
     ?disabled=${disabled} @click=${fn}>${icon(glyph)}<span>${title}</span></button>`;
   return html`<header class="topbar lab-topbar">
     ${button('PanelLeft', '协议与配置', () => ui.toggleSidebar())}
-    <button class="back" aria-label="网络拓扑" @click=${() => ui.setView('topology')}>
-      ${icon('ArrowLeft')}<span>网络拓扑</span></button>
+    ${origin ? html`<button class="back" aria-label="返回原回放" title=${'返回原回放 #' + origin.seq}
+      ?disabled=${blocked(ui)} @click=${() => returnToCapture(ui, origin)}>
+      ${icon('ArrowLeft')}<span>返回原回放</span></button>` : html`<button class="back" aria-label="网络拓扑"
+      @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}<span>网络拓扑</span></button>`}
     <i class="divider"></i><h1>${ui.chainOpen && !ui.chain.simple ? '编辑步骤' : single ? '单层测试' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
       ${tool('FlaskConical', '单层测试', () => ui.experiments(), blocked(ui))}

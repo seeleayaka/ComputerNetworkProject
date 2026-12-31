@@ -47,13 +47,13 @@ export function openChain(ui) {
   ui.draw();
 }
 
-export async function installChain(ui, input, name, current = () => true, preset = null) {
+export async function installChain(ui, input, name, current = () => true, preset = null, captureOrigin = null) {
   const experiment = checkExperiment(input);
   if (!current() || busy(ui)) return;
   if (ui.chain?.dirty && !await confirmAction('替换未保存的测试步骤？',
     '当前步骤和输入会被替换。网络工程和协议库保留。', '替换测试步骤', true)) return;
   if (!current() || busy(ui)) return;
-  ui.chain = { ...chainDraft(experiment, name), simple: !!preset, preset };
+  ui.chain = { ...chainDraft(experiment, name), simple: !!preset, preset, captureOrigin };
   ui.failure = null;
   openChain(ui);
   toast('已载入测试步骤。审阅程序后可运行。');
@@ -67,8 +67,9 @@ function stillCurrent(ui) {
 }
 
 export async function fromCapture(ui, record) {
-  const run = ui.run, current = stillCurrent(ui);
-  const visible = () => current() && run === ui.run && ui.lab.record === record && run?.runId === record.runId &&
+  const { captureOrigin } = ui.lab, current = stillCurrent(ui);
+  const run = captureOrigin?.run ?? ui.run;
+  const visible = () => current() && ui.lab.captureOrigin === captureOrigin && ui.lab.record === record && run?.runId === record.runId &&
     record.seq <= run.state.seq;
   try {
     if (!visible()) throw new Issue('请回到原回放的可见事件重新提取');
@@ -76,7 +77,7 @@ export async function fromCapture(ui, record) {
       steps: [{ id: 'call', case: record.case, expect: record.result }] };
     const input = ui.online ? await extractExperiment(run, record) : local;
     if (!equalJSON(local, input)) throw new Issue('服务提取结果与所选调用不符');
-    await installChain(ui, input, record.case.protocol + '-' + record.seq, visible);
+    await installChain(ui, input, record.case.protocol + '-' + record.seq, visible, null, captureOrigin);
   } catch (error) { if (current()) ui.error(error); }
 }
 

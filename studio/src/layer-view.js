@@ -145,7 +145,7 @@ export function layerView(ui) {
     ${!run ? html`<div class="empty-center">
       ${icon('Activity', 32)}<h3>整网记录</h3>
       <p>上方可独立测试本层。${ui.data.settings.captureBuiltins ? '完整记录已开启，运行后点播放即可观察所选层。' :
-        '本工程未开启完整记录，可在“时序”中开启后运行。'}</p>
+        '本工程未开启完整记录，可在“实验编排”的“时序与故障”中开启后运行。'}</p>
       <div class="row wrap">
         <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>打开五层联动示例</button>
         <button @click=${() => { ui.openPlan('clock'); }}>配置采集</button>
@@ -169,7 +169,7 @@ export function layerView(ui) {
         .map(t => [t, t])], trace => change({ trace, kind: '' }))}
       ${m.all || m.task || !m.list ? nothing : select('观察类型', m.kind, [['', '全部事件'], ...[...new Set([...scope.types, m.kind].filter(Boolean))]
         .map(k => [k, titles[k] || labels[k] || byKey(run.project, k.slice(4))?.name || k])], kind => change({ kind }))}
-      ${!run.result.captureBuiltins ? html`<small>未记录内置处理 · 可在“时序”打开完整记录重跑</small>` : nothing}
+      ${!run.result.captureBuiltins ? html`<small>未记录内置处理 · 可在“实验编排”的“时序与故障”打开完整记录重跑</small>` : nothing}
       <label class="seq right">游标
         <input aria-label="事件序号" type="number" min="0" max=${run.events.length}
           .value=${live(String(run.state.seq))} @change=${e => {

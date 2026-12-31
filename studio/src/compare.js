@@ -1,5 +1,5 @@
 import { html, nothing, icon, select, table } from './ui.js';
-import { differences, equalJSON, firstDifference, pairPackets, sameNetwork, ripDifference, statuses, summary } from './report.js';
+import { differences, equalJSON, firstDifference, firstEventDifference, singleVariable, pairPackets, sameNetwork, ripDifference, statuses, summary } from './report.js';
 import { version } from './contrast.js';
 import { taskCounts, taskMetrics, nativeRun } from './task.js';
 import { compareTimeline, metricNames } from './timeline.js';
@@ -154,24 +154,35 @@ export function compare(ui) {
       packets.find(({ pair: [l, r] }) => outputs(a, l) !== outputs(b, r));
     const rip = !data.cross && paths.some(path => /\/(bindings\/rip$|roles\/rip\/|protocolRoles\/rip\/)/.test(path)) && ripDifference(a, b);
     const arp = paths.some(path => path.endsWith('/bits') || path.includes('/protocolRoles/arp/') || path.startsWith('/protocols/roles/arp/'));
-    Object.assign(data, { b, packets, rip, arp, first: firstDifference(a, b), key: (changed || packets[0])?.key });
+    const seq = firstEventDifference(a, b);
+    Object.assign(data, { b, packets, rip, arp, first: firstDifference(a, b, seq), seq,
+      single: singleVariable(a, b, delta), key: (changed || packets[0])?.key });
   }
   const data = ui.comparison;
-  const { packets, delta, first } = data;
+  const { packets, delta, first, seq } = data;
+  const locate = () => {
+    for (const run of [a, b]) run.seek(seq);
+    ui.draw();
+    document.querySelector('.cursors')?.scrollIntoView({ block: 'nearest' });
+  };
   const pair = packets.find(row => row.key === data.key)?.pair ?? [];
   const flows = [a, b].map((run, i) => byId(run.project.flows, pair[i]?.flowId));
   return html`<div class="scroll details comparison">
     <section>
-      <div class="section-title"><h2>整轮对比</h2><span class="tag">${first}</span></div>
-      ${data.cross || delta.length > 1 ? html`<p class="muted">${data.cross ? '跨工程比较。' : ''}
-        请结合全部输入差异解读，无法将结果归因于单一改动。</p>` : nothing}
-      <div class="run-totals">${summaryRows(ui, a, b)}</div>
+      <div class="section-title"><h2>整轮对比</h2><span>${first}</span>
+        ${seq === null ? nothing : html`<button class="text" aria-label="定位首个不同事件"
+          @click=${locate}>${icon('ArrowRight', 15)}定位 #${seq}</button>`}
+      </div>
+      ${data.single ? html`<p>单变量对照 · ${delta[0][0]}</p>` :
+        delta.length || data.cross ? html`<p class="muted">${data.cross ? '拓扑或通信端点不同。' : ''}
+        ${delta.length > 1 ? '有多项输入变化，请结合下表解读。' : '无法确认其余条件一致，仅列出已知差异。'}</p>` : nothing}
     </section>
     <section><h3>输入差异 · ${delta.length} 项</h3>
       ${delta.length ? table(['字段', '左侧', '右侧'], delta.map(([path, l, r]) =>
         [path, inputValue(a.project, path, l), inputValue(b.project, path, r)])) :
         html`<p class="muted">仿真配置相同，已忽略画布坐标。</p>`}
     </section>
+    <section class="run-totals">${summaryRows(ui, a, b)}</section>
     ${data.rip ? html`<section><h3>RIP 接收决策 · ${data.rip[0].entry.prefix}</h3>
       ${table(['轮次', '事件', '邻居', '通告度量', '候选度量', '动作与原因'], data.rip.map(({ event, entry }, i) =>
         [i ? '右侧' : '左侧', `#${event.seq} · ${event.nodeId} · ${event.tMs} ms`, event.data.neighborIp,

@@ -100,7 +100,12 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   await click('试运行');
   await until(() => messages.some(m => m.type === 'protocol.completed'));
   assert.equal(messages.findLast(m => m.type === 'protocol.completed').payload.programId, 'count-udp-v2');
-  await click('网络拓扑');
+  await click('返回原回放');
+  assert.equal(await label('跟踪业务').inputValue(), event.traceId);
+  assert.equal(await ctx.events(), String(event.seq));
+  assert.ok(await btn('返回草稿').isVisible());
+  await click('返回草稿');
+  assert.deepEqual(JSON.parse(await save()), p);
   await click('主机 B');
   await click('本机协议');
   await label('UDP · 接收').selectOption('@off');

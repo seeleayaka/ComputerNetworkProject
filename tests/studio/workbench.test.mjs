@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
 import { actionBase, actionForm, appendAction, appendLinkChange, chooseTarget, targets, sendTypes, payloadOf }
   from '../../studio/src/quick-model.js';
+import { firstDifference, firstEventDifference, singleVariable } from '../../studio/src/report.js';
 import { wiring, extractPlan } from '../../studio/src/snapshot.js';
 import { saveScene } from '../../studio/src/lab-model.js';
 import { pageDocument } from '../../studio/src/page-document.js';
@@ -147,4 +148,32 @@ test('a routed quick send never supplies a gateway for the student', () => {
   p.nodes[0].ports[0].bits = 16;
   assert.equal(appendAction(p, action(p, 'udp')).project.nodes[0].ports[0].gateway, null);
   assert.equal(appendAction(p, action(p, 'ethernet')).project.lab.goal, 'ethernet');
+});
+
+test('one changed field requires matching sources, build, input order and verified initial conditions', () => {
+  const project = lan();
+  const left = { project, result: { build: 'protocols-v1', sourceDigests: { bridge: 'a' },
+    initial: { nodes: { H1: { ports: { eth0: { mtu: 1500 } } } } } },
+    events: [{ seq: 1, tMs: 5 }, { seq: 2, tMs: 5 }] };
+  const right = structuredClone(left);
+  right.project.nodes[0].ports[0].mtu = right.result.initial.nodes.H1.ports.eth0.mtu = 620;
+  right.events.pop();
+  assert.equal(firstEventDifference(left, right), 2);
+  assert.equal(firstDifference(left, right), '初始状态不同');
+  assert.equal(singleVariable(left, right), true);
+  for (const invalidate of [
+    r => { r.result.initial.nodes.H1.ports.eth0.up = false; },
+    r => { r.result.build = 'other'; },
+    r => { delete r.result.sourceDigests; },
+    r => { r.result.sourceDigests.bridge = 'b'; },
+    r => { r.project.links.reverse(); },
+    r => { r.project.links[0].delayMs++; },
+    r => { r.unverified = true; },
+  ]) {
+    const changed = structuredClone(right);
+    invalidate(changed);
+    assert.equal(singleVariable(left, changed), false);
+  }
+  assert.equal(left.result.initial.nodes.H1.ports.eth0.mtu, 1500);
+  assert.equal(firstEventDifference(left, structuredClone(left)), null);
 });

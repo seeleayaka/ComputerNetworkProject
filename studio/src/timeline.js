@@ -237,6 +237,6 @@ export function compareTimeline(replay, update) {
       <b>${replay.state.tMs} ms</b>
     </div>
     <p>${current ? `#${current.seq} · ${current.nodeId ?? ''} ${labels[current.kind]} · ${summary(current)}` : '初始状态'}</p>
-    ${metrics(replay.state.counts)}
+    ${nativeRun(replay.project) ? metrics(taskCounts(replay), taskMetrics(replay.project)) : metrics(replay.state.counts)}
   </div>`;
 }

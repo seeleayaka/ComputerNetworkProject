@@ -38,7 +38,7 @@ export function captureTools(ui, e, entry) {
   if (!run || !e || e.seq > run.state.seq) return nothing;
   if (e.kind === 'PROTOCOL_OFF') return nothing;
   if (e.data.builtin) return html`<small>内置处理没有可提取的 Python 程序。</small>`;
-  if (!run.result.sourceDigests) return html`<small>在“时序”开启“记录协议输入”后重新运行，可复测此类调用。</small>`;
+  if (!run.result.sourceDigests) return html`<small>在“实验编排”的“时序与故障”开启“记录协议输入”后重新运行，可复测此类调用。</small>`;
   if (run.unverified) return html`<small>请连接服务重新核验此回放。</small>`;
   const rip = e.kind === 'RIP_RX';
   const rows = rip ? e.data.entries : [e.data];

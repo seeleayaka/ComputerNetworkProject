@@ -76,7 +76,7 @@ export async function captureSuite(ctx, { run, seek, until }) {
       await click('恢复采集输入');
       assert.equal(await label('target_ip').inputValue(), record.case.inputs.target_ip);
     }
-    await click('网络拓扑');
+    await click('返回原回放');
     assert.equal(await events(), String(e.seq));
     assert.deepEqual(JSON.parse(await save()), project);
   }

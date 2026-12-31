@@ -169,11 +169,46 @@ export function equalJSON(a, b) {
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && equalJSON(a[key], b[key]));
 }
 
-export function firstDifference(a, b) {
-  if (!equalJSON(a.result.initial, b.result.initial)) return '初始状态不同';
+export function firstEventDifference(a, b) {
   const count = Math.max(a.events.length, b.events.length);
   for (let i = 0; i < count; i++) {
-    if (!equalJSON(a.events[i], b.events[i])) return `首个不同事件 #${i + 1}`;
+    if (!equalJSON(a.events[i], b.events[i])) return i + 1;
   }
+  return null;
+}
+
+export function firstDifference(a, b, seq = firstEventDifference(a, b)) {
+  if (!equalJSON(a.result.initial, b.result.initial)) return '初始状态不同';
+  if (seq !== null) return `首个不同事件 #${seq}`;
   return equalJSON(a.result.metrics, b.result.metrics) ? '事件与统计一致' : '统计不同';
+}
+
+// A single displayed row may be a whole object, an unrecorded program change,
+// or two reordered input arrays. Only label comparisons we can actually verify.
+export function singleVariable(a, b, delta = differences(a.project, b.project)) {
+  if (delta.length !== 1 || a.unverified || b.unverified || !sameNetwork(a.project, b.project)) return false;
+  const [path, before, after] = delta[0], left = a.result, right = b.result;
+  if (!left.build || left.build !== right.build || !left.sourceDigests ||
+      !equalJSON(left.sourceDigests, right.sourceDigests) || !left.initial || !right.initial) return false;
+  if (typeof before !== typeof after || !['number', 'boolean'].includes(typeof before)) return false;
+  const project = JSON.parse(keyOf(a.project));
+  const parts = path.slice(1).split('/'), key = parts.pop();
+  let target = project;
+  for (const id of parts) {
+    if (!target || typeof target !== 'object') return false;
+    target = Array.isArray(target) && target.every(row => row?.id)
+      ? target.find(row => row.id === id) : Object.hasOwn(target, id) ? target[id] : null;
+  }
+  if (!target || !Object.hasOwn(target, key) || target[key] !== before) return false;
+  target[key] = after;
+  if (!equalJSON(project, JSON.parse(keyOf(b.project)))) return false;
+  if (equalJSON(left.initial, right.initial)) return true;
+  // An MTU is repeated in the initial port state. Allow this exact echo only.
+  const match = /^\/nodes\/([^/]+)\/ports\/([^/]+)\/mtu$/.exec(path);
+  if (!match) return false;
+  const initial = structuredClone(left.initial);
+  const port = initial.nodes[match[1]]?.ports[match[2]];
+  if (port?.mtu !== before) return false;
+  port.mtu = after;
+  return equalJSON(initial, right.initial);
 }

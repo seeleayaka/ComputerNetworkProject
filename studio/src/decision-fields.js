@@ -77,7 +77,7 @@ function inputValue(key, value, depth = 0) {
 }
 
 export function inputRows(inputs) {
-  if (!inputs) return html`<p class="muted">未采集输入。请在“时序”开启记录后重新运行。</p>`;
+  if (!inputs) return html`<p class="muted">未采集输入。请在“实验编排”的“时序与故障”开启记录后重新运行。</p>`;
   return html`<div class="call-fields">${Object.entries(inputs).map(([k, value]) =>
     kv(inputLabel(k), html`<span data-input=${k}>${inputValue(k, value)}</span>`))}</div>`;
 }
