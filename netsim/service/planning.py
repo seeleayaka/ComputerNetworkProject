@@ -2,9 +2,10 @@
 from copy import deepcopy
 
 from netsim.core.plan import plan
+from netsim.hardware.signals import bindings
 from netsim.study.variables import variables
 from netsim.wire import LIMITS, WireError, validate_project
-from netsim.wire.calls import input_digest
+from netsim.wire.calls import input_digest, source_digests
 from netsim.wire.common import check_size
 from netsim.wire.extensions import LAYERS
 from netsim.wire.lab import CATALOG, RELEASE, REQUIRED
@@ -208,6 +209,7 @@ def _inspect(project):
     check_eligibility(validate_project(project))
     preview = plan(project)
     return dict(project=project, inputDigest=input_digest(project), plan=preview,
+                bindings=bindings(project), sourceDigests=source_digests(project),
                 warnings=preview["warnings"], variables=[v.describe(project) for v in variables(project)])
 
 

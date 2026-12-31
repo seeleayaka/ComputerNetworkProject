@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**接入状态**　已开放 catalog、prepare、batch、files 下三项、plans/import 和七种 controls，执行沿用 v1 WS。观察和记录对比待接入。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　已开放 catalog、prepare、batch、files 下三项、plans/import、observe、compare 和七种 controls，执行沿用 v1 WS。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -26,13 +26,13 @@
 | 接口 | 请求 JSON | 成功响应 |
 | --- | --- | --- |
 | GET `/api/v2/catalog` | 无 | `{version,protocols,meters,parameters,controls,limits}`。参数含键、适用对象、类型、分组、单位、默认值及范围 |
-| POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
+| POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables,bindings,sourceDigests}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
 | POST `/api/v2/batch` | `{request,variable,values}`，2–12 个整数 | `{groups:[{value,inputDigest,warnings}]}`。逐组将 `variation:{variable,value}` 放回同一个 request，分别 prepare、运行。只保存主动选中的组 |
 | POST `/api/v2/files/topology` | `{project}` | 仅物理接线的工程对象 |
 | POST `/api/v2/files/open` | `{file}` | `{kind,readOnly,warnings,...}`。可编辑时返回 snapshot，回放时返回 project、message，不下发执行命令 |
 | POST `/api/v2/files/record` | `{request,message,name,note?}`，message 为本轮完整的 run.completed | 核对后返回实验记录对象。冻结时用运行前保留的 request，不能取运行后又改过的草稿 |
 | POST `/api/v2/plans/import` | `{snapshot,source,planId}`，source 为另一份快照 | `{snapshot,warnings}`。只复制指定编排到副本，引用或版本冲突报错，不改目标网络 |
-| POST `/api/v2/observe` | `{project,message,seq?,nodeId?,traceId?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到末事件；读数带事件号、时间、单位、来源 |
+| POST `/api/v2/observe` | `{project?,message,seq?,nodeId?,traceId?,offset?,limit?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到终点。读数带事件号、时间、单位、来源 |
 | POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
 
 ### 最小发帧请求
@@ -189,3 +189,21 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 - 冷启动时先执行零时刻的链路和管理动作，再启动显式网络。常规时刻依次处理链路与管理、帧、定时器、主动输入。条件命中后，在当前回调结束后按同一优先级规则入队。没有触发就没有 TRIGGER。已命中而偏移超出窗口时保留 TRIGGER，未执行操作。
 - 动态操作记录 `CONTROL`，例如 `{"index":0,"command":{"kind":"port","nodeId":"A","portId":"e0","up":false,"tMs":300}}`。若带条件，其 parentSeq 指向 `TRIGGER`，group 为 controls。链路状态仅在物理接线与两端管理状态的合成结果变化时出现 LINK。单端开启不能恢复仍断开的接线。
 - direction 指定**发出**方向，在实际出队时取状态，仍消耗线路时间，到达时可见 `WIRE_DROP.reason="direction_down"`。协议恢复只解除动态停用，保留角色绑定与配置，发生调用时的 `PROTOCOL_OFF.controlSeq` 指向停用操作。ARP 手动清除每个已有条目产生 `ARP` 的 `op="flush",outcome="manual"` 及表更新。空表只记操作，不改变在途查询。
+
+### 观察、对比与报告接入
+
+`prepare.bindings` 是选配的设备与角色清单，含 nodeId、protocol、role、mode（program、builtin 或 disabled）、programId（可空）。这是运行前范围，不代表已发生调用。sourceDigests 是版本 ID 到源码 SHA-256 的映射。输入摘要用于配对与复核变更，不是数字签名，不能证明外部文件可信。
+
+```js
+// Keep the original prepared project and the completed message together.
+const point = await post('observe', { project: prepared.project, message, seq: 3 });
+const whole = await post('observe', { project: prepared.project, message });
+const diff = await post('compare', { left: firstRecord, right: secondRecord });
+```
+
+- `cursor` 含 runId、build、seq、tMs、complete、nodeId、traceId。指定 seq 得到第 seq 条事件后的状态，0 为初态。省略 seq 表示整轮截止时间，包含末事件后的空闲时段。对象和追踪筛选只限制读数、计数和证据，state 始终为全网，actions 始终为本轮全局动作。原始消息无 project 可只读，verifiedInput 为 false，缺少声明时不推测单位或动作。
+- `readings` 每条含 key、name、value、unit、source（runtime 或 program）、programId、meters、nodeId、portId、traceId、seq、tMs、kind。RIP 收到的通告、平台候选值、已采集的函数输出与生效表项分别为 `RIP_RX.advertised`、`RIP_RX.candidate`、`RIP_RX.decisionMetric`、`ROUTE.metric`，按 prefix、entry 定位。自定义读数为 `reading.版本ID.信号键`。同单位且 meters 兼容再叠加，换仪表不重跑。专用图形从同一事件取真实字段，禁止补算算法输出。
+- `offset` 是从 0 开始的读数偏移，limit 默认及最大 2000，最小 1。按 `page.nextOffset` 继续，null 表示读完，total 是筛选后的总读数。分页不改变状态、计数与证据。capture 表示采集开关和参与协议，signals 含声明、单位、状态、样本数。notParticipating、notCollected、noSamples、measured 分开，measured 的 value 可以为 0。未参与项在指定 nodeId 时列出。
+- `counts` 按事件类别计数，`evidence.kinds.TX` 等数组直接索引到消息的 events[seq-1]，traces 按 traceId 分组，reasons 按类别和原因列出 seqs。totals 分列 sent、delivered、blocked、fragments、nativeOutputs、wireDrops、lost、unfinished。原始 LOST 中 reason 为 observation_end 的归到 unfinished。旁听丢副本不能当成业务丢失。整轮 PDF 使用省略游标与筛选的汇总，局部表标明范围。
+- actions 的 group、index 指向预检后的数组。status 为 scheduled、waiting、matched、notTriggered、outsideWindow、preheat、applied、partial、blocked 或 unchanged。dueMs、triggerSeq、causeSeq 无依据时为 null。seqs 为执行事件，effects 为后续实测影响。管理操作执行但无实际受影响对象时 effects 为空。故障选择器另以 group=faults、kind、selector、status、seqs 返回。
+- `compare` 接受 v2 记录或可读旧回放。返回 differences（计算输入变更，按稳定 ID 定位，源码仅摘要）、initialDifferences、verifiedInputs、singleVariable 和 variable。每侧独立给出 cursor、capture、counts、totals、evidence。commonPrefix 是起点相同的连续相等事件数。只有 canSkipPrefix 为 true 才可从下一条开始播放。配置或旧条件改变、版本不符、证据不完整均应从头展示。

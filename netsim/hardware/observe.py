@@ -7,7 +7,7 @@ from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms
 from .schedule import schedule as verified_schedule
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
-from netsim.wire.calls import source_digests
+from netsim.wire.calls import input_digest, source_digests
 from netsim.wire.library import DEVICE_ROLES, active_roles, device_roles, effective_bindings, roles_of
 
 from . import describe_node
@@ -211,13 +211,34 @@ def _check_injection(project, result):
     raise WireError("/settings/dropOnce", "回放的注入丢片与工程的 dropOnce 不符")
 
 
-def verify_project(project, result):
+def verify_project(project, result, *, require_digest=False):
     """Pair a validated run.completed payload with its submitted project."""
     digests = source_digests(project) if project["settings"].get("captureInputs") else None
     if digests != result.get("sourceDigests"):
         raise WireError("/settings/captureInputs", "采集设置或程序源码与回放不一致")
+    if require_digest and result.get("inputDigest") != input_digest(project):
+        raise WireError("/message/payload/inputDigest", "回放摘要与冻结输入不一致")
+    if result.get("inputDigest") and project["settings"]["warmupMs"] == 0:
+        for key, node in result["initial"]["nodes"].items():
+            if any(node[table] for table in ("arp", "fdb", "routes", "reassembly")):
+                raise WireError(f"/payload/initial/nodes/{key}", "无预热的初态不能含已学到的表项", nodeId=key)
     _check_events(project, result, _check_ports(project, result["initial"]))
     _check_injection(project, result)
+    if not require_digest and result.get("inputDigest") is not None and result["inputDigest"] != input_digest(project):
+        raise WireError("/message/payload/inputDigest", "回放摘要与冻结输入不一致")
+
+
+def state_at(initial, events):
+    """Apply validated table/port patches through a single inclusive cursor."""
+    state = deepcopy(initial)
+    for event in events:
+        for change in event["data"].get("patch", ()):
+            *keys, field = change["path"].split("/")[1:]
+            target = state
+            for key in keys:
+                target = target[key]
+            target[field] = change["value"]
+    return state
 
 
 def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None = None) -> dict:
@@ -232,19 +253,9 @@ def inspect_node(project: dict, node_id: str, message: dict, *, seq: int | None 
     if type(seq) is not int or not 0 <= seq <= len(events):
         raise WireError(None, f"游标须为 0 到 {len(events)} 之间的整数")
     verify_project(project, result)
-    state = deepcopy(result["initial"])
-    counts = Counter()
-    for event in events[:seq]:
-        if event["nodeId"] == node_id:
-            counts[event["kind"]] += 1
-        # v1 validation permits only whole local tables or existing port/link
-        # fields. No eval, arbitrary attributes, list indexing or code import.
-        for change in event["data"].get("patch", ()):
-            *keys, field = change["path"].split("/")[1:]
-            target = state
-            for key in keys:
-                target = target[key]
-            target[field] = change["value"]
+    visible = events[:seq]
+    state = state_at(result["initial"], visible)
+    counts = Counter(e["kind"] for e in visible if e["nodeId"] == node_id)
     card = describe_node(project, node_id, snapshot=state)
     for item in card["physical"]["ports"]:
         if link := item["connection"]:

@@ -147,10 +147,13 @@ def test_arp_capture_cannot_detach_receive_or_change_both_request_labels(detache
 
 
 def test_cli_never_runs_an_imported_source_or_overwrites_output(tmp_path):
-    from netsim.wire.calls import source_digests
+    from netsim.wire.calls import input_digest, source_digests
     replay = bundle()
     replay["project"]["protocols"]["programs"][0]["source"] = "raise RuntimeError('must stay inert')"
     replay["message"]["payload"]["sourceDigests"] = source_digests(replay["project"])
+    with pytest.raises(WireError, match="摘要"):
+        extract(replay, seq=3)
+    replay["message"]["payload"]["inputDigest"] = input_digest(replay["project"])
     path = tmp_path / "replay.json"
     out = tmp_path / "case.json"
     path.write_text(json.dumps(replay), encoding="utf-8")

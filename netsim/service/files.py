@@ -4,7 +4,7 @@ from copy import deepcopy
 from netsim.hardware.observe import verify_project
 from netsim.wire import (WireError, validate_experiment, validate_library, validate_message,
                          validate_project, validate_study)
-from netsim.wire.calls import input_digest, source_digests
+from netsim.wire.calls import source_digests
 from netsim.wire.common import check_size
 from netsim.wire.release import check_eligibility
 from netsim.wire.workspace import MAX_RECORD, RecordFile, TopologyFile, fields, parse
@@ -75,10 +75,7 @@ def verify_pair(project, message, *, required=True):
     if message.get("type") != "run.completed":
         raise WireError("/message", "需要完整的 run.completed 消息")
     result = message["payload"]
-    digest = result.get("inputDigest")
-    if (required or digest is not None) and digest != input_digest(project):
-        raise WireError("/message/payload/inputDigest", "回放摘要与冻结输入不一致")
-    verify_project(project, result)
+    verify_project(project, result, require_digest=required)
     return result
 
 
