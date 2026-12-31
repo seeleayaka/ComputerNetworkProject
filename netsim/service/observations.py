@@ -1,4 +1,5 @@
 """Read-only, meter-neutral evidence for native and historical results."""
+from netsim.hardware.communication import communication
 from netsim.hardware.observe import verify_prefix
 from netsim.hardware.signals import collect
 from netsim.hardware.timeline import actions, at_cursor, evidence
@@ -40,6 +41,7 @@ def observe(body):
     if interrupted:
         cursor.update(interrupted=True, complete=False)
     data = dict(cursor=cursor, state=state, actions=actions(project, visible, cursor),
+                communication=communication(visible, cursor),
                 verifiedInput=bool(project and result.get("inputDigest")),
                 **evidence(selected), **collect(project, result, selected, cursor["nodeId"], offset, limit))
     check_size(data, LIMITS["maxResultBytes"])

@@ -279,3 +279,11 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 - `files/open` 对快照和旧工程返回 planChecks，逐套给出 `{planId,ready:true,warnings}` 或 `{planId,ready:false,code,path,nodeId,message}`。ready 仅表示输入通过静态预检，没有检查 Python 运行是否成功。path 是合成该编排后的工程路径。个别编排缺端口或版本时保留原文，其余编排可继续使用。空快照返回空数组。
 - 基础绑定引用已缺失的程序时，仅供审阅和修复，返回 readOnly 和 warnings。历史回放无法配对源程序时，只在消息自身通过校验后提供独立 message 与 unpairedProject。不要把 unpairedProject 用作 observe 的 project，不能自动用当前版本替代旧版。
 - 已识别旧版含研究标注的摘要与无摘要旧回放，保留原消息并标注 verifiedInput=false、canRecompute=false。若需对照请另开原始工程重算。其他不匹配摘要及新版实验记录的任何不一致仍拒绝配对。
+
+### 已验证的通信范围
+
+`observe.communication` 仅查看游标内的事件，含 attempts 和 highest。attempts 每条对应已发生的 SEND、LAB_INPUT 或 BLOCKED，含 id、ordinal、traceId、seq、tMs、nodeId、portId、status、receiptSeqs、returnSeqs、dropSeqs、handoffSeqs，业务终态另有 terminalSeq。status 为 pending、received、resolved、delivered、blocked、lost、unfinished 或 unconfirmed。unconfirmed 表示窗口内没有收到所需回执，不能据此推断丢弃原因。泛洪副本的 dropSeqs 可以与实际接收同时存在。
+
+highest 为每对有向端口按范围分别保留的最高实测层，同一层使用最近一次证据。每条含 source、target（各有 nodeId、portId）、scope、layer、protocol、traceId、seq、tMs。scope 为 traffic（帧或业务实际交付）、handoff（含透明服务或邻接交接）、routing（收到 RIP 通告）或 resolution（学到 ARP 应答）。控制面的证据不能代替业务交付。只看到一个方向时不能推定反向已通。没有证据返回空数组。
+
+VLAN 双向检查用两个不同 ID 的 ethernet 输入，分别填源端口与对端 MAC，第二个按实际安排的时刻发出。通过各输入的 receiptSeqs 回看 LAB_OUTPUT 的 nodeId 和 portId，与用户指定目标核对。需要定位漏放行时用 dropSeqs 和调用中的实际 VLAN meta。nodeId 筛选保留该节点参与的整次输入及其关联序号，最高层仍只列与该节点直接有关的端点。
