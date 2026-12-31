@@ -1,0 +1,54 @@
+import { html, icon, nothing, download, toast } from './ui.js';
+import { Replay } from './replay.js';
+import { frozenRecord } from './snapshot.js';
+import { equalJSON } from './report.js';
+import { exportReport } from './pdf-report.js';
+
+// The file is durable. Saved or explicitly opened recordings remain available
+// for comparison in this tab without putting Python source into localStorage.
+export function rememberRecord(ui, name, run) {
+  const existing = ui.records.find(r => r.run.runId === run.runId &&
+    equalJSON(r.run.message, run.message) && equalJSON(r.run.project, run.project));
+  if (existing && !existing.run.unverified) return existing;
+  if (existing) { existing.run = run; return existing; }
+  const entry = { name, run };
+  ui.records.unshift(entry);
+  return entry;
+}
+
+export function saveRecord(ui, run = ui.run, name = ui.runName || ui.name) {
+  if (!run || run.unverified) return;
+  ui.pause();
+  try {
+    const body = frozenRecord(run, run === ui.live && !ui.old ? ui.draft.data : null);
+    const archive = new Replay(body.project, body.message);
+    archive.seek(run.state.seq, run.state.tMs);
+    rememberRecord(ui, name, archive);
+    download(name + '-' + run.runId + '.replay.json', body);
+    ui.draw();
+    toast('已下载实验记录，可在仪表查看中对比');
+  } catch (err) { ui.error(err); }
+}
+
+export function reportMenu(ui, runs) {
+  const pdf = async e => {
+    e.currentTarget.closest('[popover]').hidePopover();
+    ui.pause();
+    ui.draw();
+    try { await exportReport(runs); }
+    catch (err) { toast('报告生成失败 · ' + err.message, true); }
+  };
+  return html`<button class="icon-button" aria-label="更多" title="更多" popovertarget="report-menu">${icon('FileText')}</button>
+    <div id="report-menu" class="file-menu" popover>
+      <button class="row-link" @click=${pdf}>${icon('Download')}导出报告</button>
+    </div>`;
+}
+
+export function finishControls(ui, run) {
+  if (!run.atEnd || ui.playing || ui.old) return nothing;
+  return html`<div class="finish-controls row">
+    <button class="text" @click=${() => ui.play()}>${icon('RotateCcw', 15)}重新播放</button>
+    <button @click=${() => saveRecord(ui)}>${icon('Save', 15)}保存实验记录</button>
+    <button class="text" @click=${() => ui.returnToEdit()}>返回编辑</button>
+  </div>`;
+}

@@ -12,7 +12,8 @@ import { pickDestination, stopPicking } from './quick.js';
 import { planner } from './planner.js';
 import { inspector } from './inspect.js';
 import { canvas, fit } from './canvas.js';
-import { compare } from './compare.js';
+import { meters } from './records.js';
+import { saveRecord, rememberRecord } from './record-actions.js';
 import { protocol } from './protocol.js';
 import { packets } from './packets.js';
 import { timeline, follow } from './timeline.js';
@@ -20,7 +21,6 @@ import { review } from './editor.js';
 import { labState, libraryPanel, libraryWorkspace, openLibrary, openDeviceTrial } from './library-view.js';
 import { trialLibrary } from './capture.js';
 import { chainError, exportChain } from './chain-view.js';
-import { layerView } from './layer-view.js';
 import { current, testRequest, locateExtension } from './extension-view.js';
 import { byKey, trafficFor } from './extension-model.js';
 import { eligibilityError } from './release.js';
@@ -36,7 +36,7 @@ function fileTools(ui) {
   return html`<div class="file-tools">
     ${button('FilePlus2', '新建工程', () => actions.load(ui, new Draft().data, '未命名工程'), '', busy)}
     ${button('FolderOpen', '导入工程或回放', () => picker.click(), '', busy)}
-    ${button('Save', '保存工程 (Ctrl+S)', () => actions.save(ui))}
+    ${actions.saveMenu(ui)}
   </div>`;
 }
 
@@ -70,10 +70,10 @@ function workspace(ui) {
       ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
     <div class="stage">
       ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) :
-        ui.view === 'planner' ? planner(ui) : ui.view === 'layers' ? layerView(ui) : compare(ui)}
+        ui.view === 'planner' ? planner(ui) : meters(ui)}
       ${ui.panel === 'right' && ['topology', 'protocol'].includes(ui.view) ? inspector(ui) : nothing}
     </div>
-    ${['compare', 'planner'].includes(ui.view) ? nothing : timeline(ui)}
+    ${['compare', 'planner', 'records'].includes(ui.view) ? nothing : timeline(ui)}
   </main>`;
 }
 
@@ -83,16 +83,19 @@ function notice(ui) {
   const run = ui.run;
   const warnings = busy?.warnings?.length ? busy.warnings : run?.result.warnings ?? [];
   const synthetic = run?.result.build === 'd1-synthetic';
-  if (!busy && !failure && !ui.stale && !synthetic && !warnings.length) return nothing;
+  if (!ui.retryFailed && !busy && !failure && !ui.stale && !synthetic && !warnings.length) return nothing;
   return html`<div class="notice-bar ${failure ? 'error' : ui.stale ? 'warning' : ''}">
+    ${ui.retryFailed ? html`<span>本机服务离线</span><button @click=${() => ui.connect()}>重试</button>` : nothing}
     ${busy ? html`<span class="row">${icon('Activity')}${progress[busy.phase]} · ${busy.runId.slice(0, 8)}</span>` : nothing}
     ${failure ? html`<span>${failure.code || '提示'} · ${failure.message} ${failure.path}
       ${failure.line ? ' · 第 ' + failure.line + ' 行' : nothing}${run ? ' · 保留上次成功回放' : nothing}</span>
       ${failure.path ? html`<button class="text" @click=${() => actions.locate(ui, failure)}>定位</button>` : nothing}
       ${button('X', '关闭提示', () => { ui.failure = null; ui.draw(); })}` : nothing}
     ${ui.stale ? html`<b>${run.unverified ? '自动地址尚未核验 · 仅可回看，连接本机服务后请重新导入' :
-      ui.beforePreview ? '正在查看参数对比的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
+      ui.recordPreview ? ui.runName + ' · 实验记录（只读）' : ui.beforePreview ? '正在查看参数对比的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
       <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
+    ${ui.recordPreview && !run.unverified ? html`<button class="text"
+      @click=${() => actions.load(ui, run.project, ui.runName + ' 副本', true)}>用快照新建</button>` : nothing}
     ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
       ${icon('TriangleAlert')}${warnings[0]} ${warnings.length > 1 ? '等 ' + warnings.length + ' 项' : ''}</button>` : nothing}
@@ -126,6 +129,9 @@ class Studio {
   speed = 1;
   filter = { node: '', trace: '', kind: '' };
   logScroll = 0;
+  records = [];
+  marked = [];
+  editing = false;
   old = false;
   run = null;
   errors = problems(this.draft.data);
@@ -158,7 +164,7 @@ class Studio {
     const key = this.transient?.run === this.run ? this.transient.baseKey : this.run.key;
     return !!this.beforePreview || this.run.unverified || key !== this.draft.key;
   }
-  get live() { return this.stale && !this.old ? null : this.run; }
+  get live() { return this.editing || this.stale && !this.old ? null : this.run; }
   get data() { return this.old ? this.run.project : this.draft.data; }
 
   get sidebarVisible() {
@@ -212,18 +218,39 @@ class Studio {
 
   connect() {
     if (location.origin !== SERVICE) return this.help();
+    clearTimeout(this.retryTimer);
+    this.retryCount = 0;
+    this.retryFailed = false;
     this.session.connect();
   }
 
+  reconnect() {
+    if (this.leaving || location.origin !== SERVICE) return;
+    clearTimeout(this.retryTimer);
+    const wait = [800, 2500, 6000][this.retryCount ?? 0];
+    if (!wait) {
+      this.retryFailed = true;
+      return;
+    }
+    this.retryCount = (this.retryCount ?? 0) + 1;
+    // Reopen only the local transport. Never resubmit an interrupted run.
+    this.retryTimer = setTimeout(() => this.session.connect(), wait);
+  }
+
   receive(type, data = {}) {
+    if (type === 'offline') this.reconnect();
+    if (type === 'ready') {
+      clearTimeout(this.retryTimer);
+      this.retryCount = 0;
+      this.retryFailed = false;
+    }
     if (this.studyBatch?.receive(type, data)) return;
     if (['offline', 'cancelled', 'error'].includes(type)) this.pendingTask = null;
     if (type === 'offline') {
       if (data.active) this.error(new Issue(data.message));
-      else toast(data.message + '，仍可编辑、保存或回放');
+      else if (this.retryFailed) toast('本机服务离线，仍可编辑、保存或回放');
     } else if (type === 'ready') {
       this.errors = problems(this.draft.data, this.session.budget);
-      if (this.session.build !== 'd1-synthetic') this.failure = null;
       if (this.session.build !== 'd1-synthetic') void this.session.discover();
     } else if (type === 'chained') {
       this.chain.result = { steps: data.steps, input: data.active.experiment, runId: data.active.runId };
@@ -276,6 +303,8 @@ class Studio {
     this.pause();
     this.beforePreview = run.unverified && this.run && !this.run.unverified ?
       { run: this.run, runName: this.runName, lesson: this.lesson, dock: this.dock, filter: this.filter } : null;
+    this.recordPreview = null;
+    this.editing = false;
     this.transient = this.pendingTask?.runId === run.runId ? { ...this.pendingTask, run } : null;
     this.pendingTask = this.quick = null;
     this.run = run;
@@ -323,10 +352,49 @@ class Studio {
     toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件，已停在初态`);
   }
 
+  previewRecord(entry) {
+    if (this.session.active) return;
+    this.pause();
+    const { run, runName, lesson, dock, filter, logs, palette, selected, link, port, picked,
+      meter, logScroll, camera, cameraManual, speed, editing, selectionPanel, fragment } = this;
+    this.beforePreview ??= { run, runName, lesson, dock, filter, logs, palette, selected, link, port,
+      picked, meter, logScroll, camera, cameraManual, speed, editing, fragment,
+      selectionPanel: this.view === 'topology' ? this.panel : selectionPanel };
+    this.recordPreview = entry;
+    this.run = entry.run;
+    this.runName = entry.name;
+    this.quick = this.lesson = null;
+    this.editing = this.picked = false;
+    this.old = this.logs = true;
+    this.dock = 'events';
+    this.filter = { node: '', trace: '', kind: '' };
+    this.logScroll = this.fragment = 0;
+    this.panel = this.selectionPanel = '';
+    this.cameraManual = false;
+    this.meter = null;
+    this.selected = [];
+    this.link = null;
+    this.port = '';
+    this.view = 'topology';
+    this.restoreSelection();
+  }
+
+  importRecord(name, run) {
+    this.previewRecord(rememberRecord(this, name, run));
+    toast('已打开只读记录，原草稿保留');
+  }
+
+  returnToEdit() {
+    this.pause();
+    this.editing = true;
+    this.setView('topology');
+  }
+
   viewEvidence(replay, seq) {
     this.pause();
     const { run, runName, lesson, dock, filter, logs, palette, selected, link, port } = this;
     this.beforePreview ??= { run, runName, lesson, dock, filter, logs, palette, selected, link, port };
+    this.editing = false;
     this.run = this.beforePreview.run === replay ? new Replay(replay.project, replay.message) : replay;
     this.runName = this.name;
     this.lesson = this.comparison = null;
@@ -472,6 +540,7 @@ class Studio {
   }
 
   openMeter(nodeId = '', layer = this.meter?.layer ?? 'line', all = false, trace = '') {
+    this.editing = false;
     const lab = this.live?.project.lab;
     this.meter = { nodeId, layer: labLayer(lab) ?? layer, all, task: !!(lab || trace) && !all,
       trace, kind: '', selected: null, entry: 0 };
@@ -481,6 +550,7 @@ class Studio {
   navigate(key) {
     if (this.view === key) return;
     if (this.old && ['planner', 'library'].includes(key)) this.showDraft();
+    if (key === 'layers') this.editing = false;
     if (key === 'layers' && !this.meter) return this.openMeter(this.selected[0]);
     this.setView(key);
   }
@@ -564,7 +634,8 @@ class Studio {
     this.pause();
     if (this.beforePreview) {
       Object.assign(this, this.beforePreview);
-      this.beforePreview = this.comparison = null;
+      this.panel = this.selectionPanel || '';
+      this.beforePreview = this.comparison = this.recordPreview = null;
     }
     this.old = false;
     this.view = 'topology';
@@ -574,6 +645,7 @@ class Studio {
   showPrevious() {
     if (!this.stale || this.old) return;
     if (this.view === 'library') this.view = 'topology';
+    this.editing = false;
     this.old = true;
     this.restoreSelection();
   }
@@ -584,7 +656,7 @@ class Studio {
     this.wire = this.drag = null;
     this.tool = 'pick';
     this.draw();
-    this.fit();
+    if (!this.cameraManual) this.fit();
   }
 
   clearFilter() {
@@ -603,7 +675,7 @@ class Studio {
   }
 
   seek(target, byTime = false, playing = false) {
-    if (!this.run) return;
+    if (!this.run || this.editing) return;
     if (!playing) this.pause();
     if (this.view === 'layers') this.followMeter();
     if (this.stale) this.showPrevious();
@@ -637,7 +709,7 @@ class Studio {
   }
 
   play() {
-    if (!this.run) return;
+    if (!this.live || ['compare', 'records', 'planner'].includes(this.view)) return;
     if (this.playing) { this.pause(); this.draw(); return; }
     if (this.view === 'layers') {
       this.followMeter();
@@ -665,27 +737,6 @@ class Studio {
     cancelAnimationFrame(this.frame);
   }
 
-  setBaseline(run) {
-    if (run?.unverified) return;
-    this.comparison = this.contrastEdit = null;
-    this.pinnedRun = run;
-    this.baselineName = this.runName || this.name;
-    this.baselineDocument = this.documentId;
-    this.baseline = run && new Replay(run.project, run.message);
-    if (run) this.baseline.seek(run.state.seq, run.state.tMs);
-  }
-
-  async pin() {
-    const run = this.run;
-    if (!run || run.unverified) return;
-    this.pause();
-    if (this.baseline && !await confirmAction('替换对照基线？', '原基线将由当前成功轮次替代。', '替换')) return;
-    if (this.run !== run) return;
-    this.setBaseline(run);
-    this.draw();
-    toast('已固定基线。修改参数并运行后可对比两次结果');
-  }
-
   batch() { return batch(this); }
   experiments() { return experiments(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
@@ -695,7 +746,7 @@ class Studio {
   fit() { this.cameraManual = false; fit(this); }
   check() { return actions.check(this); }
   openLesson(id) { return actions.openLesson(this, id); }
-  exportRun() { return actions.exportsDialog(this); }
+  exportRun() { return saveRecord(this); }
   examples() { return actions.examples(this); }
   sample() { return actions.sample(this); }
   packets() { return packets(this); }
@@ -723,10 +774,13 @@ window.addEventListener('beforeunload', e => {
   if (ui.draft.dirty || ui.chain?.dirty || modal.querySelector('.editor') || ui.session.active) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('pagehide', () => {
+  ui.leaving = true;
+  clearTimeout(ui.retryTimer);
   ui.pause();
   if (ui.session.status !== 'offline') ui.session.disconnect('已离开实验页面');
 });
 window.addEventListener('pageshow', e => {
+  ui.leaving = false;
   if (e.persisted && location.origin === SERVICE) ui.connect();
 });
 document.addEventListener('keydown', e => {
@@ -754,7 +808,7 @@ document.addEventListener('keydown', e => {
   else if (key === 'escape') ui.clear();
   else if (key === '?') ui.help();
   else if (key === 'delete' && ui.view === 'topology') ui.deleteSelection();
-  else if (ui.view === 'planner') return;
+  else if (['planner', 'records', 'compare'].includes(ui.view)) return;
   else if (key === 'f') ui.fit();
   else if (key === 'v' || key === 'c') ui.choose(key === 'c' ? 'cable' : 'pick');
   else if (key === 'arrowleft' || key === 'arrowright') {

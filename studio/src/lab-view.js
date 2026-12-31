@@ -1,4 +1,6 @@
 import { html, button, field, select, toggle, showDialog, nothing, toast } from './ui.js';
+import { Issue, limits, parseJSON } from './contract.js';
+import { extractPlan } from './snapshot.js';
 import { inputKinds } from './scope.js';
 import { configureRoles } from './role-view.js';
 import { addNative, adjustedPlan, broadcast, choices, endpoints, dependencies, inScope, layerNames, layerOf, names, priorPlan, purposes, protocolsAt as available,
@@ -120,6 +122,40 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
   return ui.draft.data.lab?.goal === goal ? goal : undefined;
 }
 
+async function importPlan(ui, file) {
+  if (!file || ui.old || ui.session.active) return;
+  const project = ui.draft.data;
+  try {
+    if (file.size > limits.maxInputBytes) throw new Issue('快照超过工程大小限制');
+    const parsed = parseJSON(await file.text(), limits.maxInputBytes);
+    if (project !== ui.draft.data || ui.old || ui.session.active) return;
+    if (parsed?.format !== 'python-lab') throw new Issue('请选择网络快照或旧版工程文件');
+    const choices = [['-1', '当前编排'], ...(Array.isArray(parsed.scenes) ?
+      parsed.scenes.map((s, i) => [String(i), s?.name]) : [])];
+    let index = '-1', name = '导入的编排', error = '';
+    const result = await showDialog('从快照导入编排', (done, refresh) => html`<div class="stack">
+      <p>${file.name}</p>
+      ${options('选择编排', index, choices, v => {
+        index = v;
+        name = v === '-1' ? '导入的编排' : parsed.scenes[+v]?.name;
+        error = '';
+        refresh();
+      })}
+      ${field('另存为', name, v => { name = v; })}
+      <small>只添加编排，保留当前的接线、地址和程序。载入时才应用设置。</small>
+      ${error ? html`<p class="bad" role="alert">${error}</p>` : nothing}
+    </div>`, (done, back, refresh) => html`<button @click=${back}>取消</button>
+      <button class="primary" @click=${() => {
+        try { done(extractPlan(project, parsed, +index, name)); }
+        catch (e) { error = e.message; refresh(); }
+      }}>核对并导入</button>`);
+    if (result && project === ui.draft.data && !ui.old && !ui.session.active) {
+      ui.edit(p => (p.scenes ??= []).push(result));
+      toast('已添加到编排列表，尚未载入');
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
 export async function scenes(ui) {
   ui.pause();
   const p = ui.draft.data;
@@ -137,8 +173,12 @@ export async function scenes(ui) {
       <small>${s.objective ? objectiveText(s) : layerNames[s.lab?.layer] || '整网'} · ${s.flows.length + (s.lab?.inputs.length || 0)} 项输入 · ${s.actions.length} 项通断</small>
       ${button('Trash2', '移除编排 ' + s.name, () => done({ remove: i }))}
     </div>`)}
-  </div>`, (done, back) => html`<button @click=${back}>关闭</button>`);
+  </div>`, (done, back) => html`<input type="file" hidden accept=".json,application/json" aria-label="选择其他快照"
+    @change=${e => { if (e.target.files[0]) done({ file: e.target.files[0] }); }}>
+    <button class="push" @click=${e => e.currentTarget.previousElementSibling.click()}>从其他快照导入编排</button>
+    <button @click=${back}>关闭</button>`);
   if (!result || p !== ui.draft.data) return;
+  if (result.file) return importPlan(ui, result.file);
   ui.edit(next => {
     if (result.name) saveScene(next, result.name);
     else if (result.load != null) { keep(next); recall(next, result.load); }

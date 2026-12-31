@@ -7,7 +7,7 @@ import { direct as twoHosts, programmable } from './library.js';
 import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
 import { previewPlan, scenarioList, readScenario } from './transport.js';
-import { packetsCSV } from './report.js';
+import { wiring } from './snapshot.js';
 import { Replay, verifyAssembly } from './replay.js';
 import { verifySources } from './capture.js';
 import { installChain } from './chain-view.js';
@@ -165,6 +165,8 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.lab = labState();
   ui.extension = null;
   ui.picked = false;
+  ui.recordPreview = null;
+  ui.editing = false;
   ui.run = replay;
   ui.beforePreview = null;
   ui.runName = name;
@@ -207,7 +209,7 @@ export async function importFile(ui, file) {
     if (file.size > max) throw new Issue('文件过大');
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
     if (!current()) return;
-    const name = file.name.replace(/(\.project|\.replay)?\.json$/i, '');
+    const name = file.name.replace(/(\.project|\.snapshot|\.replay)?\.json$/i, '');
     if (input?.format === 'python-lab-experiment') {
       await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
     } else if (input?.format === 'python-lab-library' && input.version === 1 && Array.isArray(input.extensions)) {
@@ -216,7 +218,8 @@ export async function importFile(ui, file) {
       await replaceLibrary(ui, input);
     } else if (input?.format === 'python-lab-replay') {
       if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');
-      await load(ui, input.project, name, true, input.message, null, current);
+      const replay = await importedReplay(ui, input.project, input.message);
+      if (current()) ui.importRecord(name, replay);
     } else if (input?.type === 'run.completed') {
       if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含工程，请先打开对应的 .project.json 文件');
       const replay = await importedReplay(ui, data, input);
@@ -236,42 +239,35 @@ export async function importFile(ui, file) {
 }
 
 export const sample = ui => load(ui, presets.lan3, '三主机 · 教学回放', false, synthetic);
-export function save(ui) {
+export function save(ui, type = 'snapshot') {
   try {
-    checkDraft(ui.draft.data);
-    download(ui.name + '.project.json', ui.draft.data);
-    ui.draft.saved = JSON.stringify(ui.draft.data);
+    if (type === 'wiring') {
+      download(ui.name + '.project.json', wiring(ui.draft.data));
+      toast('已保存接线，配置与编排仍在当前草稿中');
+      return;
+    }
+    const p = checkDraft(ui.draft.data);
+    download(ui.name + '.snapshot.json', p);
+    ui.draft.saved = JSON.stringify(p);
     ui.draft.update();
     ui.draw();
-    toast('已导出工程，包括布局、参数和 Python 版本');
+    toast('网络快照已保存，包括配置、程序版本和编排');
   } catch (err) { ui.error(err); }
 }
 
-export function exportsDialog(ui) {
-  ui.pause();
-  const run = ui.run;
-  if (!run || run.unverified) return;
-  const name = (ui.runName || ui.name) + '-' + run.runId;
-  // An annotation may be added after a run. Never copy a changed draft into
-  // a past recording, or mutate the frozen input used for verification.
-  const annotated = { ...run.project };
-  if (!ui.stale && !ui.old) {
-    if (ui.data.objective) annotated.objective = ui.data.objective;
-    else delete annotated.objective;
-  }
-  const options = [
-    ['工程与回放', '可重新导入，含本轮源码、版本和完整事件', 'replay.json',
-      { format: 'python-lab-replay', version: 1, project: annotated, message: run.message }],
-    ['本轮输入', '运行时冻结的 v1 工程', 'project.json', run.project],
-    ['原始事件', '供 python -m netsim report 或 compare 复核', 'result.json', run.message],
-    ['逐包 CSV', '每个原报一行，时间单位为 ms', 'packets.csv', '\uFEFF' + packetsCSV(run.result)],
-  ];
-  return showDialog('导出整轮记录', done => html`<p class="mono">${run.runId}</p>
-    <p class="muted">${run.result.build} · 包含终点数据，与当前游标无关。</p>
-    <div class="scenario-list">${options.map(([title, hint, ext, body]) => html`<button @click=${() => {
-      download(name + '.' + ext, body, ext.endsWith('csv') ? 'text/csv' : 'application/json');
-      done();
-    }}>${icon('Download')}<span>${title}<small>${hint}</small></span></button>`)}</div>`);
+export function saveMenu(ui) {
+  const choose = type => {
+    document.querySelector('#save-menu').hidePopover();
+    save(ui, type);
+  };
+  return html`<button class="icon-button" title="保存 · Ctrl+S 保存网络快照" aria-label="保存" popovertarget="save-menu">
+    ${icon('Save', 17)}</button>
+    <div id="save-menu" class="file-menu" popover>
+      <button class="row-link" aria-label="保存网络快照" @click=${() => choose('snapshot')}>
+        ${icon('Boxes')}<span>保存网络快照<small>接线、配置、版本和编排 · Ctrl+S</small></span></button>
+      <button class="row-link" aria-label="保存工程" @click=${() => choose('wiring')}>
+        ${icon('Network')}<span>保存工程<small>只保存设备、端口、接线和布局</small></span></button>
+    </div>`;
 }
 
 export function locate(ui, error, test) {
@@ -335,31 +331,21 @@ export async function check(ui) {
 export function help(ui) {
   ui.pause();
   return detail('操作指南', html`<div class="tips">
-    <h3>查看示例回放</h3>
-    <p>左侧“打开示例回放”列出五份校园网记录，选择后会打开整份示例。要保留自己搭的网络，请选择左栏的“改一个参数”。</p>
-    <h3>在当前工程对比参数</h3>
-    <p>点“实验”里的“对比参数”，选择变量、取值和预期，按组运行。只想试一次改动时，直接从左栏选“改一个参数”。</p>
-    <p>先运行并固定基线，也可导入核验过的回放。选择左侧对照项，核对目标与改前、改后值后点“应用对照”。只改一项，不会自动运行。</p>
-    <p>比较程序前，先在协议库或设备的“绑定版本”里准备两个版本，用同一组源码做两轮实验。离线时无法核验的自动地址只能回看，连接本机服务后请重新导入。</p>
-    <p>切换程序或角色后需重新审阅。运行成功后点“对比两次结果”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
-    <h3>搭建网络</h3>
-    <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
-    <p>点击“实验输入”先选目标，再按需添加比特、帧或协议任务。只观察路由通告或定时通断时，主动输入可留空。在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
-    <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
-    <h3>试验协议</h3>
-    <p>在“协议库”载入 ARP 示例库。选发起端，修改 target_ip，审阅后点“试运行”。独立回调不发帧，也不会替换整网回放。</p>
-    <p>点“换用拓扑”选择两主机直连。整网运行后，在“协议决策”按事件查看应答。选用 quiet-v1 再次运行，比较超时和最终判失时刻。</p>
-    <p>“导出协议库”保存角色、程序和自定义协议。点击工程名下方的文字可标注研究层与问题。保存工程会同时保留标注、拓扑、输入和协议库。</p>
-    <h3>逐层试验</h3>
-    <p>点“实验”选择“测试单层协议”，选层次和协议。审阅源码后点“运行测试”，无需建网。需查看每次调用或修改预期时点“编辑步骤”。</p>
-    <p>拓扑中选设备，点“本机协议”可单独指定角色版本、关闭或恢复继承。要看整网的内置处理，在“时序”中打开完整记录后运行，再按层、设备和业务查看实际调用。</p>
-    <h3>追踪原报</h3>
-    <p>计算完成后用左右键逐条移动，或拖动到某毫秒的最后一条事件。事件序号栏可直接跳转。下方筛选只改变列表。</p>
-    <p>打开协议详情，选择 SPLIT 查看偏移和校验和。可指定下一轮丢片，重跑后核对 WIRE_DROP 和重组超时。局部丢弃和最终判失时刻不同。</p>
-    <p>只有当前配置的回放已走到分片事件，才能从左侧选“丢弃第 2 片”。可选目标由实际的流、原报序号与出口决定。</p>
+    <h3>搭网与试发</h3>
+    <p>拖入设备或批量添加。按 C，点两台设备并选择端口。点主机，选“发送数据”，在图中选择目标。发送以太网帧不需要 IP。</p>
+    <p>用“立即发送”试发，或点“加入编排”留作后续步骤。每次追加动作都从头计算，回放时只读取记录。</p>
+    <h3>编排与运行</h3>
+    <p>在“实验编排”选择实验目标、输入和时序。只观察 RIP 通告时可以不发业务。点“管理编排”在同一网络保存多种安排。</p>
+    <p>在“协议库”重写版本或做单层测试。点设备的“本机协议”选择具体实现。核对代码再运行，陌生 Python 程序可能访问本机文件。</p>
+    <h3>观察与对比</h3>
+    <p>拖动时间轴或逐步移动，点“仪表查看”跟踪任务。选“协议详情”可核对分片、偏移和校验和。在分片事件上可指定下一轮丢片。</p>
+    <p>点“保存实验记录”下载可回放的文件。在“仪表查看”选“实验记录”，勾选两份再对比。只需阅读时，在“更多”导出 PDF。</p>
+    <h3>保存与教学</h3>
+    <p>保存工程只保留设备和接线。网络快照还包括配置、协议版本和编排。旧工程可直接导入。</p>
+    <p>点左上角 NetLab 切换到教学场景。返回后继续原实验。</p>
     <h3>快捷键</h3>
     ${table(['按键', '操作'], [['V / C / F', '选择 / 接线 / 适应画布'], ['Delete / Esc', '删除所选 / 取消操作'],
-      ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存工程'], ['空格 / ← / →', '播放暂停 / 前后单步']])}
+      ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存网络快照'], ['空格 / ← / →', '播放暂停 / 前后单步']])}
     <h3>本机连接</h3><p>${ui.online ? ui.session.build : '当前离线，可编辑、保存和查看教学回放。'}</p>
     <p class="muted">完整计算需要本机仿真服务。按启动提示打开 127.0.0.1 上的页面，默认端口 8792，备用端口可用 serve --port 指定。</p>
     <pre>python -m netsim serve --trusted-local --stack protocols</pre>

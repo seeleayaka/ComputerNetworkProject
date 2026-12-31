@@ -97,8 +97,8 @@ export function toast(message, error = false) {
 
 export function download(file, content, type = 'application/json') {
   const link = document.createElement('a');
-  const text = typeof content === 'string' ? content : JSON.stringify(content);
-  link.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+  const text = typeof content === 'string' || content instanceof Blob ? content : JSON.stringify(content);
+  link.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: type + ';charset=utf-8' }));
   link.download = file.replace(/[\\/:*?"<>|]/g, '_');
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);

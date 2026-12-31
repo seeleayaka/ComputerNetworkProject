@@ -61,7 +61,8 @@ export async function withBrowser(url, test, isolatedPort = null) {
     await label(name).fill(String(value));
     await label(name).press('Tab');
   };
-  const save = async (button = '保存工程 (Ctrl+S)') => {
+  const save = async (button = '保存网络快照') => {
+    if (['保存工程', '保存网络快照'].includes(button) && !await btn(button).isVisible()) await click('保存');
     const download = page.waitForEvent('download');
     await click(button);
     return readFile(await (await download).path(), 'utf8');

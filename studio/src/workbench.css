@@ -150,3 +150,33 @@
   .dock-bar .tabs { grid-column: 1 / -1; }
   .dock-bar .document-actions { grid-column: 1; }
 }
+
+#save-menu { left: clamp(6px, 12vw, calc(100vw - 275px)); width: min(270px, 94vw); }
+#save-menu .row-link span { text-align: left; flex: 1; }
+#save-menu small { display: block; margin-top: 4px; }
+
+.instrument-workspace { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 0; }
+.instrument-workspace > .meter { flex: 1; }
+.record-tools { flex: none; border-bottom: 1px solid var(--line); padding: 5px var(--gutter); flex-wrap: wrap; }
+.record-tools nav { gap: 4px; }
+.record-tools nav [aria-pressed=true] { background: var(--tint); font-weight: 600; }
+.record-list { padding: 28px clamp(14px, 6vw, 100px); }
+.record-list .section-title { flex-wrap: wrap; gap: 8px; }
+.record-list p { margin-block: 9px 23px; color: var(--muted); }
+.record-list .empty-center { margin-top: 12vh; }
+.record-row { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); padding-block: 10px; }
+.record-row .row-link { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.record-row .row-link span { flex: 1; }
+.record-row .row-link small { display: block; line-height: 1.65; }
+.record-row .row-link span small { margin-top: 4px; }
+.finish-controls { justify-content: center; gap: 10px; border-bottom: 1px solid var(--line); padding-block: 4px; }
+#report-menu { inset: auto; position: fixed; width: auto; }
+@supports (position-area: top) {
+  [popovertarget=report-menu] { anchor-name: --report-button; }
+  #report-menu { position-anchor: --report-button; position-area: top; position-try-fallbacks: flip-block,flip-inline; }
+}
+@container (max-width: 380px) {
+  .finish-controls { gap: 2px; }
+  .finish-controls button { padding-inline: 4px; }
+  .finish-controls .icon { display: none; }
+}

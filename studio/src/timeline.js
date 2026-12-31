@@ -1,3 +1,4 @@
+import { finishControls, reportMenu } from './record-actions.js';
 import { html, button, select, icon, live, nothing } from './ui.js';
 import { openInputs } from './lab-view.js';
 import { primaryLink } from './lessons.js';
@@ -183,10 +184,8 @@ function dockTabs(ui, run) {
     <div class="row document-actions">
       ${ui.view === 'topology' ? html`<button class="text" title="协议详情" aria-label="协议详情"
         @click=${() => ui.setView('protocol')}>${icon('Layers3', 15)}<span>协议详情</span></button>` : nothing}
-      <button class="text" aria-label="对比两次结果" title="对比两次结果"
-        @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>对比两次结果</span></button>
-      ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '', !!ui.run.unverified)}
-      ${button('Download', '导出整轮记录', () => ui.exportRun(), '', !!ui.run.unverified)}
+      ${!run.unverified && !ui.old && !run.atEnd ? button('Save', '保存实验记录', () => ui.exportRun()) : nothing}
+      ${!run.unverified ? reportMenu(ui, [{ name: ui.runName, run }]) : nothing}
       ${button('Package', nativeRun(run.project) ? '查看任务统计' : '逐包记录', () => ui.packets())}
     </div>
     <label class="seq" title="输入事件序号，按回车跳转">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
@@ -210,12 +209,13 @@ export function timeline(ui) {
       ${icon('Layers3', 14)}实验输入 ${ui.data.flows.length + (ui.data.lab?.inputs.length ?? 0)}</button>
     <button class="text" @click=${() => { ui.openPlan('clock'); }}>
       ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
-    ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right', !!ui.run.unverified) : nothing}
+    ${ui.editing && ui.run && !ui.stale ? html`<button class="text right"
+      @click=${() => { ui.editing = false; ui.draw(); }}>回看本轮</button>` : nothing}
   </footer>`;
   if (ui.view === 'layers') return html`<section class="timeline">
-    ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}</section>`;
+    ${finishControls(ui, run)}${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}</section>`;
   return html`<section class="timeline ${ui.logs ? 'expanded' : ''}">
-    ${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
+    ${finishControls(ui, run)}${player(ui, run, run.state.seq, run.state.tMs, run.result.endMs)}
     ${dockTabs(ui, run)}
     ${ui.logs ? html`<div class="dock-body">
       ${ui.dock === 'events' ? eventLog(ui, run, run.state.seq) : html`<div class="readout">

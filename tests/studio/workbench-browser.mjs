@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 async function wireLan({ click, fill, page }, hosts) {
   await click('批量添加');
@@ -66,6 +67,9 @@ export async function workbenchBrowser(ctx) {
   assert.deepEqual(first.events.find(e => e.kind === 'SWITCH').data.outputs, ['p2', 'p3']);
   assert.ok(first.events.some(e => e.kind === 'DROP' && e.nodeId === 'H3'));
   const seq = await events();
+  const record = JSON.parse(await ctx.save('保存实验记录'));
+  assert.equal(record.project.lab.inputs.length, 1);
+  await checkPdf(ctx, 1);
   const runs = () => messages.filter(m => m.type === 'run.start').length;
   await click('追踪此帧');
   await wait('.meter');
@@ -95,6 +99,26 @@ export async function workbenchBrowser(ctx) {
   assert.deepEqual(third.events.filter(e => e.kind === 'SWITCH').map(e => e.data.outputs),
     [['p2', 'p3'], ['p1'], ['p2']]);
   assert.deepEqual(third.events.filter(e => e.kind === 'LAB_OUTPUT').map(e => e.nodeId), ['H2', 'H1', 'H2']);
+  const originalSeq = await events();
+  await ctx.save('保存实验记录');
+  await click('仪表查看');
+  await click('实验记录');
+  assert.equal(await page.locator('.record-row').count(), 2);
+  await label('选择记录 1').check();
+  await label('选择记录 2').check();
+  await click('对比');
+  assert.equal(await page.locator('.cursors input[type=range]').count(), 2);
+  await click('交换左右');
+  await checkPdf(ctx, 3);
+  await shot('records-compare');
+  await page.locator('.cursors button').first().click();
+  await wait('.notice-bar');
+  assert.equal(await btn('发送数据').count(), 0);
+  await click('返回草稿');
+  await wait('.quick-result');
+  assert.equal(await events(), originalSeq);
+  assert.equal(await page.locator('#inspector h2').innerText(), 'H1');
+  assert.equal(runs(), 3);
   await click('交换机 S1');
   assert.equal(await page.locator('[data-table=fdb] tbody tr').count(), 2);
   await shot('learned-switch');
@@ -120,5 +144,69 @@ export async function workbenchBrowser(ctx) {
   await click('网络工作台');
   await resize(390, 844);
   await resize(1440, 900);
+  await roundTrip(ctx, record);
   console.log('真实服务 · 无 IP 三帧学习、游标回退、教学隔离、临时动作与编排结果一致');
+}
+
+async function checkPdf({ page, click }, count) {
+  await click('更多');
+  const result = page.waitForEvent('download');
+  await click('导出报告');
+  const file = await result;
+  assert.match(file.suggestedFilename(), /\.pdf$/);
+  const pdf = await readFile(await file.path(), 'latin1');
+  assert.ok(pdf.startsWith('%PDF-1.4'));
+  assert.equal(pdf.match(/\/Type \/Page\b/g).length, count);
+  assert.ok(pdf.endsWith('%%EOF\n'));
+}
+
+async function roundTrip({ click, label, fill, page, save, upload, messages, wait }, record) {
+  const runs = () => messages.filter(m => m.type === 'run.start').length;
+  const before = runs();
+  await click('实验编排');
+  await click('管理编排');
+  await fill('编排名称', '三帧学习');
+  await click('保存当前编排');
+  await click('保存');
+  const topology = JSON.parse(await save('保存工程'));
+  assert.deepEqual(topology.programs, []);
+  assert.equal(topology.lab, undefined);
+  assert.equal(topology.scenes, undefined);
+  assert.equal(await page.locator('[aria-label=尚未保存]').count(), 1);
+  await click('保存');
+  const snapshot = JSON.parse(await save('保存网络快照'));
+  assert.equal(snapshot.scenes[0].name, '三帧学习');
+  assert.equal(snapshot.lab.inputs.length, 3);
+  await click('新建工程');
+  await upload(snapshot, '三帧.snapshot.json');
+  await click('仅导入草稿');
+  await click('保存');
+  assert.deepEqual(JSON.parse(await save('保存网络快照')), snapshot);
+  await click('实验编排');
+  await click('管理编排');
+  const choose = async () => {
+    await label('选择其他快照').setInputFiles({ name: '其他.snapshot.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(snapshot)) });
+    await label('选择编排').selectOption('0');
+  };
+  await choose();
+  await click('取消');
+  assert.deepEqual(JSON.parse(await save()), snapshot);
+  await click('管理编排');
+  await choose();
+  await click('核对并导入');
+  assert.match(await page.locator('#modal [role=alert]').innerText(), /重名/);
+  await fill('另存为', '三帧副本');
+  await click('核对并导入');
+  await click('保存');
+  const copy = JSON.parse(await save('保存网络快照'));
+  assert.equal(copy.scenes.length, 2);
+  assert.deepEqual(copy.scenes[1], { ...copy.scenes[0], name: '三帧副本' });
+  await upload(record, '已保存.replay.json');
+  await wait('.notice-bar');
+  await click('返回草稿');
+  await click('保存');
+  assert.deepEqual(JSON.parse(await save('保存网络快照')), copy);
+  assert.equal(runs(), before);
+  console.log('工程、快照、跨快照导入、只读回放、两轮记录和中文 PDF 文件验证通过');
 }

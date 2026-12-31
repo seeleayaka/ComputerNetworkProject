@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
 import { actionBase, actionForm, appendAction, chooseTarget, targets, sendTypes, payloadOf }
   from '../../studio/src/quick-model.js';
+import { wiring, extractPlan } from '../../studio/src/snapshot.js';
+import { saveScene } from '../../studio/src/lab-model.js';
+import { pageDocument } from '../../studio/src/page-document.js';
 import { stepsOf, reschedule } from '../../studio/src/plan-model.js';
 
 function lan() {
@@ -72,4 +75,50 @@ test('steps and ruler share inputs, conditional actions never acquire invented t
   reschedule(q, steps[2], 100);
   assert.deepEqual(q.actions.map(a => a.tMs), [2, 60]);
   assert.equal(q.lab.inputs[0].startMs, 90);
+});
+
+test('wiring never retains programs, network settings, annotations or scenes', () => {
+  const p = lan();
+  const { project: q } = appendAction(p, action(p));
+  q.nodes[0].ports[0].ip = '192.168.0.1';
+  q.nodes[0].ports[0].mtu = 620;
+  saveScene(q, '实验');
+  const before = structuredClone(q);
+  const out = wiring(q);
+  assert.deepEqual(q, before);
+  assert.equal(out.nodes[0].ports[0].ip, null);
+  assert.equal(out.nodes[0].ports[0].mtu, 620);
+  assert.deepEqual(out.links, q.links);
+  assert.deepEqual(out.programs, []);
+  assert.deepEqual(out.nodes[3].bindings, {});
+  for (const k of ['protocols','lab','scenes','extensions','objective']) assert.ok(!(k in out));
+  out.links[0].up = false;
+  assert.ok(q.links[0].up);
+});
+
+test('staged plan import checks actual wiring and exact implementation without altering target', () => {
+  const target = lan(), before = structuredClone(target);
+  const { project: source } = appendAction(target, action(target));
+  saveScene(source, '备选');
+  const plan = extractPlan(target, source, 0, '引入');
+  assert.deepEqual(target, before);
+  assert.deepEqual(plan.lab, source.lab);
+  assert.equal(plan.name, '引入');
+  assert.throws(() => extractPlan(source, source, 0, '备选'), /重名/);
+  const source2 = structuredClone(source);
+  source2.links[0].b.portId = 'p4';
+  assert.throws(() => extractPlan(target, source2, -1, '接线变化'), /L1/);
+  source.programs[0].source += '\n# other version';
+  assert.throws(() => extractPlan(target, source, 0, '其他实现'), /同名/);
+  assert.deepEqual(target, before);
+});
+
+test('PDF object references use binary byte offsets across multiple pages', async () => {
+  const pdf = pageDocument([new Uint8Array([255, 216, 0, 0, 255, 217]), new Uint8Array([255, 216, 255, 217])], 1, 1);
+  const str = Buffer.from(await pdf.arrayBuffer()).toString('latin1');
+  const pointer = Number(str.match(/startxref\n(\d+)/)[1]);
+  assert.equal(str.slice(pointer, pointer + 4), 'xref');
+  const offsets = [...str.slice(pointer).matchAll(/(\d{10}) 00000 n /g)];
+  assert.equal(offsets.length, 8);
+  offsets.forEach(([, offset], i) => assert.ok(str.slice(Number(offset)).startsWith((i + 1) + ' 0 obj')));
 });

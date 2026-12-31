@@ -1,7 +1,6 @@
 import { html, nothing, icon, select, table } from './ui.js';
-import { differences, equalJSON, firstDifference, pairPackets, relatedBaseline, ripDifference, statuses, summary } from './report.js';
+import { differences, equalJSON, firstDifference, pairPackets, sameNetwork, ripDifference, statuses, summary } from './report.js';
 import { version } from './contrast.js';
-import { Replay } from './replay.js';
 import { taskCounts, taskMetrics, nativeRun } from './task.js';
 import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
@@ -48,7 +47,7 @@ function summaryRows(ui, a, b) {
   const stats = Object.entries(lab ? { ...taskMetrics(a.project), ...taskMetrics(b.project) } : metricNames);
   const values = new Map([a, b].map(r => [r, lab ? taskCounts(r, r.events.length) : r.result.metrics]));
   return table(['实验', ...stats.map(([, name]) => name)], [a, b].map((run, i) => [
-    headline(run, i ? (ui.old ? '旧回放' : '本轮') + ' · ' + ui.runName : '基线 · ' + ui.baselineName),
+    headline(run, (i ? '右侧' : '左侧') + ' · ' + ui.marked[i].name),
     ...stats.map(([key]) => {
       const amount = values.get(run)[key] ?? 0;
       const change = amount - (values.get(a)[key] ?? 0);
@@ -116,11 +115,12 @@ function routeChanges(run) {
       e.data.before?.portId !== e.data.after?.portId));
 }
 
-function compact(run, packet, draw) {
+function compact(run, packet, draw, open) {
   const events = routeChanges(run);
   const dns = packet && dnsStatus(run.history(packet.traceId), run.atEnd);
   const echo = packet && echoStatus(run.history(packet.traceId), run.atEnd);
   return html`<div>
+    <button class="text" @click=${open}>打开此处的回放 ${icon('ArrowRight', 14)}</button>
     ${compareTimeline(run, draw)}
     ${dns ? html`<p data-dns>游标 DNS · ${dns.text}</p>` : nothing}
     ${echo ? html`<p data-echo>游标回显 · ${echo.text}</p>` : nothing}
@@ -135,46 +135,14 @@ function compact(run, packet, draw) {
   </div>`;
 }
 
-function baselineOnly(ui, other) {
-  const a = ui.baseline;
-  return html`<div class="scroll details comparison-start">
-    <section>
-      ${headline(a, '基线 · ' + ui.baselineName)}
-      <div class="pair cursors"><div>${compareTimeline(a, () => ui.draw())}</div></div>
-    </section>
-    <section>
-      ${other ? html`${headline(ui.run, (ui.old ? '旧回放' : '本轮') + ' · ' + ui.runName)}
-        <p>两份工程的网络、流量或多项输入不同。请确认是否要跨工程比较。</p>` :
-        html`<p>${ui.stale ? '草稿已修改。重新运行成功后，才能对比本轮结果。' :
-          '固定的回放可独立查看。返回拓扑，选择一项对照后运行。'}</p>`}
-      <div class="row wrap">
-        <button @click=${() => ui.setView('topology')}>返回拓扑</button>
-        ${other ? html`<button class="primary" @click=${() => { ui.comparison.accepted = true; ui.draw(); }}>
-          跨工程比较</button>` : nothing}
-      </div>
-    </section>
-  </div>`;
-}
-
 export function compare(ui) {
-  const a = ui.baseline, current = ui.live?.unverified ? null : ui.live;
-  if (!a) {
-    return html`<div class="empty-center">${icon('GitCompareArrows', 36)}
-      <h2>比较两次实验</h2>
-      <p>先将一次成功运行固定为基线，再修改参数并运行一次。</p>
-      ${current ? html`<button @click=${() => ui.pin()}>${icon('Pin')}固定当前轮</button>` :
-        html`<button @click=${() => ui.setView('topology')}>返回拓扑</button>`}
-    </div>`;
-  }
-  if (!current || current === ui.pinnedRun) return baselineOnly(ui, false);
-  if (ui.comparison?.current !== current || ui.comparison?.a !== a) {
-    const delta = differences(a.project, current.project);
-    ui.comparison = { current, a, delta, cross: !relatedBaseline(ui, current.project, delta) };
-  }
-  const data = ui.comparison;
-  if (data.cross && !data.accepted) return baselineOnly(ui, true);
-  if (!data.b) {
-    const b = new Replay(current.project, current.message);
+  const [left, right] = ui.marked;
+  if (!left || !right) return nothing;
+  const a = left.run, b = right.run;
+  if (ui.comparison?.b !== b || ui.comparison.a !== a) {
+    const delta = differences(a.project, b.project);
+    const cross = !sameNetwork(a.project, b.project);
+    const data = ui.comparison = { a, b, delta, cross };
     const packets = pairPackets(a, b);
     const paths = data.delta.map(row => row[0]);
     const outputs = (run, packet) => JSON.stringify(udpSwitches(run, packet).map(e => [e.nodeId, e.data.outputs]));
@@ -186,7 +154,8 @@ export function compare(ui) {
     const arp = paths.some(path => path.endsWith('/bits') || path.includes('/protocolRoles/arp/') || path.startsWith('/protocols/roles/arp/'));
     Object.assign(data, { b, packets, rip, arp, first: firstDifference(a, b), key: (changed || packets[0])?.key });
   }
-  const { b, packets, delta, first } = data;
+  const data = ui.comparison;
+  const { packets, delta, first } = data;
   const pair = packets.find(row => row.key === data.key)?.pair ?? [];
   const flows = [a, b].map((run, i) => byId(run.project.flows, pair[i]?.flowId));
   return html`<div class="scroll details comparison">
@@ -197,13 +166,13 @@ export function compare(ui) {
       <div class="run-totals">${summaryRows(ui, a, b)}</div>
     </section>
     <section><h3>输入差异 · ${delta.length} 项</h3>
-      ${delta.length ? table(['字段', '基线', '本轮'], delta.map(([path, l, r]) =>
+      ${delta.length ? table(['字段', '左侧', '右侧'], delta.map(([path, l, r]) =>
         [path, inputValue(a.project, path, l), inputValue(b.project, path, r)])) :
         html`<p class="muted">仿真配置相同，已忽略画布坐标。</p>`}
     </section>
     ${data.rip ? html`<section><h3>RIP 接收决策 · ${data.rip[0].entry.prefix}</h3>
       ${table(['轮次', '事件', '邻居', '通告度量', '候选度量', '动作与原因'], data.rip.map(({ event, entry }, i) =>
-        [i ? '本轮' : '基线', `#${event.seq} · ${event.nodeId} · ${event.tMs} ms`, event.data.neighborIp,
+        [i ? '右侧' : '左侧', `#${event.seq} · ${event.nodeId} · ${event.tMs} ms`, event.data.neighborIp,
           entry.advertised, entry.candidate, entry.action + ' · ' + entry.reason]))}
     </section>` : nothing}
     ${packets.length ? html`<section><div class="section-title"><h3>逐包对比</h3>
@@ -211,17 +180,17 @@ export function compare(ui) {
         key => { data.key = key; ui.draw(); })}</div>
       ${!equalJSON(flows[0], flows[1]) ?
         html`<p class="warning">两轮的实验输入不同，请结合上方输入差异解读。</p>` : nothing}
-      <div class="pair">${[a, b].map((r, i) => html`<div><h4>${i ? '本轮' : '基线'}</h4>
+      <div class="pair">${[a, b].map((r, i) => html`<div><h4>${i ? '右侧' : '左侧'}</h4>
         ${comparePacket(r, pair[i], pair[1 - i], data.arp)}</div>`)}</div>
     </section>` : nothing}
-    <section><h3>独立回放 · 基线与本轮</h3>
-      <div class="pair cursors">${[a, b].map((r, i) => compact(r, pair[i], () => ui.draw()))}</div>
+    <section><h3>独立回放 · 左侧与右侧</h3>
+      <div class="pair cursors">${[a, b].map((r, i) => compact(r, pair[i], () => ui.draw(), () => ui.previewRecord(ui.marked[i])))}</div>
     </section>
-    <section><h3>逐包结果</h3>
-      ${table(['流 · 序号', '基线', '本轮'], packets.map(({ key, pair }) => [
+    ${packets.length ? html`<section><h3>逐包结果</h3>
+      ${table(['流 · 序号', '左侧', '右侧'], packets.map(({ key, pair }) => [
         html`<button class="text" @click=${() => { data.key = key; ui.draw(); }}>${key}</button>`,
         ...pair.map(p => p ? `${statuses[p.status]} · ${p.fragments} 片 · ${p.reason || p.doneMs + ' ms'}` : '—'),
       ]))}
-    </section>
+    </section>` : nothing}
   </div>`;
 }
