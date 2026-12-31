@@ -19,6 +19,7 @@ from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
 from netsim.service import calls, challenges, comparison, experiments, files, observations, planning, scenarios, studies, versions
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
+from netsim.wire.common import check_size
 from netsim.wire.study import MAX_STUDY_BYTES
 from netsim.wire.workspace import MAX_DRAFT, MAX_RECORD
 
@@ -108,7 +109,13 @@ async def run_project(project: dict, key: str, *, provider: StackProvider | None
         if provider is None:
             prepare(project)
         result = await execute(project, simulator=provider)
-        return message("run.completed", key, **result)
+        # The parent process already validated the complete worker payload in
+        # _receive. Check only the additional, service-owned envelope here.
+        if not isinstance(key, str) or not 1 <= len(key) <= 128:
+            raise WireError(None, "无效的轮次标识")
+        reply = dict(v=1, type="run.completed", runId=key, payload=result)
+        await asyncio.to_thread(check_size, reply, LIMITS["maxResultBytes"])
+        return reply
     except WorkerError as exc:
         return message("run.error", key, **exc.payload)
     except WireError as exc:

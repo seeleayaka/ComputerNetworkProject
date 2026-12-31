@@ -30,6 +30,8 @@ _SIZE = Struct("!I")
 def _encode(data: dict, limit: int) -> bytes:
     raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > limit:
+        if limit == LIMITS["maxResultBytes"]:
+            raise WorkerError("LIMIT", "结果超过大小限制 16 MiB，请缩短窗口、减少报文或调整采集")
         raise WorkerError("LIMIT", f"消息超过 {limit} 字节")
     return raw
 

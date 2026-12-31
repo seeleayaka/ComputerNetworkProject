@@ -22,7 +22,8 @@ def catalog():
     return dict(version=2, protocols=RELEASE["entries"], layers=CATALOG, requires=REQUIRED,
                 carriers=RELEASE["carriers"], deviceRoles=DEVICE_ROLES, meters=RELEASE["meters"],
                 parameters=PARAMETERS, controls=["link", "fragment", "tcp", "port", "direction", "protocol", "arpClear"],
-                limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=12))
+                limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=12,
+                            maxEndMs=90_000, maxControls=512))
 
 
 def check_snapshot(raw, *, validated=False):
@@ -194,13 +195,18 @@ def _derive(project, variable, value, index=None):
 
 
 def _inspect(project):
-    check_size(dict(v=1, type="run.start", runId="x" * 128,
-                    payload=dict(project=project, trusted=True)), LIMITS["maxInputBytes"])
+    size = check_size(dict(v=1, type="run.start", runId="x" * 128,
+                           payload=dict(project=project, trusted=True)), LIMITS["maxInputBytes"])
     check_eligibility(validate_project(project))
     preview = plan(project)
+    lab = project.get("lab") or {}
+    tasks = [*project["flows"], *lab.get("inputs", [])]
+    budget = dict(activeInputs=sum(t["count"] for t in tasks), endMs=lab.get("endMs"),
+                  requestBytes=size, captureInputs=project["settings"].get("captureInputs", False),
+                  captureBuiltins=project["settings"].get("captureBuiltins", False))
     return dict(project=project, inputDigest=input_digest(project), plan=preview,
                 bindings=bindings(project), sourceDigests=source_digests(project),
-                configurations=configurations(project),
+                configurations=configurations(project), budget=budget,
                 warnings=preview["warnings"], variables=[v.describe(project) for v in variables(project)])
 
 

@@ -63,7 +63,7 @@ def loads_json(text: str) -> dict:
     return data
 
 
-def check_size(data: dict, limit: int) -> None:
+def check_size(data: dict, limit: int) -> int:
     # The transport also checks the exact frame size, including whitespace.
     try:
         size = len(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode())
@@ -71,6 +71,7 @@ def check_size(data: dict, limit: int) -> None:
         raise WireError(None, "需要有效的 UTF-8 JSON") from None
     if size > limit:
         raise WireError(None, f"消息超过 {limit} 字节", "LIMIT")
+    return size
 
 
 def model_error(error: ValidationError, *, message=False) -> WireError:
@@ -92,6 +93,13 @@ def model_error(error: ValidationError, *, message=False) -> WireError:
     if first["type"] == "too_long" and path in ("/nodes", "/links"):
         limit = "maxNodes" if path == "/nodes" else "maxLinks"
         return WireError(path, f"数量超过上限 {LIMITS[limit]}", "LIMIT")
+    if (first["type"] == "too_long" and path.endswith(("/inputs", "/flows"))
+            or first["type"] == "less_than_equal" and re.search(r"/inputs/[0-9]+/count$", path)):
+        return WireError(path, "一轮主动输入最多 60 次，请减少次数或分轮实验", "LIMIT")
+    if first["type"] == "too_long" and path.endswith(("/controls", "/actions")):
+        return WireError(path, "一组操作最多 512 项，请减少操作或拆分编排", "LIMIT")
+    if first["type"] == "less_than_equal" and path.endswith("/lab/endMs"):
+        return WireError(path, "实验截止时间最多 90000 ms，请缩短观察窗口", "LIMIT")
     if first["type"] == "string_too_long" and path.endswith("/source"):
         return WireError(path, "源码超过 64 KiB", "LIMIT")
     reason = {

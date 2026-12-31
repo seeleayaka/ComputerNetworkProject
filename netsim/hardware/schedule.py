@@ -1,9 +1,9 @@
 """Reconstruct one-shot schedules from the evidence, without executing a policy."""
 from collections import Counter
 
+from netsim.core.conditions import Conditions
 from netsim.core.plan import Carrier, transitions, transmissions
 from netsim.wire import WireError
-from netsim.wire.lab import matches
 
 
 def schedule(project, result):
@@ -16,9 +16,14 @@ def schedule(project, result):
     end = lab["endMs"]
     if result["endMs"] != end:
         raise WireError("/lab/endMs", "实验截止时间与回放不符")
-    triggered = {}
-    sent = {e["traceId"]: e for e in events if e["kind"] == "SEND"}
+    groups = dict(actions=project["actions"], flows=project["flows"], inputs=lab["inputs"],
+                  controls=(project.get("runtime") or {}).get("controls", []))
+    triggered, origins = {}, {}
+    conditions = Conditions(groups)
     for e in events:
+        if conditions:
+            for key in conditions.advance(e):
+                origins[key] = e
         if e["kind"] == "TRIGGER":
             key = e["data"]["group"], e["data"]["index"]
             if key in triggered:
@@ -28,16 +33,13 @@ def schedule(project, result):
     flows = []
     inputs = {}
     controls = {}
-    commands = (project.get("runtime") or {}).get("controls", [])
-    for group, items in (("actions", project["actions"]), ("flows", project["flows"]), ("inputs", lab["inputs"]),
-                         ("controls", commands)):
+    for group, items in groups.items():
         for index, item in enumerate(items):
             when = item.get("when")
             start = item["tMs" if group in ("actions", "controls") else "startMs"]
             parent = None
             if when:
-                hits = (e for e in events if matches(when, e, sent.get(e["traceId"])))
-                origin = next((e for i, e in enumerate(hits, 1) if i == when["nth"]), None)
+                origin = origins.get((group, index))
                 if not origin:
                     continue
                 trigger = triggered.pop((group, index), None)

@@ -26,7 +26,7 @@
 | 接口 | 请求 JSON | 成功响应 |
 | --- | --- | --- |
 | GET `/api/v2/catalog` | 无 | `{version,protocols,meters,parameters,controls,limits}`。参数含键、适用对象、类型、分组、单位、默认值及范围 |
-| POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables,bindings,sourceDigests}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
+| POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables,bindings,sourceDigests,configurations,budget}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
 | POST `/api/v2/batch` | `{request,variable,values}`，2–12 个整数 | `{groups:[{value,inputDigest,warnings}]}`。逐组将 `variation:{variable,value}` 放回同一个 request，分别 prepare、运行。只保存主动选中的组 |
 | POST `/api/v2/files/topology` | `{project}` | 仅物理接线的工程对象 |
 | POST `/api/v2/files/open` | `{file}` | `{kind,readOnly,warnings,...}`。可编辑时返回 snapshot，回放时返回 project、message，不下发执行命令 |
@@ -267,3 +267,9 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 - 直接把原 run.error 作为 message 交给 `POST /api/v2/observe`，可选携带当时的 project。返回 cursor.interrupted=true、complete=false。seq 仍然从 0 开始。保存本轮输入以便定位版本、修复后另起一轮。中断前段不能作为完整实验记录归档、批量对比或提取调用。
 - evidence 为 warmup（零点前失败）、size（证据连同信封超过上限）、unavailable（前段未通过校验）时无 partial。编译、初始化、外部终止、超时等没有已核验现场的情况可没有 context 和 partial。不要推测端口、函数、异常时刻，也不要把旧记录当作此次结果。
 - 拒绝信任可继续检查输入、版本及只读回放。断线后重新获取一次性令牌并建立会话，服务不会恢复子进程或自动提交上轮输入。A 保留草稿、来源和执行确认入口。
+
+### 容量与运行前提示
+
+`GET /api/v2/catalog` 的 limits 包含 maxEndMs=90000、maxControls=512、maxPackets=60、maxEvents=50000、maxTasks=100000、maxInputBytes=1048576、maxResultBytes=16777216、timeoutMs=15000。maxPackets 是 flows 和 inputs 合计主动次数，含尚未命中的条件项。控制动作、协议收发、重传与派生帧按实际事件计入窗口和结果上限。每组 controls、actions 列表最多各 512 项。不能保证所有上限同时用满。
+
+`prepare.budget` 给出 activeInputs（次数）、endMs（实验截止毫秒，旧版自动窗口为 null）、requestBytes（以 128 个 ASCII 字符的 runId 预留的紧凑 UTF-8 请求字节数）、captureInputs 和 captureBuiltins。建议使用短 ASCII runId，服务仍按实际信封校验。每套编排的采集策略由用户确认。容量不足时显示 LIMIT 原因及调整建议，勿自动关采集或删事件。复测命令见验收记录。

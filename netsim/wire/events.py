@@ -1,5 +1,6 @@
 """Initial state, allowed replacements, and the payload for every v1 event."""
 
+from functools import lru_cache
 from typing import Annotated, Literal, get_args
 
 from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveInt, model_validator
@@ -231,6 +232,15 @@ class ProtocolOff(Data):
         return self
 
 
+@lru_cache(maxsize=64)
+def _decision_fields(protocol, role, callback):
+    # Keep only immutable release metadata. Never cache inputs or user outputs.
+    spec = next((s for s in callbacks(protocol, role) if s["callback"] == callback), None)
+    if spec is None:
+        return (), None
+    return tuple(spec.get("actions", ())), frozenset(spec["outputs"]) - {"action", "reason"}
+
+
 class ProtocolDecision(Data):
     observations: Observations | None = None
     inputs: dict[Id, JsonValue] | None = None
@@ -245,10 +255,8 @@ class ProtocolDecision(Data):
 
     @model_validator(mode="after")
     def check_hook(self):
-        spec = next((s for s in callbacks(self.protocol, self.role)
-                     if s["callback"] == self.callback), None)
-        if (not spec or self.action not in spec.get("actions", ())
-                or self.outputs.keys() != set(spec["outputs"]) - {"action", "reason"}
+        allowed, outputs = _decision_fields(self.protocol, self.role, self.callback)
+        if (self.action not in allowed or self.outputs.keys() != outputs
                 or not self.reason.strip() or self.patch):
             raise ValueError("协议角色、回调或动作不匹配")
         if self.builtin:
