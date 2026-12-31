@@ -1,0 +1,174 @@
+# NetLab 后端接口交接
+
+2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
+
+**第一版是接口约定。下文 v2 均待开发和验收。** [本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+
+## A 现在能接什么
+
+现有服务用 Python 3.12 启动，在仓库根执行 `python -m netsim serve --stack protocols --trusted-local --port 8793`。同源访问 `http://127.0.0.1:8793`。仅在审阅本机代码后启动可信执行。服务仅监听回环地址，未提供不可信脚本沙箱。
+
+| 已有 v1 路径 | 调用与边界 |
+| --- | --- |
+| GET `/api/v1/health`、`/api/v1/session` | 查 build、ready/busy，取一次性 token。重连取新 token，不重发运行请求 |
+| GET `/api/v1/catalog`、`/api/v1/protocols`、`/api/v1/protocols/standard` | 设备、角色签名、已安装的标准库。发布的 16 项协议与 8 种仪表见 [lab-catalog.json](../../../contracts/v1/lab-catalog.json) |
+| POST `/api/v1/plan` | 请求体为原始 v1 工程。返回端口、链路、计划时刻和 warnings，不执行程序 |
+| WS `/api/v1/ws` | 沿用 `session.open`、`run.start`、`run.cancel`、`protocol.test`、`protocol.chain`、`extension.test`。消息见 [schema](../../../contracts/v1/message.schema.json) |
+| POST `/api/v1/extract` | 传 `{project,message}` 列出可复测的用户调用，加 `seq`、RIP 的零基 `entry` 及 `part:"experiment"` 可取原版本、输入、预期输出。没有采集时拒绝提取 |
+| POST `/api/v1/study/catalog`、`/api/v1/study/plan` | 原有变量和分组预检。保留旧文件，不要求新版填写判题规则 |
+
+单一虚拟时钟和每轮独立子进程已存在。已有原生帧、无主机业务、按事件触发、断链恢复、指定丢片、TCP 首数据或首确认丢失、逐设备角色覆盖、回放配对。现版高层会自动补网段、IP 与网关，RIP 周期为全局值，ARP 缺少手动清表。场景与活动输入分散，缺少冻结快照、临时操作与只读记录的统一边界。旧 WebSocket 仅发终态，不能用进度推断交付。
+
+## 新版调用顺序
+
+所有新增 HTTP 请求均为同源 UTF-8 JSON，只读变换或预检，不执行 Python、不读写用户指定路径。A 可先按下面的样例造草稿。HTTP 成功后仍需用户主动确认运行。以 GET `/api/v2/catalog` 的可用性识别新服务；旧服务不可静默降级执行新快照。
+
+| 接口 | 请求 JSON | 成功响应 |
+| --- | --- | --- |
+| GET `/api/v2/catalog` | 无 | `{version,protocols,meters,parameters,controls,limits}`。参数含键、适用对象、类型、分组、单位、默认值及范围 |
+| POST `/api/v2/prepare` | `{snapshot,planId?,temporary?,variation?}`，下称 request | `{project,inputDigest,plan,warnings,variables}`。project 是可直接交给 v1 run.start 的独立输入，plan 是只读预检 |
+| POST `/api/v2/batch` | `{request,variable,values}`，2–12 个整数 | `{groups:[{value,inputDigest,warnings}]}`。逐组将 `variation:{variable,value}` 放回同一个 request，分别 prepare、运行。只保存主动选中的组 |
+| POST `/api/v2/files/topology` | `{project}` | 仅物理接线的工程对象 |
+| POST `/api/v2/files/open` | `{file}` | `{kind,readOnly,warnings,...}`。可编辑时返回 snapshot，回放时返回 project、message，不下发执行命令 |
+| POST `/api/v2/files/record` | `{request,message,name,note?}`，message 为本轮完整的 run.completed | 核对后返回实验记录对象。冻结时用运行前保留的 request，不能取运行后又改过的草稿 |
+| POST `/api/v2/plans/import` | `{snapshot,source,planId}`，source 为另一份快照 | `{snapshot,warnings}`。只复制指定编排到副本，引用或版本冲突报错，不改目标网络 |
+| POST `/api/v2/observe` | `{project,message,seq?,nodeId?,traceId?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到末事件；读数带事件号、时间、单位、来源 |
+| POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
+
+### 最小发帧请求
+
+以下为 `POST /api/v2/prepare` 的完整请求体。两端无 IP，未启用 IP 层。也可将 inputs 移至 temporary，令 plans 为空并省略 planId。
+
+```json
+{
+  "snapshot": {
+    "format": "netlab-snapshot",
+    "version": 2,
+    "project": {
+      "format": "python-lab",
+      "version": 1,
+      "nodes": [
+        {"id":"A","type":"host","x":80,"y":100,"ports":[{"id":"e0","medium":"ethernet","mtu":1500,"mac":"02:00:00:00:00:01","ip":null,"bits":null,"gateway":null}]},
+        {"id":"B","type":"host","x":320,"y":100,"ports":[{"id":"e0","medium":"ethernet","mtu":1500,"mac":"02:00:00:00:00:02","ip":null,"bits":null,"gateway":null}]}
+      ],
+      "links": [{"id":"L","a":{"nodeId":"A","portId":"e0"},"b":{"nodeId":"B","portId":"e0"},"rateKbps":1000,"delayMs":10,"up":true}],
+      "settings": {"periodMs":2000,"coldArp":true,"warmupMs":0},
+      "lab": {"layer":"link","enabled":["ethernet"],"inputs":[],"endMs":1000},
+      "flows": [],
+      "actions": []
+    },
+    "plans": [
+      {"id":"first","name":"单帧","inputs":[
+        {"id":"F1","nodeId":"A","portId":"e0","startMs":10,"intervalMs":1,"count":1,"body":{"kind":"ethernet","dst":"02:00:00:00:00:02","etherType":34997,"payload":"0102"}}
+      ]}
+    ]
+  },
+  "planId": "first"
+}
+```
+
+prepare 成功响应节选（约定示例，不是实测数据）。A 取整个 `project`，不重建地址和动作。
+
+```json
+{
+  "project": {
+    "format":"python-lab","version":1,
+    "runtime":{"addressing":"explicit"},
+    "settings":{"periodMs":2000,"coldArp":true,"warmupMs":0,"captureInputs":true,"captureBuiltins":true}
+  },
+  "warnings": [],
+  "variables": [{"id":"link.L.delayMs","label":"链路 L 传播时延","unit":"ms","min":0,"max":1000,"current":10}]
+}
+```
+
+同源调用示意。把连接和确认执行分成两步，首次运行或实现改变时必须让用户看到来源、版本和设备范围并重新确认。保存文件不需要 trusted 字段。
+
+```js
+const response = await fetch('/api/v2/prepare', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(request)
+});
+const prepared = await response.json();
+if (!response.ok) throw new Error(prepared.detail.message);
+const { token } = await (await fetch('/api/v1/session')).json();
+const socket = new WebSocket('ws://' + location.host + '/api/v1/ws');
+socket.onopen = () => socket.send(JSON.stringify({
+  v: 1, type: 'session.open', runId: null, payload: { token }
+}));
+// Call only after session.ready and explicit approval of the frozen project.
+function runApprovedProject(runId) {
+  socket.send(JSON.stringify({
+    v: 1, type: 'run.start', runId,
+    payload: { project: prepared.project, trusted: true }
+  }));
+}
+```
+
+保留 `run.accepted.payload.warnings`。终态为 `run.completed`、`run.error` 或 `run.cancelled`。同一连接内每轮使用新 runId。重播、切换仪表或调整游标只读记录。追加动作保留此前的输入及时刻，从初始条件重新计算；前段不一致时从头播放。暂停不是挂起子进程。
+
+## 数据结构与默认值
+
+- 标识符沿用 v1 的 Id，英文字母起始，最多 32 位，可含字母、数字、下划线或短横线。时间均为整数 ms，速率为 kbit/s，长度为 B，字节串为成对十六进制字符。未配置 IP、前缀和网关用 null。
+- 工程 `{format:"netlab-topology",version:2,nodes,links}`。设备保留 id、type、x、y、ports，每口保留 id、medium、mtu、mac。接线保留 id、两端、rateKbps、delayMs、up。无上层地址、VLAN、程序、编排与结果。
+- 网络快照 `{format:"netlab-snapshot",version:2,project,plans:[]}`。project 复用 [v1 结构](../../../netsim/wire/project.py)，保留程序全文、角色、端口、设置、lab、objective。公共层 flows、actions、lab.inputs、scenes 为空，计划数据只放 plans，静止打开。新网缺省完整采集、冷缓存，不安排暗中预热。
+- 编排 `{id,name,inputs:[],flows:[],actions:[],controls:[]}`，可按需覆盖 lab、settings，兼容旧场景的设备和角色覆盖。temporary 用同名四个数组，不含 id 和 name，追加到选中编排；不回写 plans。未选编排只运行当前临时操作及已配置定时器。没有独立编排文件。
+- inputs 为 [NativeInput](../../../netsim/wire/lab.py)，flows 和 actions 沿用 [Flow、Action](../../../netsim/wire/project.py)。有 when 时 startMs 或 tMs 为相对命中事件的偏移。例 `{"linkId":"L","up":false,"tMs":50,"when":{"event":"RX","nth":1,"nodeId":"B"}}`。未触发不填时间，命中用 TRIGGER 的 parentSeq 和 dueMs，实际效果另查 LINK 等事件。
+- 实验记录 `{format:"netlab-record",version:2,name,note,request,message}`。note 缺省空串。request 包含冻结快照及所用编排、临时动作和单组变量；message 含初态、events、metrics、inputDigest、构建与采集版本信息。当前引擎无随机故障，不填写虚构种子。重跑须另建副本，重新核对代码。PDF 由 A 使用实测数据排版，不能用 PDF 代替回放。
+
+### 网络配置与动作
+
+新增可选 `project.runtime`。v1 不带此字段沿用老装配。v2 新网默认 `addressing:"explicit"`，没有手填地址就不分配 IP、子网和网关。设备配置以设备 ID 为键。运行中协议停用与界面筛选分别处理。
+
+```json
+{
+  "addressing": "explicit",
+  "devices": {
+    "R1": {
+      "rip": {"enabled":true,"periodMs":3000,"interfaces":{"ppp12":"active","ppp13":"passive"}},
+      "arp": {"timeoutMs":1500,"ageMs":60000}
+    }
+  }
+}
+```
+
+| 字段 | 类型、缺省与含义 |
+| --- | --- |
+| addressing | `explicit` 或 `legacy`。后者仅用于明确选择原版自动装配的复现路径 |
+| devices | 对象，默认空。RIP 仅路由器，ARP 仅具备该能力的端点 |
+| rip.enabled / periodMs | 布尔，缺省 true，仍须本轮选配 RIP。周期整数 1000–4000 ms，缺省继承 settings.periodMs |
+| rip.interfaces | 端口 ID 到 `active/passive/off`。课堂版在 PPP 交换，缺省 active，passive 仅收，off 不收发 |
+| arp.timeoutMs / ageMs | 查询等待与缓存寿命，正整数 ms，缺省 1500 / 60000。清表不伪造应答 |
+| controls | 统一动作列表，默认空。编排和即时操作复用，不允许未知动作。定时项用 tMs 及可选 when |
+
+```json
+[
+  {"kind":"arpClear","nodeId":"A","portId":"e0","tMs":100},
+  {"kind":"link","linkId":"L","up":false,"tMs":200},
+  {"kind":"port","nodeId":"A","portId":"e0","up":false,"tMs":300},
+  {"kind":"direction","linkId":"L","nodeId":"A","portId":"e0","up":false,"tMs":400},
+  {"kind":"protocol","nodeId":"A","protocol":"udp","enabled":false,"tMs":500},
+  {"kind":"fragment","flowId":"U","ordinal":1,"nodeId":"R1","portId":"ppp12","fragmentIndex":2},
+  {"kind":"tcp","flowId":"T","fault":"first_ack"}
+]
+```
+
+上表为独立形态，按真实拓扑和选配使用。恢复用相同对象的 up 或 enabled 为 true。arpClear 可加 targetIp 删除单项。主动 ARP 查询用 inputs 的 `body:{"kind":"arp","targetIp":"192.0.2.1"}`。fragment 和 tcp 是传递前选择器，沿用单轮一条指定分片规则和每流一种 `first_data/first_ack`，不重复丢重传。实际是否命中以回放为准。概率丢失、任意 Python 热恢复不在本轮范围。
+
+## 错误、兼容与联调
+
+HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":null,"message":"编排不存在"}}`。容量超限 413 / LIMIT，媒体类型 415，跨源拒绝 403。WS 使用已有 run.error，含 code、message、path、nodeId、programId、line、column，缺失值为 null。只显示可核实证据。前端不要把未采集、尚无样本或条件未触发显示成实测 0。
+
+旧工程、场景与回放原件只读保留。转入快照保留活动输入、全部旧场景、源码版本和旧采集开关。无摘要或版本不可核实的历史结果只供查看，不标单变量，不擅自重跑。程序同名异码或引用缺失明确定位，交给用户另存、重选或取消。导入和查看均不载入用户程序。保留旧判定数据兼容，新接口不评分。
+
+基准上限为 32 台设备、48 条线、单轮 60 次主动输入、100000 个调度任务、50000 条事件、1 MiB 运行请求、16 MiB 结果、15000 ms 墙钟。不得自动抽样或关闭采集。性能对照记录输入、事件量、字节数和耗时。
+
+## 开发与验收顺序
+
+| 阶段 | 路径 | 目标与验证 |
+| --- | --- | --- |
+| 1 | netsim/wire、netsim/service、contracts | 先固定三类对象、编排选取与合并、只读预检和旧数据迁移，覆盖 F01、F10、F16 |
+| 2 | netsim/core、netsim/runner、protocols | 显式地址、逐设备 ARP/RIP、控制与故障证据，覆盖 F03–F05、F08、F14 |
+| 3 | netsim/hardware、netsim/study、netsim/service | 统一游标、对比、批量、提取与错误定位，覆盖 F02、F06–F09、F13、F15 |
+| 4 | tests/core、tests/protocols、本文及 [基准复测](acceptance.md) | 旧用例回归、真实 HTTP/WS 联调与容量实测。F11、F12 只报告后端隔离和兼容，不代签 A 的界面或真人验收 |
+
+后续按分支提交补充接口上线状态、可复现命令和实测证据。
