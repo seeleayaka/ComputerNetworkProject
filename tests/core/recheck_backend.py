@@ -1,0 +1,175 @@
+"""Exercise all v2 endpoints on either a loopback test server or a reviewed Windows build."""
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from netsim.service import app
+from tests.core.lab_cases import cases
+from tests.core.recheck_service import desktop
+from tests.core.test_device_endpoints import traffic
+from tests.core.test_explicit import campus
+from tests.core.test_lab import lab, rows
+from tests.core.test_service import get, read, session
+from tests.core.test_workspace import example, post, run_live
+
+
+def _run(ws, request, key):
+    info = post("prepare", request)
+    msg = run_live(ws, key, info["project"])
+    assert msg["payload"]["inputDigest"] == info["inputDigest"]
+    return dict(project=info["project"], message=msg)
+
+
+def _save(request, result, label):
+    record = post("files/record", dict(request=request, message=result["message"], name=label))
+    opened = post("files/open", dict(file=record))
+    assert opened["readOnly"] and opened["canRecompute"]
+    assert opened["project"] == result["project"] and opened["message"] == result["message"]
+    return record
+
+
+def first_frame():
+    catalog = get("/api/v2/catalog")
+    assert len(catalog["protocols"]) == 16 and len(catalog["meters"]) == 8
+    assert all(item["available"] for item in catalog["interfaces"]["extensions"].values())
+    assert get("/contracts/v2/frame.prepare.json") == example()
+    p = dict(lab(), runtime=dict(addressing="explicit"))
+    physical = post("files/topology", dict(project=p))
+    bare = post("files/open", dict(file=physical))["snapshot"]
+    assert not bare["plans"] and not bare["project"].get("programs")
+    source = post("files/open", dict(file=p))["snapshot"]
+    empty = dict(source, plans=[])
+    snapshot = post("plans/import", dict(snapshot=empty, source=source, planId="current"))["snapshot"]
+    assert post("files/open", dict(file=snapshot))["planChecks"][0]["ready"]
+    req = dict(snapshot=snapshot, planId="current")
+    with session() as ws:
+        actual = _run(ws, req, "three")
+        result = actual["message"]["payload"]
+        assert [e["data"]["outputs"] for e in rows(result, "SWITCH")] == [["p2", "p3"], ["p1"], ["p2"]]
+        assert not any(port["ip"] for n in result["initial"]["nodes"].values() for port in n["ports"].values())
+        event = rows(result, "SWITCH")[0]
+        seq = event["seq"]
+        before, after = [post("observe", dict(actual, seq=s)) for s in (seq - 1, seq)]
+        assert before["cursor"]["tMs"] == after["cursor"]["tMs"]
+        assert not before["state"]["nodes"]["S1"]["fdb"] and after["state"]["nodes"]["S1"]["fdb"]
+        detail = post("calls", dict(actual, seq=seq))
+        assert detail["origin"]["nodeId"] == "S1" and "trusted" not in detail["payload"]
+        ws.send(json.dumps(app.message(detail["trialType"], "trial", **detail["payload"], trusted=True)))
+        assert read(ws)["type"] == "run.accepted"
+        trial = read(ws, 20)
+        assert trial["type"] == "protocol.chain.completed"
+        assert trial["payload"]["steps"][0]["result"] == detail["outputs"]
+        record = _save(req, actual, "三帧学习")
+        key = detail["origin"]["programId"]
+        library = post("versions/export", dict(snapshot=snapshot, programId=key))
+        library["programs"][0]["source"] += "\n"
+        imported = post("versions/import", dict(snapshot=snapshot, library=library, programId=key, asId="copy"))
+        assert not imported["deployed"] and imported["sourceDigest"] != detail["origin"]["sourceDigest"]
+        assignments = [dict(nodeId="S1", protocol="bridge", role="forward", programId="copy")]
+        applied = post("versions/apply", dict(snapshot=imported["snapshot"], assignments=assignments))
+        edited = post("prepare", dict(req, snapshot=applied["snapshot"]))
+        assert any(b["nodeId"] == "S1" and b["programId"] == "copy" for b in edited["bindings"])
+    with session() as ws:
+        assert get("/api/v1/health")["status"] == "ready"
+        refusal = dict(v=1, type="run.start", runId="decline", payload=dict(project=edited["project"], trusted=False))
+        ws.send(json.dumps(refusal))
+        assert read(ws)["payload"]["code"] == "UNTRUSTED"
+        assert post("files/open", dict(file=record))["message"] == actual["message"]
+        assert post("observe", dict(actual, seq=seq)) == after
+    return dict(events=len(result["events"]), switchSeq=seq, learned=len(after["state"]["nodes"]["S1"]["fdb"]))
+
+
+def routing():
+    p = traffic("PC-A", "PC-B", None, None)
+    p["flows"][0].update(count=5, intervalMs=1000)
+    snapshot = post("files/open", dict(file=p))["snapshot"]
+    normal, = snapshot["plans"]
+    idle = dict(id="idle", name="仅路由", lab=campus()["lab"])
+    down = dict(kind="link", linkId="L23", up=False, tMs=200, when=dict(event="DELIVER", nth=1))
+    up = dict(kind="link", linkId="L23", up=True, tMs=3500)
+    failure = dict(normal, id="fault", name="断开并恢复", controls=[down, up])
+    snapshot["plans"].extend([idle, failure])
+    original = deepcopy(snapshot)
+    opened = post("files/open", dict(file=snapshot))
+    assert len(opened["planChecks"]) == 3 and all(plan["ready"] for plan in opened["planChecks"])
+    req = dict(snapshot=snapshot, planId="fault")
+    variable = "device.R2.rip.periodMs"
+    periods, records, amounts = [], [], []
+    with session() as ws:
+        quiet = _run(ws, dict(req, planId="idle"), "idle")
+        overview = post("observe", quiet)
+        assert not overview["totals"]["sent"] and overview["counts"]["RIP_RX"] > 0
+        assert {v["scope"] for v in overview["communication"]["highest"]} == {"routing"}
+        for period in (2000, 1000):
+            item = dict(req, variation=dict(variable=variable, value=period))
+            actual = _run(ws, item, f"period-{period}")
+            payload = actual["message"]["payload"]
+            report = post("report", dict(actual, linkId="L23"))
+            first = rows(payload, "DELIVER")[0]
+            off, on = rows(payload, "LINK")
+            assert off["tMs"] == first["tMs"] + 200 and on["tMs"] == 3500
+            assert report["actions"][-2]["causeSeq"] == first["seq"]
+            assert report["totals"]["delivered"] == 3 and report["totals"]["lost"] == 2
+            assert rows(payload, "DELIVER")[-1]["tMs"] > on["tMs"]
+            periods.append({e["tMs"] for e in rows(payload, "RIP_TX") if e["nodeId"] == "R2"})
+            records.append(_save(item, actual, str(period)))
+            amounts.append(report["seq"])
+        assert 1000 not in periods[0] and 1000 in periods[1]
+        diff = post("compare", dict(left=records[0], right=records[1]))
+        assert diff["singleVariable"] and diff["variable"]["id"] == variable and not diff["canSkipPrefix"]
+        assert post("observe", quiet) == overview
+    assert snapshot == original
+    return dict(ripOnly=overview["counts"]["RIP_RX"], firstMs=first["tMs"], downMs=off["tMs"],
+                upMs=on["tMs"], events=amounts, delivered=report["totals"]["delivered"])
+
+
+def batch():
+    p = dict(dict(cases())["38-burst"], runtime=dict(addressing="explicit"))
+    req = dict(snapshot=post("files/open", dict(file=p))["snapshot"], planId="current")
+    original = deepcopy(req)
+    variable = "port.R1.lan20.mtu"
+    values = [256, 576, 1500]
+    groups = post("batch", dict(request=req, variable=variable, values=values))["groups"]
+    assert [g["value"] for g in groups] == values
+    assert len({g["inputDigest"] for g in groups}) == len(groups)
+    fragments, saved = [], []
+    with session() as ws:
+        for group in groups:
+            value = group["value"]
+            item = dict(req, variation=dict(variable=variable, value=value))
+            body = _run(ws, item, f"mtu-{value}")
+            summary = post("report", body)
+            assert summary["inputDigest"] == group["inputDigest"] and summary["totals"]["delivered"] == 4
+            fragments.append(summary["totals"]["fragments"])
+            if value in (576, 1500):
+                saved.append(_save(item, body, str(value)))
+        assert fragments == [28, 12, 0] and len(saved) == 2
+        diff = post("compare", dict(left=saved[0], right=saved[1]))
+        assert diff["singleVariable"] and diff["variable"]["id"] == variable
+        assert diff["left"]["cursor"]["runId"] == "mtu-576" and diff["right"]["cursor"]["runId"] == "mtu-1500"
+        changed = deepcopy(item)
+        changed["snapshot"]["project"]["links"][0]["delayMs"] += 1
+        extra = _save(changed, _run(ws, changed, "two-factors"), "两项改动")
+        second = post("compare", dict(left=saved[0], right=extra))
+        assert len(second["differences"]) == 2 and not second["singleVariable"]
+    assert req == original
+    return dict(values=values, fragments=fragments, selected=len(saved))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="在独立端口核对 Windows 版的全部 v2 接口和本机执行")
+    parser.add_argument("--exe", type=Path, required=True)
+    parser.add_argument("--trusted-local", action="store_true", required=True)
+    parser.add_argument("--port", type=int, default=59481)
+    args = parser.parse_args()
+    if not __debug__ or not 49152 <= args.port <= 65535:
+        parser.error("请使用未关闭断言的 Python 和独立测试端口")
+    with TemporaryDirectory() as work, desktop(args.exe.resolve(), Path(work), args.port):
+        for check in (first_frame, routing, batch):
+            print(check.__name__, json.dumps(check(), ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
