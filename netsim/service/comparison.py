@@ -60,18 +60,24 @@ def _side(file, key):
     return summary, project, result
 
 
-def _one_parameter(left, right, target_digest):
-    choices = {v.id: v.describe(right)["current"] for v in variables(right)}
+def _one_parameter(left, right, left_digest, target_digest):
+    candidates = {v.id: v for v in variables(right)}
+    choices = {key: v.describe(right)["current"] for key, v in candidates.items()}
     changed = []
     for variable in variables(left):
         key = variable.id
         if key in choices and choices[key] != variable.describe(left)["current"]:
+            if variable.inherited(left) and candidates[key].inherited(right):
+                continue
             changed.append(variable)
     if len(changed) != 1:
         return None
     variable, = changed
     value = choices[variable.id]
-    if not variable.low <= value <= variable.high or input_digest(variable.derive(left, value, 0)) != target_digest:
+    old = variable.describe(left)["current"]
+    other = candidates[variable.id]
+    forward = variable.low <= value <= variable.high and input_digest(variable.derive(left, value, 0)) == target_digest
+    if not forward and not (other.low <= old <= other.high and input_digest(other.derive(right, old, 0)) == left_digest):
         return None
     return dict(variable.describe(left), right=value)
 
@@ -116,7 +122,9 @@ def compare(body):
                        for key, node in a["initial"]["nodes"].items())
     # MTU and link settings are part of the initial state. Recreate the right
     # input from one allowed edit rather than requiring identical physical state.
-    variable = _one_parameter(p, q, right["inputDigest"]) if verified and same_build and equal_tables and differences else None
+    variable = None
+    if verified and same_build and equal_tables and differences:
+        variable = _one_parameter(p, q, left["inputDigest"], right["inputDigest"])
     prefix = 0
     if same_build and same_start:
         for aa, bb in zip(a["events"], b["events"]):

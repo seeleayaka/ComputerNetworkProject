@@ -7,6 +7,28 @@ from .common import Id, IPv4, Model, WireError
 from .lab import CatalogId, Time, When, _condition, participants
 
 
+PARAMETERS = [
+    dict(key="rip.enabled", name="RIP 进程", type="boolean", group="basic", devices=["router"], default=True, unit=""),
+    dict(key="rip.interfaces", name="参与方式", type="map", group="basic", devices=["router"], medium="ppp",
+         values=["active", "passive", "off"], default="active", unit=""),
+    dict(key="rip.periodMs", name="通告周期", type="integer", group="advanced", devices=["router"],
+         min=1000, max=4000, default=2000, inherit="settings.periodMs", unit="ms"),
+    dict(key="rip.triggeredUpdates", name="触发更新", type="boolean", group="advanced", devices=["router"], default=True, unit=""),
+    dict(key="rip.reverseMode", name="反向通告", type="enum", group="advanced", devices=["router"], builtinRole="send",
+         values=["poison", "omit", "off"], default="poison", unit=""),
+    dict(key="rip.timeoutMs", name="路由失效等待", type="integer", group="advanced", devices=["router"],
+         min=1000, max=60_000, default=12_000, unit="ms"),
+    dict(key="rip.garbageMs", name="失效路由回收", type="integer", group="advanced", devices=["router"],
+         min=1000, max=60_000, default=8000, unit="ms"),
+    dict(key="arp.timeoutMs", name="ARP 应答等待", type="integer", group="advanced", devices=["host", "router"],
+         min=1, max=10_000, default=1500, unit="ms"),
+    dict(key="arp.ageMs", name="ARP 缓存寿命", type="integer", group="advanced", devices=["host", "router"],
+         min=1, max=120_000, default=60_000, unit="ms"),
+    dict(key="arp.retries", name="ARP 重试次数", type="integer", group="advanced", devices=["host", "router"],
+         min=0, max=5, default=0, unit="次"),
+]
+
+
 class Timed(Model):
     tMs: Time
     nodeId: Id
@@ -45,11 +67,16 @@ class Routing(TypedDict, total=False):
     enabled: bool
     periodMs: Annotated[int, Field(ge=1000, le=4000)]
     interfaces: dict[Id, Literal["active", "passive", "off"]]
+    triggeredUpdates: bool
+    reverseMode: Literal["poison", "omit", "off"]
+    timeoutMs: Annotated[int, Field(ge=1000, le=60_000)]
+    garbageMs: Annotated[int, Field(ge=1000, le=60_000)]
 
 
 class Resolution(TypedDict, total=False):
     timeoutMs: Annotated[int, Field(ge=1, le=10_000)]
     ageMs: Annotated[int, Field(ge=1, le=120_000)]
+    retries: Annotated[int, Field(ge=0, le=5)]
 
 
 class DeviceOptions(TypedDict, total=False):
@@ -65,6 +92,34 @@ class Runtime(TypedDict, total=False):
 
 def options(project, node):
     return (project.get("runtime") or {}).get("devices", {}).get(node, {})
+
+
+def configurations(project):
+    """Resolve inherited settings without writing defaults into the network."""
+    profiles = {}
+    roles = (project.get("protocols") or {}).get("roles", {})
+    for node in project["nodes"]:
+        rows = []
+        settings = options(project, node["id"])
+        for spec in PARAMETERS:
+            if node["type"] not in spec["devices"]:
+                continue
+            protocol, field = spec["key"].split(".")
+            role = spec.get("builtinRole")
+            local = node.get("protocolRoles", {}).get(protocol, {})
+            if role and (role in local or role in roles.get(protocol, {})):
+                continue
+            configured = settings.get(protocol, {})
+            default = project["settings"]["periodMs"] if spec.get("inherit") else spec["default"]
+            ports = [p["id"] for p in node["ports"] if p["medium"] == spec.get("medium")] if spec.get("medium") else [None]
+            for pid in ports:
+                target, key = (configured.get(field, {}), pid) if pid else (configured, field)
+                value = target.get(key, default)
+                rows.append(dict(key=spec["key"], portId=pid, default=default, value=value,
+                                 changed=value != default, inherited=key not in target))
+        if rows:
+            profiles[node["id"]] = dict(fields=rows, changed=sum(row["changed"] for row in rows))
+    return profiles
 
 
 def explicit(project):
@@ -84,6 +139,11 @@ def check_runtime(project, nodes, ports):
             continue
         if nodes[key].type != "router":
             raise WireError(path + "/rip", "RIP 需要路由器", nodeId=key)
+        if "reverseMode" in device["rip"]:
+            local = nodes[key].protocolRoles.get("rip", {})
+            inherited = project.protocols.roles.get("rip", {}) if project.protocols else {}
+            if "send" in local or "send" in inherited:
+                raise WireError(path + "/rip/reverseMode", "反向通告策略仅适用于内置 RIP 发送实现", nodeId=key)
         for pid in device["rip"].get("interfaces", {}):
             if pid not in ports[key] or ports[key][pid].medium != "ppp":
                 raise WireError(f"{path}/rip/interfaces/{pid}", "RIP 收发需要已有 PPP 接口", nodeId=key)
@@ -135,6 +195,8 @@ def _check_controls(project, nodes, ports):
             protocol = cmd.protocol
             ext = extensions.get(protocol)
             supported = protocol in DEVICE_ROLES[nodes[key].type]
+            if protocol == "rip" and not project.runtime.get("devices", {}).get(key, {}).get("rip", {}).get("enabled", True):
+                supported = False
             if ext:
                 supported = bool(nodes[key].vlan) if ext.lower == "bridge" else nodes[key].type == "host"
             if protocol not in enabled or not supported:

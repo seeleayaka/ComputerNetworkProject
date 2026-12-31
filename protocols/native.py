@@ -8,7 +8,7 @@ def inject(ctx, stack, port_id, body):
     port = ctx.ports[port_id]
     kind = body["kind"]
     if kind == "arp":
-        stack.transmit(port, body["targetIp"])
+        stack.transmit(port, body["targetIp"], query=getattr(ctx, "explicit_network", False))
     elif kind == "ethernet":
         services.send_ethernet(ctx, port_id, body["dst"], body.get("src", port.mac),
                                body["etherType"], bytes.fromhex(body["payload"]))

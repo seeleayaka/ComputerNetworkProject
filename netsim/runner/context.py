@@ -37,7 +37,7 @@ class Context:
         self.disabled_slot = next((p for p, r in self._disabled
                                    if (p, r) in (("rip", "receive"), ("bridge", "forward"))), None)
         slot = {"switch": "bridge", "router": "rip"}.get(node["type"])
-        if slot and not self.participates(slot):
+        if slot and (not self.participates(slot) or slot == "rip" and slot not in self._versions):
             self.disabled_slot = slot
         library = project.get("protocols")
         self._programs = LocalPrograms(dict(library, roles=self._roles), self._id) if library and self._roles else None
@@ -54,6 +54,8 @@ class Context:
         self.extensions = LocalExtensions(self, project, node) if project.get("extensions") else None
         self._calls = []
         self.bound_programs = {}
+        self.input_port = None
+        self.destination_mac = None
 
     @property
     def node_id(self) -> str:
@@ -66,6 +68,12 @@ class Context:
     @property
     def ports(self) -> Mapping[str, Port]:
         return self._view
+
+    @property
+    def local_destination(self):
+        lab = self._engine.lab
+        ends = lab.endpoints.get(self._active.key) if lab else None
+        return bool(ends and ends[1][0] == self._id)
 
     @property
     def traffic(self):
@@ -270,7 +278,8 @@ class Context:
             if self._timers.get(key, (None,))[0] is not ticket:
                 return
             del self._timers[key]
-            cause = trace if waiting else replace(self._engine.replay.control(), parent=trace.parent)
+            pending = waiting or self.explicit_network and key.startswith("wait:")
+            cause = trace if pending else replace(self._engine.replay.control(), parent=trace.parent)
             self._call(cause, port_id, self._engine.stacks[self._id].on_timer, key)
 
         self._engine.clock.at(self.now_ms + delay_ms, TIMER, fire)

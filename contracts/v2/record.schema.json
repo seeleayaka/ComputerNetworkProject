@@ -1986,6 +1986,39 @@
         "target": {
           "$ref": "#/$defs/Id"
         },
+        "sourcePortId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targetPortId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dstMac": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mac"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "startMs": {
           "minimum": 0,
           "title": "Startms",
@@ -2130,7 +2163,14 @@
           "type": "integer"
         },
         "route": {
-          "$ref": "#/$defs/RouteRow"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RouteRow"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "headerIn": {
           "$ref": "#/$defs/Header"
@@ -6562,6 +6602,12 @@
           "minimum": 1,
           "title": "Agems",
           "type": "integer"
+        },
+        "retries": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
         }
       },
       "title": "Resolution",
@@ -6936,6 +6982,31 @@
           },
           "title": "Interfaces",
           "type": "object"
+        },
+        "triggeredUpdates": {
+          "title": "Triggeredupdates",
+          "type": "boolean"
+        },
+        "reverseMode": {
+          "enum": [
+            "poison",
+            "omit",
+            "off"
+          ],
+          "title": "Reversemode",
+          "type": "string"
+        },
+        "timeoutMs": {
+          "maximum": 60000,
+          "minimum": 1000,
+          "title": "Timeoutms",
+          "type": "integer"
+        },
+        "garbageMs": {
+          "maximum": 60000,
+          "minimum": 1000,
+          "title": "Garbagems",
+          "type": "integer"
         }
       },
       "title": "Routing",
@@ -7214,6 +7285,17 @@
         },
         "dst": {
           "$ref": "#/$defs/IPv4"
+        },
+        "dstMac": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mac"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "ipBytes": {
           "anyOf": [

@@ -31,6 +31,10 @@ def computation_inputs(project):
     for item in (*data["flows"], *data["actions"]):
         if item.get("when") is None:
             item.pop("when", None)
+    for item in data["flows"]:
+        for key in ("sourcePortId", "targetPortId", "dstMac"):
+            if item[key] is None:
+                item.pop(key)
     for key in ("captureInputs", "captureBuiltins"):
         data["settings"].pop(key, None)
     for key in ("nodes", "links", "flows", "programs"):

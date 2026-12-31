@@ -331,6 +331,11 @@ def check_completed(result: Completed):
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF", "SWITCH", "RIP_RX"):
             _check_selection(event, result, selections, path, suspended)
         trace, data = event.traceId, event.data
+        if event.kind in ("FORWARD", "SPLIT") and data.route is None:
+            source = sends.get(trace)
+            if (event.kind != "SPLIT" or not source or not source.data.dstMac
+                    or (event.nodeId, data.ingress, data.egress) != (source.nodeId, source.portId, source.portId)):
+                raise WireError(path, "只有手动指定外层地址的源端分片可以省略路由")
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
             check_line_call(event, result, path, from_send=trace in sends)
             sent = sends[trace].data if trace in sends else None
@@ -370,6 +375,11 @@ def check_completed(result: Completed):
                 raise WireError(path, "无法核对未配置地址的端口")
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
+            if data.dstMac is not None and (not result.lab or event.nodeId is None or not event.portId
+                    or result.initial.nodes[event.nodeId].ports[event.portId].medium != "ethernet"
+                    or not {"ipv4", "ethernet"} <= set(result.lab.enabled)
+                    or data.traffic and data.traffic["kind"] not in ("udp", "ipv4")):
+                raise WireError(path, "手动外层 MAC 需要以太网承载的 IPv4 或 UDP 输入")
             if data.ipBytes is not None and data.ipBytes < 32:
                 t = data.traffic or {}
                 if not (t.get("kind") == "ipv4" or t.get("kind") == "udp" and t.get("payload") and data.ipBytes >= 29):

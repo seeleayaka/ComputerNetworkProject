@@ -79,6 +79,10 @@ class DistanceVector:
     def interface_mode(self, port):
         return getattr(self, "rip_options", {}).get("interfaces", {}).get(port.id, "active")
 
+    def announce_change(self):
+        if getattr(self, "rip_options", {}).get("triggeredUpdates", True):
+            self.announce()
+
     def announce(self):
         for port in self.ctx.ports.values():
             if (port.medium != "ppp" or not port.up or port.ip is None
@@ -98,11 +102,14 @@ class DistanceVector:
             choice = services.decide(self.ctx, "rip", "send", "on_advertise", port_id=port.id,
                                      validate=verify, **inputs)
             if choice is None:
-                entries = [dict(prefix=r["prefix"], metric=16 if r["port"] == port.id else r["metric"])
-                           for r in routes]
+                mode = getattr(self, "rip_options", {}).get("reverseMode", "poison")
+                entries = [dict(prefix=r["prefix"], metric=16 if mode == "poison" and r["port"] == port.id else r["metric"])
+                           for r in routes if mode != "omit" or r["port"] != port.id]
+                reason = {"poison": "按出口执行毒性逆转", "omit": "水平分割，省略从同一出口学习的路由",
+                          "off": "按本机实际度量通告"}[mode]
                 services.observe(self.ctx, "rip", "send", "on_advertise", port.id, inputs,
                                  action="advertise" if entries else "skip", entries=entries,
-                                 reason="按出口执行毒性逆转" if entries else "没有可通告的网段")
+                                 reason=reason if entries else "没有可通告的网段")
             elif choice["action"] == "skip":
                 continue
             else:
@@ -154,7 +161,7 @@ class DistanceVector:
                 changed = True
             self.change(prefix, row, reason)
         if changed:
-            self.announce()
+            self.announce_change()
 
     def poison(self, row, reason):
         self.change(row["prefix"], dict(row, metric=16, updatedMs=self.ctx.now_ms), reason)
@@ -169,10 +176,12 @@ class DistanceVector:
             if not row:
                 return
             age = self.ctx.now_ms - row["updatedMs"]
-            if kind == "stale" and not row["direct"] and row["metric"] < 16 and age >= 12000:
+            settings = getattr(self, "rip_options", {})
+            if (kind == "stale" and not row["direct"] and row["metric"] < 16
+                    and age >= settings.get("timeoutMs", 12000)):
                 self.poison(row, "通告超时")
-                self.announce()
-            elif kind == "gc" and row["metric"] == 16 and age >= 8000:
+                self.announce_change()
+            elif kind == "gc" and row["metric"] == 16 and age >= settings.get("garbageMs", 8000):
                 self.change(prefix, None, "回收失效路由")
         else:
             super().on_timer(key)

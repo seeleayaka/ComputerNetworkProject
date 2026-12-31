@@ -207,3 +207,24 @@ const diff = await post('compare', { left: firstRecord, right: secondRecord });
 - `counts` 按事件类别计数，`evidence.kinds.TX` 等数组直接索引到消息的 events[seq-1]，traces 按 traceId 分组，reasons 按类别和原因列出 seqs。totals 分列 sent、delivered、blocked、fragments、nativeOutputs、wireDrops、lost、unfinished。原始 LOST 中 reason 为 observation_end 的归到 unfinished。旁听丢副本不能当成业务丢失。整轮 PDF 使用省略游标与筛选的汇总，局部表标明范围。
 - actions 的 group、index 指向预检后的数组。status 为 scheduled、waiting、matched、notTriggered、outsideWindow、preheat、applied、partial、blocked 或 unchanged。dueMs、triggerSeq、causeSeq 无依据时为 null。seqs 为执行事件，effects 为后续实测影响。管理操作执行但无实际受影响对象时 effects 为空。故障选择器另以 group=faults、kind、selector、status、seqs 返回。
 - `compare` 接受 v2 记录或可读旧回放。返回 differences（计算输入变更，按稳定 ID 定位，源码仅摘要）、initialDifferences、verifiedInputs、singleVariable 和 variable。每侧独立给出 cursor、capture、counts、totals、evidence。commonPrefix 是起点相同的连续相等事件数。只有 canSkipPrefix 为 true 才可从下一条开始播放。配置或旧条件改变、版本不符、证据不完整均应从头展示。
+
+### 指定接口与分层封装
+
+显式网络的 Flow 可带 `sourcePortId`、`targetPortId`，类型 Id 或 null。只有一个端口时可省略，多端口必须指定。路由器可作为 IPv4 数据报、UDP 的发送和接收端，转发报文不会生成本机 UDP 交付。发送口不符合实际选路时报告 `route_egress_mismatch`。DNS、回显及应用扩展业务沿用主机端点。开启 RIP 但无已配置的参与 PPP 口时允许先做低层实验，RIP 接收未选版本则 bindings.mode 为 unbound。具备参与条件后要绑定版本或明确关闭角色。
+
+```json
+{"id":"U","source":"PC-A","sourcePortId":"eth0","target":"PC-B","targetPortId":"eth0","dstMac":"02:00:00:00:00:03","startMs":1200,"intervalMs":100,"count":1,"ipBytes":32,"ttl":17,"df":false,"traffic":{"kind":"udp","srcPort":7600,"dstPort":8800,"payload":"01020304"}}
+```
+
+`dstMac` 是可选的首跳以太网目的地址。例中应使用本机接入路由器的实际 MAC，内层地址仍取 PC-B 的已配置接口。仅显式网络的 IPv4 或 UDP 且以太网、IPv4 已选配时可传。手填时不生成首跳 ARP 或网关，SUBNET.nextHop 为 null，源端 SPLIT.route 为 null，SEND.data.dstMac 可核对。下游路由器独立选路。自动模式省略 dstMac。纯原始帧依旧走 inputs，不构造虚假的 IP 交付。
+
+### 参数与继承
+
+`GET /api/v2/catalog` 的 parameters 含 name、key、type、group、unit、default、devices、可选的 min/max、values、medium、builtinRole 与 inherit。prepare.configurations 按设备给出 changed（生效值相对默认值的改动项数）和 fields，每项含 key、portId、default、value、changed、inherited。恢复默认删除该设备下相应键，不改其他设备。数值项可用 `device.R1.rip.periodMs`、`device.A.arp.retries` 等变量做批量预检。settings.periodMs 改变时，继承它的端口与设备不会被重复计成独立变量。
+
+| 设备字段 | 类型与默认 | 作用 |
+| --- | --- | --- |
+| arp.retries | 0–5，默认 0 次 | 每次 timeoutMs 未收到应答才重试，原请求之外的次数。收到应答或链路断开取消。显式网络的主动 ARP 查询会重新发出请求 |
+| rip.triggeredUpdates | 布尔，默认 true | 路由变化时是否额外通告。关闭不影响周期通告、实际路由变化或接收 |
+| rip.reverseMode | poison、omit 或 off，默认 poison | 仅内置发送角色。分别表示毒性逆转、水平分割和正常通告。用户自定义发送实现时不允许用此参数覆盖其输出 |
+| rip.timeoutMs / garbageMs | 各 1000–60000 ms，默认 12000 / 8000 | 以最后一次有效更新为准，先失效后回收。RIP 的设备和端口选配仍然生效 |

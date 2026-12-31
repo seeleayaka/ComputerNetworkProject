@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from netsim.wire import LIMITS, WireError
 from netsim.wire.extensions import TYPES, interface
+from netsim.wire.runtime import PARAMETERS
 
 
 @dataclass(frozen=True)
@@ -16,9 +17,13 @@ class Variable:
     path: tuple
     initial: int | None = None
 
-    def _owner(self, project):
+    def _owner(self, project, *, create=False):
         target = project
         for part in self.path[:-1]:
+            if isinstance(target, dict) and part not in target:
+                if not create:
+                    return {}
+                target[part] = {}
             target = target[part]
         return target
 
@@ -27,12 +32,15 @@ class Variable:
         return dict(id=self.id, label=self.label, unit=self.unit, min=self.low, max=self.high,
                     current=int(current))
 
+    def inherited(self, project):
+        return self.path[-1] not in self._owner(project)
+
     def derive(self, project, value, index):
         if not self.low <= value <= self.high:
             raise WireError(f"/study/sweep/values/{index}",
                             f"第 {index + 1} 组的{self.label}范围为 {self.low} 至 {self.high} {self.unit}".strip())
         result = deepcopy(project)
-        owner = self._owner(result)
+        owner = self._owner(result, create=True)
         key = self.path[-1]
         owner[key] = bool(value) if type(owner.get(key)) is bool else value
         return result
@@ -117,6 +125,22 @@ def variables(project):
             yield Variable(f"flow.{key}.reply", f"流 {key} 回显应答（0 关闭，1 开启）", "", 0, 1,
                            ("flows", i, "traffic", "reply"))
     if lab and not {"rip", "arp"} & set(lab["enabled"]):
+        return
+    runtime = project.get("runtime")
+    if lab and runtime is not None and runtime.get("addressing", "explicit") == "explicit":
+        for node in project["nodes"]:
+            for spec in PARAMETERS:
+                protocol, key = spec["key"].split(".")
+                if (spec["type"] != "integer" or node["type"] not in spec["devices"]
+                        or protocol not in lab["enabled"]):
+                    continue
+                default = project["settings"]["periodMs"] if spec.get("inherit") else spec["default"]
+                owner = node["id"]
+                yield Variable(f"device.{owner}.{spec['key']}", f"{owner} · {spec['name']}", spec["unit"],
+                               spec["min"], spec["max"], ("runtime", "devices", owner, protocol, key), default)
+        if "rip" in lab["enabled"]:
+            yield Variable("settings.periodMs", "RIP 默认通告周期", "ms", 1000, 4000, ("settings", "periodMs"))
+        yield Variable("settings.warmupMs", "预热时长", "ms", 0, 10000, ("settings", "warmupMs"))
         return
     yield Variable("settings.periodMs", "RIP 通告周期", "ms", 1000, 4000, ("settings", "periodMs"))
     yield Variable("settings.warmupMs", "预热时长", "ms", 0, 10000, ("settings", "warmupMs"))

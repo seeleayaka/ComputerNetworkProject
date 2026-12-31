@@ -53,6 +53,8 @@ def bindings(project):
                 if role not in choice and (protocol, role) in (("rip", "receive"), ("bridge", "forward")):
                     version = legacy.get(protocol)
                 mode = "program" if version else "disabled" if role in choice else "builtin"
+                if (protocol, role) == ("rip", "receive") and not version and role not in choice:
+                    mode = "unbound"
                 result.append(dict(nodeId=node_id, protocol=protocol, role=role, programId=version, mode=mode))
         for protocol, item in extensions.items():
             if selected is not None and protocol not in selected:

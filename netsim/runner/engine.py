@@ -192,8 +192,9 @@ class _Engine:
 
     def _inject(self, flow, ordinal, parent=None):
         src = flow["source"]
-        source = next(iter(self.ports[src].values()))
-        target = next(iter(self.ports[flow["target"]].values()))
+        origin, destination = self.ports[src], self.ports[flow["target"]]
+        source = origin[flow.get("sourcePortId") or next(iter(origin))]
+        target = destination[flow.get("targetPortId") or next(iter(destination))]
         for node, port in ((src, source), (flow["target"], target)):
             if port.ip is None:
                 data = dict(flowId=flow["id"], ordinal=ordinal, reason="missing_ipv4")
@@ -205,9 +206,11 @@ class _Engine:
                     src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
         if traffic := flow.get("traffic"):
             data["traffic"] = dict(traffic)
+        if flow.get("dstMac"):
+            data["dstMac"] = flow["dstMac"]
         trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}", parent))
         if self.lab:
-            self.lab.endpoints[trace.key] = (src, flow["target"])
+            self.lab.endpoints[trace.key] = ((src, source.id), (flow["target"], target.id))
             self.lab.numbers[trace.key] = number
         if traffic:
             self.traffic[trace.key] = MappingProxyType(dict(traffic))
@@ -215,8 +218,13 @@ class _Engine:
                 self.sessions[trace.key] = dict(packet_id=number, ordinal=ordinal, flow_id=flow["id"],
                     source=src, target=flow["target"], src=source.ip, dst=target.ip,
                     src_mac=source.mac, dst_mac=target.mac, ttl=flow["ttl"], df=flow["df"])
-        self.contexts[src]._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
-                                 number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
+        ctx = self.contexts[src]
+        ctx.input_port, ctx.destination_mac = source.id, flow.get("dstMac")
+        try:
+            ctx._call(trace, source.id, self.stacks[src].on_send, flow["id"], ordinal,
+                      number, target.ip, flow["ipBytes"], flow["ttl"], flow["df"])
+        finally:
+            ctx.input_port = ctx.destination_mac = None
 
     def _start(self):
         self._started = True

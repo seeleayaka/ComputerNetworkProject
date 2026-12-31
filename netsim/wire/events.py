@@ -171,6 +171,7 @@ class Send(Data):
     packetId: PositiveInt
     src: IPv4
     dst: IPv4
+    dstMac: Mac | None = None
     ipBytes: IpBytes | None
     ttl: Ttl
     df: bool
@@ -328,7 +329,7 @@ class Forward(Data):
     ingress: Id
     egress: Id
     mtu: Mtu
-    route: RouteRow
+    route: RouteRow | None
     headerIn: Header
     headersOut: list[Header] = Field(min_length=1)
 

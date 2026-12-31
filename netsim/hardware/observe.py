@@ -128,15 +128,16 @@ def _check_events(project, result, links):
             when, flow, ordinal = expected[data["packetId"] - 1]
             if (flow["id"] != data["flowId"] or flow["source"] != node
                     or data["ordinal"] != ordinal or event["tMs"] != when
-                    or data.get("traffic") != flow.get("traffic")
+                    or data.get("traffic") != flow.get("traffic") or data.get("dstMac") != flow.get("dstMac")
                     or any(data[k] != flow[k] for k in ("ipBytes", "ttl", "df"))):
                 raise WireError(None, "发包记录与工程流量不符")
             target[event["traceId"]] = flow["target"]
             readings.flows[event["traceId"]] = flow
             nodes = result["initial"]["nodes"]
             for field, ref in (("src", "source"), ("dst", "target")):
-                port, = nodes[flow[ref]]["ports"].values()
-                if data[field] != port["ip"]:
+                ports = nodes[flow[ref]]["ports"]
+                pid = flow.get(ref + "PortId") or next(iter(ports))
+                if data[field] != ports[pid]["ip"] or field == "src" and event["portId"] != pid:
                     raise WireError(None, "发包地址与工程流量不符")
         if kind == "DELIVER" and node != target[event["traceId"]]:
             raise WireError(None, "交付主机与工程流量不符")

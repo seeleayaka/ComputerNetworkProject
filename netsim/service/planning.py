@@ -11,21 +11,11 @@ from netsim.wire.extensions import LAYERS
 from netsim.wire.lab import CATALOG, RELEASE, REQUIRED
 from netsim.wire.library import DEVICE_ROLES
 from netsim.wire.release import check_eligibility
+from netsim.wire.runtime import PARAMETERS, configurations
 from netsim.wire.study import Sweep
 from netsim.wire.workspace import MAX_DRAFT, MAX_PLANS, Prepare, Snapshot, fields, parse
 
 DEFAULTS = dict(periodMs=2000, warmupMs=0, coldArp=True, captureInputs=True, captureBuiltins=True)
-PARAMETERS = [
-    dict(key="rip.enabled", type="boolean", group="basic", devices=["router"], default=True, unit=""),
-    dict(key="rip.interfaces", type="map", group="basic", devices=["router"], medium="ppp",
-         values=["active", "passive", "off"], default="active", unit=""),
-    dict(key="rip.periodMs", type="integer", group="advanced", devices=["router"],
-         min=1000, max=4000, default=2000, inherit="settings.periodMs", unit="ms"),
-    dict(key="arp.timeoutMs", type="integer", group="advanced", devices=["host", "router"],
-         min=1, max=10_000, default=1500, unit="ms"),
-    dict(key="arp.ageMs", type="integer", group="advanced", devices=["host", "router"],
-         min=1, max=120_000, default=60_000, unit="ms"),
-]
 
 
 def catalog():
@@ -210,6 +200,7 @@ def _inspect(project):
     preview = plan(project)
     return dict(project=project, inputDigest=input_digest(project), plan=preview,
                 bindings=bindings(project), sourceDigests=source_digests(project),
+                configurations=configurations(project),
                 warnings=preview["warnings"], variables=[v.describe(project) for v in variables(project)])
 
 

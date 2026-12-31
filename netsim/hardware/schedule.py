@@ -80,9 +80,14 @@ def schedule(project, result):
             if seq >= len(ordered) or event["parentSeq"] != (ordered[seq][1] or None):
                 raise WireError("/flows", "业务触发来源不符")
             t, _, key, ordinal, flow = ordered[seq]
-            missing = next(((node, pid) for node in (flow["source"], flow["target"])
-                            for pid, port in result["initial"]["nodes"][node]["ports"].items()
-                            if port["ip"] is None), None)
+            missing = None
+            for role in ("source", "target"):
+                node = flow[role]
+                ports = result["initial"]["nodes"][node]["ports"]
+                pid = flow.get(role + "PortId") or next(iter(ports))
+                if ports[pid]["ip"] is None:
+                    missing = node, pid
+                    break
             if (event["tMs"], data["flowId"], data["ordinal"]) != (t, key, ordinal):
                 raise WireError("/flows", "发包时刻或原报序号与计划不符")
             if kind == "BLOCKED":
