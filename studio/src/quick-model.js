@@ -31,12 +31,18 @@ export function targets(p, from, kind) {
     e.type === 'host' : e.type !== 'switch' && e.medium === 'ethernet'));
 }
 
+export const packetDefaults = Object.freeze({ encoding: 'text', etherType: '88B5', ttl: 64, df: false });
+export function packetChanges(form, network) {
+  const keys = form.kind === 'ethernet' ? ['encoding', 'etherType'] :
+    form.kind === 'udp' ? (network ? ['encoding', 'ttl', 'df'] : ['encoding']) : [];
+  return keys.filter(key => form[key] !== packetDefaults[key]);
+}
+
 export function actionForm(p, node, port, kind = sendTypes(p, node)[0]) {
   const own = sources(p, kind).filter(e => e.nodeId === node.id);
   const source = own.find(e => e.portId === port) || own[0];
   return { kind, from: node.id, portId: source?.portId, to: '', dst: '', targetIp: '',
-    encoding: kind === 'bits' ? 'hex' : 'text', content: kind === 'bits' ? 'a5' : 'NetLab',
-    etherType: '88B5', srcPort: 40000, dstPort: 9000, ttl: 64, df: false };
+    ...packetDefaults, srcPort: 40000, dstPort: 9000, ...(kind === 'bits' ? { encoding: 'hex', content: 'a5' } : { content: 'NetLab' }) };
 }
 
 export function chooseTarget(form, end) {

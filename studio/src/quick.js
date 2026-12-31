@@ -1,11 +1,11 @@
 import { networkInputIssue } from './network-inputs.js';
-import { html, icon, button, field, select, toggle, nothing, toast } from './ui.js';
+import { html, icon, button, field, select, kv, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
 import { broadcast, sources } from './lab-model.js';
 import { labels, summary } from './report.js';
 import { review } from './editor.js';
 import { actionBase, actionForm, actionNames, sendTypes, targets, endId, chooseTarget,
-  appendAction, actionEvidence, appendLinkChange, lastTime } from './quick-model.js';
+  packetChanges, packetDefaults, appendAction, actionEvidence, appendLinkChange, lastTime } from './quick-model.js';
 
 export function currentSequence(ui) {
   return !ui.old && ui.transient?.run === ui.live && ui.transient?.baseKey === ui.draft.key ? ui.transient : null;
@@ -119,29 +119,57 @@ function destination(ui, p, f) {
   </div>`;
 }
 
-function content(ui, f, network) {
+function encapsulation(ui, f, p, source) {
+  if (f.kind === 'bits') return nothing;
+  const ipv4 = f.kind === 'udp' && (!p.lab || p.lab.enabled.includes('ipv4'));
+  const ethernet = f.kind === 'ethernet' || !p.lab || p.lab.enabled.includes('ethernet');
+  const dest = targets(p, f.from, f.kind).find(e => endId(e) === f.to);
+  const keys = packetChanges(f, ipv4);
+  const update = k => value => change(ui, { [k]: value });
+  const option = (key, name, input) => html`<div class="packet-row">${input}
+    ${keys.includes(key) ? button('RotateCcw', '恢复' + name, () => update(key)(packetDefaults[key])) : nothing}
+  </div>`;
+  const link = f.kind === 'ethernet' || (!ipv4 || f.header === 'ethernet') && ethernet;
+  const tab = (key, label, selected) => html`<button class="text" aria-pressed=${selected}
+    @click=${() => update('header')(key)}>${label}</button>`;
+  const absent = '未配置';
+  return html`<details class="packet-options">
+    <summary>报文封装 · ${keys.length ? '已修改 ' + keys.length + ' 项' : '自动'}</summary>
+    <div class="stack">
+      ${option('encoding', '内容格式', select('内容格式', f.encoding,
+        [['text', '文字 · UTF-8'], ['hex', '十六进制字节']], update('encoding')))}
+      ${ipv4 && ethernet ? html`<div class="row header-tabs" role="group" aria-label="查看首部">
+        ${tab('ipv4', 'IPv4', !link)}${tab('ethernet', '以太网', link)}</div>` : nothing}
+      ${link ? html`
+        ${kv('源 MAC', source?.mac || absent)}
+        ${f.kind === 'ethernet' ? option('etherType', 'EtherType', field('EtherType（十六进制）', f.etherType,
+          v => update('etherType')(v || ''))) : html`
+          ${kv('下一跳 MAC', '运行时确定')}
+          <small>按本轮选路和邻居解析结果封装。</small>`}` :
+      ipv4 ? html`
+        ${kv('源 IPv4', source?.ip || absent)}
+        ${kv('目的 IPv4', dest ? dest.ip || absent : '待选择')}
+        ${option('ttl', 'TTL', field('TTL', f.ttl, update('ttl'), { min: 1, max: 255, required: true }))}
+        ${option('df', 'DF', toggle('禁止分片 DF', f.df, update('df')))}
+        <small>地址取自设备配置，下一跳在运行时确定。</small>` :
+      html`<small>下层透明交接，不生成网络首部。</small>`}
+      ${keys.length > 1 ? html`<button class="text" @click=${() => change(ui, packetDefaults)}>
+        ${icon('RotateCcw', 14)}恢复默认封装</button>` : nothing}
+    </div>
+  </details>`;
+}
+
+function content(ui, f, p, source) {
   if (f.kind === 'arp') return nothing;
   const update = key => v => change(ui, { [key]: v });
-  const udp = f.kind === 'udp', frame = f.kind === 'ethernet';
+  const udp = f.kind === 'udp';
   const port = (key, name) => field(name, f[key], update(key), { min: 1, max: 65535, required: true });
-  const changed = [frame ? f.etherType !== '88B5' : f.ttl !== 64, f.df, f.encoding !== 'text'].filter(Boolean).length;
   return html`
     ${udp ? html`<div class="fields">${port('srcPort', '源端口')}${port('dstPort', '目的端口')}</div>` : nothing}
     <label class="field"><span>${f.kind === 'bits' ? '比特内容（十六进制）' : '发送内容'}</span>
       <input aria-label="发送内容" .value=${f.content} maxlength="4500"
         @input=${e => { f.content = e.target.value; }}></label>
-    ${f.kind === 'bits' ? nothing : html`<details class="packet-options">
-      <summary>报文封装 · ${changed ? '已修改 ' + changed + ' 项' : '自动'}</summary>
-      <div class="stack">
-        ${select('内容格式', f.encoding, [['text', '文字 · UTF-8'], ['hex', '十六进制字节']], update('encoding'))}
-        ${frame ? field('EtherType（十六进制）', f.etherType, v => update('etherType')(v || '')) :
-          network ? html`${field('TTL', f.ttl, update('ttl'), { min: 1, max: 255, required: true })}
-            ${toggle('禁止分片 DF', f.df, update('df'))}
-            <small>按已有配置选路，下一跳由运行结果确定。</small>` : nothing}
-        <button class="text" @click=${() => change(ui, { etherType: '88B5', ttl: 64, df: false, encoding: 'text' })}>
-          ${icon('RotateCcw', 14)}恢复默认封装</button>
-      </div>
-    </details>`}
+    ${encapsulation(ui, f, p, source)}
   `;
 }
 
@@ -173,7 +201,7 @@ export function actionEditor(ui, node) {
       ${ports.length > 1 ? select('发送端口', f.portId, ports.map(e => [e.portId, endpoint(e)]),
         v => change(ui, { portId: v })) : nothing}
       ${destination(ui, p, f)}
-      ${content(ui, f, !p.lab || p.lab.enabled.includes('ipv4'))}
+      ${content(ui, f, p, ports.find(e => e.portId === f.portId))}
       ${f.error ? html`<p role="alert" class="bad">${f.error}</p>
         ${f.errorNode ? html`<button class="text" @click=${() => { ui.select(f.errorNode); ui.port = f.errorPort; ui.draw(); }}>配置 ${f.errorNode} 端口</button>` : nothing}` : nothing}
       ${!ui.online ? html`<small>离线时可先加入编排。</small>` : nothing}

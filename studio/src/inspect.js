@@ -1,31 +1,14 @@
-import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
+import { html, icon, button, field, toggle, select, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
 import { deviceScope, portScope } from './scope.js';
 import { inScope, names, layerNames, lowerOnly } from './lab-model.js';
 import { actionEditor, deviceActions, linkActions } from './quick.js';
+import { stateTables } from './device-tables.js';
 import { roleButton } from './role-view.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
-
-export function stateTables(state, type, p) {
-  if (!state) return nothing;
-  const tables = [
-    ['fdb', 'MAC 地址表', ['MAC 地址', '端口', '学习 ms'], r => [r.mac, r.vlan ? r.portId + ' · VLAN ' + r.vlan : r.portId, r.learnedMs]],
-    ['arp', 'ARP 缓存', ['IPv4', 'MAC', '端口', '到期 ms'], r => [r.ip, r.mac, r.portId, r.expiresMs]],
-    ['routes', '路由表', ['前缀', '度量', '下一跳', '端口', '更新 ms'],
-      r => [r.prefix, r.metric, r.direct ? '直连' : r.via, r.portId, r.updatedMs]],
-    ['reassembly', '重组表', ['标识', '源 → 目的', '协议', '载荷区间', '到期 ms'],
-      r => [r.ident, r.src + ' → ' + r.dst, r.protocol, JSON.stringify(r.ranges), r.expiresMs]],
-  ];
-  const visible = { host: ['arp', 'reassembly'], router: ['routes', 'arp'], switch: ['fdb'] }[type];
-  const owners = { arp: 'arp', reassembly: 'ipv4', routes: 'ipv4', fdb: 'bridge' };
-  return tables.filter(([key]) => (!p || inScope(p, owners[key])) && (visible.includes(key) || state[key].length)).map(([key, name, headings, row]) =>
-    html`<div class="state-table" data-table=${key}><h4>${name}<small>${state[key].length}</small></h4>
-      ${state[key].length ? table(headings, state[key].map(row)) : html`<small>当前无记录</small>`}
-    </div>`);
-}
 
 function pendingSlot(ui, node) {
   const pending = ui.savedSlot;
@@ -164,6 +147,15 @@ function nodePanel(ui, node) {
     })}</div>` : nothing}
   </section>
   ${tables.length ? html`<section><div class="section-title"><h3>当前状态</h3>
+    ${node.type === 'router' && inScope(active, 'ipv4') && active.nodes.some(n => n.type === 'router' && n.id !== node.id)
+      ? html`<button class="text" @click=${() => {
+        ui.pause();
+        const other = active.nodes.find(n => n.type === 'router' && n.id !== node.id);
+        const devices = [node.id, other.id];
+        ui.meter = { ...ui.meter, multi: true, devices, tables: new Map(devices.map(id => [id, 'routes'])),
+          prefix: '', page: 0, focusId: '' };
+        ui.setView('layers');
+      }}>对比路由表</button>` : nothing}
     <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, tables, 'wide')}>展开</button>
     </div>${tables}</section>` : nothing}
   ${ports(ui, node)}

@@ -221,3 +221,21 @@
 .staged-version { padding-block: 9px; border-block: 1px solid var(--line); overflow-wrap: anywhere; }
 .staged-version .row { margin-top: 6px; gap: 6px; }
 .staged-version button { flex-shrink: 0; }
+
+.device-reading .section-title { flex-wrap: wrap; gap: 4px; }
+.device-reading .section-title h3 { min-width: 0; }
+.device-reading .section-title select { width: auto; max-width: 100%; }
+.device-readings > .row select { width: auto; max-width: min(100%, 18rem); }
+.device-readings > .row .right { margin-left: auto; }
+
+.packet-row { display: flex; align-items: end; gap: 6px; }
+.packet-row > :first-child { flex: 1; min-width: 0; }
+.packet-row .toggle { align-self: center; }
+.packet-options .header-tabs { gap: 8px; border-bottom: 1px solid var(--line); }
+.packet-options .header-tabs [aria-pressed=true] { font-weight: 600; box-shadow: inset 0 -2px currentColor; border-radius: 0; }
+.packet-options .kv { overflow-wrap: anywhere; }
+
+.quick-form > .stack > .row:last-child {
+  position: sticky; bottom: 0; padding-block: 8px; background: var(--surface, #fff);
+}
+.quick-form { scroll-padding-bottom: 54px; }

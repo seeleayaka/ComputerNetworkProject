@@ -1,9 +1,10 @@
+import { layoutKey, decodeLayout, encodeLayout, routePrefixes } from '../../studio/src/device-layout.js';
 import { fieldLabel, inputSummary } from '../../studio/src/comparison-labels.js';
 import { networkInputIssue } from '../../studio/src/network-inputs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
-import { actionBase, actionForm, appendAction, appendLinkChange, chooseTarget, targets, sendTypes, payloadOf }
+import { actionBase, actionForm, packetChanges, appendAction, appendLinkChange, chooseTarget, targets, sendTypes, payloadOf }
   from '../../studio/src/quick-model.js';
 import { firstDifference, firstEventDifference, singleVariable } from '../../studio/src/report.js';
 import { wiring, extractPlan } from '../../studio/src/snapshot.js';
@@ -207,4 +208,42 @@ test('comparison labels identify the actual task and port without hiding the raw
   assert.equal(fieldLabel('/programs/bridge-v1/source'), '程序源码 · bridge-v1');
   assert.match(inputSummary(q, '/lab/inputs/I1'), /H1 · eth0 → H2 · eth0 · 100 ms/);
   assert.equal(inputSummary(q, '/lab/inputs/I2'), '');
+});
+
+test('instrument layouts store only the ordered selections and are scoped to wiring and practice', () => {
+  const p = lan(), q = structuredClone(p);
+  q.nodes.reverse();
+  q.links.reverse();
+  for (const link of q.links) [link.a, link.b] = [link.b, link.a];
+  q.nodes[0].ports[0].ip = '192.168.10.1';
+  const key = layoutKey(p, false);
+  assert.equal(layoutKey(q, false), key);
+  assert.notEqual(layoutKey(p, true), key);
+  q.links.pop();
+  assert.notEqual(layoutKey(q, false), key);
+  const meter = { devices: ['S1', 'H1'], tables: new Map([['S1', 'fdb']]), prefix: 'hidden', seq: 42 };
+  const text = encodeLayout(meter);
+  assert.deepEqual(JSON.parse(text), [['S1', 'fdb'], ['H1', '']]);
+  const stored = decodeLayout(text, p.nodes);
+  assert.deepEqual(stored.devices, meter.devices);
+  assert.equal(stored.tables.get('S1'), 'fdb');
+  for (const data of [null, 'bad', '[]', '[["R9",""]]', '[["H1",""],["H1",""]]', '[["S1","unknown"]]'])
+    assert.equal(decodeLayout(data, p.nodes), null);
+});
+
+test('route prefix choices only reflect the visible routers at this cursor', () => {
+  const nodes = { R1: { routes: [{ prefix: '10.0.0.0/8' }] }, R2: { routes: [{ prefix: '192.168.2.0/24' }] } };
+  assert.deepEqual(routePrefixes(nodes, ['R1']), ['10.0.0.0/8']);
+  nodes.R1.routes.length = 0;
+  assert.deepEqual(routePrefixes(nodes, ['R1']), []);
+});
+
+test('header edits count only fields the selected input actually uses', () => {
+  const f = action(lan(), 'udp');
+  assert.deepEqual(packetChanges(f, true), []);
+  Object.assign(f, { ttl: 19, df: true, encoding: 'hex', etherType: '0806' });
+  assert.deepEqual(packetChanges(f, true), ['encoding', 'ttl', 'df']);
+  assert.deepEqual(packetChanges(f, false), ['encoding']);
+  assert.deepEqual(packetChanges({ ...f, kind: 'ethernet' }, false), ['encoding', 'etherType']);
+  assert.deepEqual(packetChanges({ ...f, kind: 'bits' }, false), []);
 });
