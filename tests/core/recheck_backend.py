@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 
 from netsim.service import app
 from tests.core.lab_cases import cases
@@ -182,6 +183,44 @@ def batch():
     return dict(values=values, fragments=fragments, selected=len(saved))
 
 
+def capacity():
+    request = example()
+    snapshot = request["snapshot"]
+    assignment = dict(nodeId="A", protocol="arp", role="receive", programId=None)
+    limits = get("/api/v2/catalog")["limits"]
+    checks = [
+        ("batch", dict(request=request, variable="link.L.delayMs", values=list(range(13))), "/values", 12),
+        ("versions/apply", dict(snapshot=snapshot, assignments=[assignment] * 513), "/assignments", 512),
+    ]
+    for key, name in (("nodes", "maxNodes"), ("links", "maxLinks"), ("plans", "maxPlans")):
+        data = deepcopy(request)
+        root = data["snapshot"]
+        container = root if key == "plans" else root["project"]
+        path = "/snapshot/plans" if key == "plans" else "/snapshot/project/" + key
+        container[key] = [container[key][0]] * (limits[name] + 1)
+        checks.append(("prepare", data, path, limits[name]))
+    for route, body, path, bound in checks:
+        try:
+            post(route, body)
+        except HTTPError as error:
+            with error:
+                detail = json.load(error)["detail"]
+                assert error.code == 413 and detail["code"] == "LIMIT"
+                assert detail["path"] == path and str(bound) in detail["message"]
+        else:
+            raise AssertionError(f"{path} 超限未被拒绝")
+    recovered = post("prepare", request)
+    assert recovered["budget"]["activeInputs"] == 1
+    old = recovered["project"]
+    old.pop("runtime")
+    old["actions"] = [dict(linkId="L", up=bool(i % 2), tMs=100 + i) for i in range(513)]
+    migrated = post("files/open", dict(file=old))
+    assert migrated["planChecks"][0]["ready"]
+    req = dict(snapshot=migrated["snapshot"], planId="current")
+    assert post("prepare", req)["project"]["actions"] == old["actions"]
+    return dict(rejected=len(checks), legacyActions=len(old["actions"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description="在独立端口核对 Windows 版的全部 v2 接口和本机执行")
     parser.add_argument("--exe", type=Path, required=True)
@@ -191,7 +230,7 @@ def main():
     if not __debug__ or not 49152 <= args.port <= 65535:
         parser.error("请使用未关闭断言的 Python 和独立测试端口")
     with TemporaryDirectory() as work, desktop(args.exe.resolve(), Path(work), args.port):
-        for check in (first_frame, routing, batch):
+        for check in (first_frame, routing, batch, capacity):
             print(check.__name__, json.dumps(check(), ensure_ascii=False), flush=True)
 
 

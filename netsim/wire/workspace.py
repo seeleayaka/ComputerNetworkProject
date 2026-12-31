@@ -66,6 +66,9 @@ class Operations(Model):
 class Arrangement(Operations):
     id: Id
     name: Label
+    # Legacy schedules can carry more link actions than one new temporary operation list.
+    # Keep their original project, execution and result budgets when reopening them.
+    actions: list[Action] = Field(default_factory=list)
     lab: LabPlan | None = None
     settings: Settings | None = None
     objective: Objective | None = None

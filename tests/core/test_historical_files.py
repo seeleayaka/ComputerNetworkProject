@@ -13,7 +13,7 @@ from netsim.wire.calls import computation_inputs
 from tests.core.test_lab import lab
 from tests.core.test_observations import pair
 from tests.core.test_service import loopback
-from tests.core.test_workspace import archive, post
+from tests.core.test_workspace import archive, example, post
 
 
 def old(p):
@@ -93,6 +93,27 @@ def test_missing_historical_binding_retains_file_but_does_not_pair_sources():
     p["nodes"][-1]["protocolRoles"] = dict(bridge=dict(forward=[]))
     with pytest.raises(WireError):
         files.open_file(dict(file=p))
+
+
+def test_long_v1_link_schedule_is_preserved_across_snapshot_and_record():
+    p = planning.prepare(example())["project"]
+    p.pop("runtime")
+    p["actions"] = [dict(linkId="L", up=bool(i % 2), tMs=100 + i) for i in range(513)]
+    before = deepcopy(p)
+    legacy = old(p)
+    snapshot = files.open_file(dict(file=p))["snapshot"]
+    assert files.open_file(dict(file=snapshot))["planChecks"][0]["ready"]
+    req = dict(snapshot=snapshot, planId="current")
+    prepared = planning.prepare(req)
+    assert prepared["project"]["actions"] == before["actions"]
+    assert prepared["inputDigest"] == legacy["message"]["payload"]["inputDigest"]
+    record = archive(req)
+    opened = files.open_file(dict(file=record))
+    assert opened["message"]["payload"] == legacy["message"]["payload"]
+    assert sum(e["kind"] == "LINK" for e in opened["message"]["payload"]["events"]) == 513
+    assert p == before
+    with pytest.raises(WireError, match="512"):
+        planning.prepare(dict(req, temporary=dict(actions=p["actions"])))
 
 
 def test_read_only_open_never_evaluates_sources_or_requires_a_session():

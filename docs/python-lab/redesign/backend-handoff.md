@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**接入状态**　下表 14 个 v2 接口已开放，执行沿用 v1 WS。可直接 GET [首帧样例](../../../contracts/v2/frame.prepare.json) 后 POST 给 prepare。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　下表 14 个 v2 接口已开放，执行沿用 v1 WS。可用 `GET /contracts/v2/frame.prepare.json` 取得[首帧样例](../../../contracts/v2/frame.prepare.json)，再 POST 给 prepare。后端验证范围和复现命令见 [F01–F16 复测](acceptance.md)。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -81,7 +81,7 @@
 }
 ```
 
-prepare 成功响应节选（约定示例，不是实测数据）。A 取整个 `project`，不重建地址和动作。
+下方节选自 `b739070` 的 prepare 实测响应，仅列出 project 的部分字段和第一项变量。A 取整个 `project`，不重建地址和动作。
 
 ```json
 {
@@ -90,6 +90,8 @@ prepare 成功响应节选（约定示例，不是实测数据）。A 取整个 
     "runtime":{"addressing":"explicit"},
     "settings":{"periodMs":2000,"coldArp":true,"warmupMs":0,"captureInputs":true,"captureBuiltins":true}
   },
+  "inputDigest": "0c5a30aa7eec5f97f2f26c2abe5dc3c34c3c289cf4ad6fcd5cc2b4bb602d2f16",
+  "budget": {"activeInputs":1,"endMs":1000,"requestBytes":1083,"captureInputs":true,"captureBuiltins":true},
   "warnings": [],
   "variables": [{"id":"link.L.delayMs","label":"链路 L 传播时延","unit":"ms","min":0,"max":1000,"current":10}]
 }
@@ -192,7 +194,7 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 
 - `runtime` 放在 project 根。新网显式模式需配置 lab、coldArp 为 true，允许零主动输入。缺少地址或掩码时保留草稿，计划返回设备和端口警告。发包受阻产生 `BLOCKED`，例如 `data={"flowId":"U","ordinal":1,"reason":"missing_ipv4"}`，事件的 nodeId 和 portId 指向缺项。未生成原报，不计入 sent 或 lost，同轮低层发帧继续。显式模式 RIP_TX.portId 为真实出口。
 - 新设备配置已纳入运行摘要。旧文件未带 runtime 时保持旧摘要和自动装配。运行前校验以本分支生成的 project.schema.json、message.schema.json 为准。A 需让枚举与只读事件检查识别 BLOCKED。
-- 基线 Python 3.12.16 全量 988 项及 66 子测试通过。本批 `python -m pytest -q tests/core/test_explicit.py tests/core/test_lab.py` 通过 56 项，覆盖未配置地址的混合输入、空载 RIP、周期、接口参与与 ARP 参数。新版本全量验收后补。
+- 基线 Python 3.12.16 全量 988 项及 66 子测试通过。本批 `python -m pytest -q tests/core/test_explicit.py tests/core/test_lab.py` 通过 56 项，覆盖未配置地址的混合输入、空载 RIP、周期、接口参与与 ARP 参数。后续全量结果见[验收记录](acceptance.md)。
 
 ### 文件与预检
 
@@ -287,7 +289,9 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 
 ### 容量与运行前提示
 
-`GET /api/v2/catalog` 的 limits 包含 maxEndMs=90000、maxControls=512、maxPackets=60、maxEvents=50000、maxTasks=100000、maxInputBytes=1048576、maxResultBytes=16777216、timeoutMs=15000。maxPackets 是 flows 和 inputs 合计主动次数，含尚未命中的条件项。控制动作、协议收发、重传与派生帧按实际事件计入窗口和结果上限。每组 controls、actions 列表最多各 512 项。不能保证所有上限同时用满。
+`GET /api/v2/catalog` 的 limits 包含 maxEndMs=90000、maxControls=512、maxPackets=60、maxEvents=50000、maxTasks=100000、maxInputBytes=1048576、maxResultBytes=16777216、timeoutMs=15000。maxPackets 是 flows 和 inputs 合计主动次数，含尚未命中的条件项。控制动作、协议收发、重传与派生帧按实际事件计入窗口和结果上限。每个 controls 列表、合成后的 runtime.controls 和 temporary.actions 最多各 512 项。为兼容旧工程，plans 内的 actions 沿用 v1 链路动作格式和运行预算，可超过 512 项。不能保证所有上限同时用满。
+
+设备、链路、编排、分组、角色分配超限时，HTTP 413 的 detail 含 code=LIMIT、path、message 和 nodeId。第 33 台设备在 prepare 中定位到 `/snapshot/project/nodes`，直接打开快照时定位到 `/project/nodes`。提示给出上限。A 应保留原输入并让用户缩减规模或分轮运行。对应的 5 项拒绝、恢复预检和旧版 513 次链路动作迁移见 `recheck_backend.capacity`。
 
 `prepare.budget` 给出 activeInputs（次数）、endMs（实验截止毫秒，旧版自动窗口为 null）、requestBytes（以 128 个 ASCII 字符的 runId 预留的紧凑 UTF-8 请求字节数）、captureInputs 和 captureBuiltins。建议使用短 ASCII runId，服务仍按实际信封校验。每套编排的采集策略由用户确认。容量不足时显示 LIMIT 原因及调整建议，勿自动关采集或删事件。复测命令见验收记录。
 

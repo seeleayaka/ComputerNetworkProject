@@ -132,7 +132,6 @@
           "items": {
             "$ref": "#/$defs/Action"
           },
-          "maxItems": 512,
           "title": "Actions",
           "type": "array"
         },

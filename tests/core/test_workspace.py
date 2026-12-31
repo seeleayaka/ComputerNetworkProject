@@ -146,6 +146,20 @@ def test_unconfigured_task_can_start_at_the_actual_input_layer():
     assert run(planning.prepare(req)["project"])["events"] == []
 
 
+@pytest.mark.parametrize("key,limit", [("nodes", 32), ("links", 48), ("plans", 25)])
+def test_nested_capacity_errors_keep_the_full_path_and_correctable_limit(key, limit):
+    req = example()
+    snapshot = req["snapshot"]
+    container = snapshot if key == "plans" else snapshot["project"]
+    container[key] = [container[key][0]] * (limit + 1)
+    field = "/plans" if key == "plans" else "/project/" + key
+    for call, body, prefix in ((planning.prepare, req, "/snapshot"), (files.open_file, dict(file=snapshot), "")):
+        with pytest.raises(WireError) as exc:
+            call(body)
+        assert exc.value.code == "LIMIT" and exc.value.path == prefix + field
+        assert str(limit) in exc.value.message
+
+
 def test_batch_preflight_is_atomic_and_keeps_initial_state():
     req = example()
     before = deepcopy(req)

@@ -12,7 +12,7 @@ from netsim.wire.lab import CATALOG, RELEASE, REQUIRED
 from netsim.wire.library import DEVICE_ROLES
 from netsim.wire.release import check_eligibility, published_interfaces
 from netsim.wire.runtime import PARAMETERS, configurations
-from netsim.wire.study import Sweep
+from netsim.wire.study import MAX_ROWS, Sweep
 from netsim.wire.workspace import MAX_DRAFT, MAX_PLANS, Prepare, Snapshot, fields, parse
 
 DEFAULTS = dict(periodMs=2000, warmupMs=0, coldArp=True, captureInputs=True, captureBuiltins=True)
@@ -23,7 +23,7 @@ def catalog():
                 carriers=RELEASE["carriers"], deviceRoles=DEVICE_ROLES, meters=RELEASE["meters"],
                 interfaces=published_interfaces(), readings=reading_catalog(),
                 parameters=PARAMETERS, controls=["link", "fragment", "tcp", "port", "direction", "protocol", "arpClear"],
-                limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=12,
+                limits=dict(LIMITS, maxPlans=MAX_PLANS, maxDraftBytes=MAX_DRAFT, maxGroups=MAX_ROWS,
                             maxEndMs=90_000, maxControls=512))
     return deepcopy(data)
 
