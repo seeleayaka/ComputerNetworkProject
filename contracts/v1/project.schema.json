@@ -226,6 +226,19 @@
       "title": "DeviceIp",
       "type": "object"
     },
+    "DeviceOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "rip": {
+          "$ref": "#/$defs/Routing"
+        },
+        "arp": {
+          "$ref": "#/$defs/Resolution"
+        }
+      },
+      "title": "DeviceOptions",
+      "type": "object"
+    },
     "DevicePair": {
       "additionalProperties": false,
       "properties": {
@@ -1443,6 +1456,25 @@
       "title": "ReadingInstrument",
       "type": "object"
     },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "timeoutMs": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Timeoutms",
+          "type": "integer"
+        },
+        "ageMs": {
+          "maximum": 120000,
+          "minimum": 1,
+          "title": "Agems",
+          "type": "integer"
+        }
+      },
+      "title": "Resolution",
+      "type": "object"
+    },
     "Resolve": {
       "additionalProperties": false,
       "properties": {
@@ -1531,6 +1563,63 @@
         }
       },
       "title": "Roles",
+      "type": "object"
+    },
+    "Routing": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "periodMs": {
+          "maximum": 4000,
+          "minimum": 1000,
+          "title": "Periodms",
+          "type": "integer"
+        },
+        "interfaces": {
+          "additionalProperties": {
+            "enum": [
+              "active",
+              "passive",
+              "off"
+            ],
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Interfaces",
+          "type": "object"
+        }
+      },
+      "title": "Routing",
+      "type": "object"
+    },
+    "Runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "addressing": {
+          "enum": [
+            "explicit",
+            "legacy"
+          ],
+          "title": "Addressing",
+          "type": "string"
+        },
+        "devices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DeviceOptions"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Devices",
+          "type": "object"
+        }
+      },
+      "title": "Runtime",
       "type": "object"
     },
     "Scene": {
@@ -1990,6 +2079,17 @@
     },
     "settings": {
       "$ref": "#/$defs/Settings"
+    },
+    "runtime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Runtime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "lab": {
       "anyOf": [

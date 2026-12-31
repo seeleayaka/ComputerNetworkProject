@@ -357,6 +357,10 @@ def check_completed(result: Completed):
             transport.change(event, path)
         elif event.kind == "RIP_RX" and result.sourceDigests is not None:
             check_routes(event, result.events, path)
+        elif event.kind == "BLOCKED":
+            if (not result.lab or not event.portId or data.patch
+                    or result.initial.nodes[event.nodeId].ports[event.portId].ip is not None):
+                raise WireError(path, "无法核对未配置地址的端口")
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
             if data.ipBytes is not None and data.ipBytes < 32:

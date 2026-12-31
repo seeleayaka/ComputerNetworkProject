@@ -10,18 +10,19 @@ class Router(DistanceVector, Endpoint):
     def __init__(self, ctx, bindings, settings):
         super().__init__(ctx, settings)
         self.program = bindings.get("rip")
+        self.rip_options = getattr(ctx, "configuration", {}).get("rip", {})
         self.routes = {}
 
     def on_start(self):
         if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
             return
         for port in self.ctx.ports.values():
-            if port.up:
+            if port.up and port.ip is not None:
                 self.direct(port)
         if not getattr(self.ctx, "participates", lambda _: True)("rip"):
             return
         self.announce()
-        self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.settings.period_ms)
+        self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.update_period())
 
     def direct(self, port):
         prefix = str(IPv4Network((port.ip, port.bits), strict=False))
@@ -51,7 +52,7 @@ class Router(DistanceVector, Endpoint):
         super().on_link(port_id, up)
         if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
             return
-        if up:
+        if up and self.ctx.ports[port_id].ip is not None:
             self.direct(self.ctx.ports[port_id])
         else:
             for row in list(self.routes.values()):

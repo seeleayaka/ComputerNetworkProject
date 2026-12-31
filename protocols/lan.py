@@ -11,6 +11,7 @@ class Endpoint:
     def __init__(self, ctx, settings):
         self.ctx = ctx
         self.settings = settings
+        self.arp_options = getattr(ctx, "configuration", {}).get("arp", {})
         self.cache = {}
         self.pending = {}
         self.receiver = Receiver(ctx)
@@ -30,6 +31,9 @@ class Endpoint:
                                   patch=self.patch("arp", self.cache)))
 
     def transmit(self, port, target, packet=None):
+        if port.ip is None:
+            self.drop("missing_ipv4")
+            return
         if not port.up:
             self.drop("link_down")
             return
@@ -60,7 +64,7 @@ class Endpoint:
         if not first:
             self.arp_event(port, target, "lookup", "waiting")
             return
-        self.ctx.after("wait:" + key, 1500)
+        self.ctx.after("wait:" + key, self.arp_options.get("timeoutMs", 1500))
         # ARP emits a control trace. Keep sibling fragments on the original
         # SPLIT trace even when the first transmission needs address resolution.
         with self.ctx.resume(self.ctx.capture()):
@@ -94,9 +98,10 @@ class Endpoint:
             self.ctx.emit("ARP", dict(op=op, targetIp=target, portId=port.id, outcome="ignored"))
             return
         key = f"{port.id}:{sender}"
+        lifetime = self.arp_options.get("ageMs", 60000)
         self.cache[key] = dict(ip=sender, mac=frame.src, portId=port.id,
-                               expiresMs=self.ctx.now_ms + 60000)
-        self.ctx.after("expire:" + key, 60000)
+                               expiresMs=self.ctx.now_ms + lifetime)
+        self.ctx.after("expire:" + key, lifetime)
         self.arp_event(port, target, op, "learned")
         if op == "request":
             self.arp_event(port, sender, "reply", "sent")
@@ -111,6 +116,9 @@ class Endpoint:
         port = self.ctx.ports[port_id]
         try:
             if self.extended and self.extended.receive_wire(raw):
+                return
+            if port.ip is None:
+                self.drop("missing_ipv4")
                 return
             if port.medium == "ppp":
                 self.receive_ip(port, services.receive_ppp(self.ctx, port_id, raw))

@@ -95,7 +95,7 @@ class Cancelled(Model):
 
 
 ProjectPath = Annotated[
-    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps|lab|scenes|instruments)(/[A-Za-z0-9_-]+)*$")
+    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps|lab|scenes|instruments|runtime)(/[A-Za-z0-9_-]+)*$")
 ]
 
 

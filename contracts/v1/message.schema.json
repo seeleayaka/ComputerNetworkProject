@@ -222,6 +222,57 @@
       "title": "Bits",
       "type": "object"
     },
+    "Blocked": {
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FdbPatch"
+              },
+              {
+                "$ref": "#/$defs/ArpPatch"
+              },
+              {
+                "$ref": "#/$defs/RoutePatch"
+              },
+              {
+                "$ref": "#/$defs/ReassemblyPatch"
+              },
+              {
+                "$ref": "#/$defs/UpPatch"
+              },
+              {
+                "$ref": "#/$defs/EpochPatch"
+              }
+            ]
+          },
+          "title": "Patch",
+          "type": "array"
+        },
+        "flowId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "exclusiveMinimum": 0,
+          "title": "Ordinal",
+          "type": "integer"
+        },
+        "reason": {
+          "const": "missing_ipv4",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "flowId",
+        "ordinal",
+        "reason"
+      ],
+      "title": "Blocked",
+      "type": "object"
+    },
     "BridgeRoles": {
       "additionalProperties": false,
       "properties": {
@@ -358,6 +409,7 @@
             "discriminator": {
               "mapping": {
                 "ARP": "#/$defs/Record_Literal__ARP___Arp_",
+                "BLOCKED": "#/$defs/Record_Literal__BLOCKED___Blocked_",
                 "DELIVER": "#/$defs/Record_Literal__DELIVER___Deliver_",
                 "DNS": "#/$defs/Record_Literal__DNS___Dns_",
                 "DROP": "#/$defs/Record_Literal__DROP____LOST___Reason_",
@@ -414,6 +466,9 @@
               },
               {
                 "$ref": "#/$defs/Record_Literal__SEND___Send_"
+              },
+              {
+                "$ref": "#/$defs/Record_Literal__BLOCKED___Blocked_"
               },
               {
                 "$ref": "#/$defs/Record_Literal__SUBNET___Subnet_"
@@ -786,6 +841,19 @@
         }
       },
       "title": "DeviceIp",
+      "type": "object"
+    },
+    "DeviceOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "rip": {
+          "$ref": "#/$defs/Routing"
+        },
+        "arp": {
+          "$ref": "#/$defs/Resolution"
+        }
+      },
+      "title": "DeviceOptions",
       "type": "object"
     },
     "DevicePair": {
@@ -2108,7 +2176,7 @@
         "path": {
           "anyOf": [
             {
-              "pattern": "^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps|lab|scenes|instruments)(/[A-Za-z0-9_-]+)*$",
+              "pattern": "^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps|lab|scenes|instruments|runtime)(/[A-Za-z0-9_-]+)*$",
               "type": "string"
             },
             {
@@ -4045,6 +4113,17 @@
         "settings": {
           "$ref": "#/$defs/Settings"
         },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Runtime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "lab": {
           "anyOf": [
             {
@@ -4739,6 +4818,76 @@
         "data"
       ],
       "title": "Record[Literal['ARP'], Arp]",
+      "type": "object"
+    },
+    "Record_Literal__BLOCKED___Blocked_": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "exclusiveMinimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "tMs": {
+          "minimum": 0,
+          "title": "Tms",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "BLOCKED",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "portId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traceId": {
+          "$ref": "#/$defs/Text"
+        },
+        "parentSeq": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parentseq"
+        },
+        "data": {
+          "$ref": "#/$defs/Blocked"
+        }
+      },
+      "required": [
+        "seq",
+        "tMs",
+        "kind",
+        "nodeId",
+        "portId",
+        "traceId",
+        "parentSeq",
+        "data"
+      ],
+      "title": "Record[Literal['BLOCKED'], Blocked]",
       "type": "object"
     },
     "Record_Literal__DELIVER___Deliver_": {
@@ -6427,6 +6576,25 @@
       "title": "Record[Literal['WIRE_DROP'], WireDrop]",
       "type": "object"
     },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "timeoutMs": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Timeoutms",
+          "type": "integer"
+        },
+        "ageMs": {
+          "maximum": 120000,
+          "minimum": 1,
+          "title": "Agems",
+          "type": "integer"
+        }
+      },
+      "title": "Resolution",
+      "type": "object"
+    },
     "Resolve": {
       "additionalProperties": false,
       "properties": {
@@ -6929,10 +7097,67 @@
       "title": "RouteRow",
       "type": "object"
     },
+    "Routing": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "periodMs": {
+          "maximum": 4000,
+          "minimum": 1000,
+          "title": "Periodms",
+          "type": "integer"
+        },
+        "interfaces": {
+          "additionalProperties": {
+            "enum": [
+              "active",
+              "passive",
+              "off"
+            ],
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Interfaces",
+          "type": "object"
+        }
+      },
+      "title": "Routing",
+      "type": "object"
+    },
     "RunId": {
       "maxLength": 128,
       "minLength": 1,
       "type": "string"
+    },
+    "Runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "addressing": {
+          "enum": [
+            "explicit",
+            "legacy"
+          ],
+          "title": "Addressing",
+          "type": "string"
+        },
+        "devices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DeviceOptions"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "title": "Devices",
+          "type": "object"
+        }
+      },
+      "title": "Runtime",
+      "type": "object"
     },
     "Scene": {
       "additionalProperties": false,

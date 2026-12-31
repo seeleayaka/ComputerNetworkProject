@@ -73,9 +73,16 @@ def parse_response(packet, ctx=None, port_id=None):
 class DistanceVector:
     """Mixin for a single router. The runner replaces timers with identical keys."""
 
+    def update_period(self):
+        return getattr(self, "rip_options", {}).get("periodMs", self.settings.period_ms)
+
+    def interface_mode(self, port):
+        return getattr(self, "rip_options", {}).get("interfaces", {}).get(port.id, "active")
+
     def announce(self):
         for port in self.ctx.ports.values():
-            if port.medium != "ppp" or not port.up:
+            if (port.medium != "ppp" or not port.up or port.ip is None
+                    or self.interface_mode(port) != "active"):
                 continue
             if not services.allowed(self.ctx, "rip", "send", port.id):
                 continue
@@ -104,7 +111,10 @@ class DistanceVector:
             for start in range(0, len(entries), count):
                 group = entries[start:start + count]
                 body = encode_entries(group)
-                self.ctx.emit("RIP_TX", dict(neighborIp=GROUP, payloadHex=body.hex(), entries=group))
+                data = dict(neighborIp=GROUP, payloadHex=body.hex(), entries=group)
+                if getattr(self.ctx, "explicit_network", False):
+                    data["portId"] = port.id
+                self.ctx.emit("RIP_TX", data)
                 data = services.encode_udp(self.ctx, port.id, port.ip, GROUP, 520, 520, body)
                 if data is None:
                     continue
@@ -112,6 +122,8 @@ class DistanceVector:
                 self.send_control(port, GROUP, packet)
 
     def learn(self, port, packet):
+        if not getattr(self.ctx, "participates", lambda _: True)("rip") or self.interface_mode(port) == "off":
+            raise FrameError("rip_inactive")
         if port.medium != "ppp" or packet.src == port.ip:
             raise FrameError("rip_interface")
         decisions = []
@@ -150,7 +162,7 @@ class DistanceVector:
     def on_timer(self, key):
         if key == "period":
             self.announce()
-            self.ctx.after(key, self.settings.period_ms)
+            self.ctx.after(key, self.update_period())
         elif key.startswith(("stale:", "gc:")):
             kind, prefix = key.split(":")
             row = self.routes.get(prefix)

@@ -59,6 +59,7 @@ def schedule(project, result):
     if triggered:
         raise WireError("/lab", "回放含多余或未满足的触发")
     ordered = sorted(flows)
+    actual_flows = []
     seq = 0
     actual_origins = Counter()
     for event in events:
@@ -69,14 +70,29 @@ def schedule(project, result):
                     or data["body"] != expected[2]["body"]
                     or any(event[key] != expected[2][key] for key in ("nodeId", "portId"))):
                 raise WireError("/lab/inputs", "本层输入、端口或时间与工程不符")
-        elif kind == "SEND":
+        elif kind in ("SEND", "BLOCKED"):
             if seq >= len(ordered) or event["parentSeq"] != (ordered[seq][1] or None):
                 raise WireError("/flows", "业务触发来源不符")
+            t, _, key, ordinal, flow = ordered[seq]
+            missing = next(((node, pid) for node in (flow["source"], flow["target"])
+                            for pid, port in result["initial"]["nodes"][node]["ports"].items()
+                            if port["ip"] is None), None)
+            if (event["tMs"], data["flowId"], data["ordinal"]) != (t, key, ordinal):
+                raise WireError("/flows", "发包时刻或原报序号与计划不符")
+            if kind == "BLOCKED":
+                if missing != (event["nodeId"], event["portId"]) or data.get("patch"):
+                    raise WireError("/flows", "缺少地址的接口与阻塞证据不符")
+            elif missing:
+                raise WireError("/flows", "未配地址的流量不能生成原报")
+            else:
+                actual_flows.append((t, flow, ordinal))
             seq += 1
         elif kind == "LINK":
             actual_origins[event["tMs"], data["linkId"], data["up"], event["parentSeq"]] += 1
     if inputs:
         raise WireError("/lab/inputs", "回放缺少已到期的本层输入")
+    if seq != len(ordered):
+        raise WireError("/flows", "回放缺少已到期的发包或阻塞证据")
     ordered_actions = sorted(actions)
     effective = list(transitions(dict(project, actions=[row[-1] for row in ordered_actions])))
     state = {link["id"]: link["up"] for link in project["links"]}
@@ -88,4 +104,4 @@ def schedule(project, result):
                 actual_origins[time, key, change["up"], parent or None] -= 1
     if any(actual_origins.values()):
         raise WireError("/actions", "回放通断动作未对应指定的触发条件")
-    return [(t, item, ordinal) for t, _, _, ordinal, item in ordered], effective
+    return actual_flows, effective

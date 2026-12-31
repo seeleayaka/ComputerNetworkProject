@@ -12,6 +12,7 @@ from .common import (
 )
 from .lab import LabPlan, When, check_lab
 from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
+from .runtime import Runtime, check_runtime, explicit
 from .extensions import Extension, ExtensionTraffic, Instrument, Layer, Selections, VlanConfig, check_extensions, interface
 
 Medium = Literal["ethernet", "ppp"]
@@ -175,6 +176,7 @@ class Project(Model):
     flows: list[Flow]
     actions: list[Action]
     settings: Settings
+    runtime: Runtime | None = None
     lab: LabPlan | None = None
     objective: Objective | None = None
     scenes: list[Scene] = Field(default_factory=list, max_length=24)
@@ -202,10 +204,13 @@ def _check_selections(node, path, versions):
                 raise WireError(f"{base}/{role}", "本机所选程序不存在或协议不匹配", nodeId=node.id)
 
 
-def _check_node(node: Node, path, programs, macs, ips, roles, lab):
+def _check_node(node: Node, path, programs, macs, ips, roles, lab, device=None):
     slot = {"switch": "bridge", "router": "rip"}.get(node.type)
     role = {"bridge": "forward", "rip": "receive"}.get(slot)
-    if (slot and (not lab or slot in lab.enabled) and slot not in node.bindings and role not in roles.get(slot, {})
+    required = slot and (not lab or slot in lab.enabled)
+    if slot == "rip" and not (device or {}).get("rip", {}).get("enabled", True):
+        required = False
+    if (required and slot not in node.bindings and role not in roles.get(slot, {})
             and role not in node.protocolRoles.get(slot, {})):
         raise WireError(f"{path}/bindings/{slot}", "请先绑定程序", nodeId=node.id)
     for name, ref in node.bindings.items():
@@ -259,9 +264,11 @@ def check_project(project: Project, *, for_run: bool):
     if not nodes:
         raise WireError("/nodes", "请先添加设备")
     check_lab(project, nodes, links, ports)
+    check_runtime(project, nodes, ports)
     macs, ips = set(), set()
     for i, node in enumerate(project.nodes):
-        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles, project.lab)
+        device = (project.runtime or {}).get("devices", {}).get(node.id)
+        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles, project.lab, device)
 
     def port_at(end, path):
         if end.nodeId not in nodes:
@@ -275,7 +282,7 @@ def check_project(project: Project, *, for_run: bool):
         path = f"/links/{i}"
         a, b = port_at(link.a, f"{path}/a"), port_at(link.b, f"{path}/b")
         pair = frozenset((link.a.nodeId, link.b.nodeId))
-        if len(pair) < 2 or pair in pairs:
+        if len(pair) < 2 or pair in pairs and not explicit(project):
             raise WireError(path, "禁止自环或并行链路")
         pairs.add(pair)
         if a.medium != b.medium:

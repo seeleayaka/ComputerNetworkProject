@@ -2,7 +2,7 @@
 
 2026-12-31 · proB · `feature/prob-backend` · 基线 `8825818` → `f94e3a6`
 
-**第一版是接口约定。下文 v2 均待开发和验收。** [本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
+**接入状态**　已实现 v1 可选 runtime 配置、显式地址和缺地址时的 BLOCKED 事件。下文 v2 HTTP 仍为约定，未开放。[本轮共识](frontend.md)优先于历史架构稿。A 负责页面与交互，B 负责后端、运行时、协议实现、数据契约与测试。新分支不修改 `studio/`。不向 main 推送。
 
 ## A 现在能接什么
 
@@ -137,7 +137,7 @@ function runApprovedProject(runId) {
 | devices | 对象，默认空。RIP 仅路由器，ARP 仅具备该能力的端点 |
 | rip.enabled / periodMs | 布尔，缺省 true，仍须本轮选配 RIP。周期整数 1000–4000 ms，缺省继承 settings.periodMs |
 | rip.interfaces | 端口 ID 到 `active/passive/off`。课堂版在 PPP 交换，缺省 active，passive 仅收，off 不收发 |
-| arp.timeoutMs / ageMs | 查询等待与缓存寿命，正整数 ms，缺省 1500 / 60000。清表不伪造应答 |
+| arp.timeoutMs / ageMs | 查询等待 1–10000 ms 与缓存寿命 1–120000 ms，整数，缺省 1500 / 60000。清表不伪造应答 |
 | controls | 统一动作列表，默认空。编排和即时操作复用，不允许未知动作。定时项用 tMs 及可选 when |
 
 ```json
@@ -171,4 +171,8 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 | 3 | netsim/hardware、netsim/study、netsim/service | 统一游标、对比、批量、提取与错误定位，覆盖 F02、F06–F09、F13、F15 |
 | 4 | tests/core、tests/protocols、本文及 [基准复测](acceptance.md) | 旧用例回归、真实 HTTP/WS 联调与容量实测。F11、F12 只报告后端隔离和兼容，不代签 A 的界面或真人验收 |
 
-后续按分支提交补充接口上线状态、可复现命令和实测证据。
+### 运行时第一批
+
+- `runtime` 放在 project 根。新网显式模式需配置 lab、coldArp 为 true，允许零主动输入。缺少地址或掩码时保留草稿，计划返回设备和端口警告。发包受阻产生 `BLOCKED`，例如 `data={"flowId":"U","ordinal":1,"reason":"missing_ipv4"}`，事件的 nodeId 和 portId 指向缺项。未生成原报，不计入 sent 或 lost，同轮低层发帧继续。显式模式 RIP_TX.portId 为真实出口。
+- 新设备配置已纳入运行摘要。旧文件未带 runtime 时保持旧摘要和自动装配。运行前校验以本分支生成的 project.schema.json、message.schema.json 为准。A 需让枚举与只读事件检查识别 BLOCKED。
+- 基线 Python 3.12.16 全量 988 项及 66 子测试通过。本批 `python -m pytest -q tests/core/test_explicit.py tests/core/test_lab.py` 通过 56 项，覆盖未配置地址的混合输入、空载 RIP、周期、接口参与与 ARP 参数。新版本全量验收后补。

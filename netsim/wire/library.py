@@ -5,6 +5,7 @@ from pydantic import Field, PositiveInt, ValidationError
 from .extensions import interface
 
 from .lab import selected as participates
+from .runtime import options
 from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, Model, Text, Version, WireError, check_size, model_error,
 )
@@ -194,4 +195,6 @@ def effective_bindings(project, node):
                 selected.pop(protocol, None)
             else:
                 selected[protocol] = choices[role]
+    if not options(project, node["id"]).get("rip", {}).get("enabled", True):
+        selected.pop("rip", None)
     return selected

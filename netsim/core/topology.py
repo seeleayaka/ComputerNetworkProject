@@ -9,6 +9,7 @@ from netsim.api import Port
 from netsim.wire import WireError, validate_project
 from netsim.wire.project import Port as PortSpec
 from netsim.wire.project import Project
+from netsim.wire.runtime import explicit
 
 type _Key = tuple[str, str]
 
@@ -59,7 +60,7 @@ def _domains(project: Project, ports: dict[_Key, _Interface]) -> list[list[_Inte
     for members in domains.values():
         # Stable ordering within each role, with the gateway allocated first.
         members.sort(key=lambda end: end.kind != "router")
-        if (members[0].spec.medium == "ethernet" and len(members) > 1
+        if (not explicit(project) and members[0].spec.medium == "ethernet" and len(members) > 1
                 and members[1].kind == "router"):
             raise members[1].error("id", "同一广播域只能接入一个网关端口")
     return list(domains.values())
@@ -207,6 +208,31 @@ class Topology:
     warnings: list[str]
 
 
+def _configured(domains, warnings):
+    """Describe only networks supplied by the author. Never borrow a peer's prefix."""
+    networks = []
+    for members in domains:
+        groups = {}
+        for end in members:
+            port = end.spec
+            label = f"{end.node} · {port.id}"
+            if port.ip is None or port.bits is None:
+                field = "IPv4 地址" if port.ip is None else "前缀长度"
+                warnings.append(f"{label} 未配置 {field}，该接口不参与 IPv4 通信")
+                # A lone field remains in the draft but cannot form a runtime address.
+                port.ip = port.bits = None
+                continue
+            address = IPv4Address(port.ip)
+            prefix = IPv4Network((address, port.bits), strict=False)
+            if not _usable(address, port.bits):
+                raise end.error("ip", f"{label} 的地址是网络地址或广播地址")
+            if port.gateway and IPv4Address(port.gateway) not in prefix:
+                warnings.append(f"{label} 的默认网关 {port.gateway} 不在本机网段 {prefix}")
+            groups.setdefault(prefix, []).append((end.node, port.id))
+        networks.extend((prefix, tuple(ends)) for prefix, ends in groups.items())
+    return networks
+
+
 def resolve(project: dict) -> Topology:
     """Allocate addresses once, without loading programs or changing the draft."""
     model = validate_project(project)
@@ -219,10 +245,13 @@ def resolve(project: dict) -> Topology:
     domains = _domains(model, ports)
     ips = {p.spec.ip for p in ports.values() if p.spec.ip}
     warnings = []
-    networks = []
-    for members, network in zip(domains, _networks(domains, ips), strict=True):
-        _resolve(members, network, ips, warnings)
-        networks.append((network, tuple((p.node, p.spec.id) for p in members)))
+    if explicit(model):
+        networks = _configured(domains, warnings)
+    else:
+        networks = []
+        for members, network in zip(domains, _networks(domains, ips), strict=True):
+            _resolve(members, network, ips, warnings)
+            networks.append((network, tuple((p.node, p.spec.id) for p in members)))
 
     macs = {p.spec.mac.lower() for p in ports.values() if p.spec.mac}
     automatic = ("02:" + n.to_bytes(5).hex(":") for n in count(1))

@@ -10,7 +10,7 @@ from netsim.api.protocols import check_protocol
 from .common import WireError
 
 
-def input_digest(project):
+def computation_inputs(project):
     """Bind a replay to its simulation inputs, independent of canvas layout.
 
     Observation switches only add evidence. Array order is irrelevant for
@@ -23,6 +23,8 @@ def input_digest(project):
     data.pop("scenes", None)
     # Author annotations describe the observation, not the simulated input.
     data.pop("objective", None)
+    if data["runtime"] is None:
+        del data["runtime"]
     # New optional schedule fields must not invalidate historic v1 replays.
     if data.get("lab") is None:
         data.pop("lab", None)
@@ -48,7 +50,11 @@ def input_digest(project):
         del data["extensions"]
     if data["protocols"]:
         data["protocols"]["programs"].sort(key=lambda row: row["id"])
-    encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return data
+
+
+def input_digest(project):
+    encoded = json.dumps(computation_inputs(project), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256(encoded.encode("utf-8")).hexdigest()
 
 

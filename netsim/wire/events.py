@@ -171,6 +171,12 @@ class Send(Data):
     traffic: Traffic | None = None
 
 
+class Blocked(Data):
+    flowId: Id
+    ordinal: PositiveInt
+    reason: Literal["missing_ipv4"]
+
+
 class Subnet(Data):
     ip: IPv4
     mask: IPv4
@@ -413,6 +419,7 @@ Event = Annotated[
     | Record[Literal["PROTOCOL_OFF"], ProtocolOff]
     | Record[Literal["EXTENSION"], ExtensionCall]
     | Record[Literal["SEND"], Send]
+    | Record[Literal["BLOCKED"], Blocked]
     | Record[Literal["SUBNET"], Subnet]
     | Record[Literal["TX"], Transmission]
     | Record[Literal["RX"], Frame]

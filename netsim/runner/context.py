@@ -9,6 +9,7 @@ from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
 from netsim.wire.lab import participants, selected
+from netsim.wire.runtime import options
 from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
 
 from . import line
@@ -24,6 +25,9 @@ class Context:
         self._engine = engine
         self._enabled = participants(project["lab"]["enabled"]) if project.get("lab") else None
         self._id = node["id"]
+        self.configuration = options(project, self._id)
+        self.explicit_network = ((project.get("runtime") or {}).get("addressing", "explicit") == "explicit"
+                                 and project.get("runtime") is not None)
         self._versions = effective_bindings(project, node)
         self._roles = active_roles(project, node)
         self._supported = DEVICE_ROLES[node["type"]]
@@ -132,6 +136,8 @@ class Context:
         return self._enabled is not None
 
     def participates(self, protocol):
+        if protocol == "rip" and not self.configuration.get("rip", {}).get("enabled", True):
+            return False
         return self._enabled is None or protocol in self._enabled
 
     def allow_protocol(self, protocol, role, *, port_id=None):
@@ -250,7 +256,7 @@ class Context:
         trace = self._active
         # v1 protocol waits are bounded (ARP 1500, reassembly 1000).
         # Maintenance timers like cache aging should not keep a run alive.
-        waiting = trace.key in self._engine.replay.packets and delay_ms <= 1500
+        waiting = trace.key in self._engine.replay.packets and (key.startswith("wait:") or delay_ms <= 1500)
         port_id = next(iter(self._ports)) if key.startswith("ext:") and self.extensions else None
 
         def fire():
@@ -309,6 +315,8 @@ class Context:
         elif kind == "ROUTE":
             fields["causeSeq"] = self._active.parent
         port = fields.get("portId", fields.get("ingress", self._ingress))
+        if kind == "RIP_TX":
+            fields.pop("portId", None)
         if (self._arp and kind == "ARP" and fields["op"] == "request" and fields["outcome"] == "sent"
                 and "initiator" in self._roles.get("arp", {})):
             self._arp_frame = port, PendingRequest(fields)

@@ -192,6 +192,12 @@ class _Engine:
         src = flow["source"]
         source = next(iter(self.ports[src].values()))
         target = next(iter(self.ports[flow["target"]].values()))
+        for node, port in ((src, source), (flow["target"], target)):
+            if port.ip is None:
+                data = dict(flowId=flow["id"], ordinal=ordinal, reason="missing_ipv4")
+                self.replay.record("BLOCKED", node, port.id, data,
+                                   Trace(f"blocked-{flow['id']}-{ordinal}", parent))
+                return
         number = len(self.replay.packets) + 1
         data = dict(flowId=flow["id"], ordinal=ordinal, packetId=number,
                     src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
