@@ -1,4 +1,5 @@
 import { hasPlan } from './workspace-model.js';
+import { topologySelect } from './topology-select.js';
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { ipTools } from './datagram-view.js';
@@ -173,7 +174,7 @@ export function flows(ui) {
       const host = (k, text) => {
         const invalid = !hosts.some(([id]) => id === flow[k]);
         const options = invalid ? [[flow[k], '失效 · ' + flow[k]], ...hosts] : hosts;
-        return html`<label class="field ${invalid ? 'bad' : ''}">${text}${select(text, flow[k], options, set(k))}</label>`;
+        return html`<label class="field ${invalid ? 'bad' : ''}">${text}${topologySelect(text, flow[k], options, set(k), { source: k === 'target' ? flow.source : null })}</label>`;
       };
       const { network, id, tcp } = flowScope(p, flow.traffic);
       const udp = !network && (!flow.traffic || flow.traffic.kind === 'udp');
@@ -251,10 +252,10 @@ export function clock(ui) {
       q.settings.captureInputs = value;
       if (!value) q.settings.captureBuiltins = false;
     }))}
-    ${toggle('完整记录（含内置处理）', !!s.captureBuiltins, value => ui.edit(q => {
+    <div title="回放上限 16 MiB，超限可减少输入次数或关闭完整记录。">${toggle('完整记录（含内置处理）', !!s.captureBuiltins, value => ui.edit(q => {
       if (value) q.settings.captureInputs = q.settings.captureBuiltins = true;
       else q.settings.captureBuiltins = false;
-    }))}
+    }))}</div>
     <small>新工程默认完整记录。超过 16 MiB 时可减少输入次数或缩小采集范围。</small>
     ${inScope(p, 'arp') && !s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></details></section>
@@ -264,7 +265,7 @@ export function clock(ui) {
       const options = p.links.map(l => [l.id, l.id + ' · ' + endpoint(l.a) + ' ↔ ' + endpoint(l.b)]);
       if (!byId(p.links, a.linkId)) options.unshift([a.linkId, '失效 · ' + a.linkId]);
       return html`<div class="config" data-action=${i}>
-        <div class="row">${select('定时链路', a.linkId, options, update('linkId'), 'grow')}
+        <div class="row">${topologySelect('定时链路', a.linkId, options, update('linkId'), { links: p.links })}
           ${button('Trash2', '删除动作 ' + (i + 1), () => ui.edit(q => q.actions.splice(i, 1)))}</div>
         ${condition(ui, a, fn => ui.edit(q => fn(q.actions[i])))}
         <div class="fields">${field(a.when ? '延时 (ms)' : '时刻 (ms)', a.tMs, update('tMs'), { min: a.when ? 0 : -10000, max: 90000, required: true })}

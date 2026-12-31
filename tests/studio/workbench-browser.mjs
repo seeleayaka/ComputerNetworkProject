@@ -8,12 +8,13 @@ async function wireLan({ click, fill, page }, hosts) {
   await fill('主机数量', hosts);
   await fill('交换机数量', 1);
   await click('放入画布');
+  await click('连接设备 (C)');
   for (let i = 1; i <= hosts; i++) {
-    await click('连接设备 (C)');
     await click('主机 H' + i);
     await click('交换机 S1');
     await page.locator('.port-options button').filter({ hasText: 'p' + i }).click();
   }
+  await click('选择 (V)');
 }
 
 async function runAndRead({ page, messages, click, btn }, button) {

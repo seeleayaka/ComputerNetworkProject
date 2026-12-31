@@ -37,13 +37,12 @@ function inputs(ui, update) {
     ${Object.keys(args).filter(k => !['header', 'payload', 'now_ms'].includes(k)).map(k => input(first, k))}
     ${args.payload ? input(first, 'payload', '载荷（十六进制）') : nothing}
     ${steps[1].fields.answer_ip ? input(steps[1], 'answer_ip', '对端应答地址') : nothing}
-    <small>只运行本层。调整输入后重新运行，预期保持不变。</small>
   </fieldset>`;
 }
 
 function packets(d) {
   const rows = d.result?.steps;
-  if (!rows) return html`<p class="muted">运行后查看两端传递的字节。</p>`;
+  if (!rows) return nothing;
   const sent = rows.flatMap((r, i) => {
     if (r.status !== 'completed') return [];
     const blocks = r.result?.packets ?? (r.result?.raw != null ? [r.result.raw] : []);
@@ -60,7 +59,7 @@ function packets(d) {
 
 function received(d) {
   const rows = d.result?.steps, last = rows?.at(-1);
-  if (!last) return html`<p class="muted">这里会显示接收结果和预期差异。</p>`;
+  if (!last) return nothing;
   const differences = rows.flatMap((row, i) => {
     if (row.status === 'blocked') return [html`<p class="bad">第 ${i + 1} 步受阻，${row.blockedBy} 未提供 ${row.blockedField}。</p>`];
     if (row.status === 'skipped') return [html`<p>第 ${i + 1} 步没有实现对应处理。</p>`];

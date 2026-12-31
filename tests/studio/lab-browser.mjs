@@ -64,12 +64,13 @@ async function suite(ctx, mode = 'lab') {
   await fill('主机数量', 3);
   await fill('交换机数量', 1);
   await click('放入画布');
+  await click('连接设备 (C)');
   for (let i = 1; i <= 3; i++) {
-    await click('连接设备 (C)');
     await click('主机 H' + i);
     await click('交换机 S1');
     await page.locator('.port-options button').filter({ hasText: 'p' + i }).click();
   }
+  await click('选择 (V)');
   await click('实验编排');
   await click('选择实验目标');
   await label('最高层').selectOption('link');

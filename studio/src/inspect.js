@@ -1,3 +1,4 @@
+import { preview, clearPreview } from './topology-select.js';
 import { html, icon, button, field, toggle, select, kv, deviceIcon, nothing, detail, showDialog } from './ui.js';
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
@@ -96,8 +97,10 @@ function ports(ui, n) {
     const address = { nodeId: n.id, portId: port.id };
     const link = linkAt(p, address);
     const status = ui.live?.state.nodes[n.id].ports[port.id]?.up ?? ui.plan?.nodes[n.id]?.ports[port.id]?.up ?? link?.up;
+    const show = e => preview(e.currentTarget, link ? ends(link).map(end => end.nodeId) : [n.id], link?.id);
     const state = !link ? '空闲' : status ? '接通' : '断开';
     return html`<button class="port ${active === port ? 'active' : ''}" title="${port.medium} · ${state}" aria-pressed=${active === port}
+      @pointerenter=${show} @pointerleave=${clearPreview} @focus=${show} @blur=${clearPreview}
       @click=${() => { ui.port = port.id; ui.draw(); }}>
       <i class="dot ${!link ? '' : status ? 'ok' : 'bad'}"></i>${port.id}</button>`;
   })}</div>

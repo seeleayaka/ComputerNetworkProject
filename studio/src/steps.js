@@ -1,16 +1,18 @@
 import {html,render,icon} from './ui.js';
 
 import {exercises} from './practice.js';
+import { sceneFor } from './scene-steps.js';
 import C from './lesson-model.js';
 
 const {names,experiments}=C.lessons;
 const dual=C.dualLesson;
 const pad=n=>String(n+1).padStart(2,'0');
-let host,previous,enterPractice;
+const current=names.length;
+let host,previous,enterPractice,scene;
 const options=names.map(()=>({ttl:64,size:1500,bits:24,reverse:false,lose:false,rate:1,capacity:4,gap:3}));
 const flags=names.map(()=>new Map());
 let index=4,lab,stage=1,q=.55,playing=false,frame,last,rate=1;
-const key=i=>i+'-'+lab.stages[i].name;
+const key=i=>lab.stages[i].event?.seq ?? (i+'-'+lab.stages[i].name);
 const checked=i=>flags[index].get(key(i))??true;
 const detailed=()=>checked(stage);
 export const inSteps=()=>!!host;
@@ -37,7 +39,13 @@ function combined(){
 }
 names[9]='七路由器双故障';
 function stop(){playing=false;cancelAnimationFrame(frame)}
+function loadScene(id, anchor, expanded){
+  stop();index=current;lab=scene.lesson(id, anchor, expanded);
+  stage=lab.start;q=lab.progress;
+  refresh();host.querySelector('.lesson-content').scrollTop=0;
+}
 function load(i,reset=true){
+  if(i===current)return loadScene();
   stop();index=i;
   lab=i===9?combined():experiments[i](options[i]);
   if(reset){stage=0;q=0}
@@ -46,7 +54,8 @@ function load(i,reset=true){
 function go(i,f){
   stop();stage=Math.max(0,Math.min(i,lab.stages.length-1));
   const s=lab.stages[stage];
-  q=f??(index === 2 ? .98 : s.b > s.a ? .50 : .95);
+  if(index===current)host.querySelector('.lesson-content').scrollTop=0;
+  q=f??(s.event?.kind==='TX' ? .5 : index === 2 ? .98 : s.b > s.a ? .50 : .95);
   refresh()
 }
 function tick(now){
@@ -62,28 +71,37 @@ function tick(now){
   if(playing)frame=requestAnimationFrame(tick);
 }
 function play(restart=false){
+  if(lab.empty)return;
   if(playing&&!restart){stop();refresh();return}
   if(restart||(stage===lab.stages.length-1&&q===1))go(0,0);
   playing=true;last=performance.now();refresh();frame=requestAnimationFrame(tick)
 }
 function setFlags(ids,v){for(const i of ids)flags[index].set(key(i),v);last=performance.now();refresh()}
 function close(){
-  stop();host.remove();host=null;
+  stop();host.remove();host=null;scene=null;lab=null;flags[current]=null;
   document.querySelector('#app').inert=false;
   previous?.focus({preventScroll:true});
 }
 function paint(){
   const s=lab.stages[stage];
   const t=lab.time?lab.time(stage,q):s.a+Math.floor((s.b-s.a)*q);
-  const el=host.querySelector('.lesson-content');
-  // Only bundled teaching scenarios and predefined options reach the SVG renderer.
-  const text=lab.draw(stage,t,q,detailed());
-  if(text!==el.lastPicture){el.innerHTML=text;el.lastPicture=text}
+  if(index===current){
+    const el=host.querySelector('.scene-picture');
+    if(['TX','SPLIT'].includes(s.event?.kind) || el.stage!==s || el.full!==detailed()){
+      render(lab.picture(stage,q,detailed()),el);el.stage=s;el.full=detailed();
+    }
+  }else{
+    const el=host.querySelector('.example-picture');
+    // Project data only passes through lit templates, never through the legacy renderer.
+    const text=lab.draw(stage,t,q,detailed());
+    if(text!==el.lastPicture){el.innerHTML=text;el.lastPicture=text}
+  }
   host.querySelector('.lesson-seek').value=Math.round((stage+q)*1000);
-  host.querySelector('.lesson-time').textContent=index<3?'':t<0?'启动前':(t/1000).toFixed(3)+' s';
+  host.querySelector('.lesson-time').textContent=index<3||lab.empty?'':t<0?'启动前':(t/1000).toFixed(3)+' s';
 }
 function refresh(){
   const s=lab.stages[stage],ids=lab.stages.map((_,j)=>j);
+  const page=Math.floor(stage/120)*120;
   const all=ids=>html`<input type="checkbox" .checked=${ids.every(checked)} .indeterminate=${ids.some(checked)&&!ids.every(checked)} @change=${e=>setFlags(ids,e.target.checked)}>`;
   render(html`
   <svg width="0" height="0" style="position:absolute"><defs><g id="rtIcon" stroke="#393939" stroke-width="1.5" stroke-linejoin="round">
@@ -99,13 +117,19 @@ function refresh(){
 </defs></svg>
   <div class="lesson-nav">
     <button class="text leave" @click=${close}>${icon('ArrowLeft')}返回工作台</button>
-    <h3>分步动画</h3>
+    <button class="text scene-entry ${index===current?'picked':''}" @click=${()=>loadScene()}>${icon('Network')}当前实验</button>
+    <h3>教学案例</h3>
     ${names.map((n,i)=>html`<button class="text topic ${i===index?'picked':''}" @click=${()=>load(i)}><span>${pad(i)}</span>${n}</button>`)}
-    <p>独立教学案例<br>不读取或改写当前工程</p>
+
   </div>
   <header class="lesson-title">
-    <select class="lesson-mobile" aria-label="选择实验" @change=${e=>load(+e.target.value)}>${names.map((n,i)=>html`<option .selected=${i===index} value=${i}>${n}</option>`)}</select>
-    <h2>${names[index]}</h2>
+    <select class="lesson-mobile" aria-label="选择实验" @change=${e=>load(+e.target.value)}>${[...names,"当前实验"].map((n,i)=>html`<option .selected=${i===index} value=${i}>${n}</option>`)}</select>
+    <h2>${index===current?scene.name:names[index]}</h2>
+    ${index===current&&!lab.empty?html`
+      <select class="scene-choice" aria-label="跟踪对象" @change=${e=>loadScene(e.target.value,0)}>
+        ${scene.choices.map(c=>html`<option value=${c.id} .selected=${c.id===lab.id}>${c.label}</option>`)}
+      </select>
+      <button class="text" @click=${()=>{const target=scene;close();target.locate(s.event.seq)}}>定位到工作台</button>`:null}
     ${(lab.controls||[]).map(c=>html`<label>${c.label}<select @change=${e=>{options[index][c.key]=c.list[+e.target.value][0];load(index)}}>
     ${c.list.map(([v,name],j)=>html`<option value=${j} .selected=${options[index][c.key]===v}>${name}</option>`)}</select></label>`)}
     <select aria-label="动手练习" class="practice-select" @change=${e=>{
@@ -118,16 +142,22 @@ function refresh(){
   </header>
   <div class="lesson-stage">
     <div class="lesson-caption"><b>${s.name}</b><output class="lesson-time"></output></div>
-    <div class="lesson-content"></div>
+    <div class="lesson-content">${index===current?html`<div class="scene-picture"></div>`:html`<div class="example-picture"></div>`}</div>
     <p class="lesson-note">${s.desc}</p>
   </div>
   <div class="lesson-steps">
+    ${lab.empty?html`<button class="text" @click=${close}>返回工作台配置实验</button>`:html`
     <div class="lesson-check"><b>详细动画</b><label>${all(ids)}全部</label></div>
     ${index===9?html`<div class="categories">${Object.entries(dual.options).map(([key,title])=>html`<label>${all(ids.filter(j=>lab.stages[j].category===key))}${title}</label>`)}</div>`:null}
-    <p>勾选慢放，未勾选的步骤快速带过</p>
-    <div class="lesson-list">${lab.stages.map((st,i)=>html`<div class="lesson-item ${stage===i?'picked':''}"><label><input aria-label="慢放 ${st.name}" type="checkbox" .checked=${checked(i)} @change=${e=>setFlags([i],e.target.checked)}></label><button class="text" @click=${()=>go(i)}><span>${pad(i)}</span>${st.name}</button></div>`)}</div>
+    ${lab.optional?html`<label class="scene-protocol"><input type="checkbox" .checked=${lab.full}
+      @change=${e=>loadScene(lab.id,s.event.seq,e.target.checked)}>显示协议调用</label>`:null}
+    ${ids.length>120?html`<div class="scene-pages"><button ?disabled=${page===0} @click=${()=>go(page-1)}>上一页</button>
+      ${page+1}–${Math.min(page+120,ids.length)}
+      <button ?disabled=${page+120>=ids.length} @click=${()=>go(page+120)}>下一页</button></div>`:null}
+    <div class="lesson-list">${ids.slice(page,page+120).map(i=>{const st=lab.stages[i];return html`<div class="lesson-item ${stage===i?'picked':''}"><label><input aria-label="慢放 ${st.name}" type="checkbox" .checked=${checked(i)} @change=${e=>setFlags([i],e.target.checked)}></label><button class="text" @click=${()=>go(i)}><span>${st.event ? "#"+st.event.seq : pad(i)}</span>${st.name}</button></div>`})}</div>
+    `}
   </div>
-  <footer class="lesson-player">
+  <footer class="lesson-player" ?inert=${!!lab.empty}>
     <button class="icon-button" title="从头播放" aria-label="从头播放" @click=${()=>play(true)}>${icon('RotateCcw')}</button>
     <button class="icon-button" title="上一步" aria-label="上一步" ?disabled=${stage===0} @click=${()=>go(stage-1)}>${icon('StepBack')}</button>
     <button class="primary start-steps" @click=${()=>play()}>${icon(playing?'Pause':'Play')}${playing?'暂停':'播放'}</button>
@@ -137,12 +167,13 @@ function refresh(){
     <select aria-label="动画速度" @change=${e=>rate=+e.target.value}>${[.5,1,2,4].map(v=>html`<option .selected=${v===rate} value=${v}>${v}×</option>`)}</select>
   </footer>`,host);
   const row=host.querySelector('.lesson-item.picked');
+  if(!row)return paint();
   const list=row.parentElement;
   const top=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
   if(top<0||top+row.offsetHeight>list.clientHeight)list.scrollTop+=top-list.clientHeight*.35;
   paint();
 }
-export function openSteps(ui){
+export function openSteps(ui, follow=false){
   if(host)return;
   enterPractice=ui.switchMode;
   ui.pause();ui.space=false;ui.draw();previous=document.activeElement;
@@ -157,5 +188,8 @@ export function openSteps(ui){
     if(e.code==='Space'){e.preventDefault();if(!e.repeat)play()}
     if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(stage+(e.key==='ArrowLeft'?-1:1))}
   };
-  host.focus();load(index,false)
+  scene=sceneFor(ui);flags[current]=scene.flags;
+  host.focus();
+  if(follow)loadScene();
+  else load(index===current?4:index)
 }

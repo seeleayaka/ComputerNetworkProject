@@ -69,3 +69,31 @@
 @media(max-width:360px){
   .topbar:has(.workspace-heading .step-entry){padding-inline:3px;gap:0}
 }
+
+.school .scene-entry { margin-bottom: 20px; }
+.school .example-picture { display: contents; }
+.school .scene-picture { display: grid; gap: 14px; min-width: 0; }
+.school .scene-map { width: 100%; height: clamp(220px, 41vh, 480px); display: block; }
+.school .scene-map text { fill: var(--ink); font-size: 16px; paint-order: stroke; stroke: white; stroke-width: 4px; }
+.school .scene-meta, .school .scene-pages { display:flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.school .scene-meta { border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
+.school .scene-meta span { color: var(--muted); }
+.school .scene-pages { justify-content: space-between; gap: 3px; padding-bottom: 8px; }
+.school .scene-parts { display:flex; gap: 3px; }
+.school .scene-parts span { background:#eee; padding: 6px 0; text-align:center; white-space: nowrap; font-size: 13px; }
+.school .scene-parts .shown { background:#393939; color:white; }
+.school .scene-choice { max-width: 44%; }
+.school .lesson-title h2 { white-space: nowrap; text-overflow:ellipsis; overflow:hidden; }
+.school .lesson-note { overflow-wrap:anywhere; max-height: 15vh; overflow:auto; }
+.school .lesson-player[inert] { visibility:hidden; }
+@media(max-width:780px){
+  .school .scene-map { height: 30vh; min-width: 460px; }
+  .school .scene-choice { max-width: 58%; }
+  .school .lesson-title:has(.scene-choice) { flex-wrap:wrap; }
+}
+.school .scene-protocol { margin: 0 8px 12px; font-size: 13px; }
+.school .scene-map.compact { height: clamp(160px, 30vh, 345px); }
+.school .scene-picture .table-wrap { overflow: auto; }
+.school .lesson-item span { flex-shrink: 0; }
+.school .scene-picture td, .school .scene-picture th { padding-block: 5px; }
+.school .scene-picture .scene-meta + .scene-meta { padding-top: 0; border: none; }

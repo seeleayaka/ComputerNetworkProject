@@ -59,3 +59,22 @@
   .device text, .wire text, .frame text { fill: CanvasText; stroke: Canvas; }
   .device.selected .plate { stroke: Highlight; }
 }
+
+#surface .device[data-preview] .plate { fill: #eee; stroke: #222; stroke-width: 2; }
+#surface .device[data-preview="source"] .plate { fill: none; stroke-dasharray: 4 3; }
+#surface .wire[data-preview] .line { stroke-width: 4; }
+#surface .wire[data-preview]:not(.off) .line { stroke: #222; }
+#surface:has([data-preview]) .device:not([data-preview]) .plate { stroke: transparent; fill: none; }
+#surface:has([data-preview]) .wire.highlight:not([data-preview], .off, .carrying) .line { stroke: #c6c6c6; stroke-width: 2; }
+@supports (appearance: base-select) {
+  select.topology-select, select.topology-select::picker(select) { appearance: base-select; }
+  select.topology-select { align-items: center; min-width: 0; }
+  select.topology-select::picker(select) {
+    background: white; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 7px; padding: 3px; max-height: min(42vh, 320px);
+    min-width: anchor-size(width); width: max-content;
+  }
+  .topology-select option { padding: 7px 10px; border-radius: 4px; white-space: pre; }
+  .topology-select option:checked { font-weight: 600; }
+  .topology-select option:is(:hover, :focus-visible) { background: #e7e7e7; color: #191919; }
+}

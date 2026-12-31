@@ -31,12 +31,13 @@ export async function inputTargetBrowser(ctx, run) {
   await fill('主机数量', 2);
   await fill('交换机数量', 1);
   await click('放入画布');
+  await click('连接设备 (C)');
   for (let i = 1; i <= 2; i++) {
-    await click('连接设备 (C)');
     await click('主机 H' + i);
     await click('交换机 S1');
     await page.locator('.port-options button').filter({ hasText: 'p' + i }).click();
   }
+  await click('选择 (V)');
   await btn('选择实验目标').waitFor();
   await shot('goal-topology');
   await click('选择实验目标');
