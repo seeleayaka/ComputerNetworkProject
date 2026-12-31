@@ -36,7 +36,7 @@ def describe_node(project: dict, node_id: str, *, snapshot: dict | None = None) 
     node = nodes[node_id]
     profile = catalog()["devices"][node["type"]]
     state = snapshot["nodes"][node_id] if snapshot is not None else None
-    from netsim.wire.library import effective_bindings, roles_of
+    from netsim.wire.library import PROGRAM_ROLES, effective_bindings, roles_of
 
     library = project.get("protocols") or {}
     programs = {p["id"]: p for p in project.get("programs", []) + library.get("programs", [])}
@@ -51,7 +51,7 @@ def describe_node(project: dict, node_id: str, *, snapshot: dict | None = None) 
                 source, version = "device", local[role]
             elif role in defaults.get(protocol, {}):
                 source, version = "experiment", defaults[protocol][role]
-            elif (protocol, role) in (("bridge", "forward"), ("rip", "receive")):
+            elif (protocol, role) in PROGRAM_ROLES:
                 source, version = "binding", selected.get(protocol)
             else:
                 source, version = "builtin", None

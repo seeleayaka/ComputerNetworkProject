@@ -8,7 +8,7 @@ from netsim.hardware.signals import bindings, programs
 from netsim.wire import LIMITS, WireError, validate_library, validate_project
 from netsim.wire.calls import source_digests
 from netsim.wire.common import Id, Model, check_size
-from netsim.wire.library import DEVICE_ROLES
+from netsim.wire.library import DEVICE_ROLES, PROGRAM_ROLES
 from netsim.wire.release import check_eligibility
 from netsim.wire.workspace import fields, parse
 
@@ -156,7 +156,7 @@ def apply_versions(body):
                 raise WireError(path + "/programId", "版本与协议不符", nodeId=key)
             if "slot" in version:
                 inherited = (project.get("protocols") or {}).get("roles", {}).get(protocol, {})
-                if (protocol, role) not in (("rip", "receive"), ("bridge", "forward")) or role in inherited:
+                if (protocol, role) not in PROGRAM_ROLES or role in inherited:
                     raise WireError(path, "原设备槽不能覆盖协议库角色，请先另存为协议库版本", nodeId=key)
                 node.setdefault("bindings", {})[protocol] = item.programId
                 item.inherit = True

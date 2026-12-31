@@ -10,7 +10,7 @@ from netsim.api.protocols import callbacks
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
 from .lab import Body, CatalogId
 from .runtime import Control
-from .library import ProtocolName
+from .library import PROGRAM_ROLES, ProtocolName
 from .extensions import Layer, Values, Label, Number, Observations, VlanPort
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
 
@@ -261,7 +261,7 @@ class ProtocolDecision(Data):
             raise ValueError("协议角色、回调或动作不匹配")
         if self.builtin:
             if (self.programId is not None or not self.inputs
-                    or (self.protocol, self.role) in (("bridge", "forward"), ("rip", "receive"))):
+                    or (self.protocol, self.role) in PROGRAM_ROLES):
                 raise ValueError("内置处理应记录真实输入，不使用程序版本")
         elif self.programId is None and (self.protocol, self.callback, self.action) != ("arp", "on_request", "ignore"):
             raise ValueError("仅关闭 ARP 应答可省略程序版本")

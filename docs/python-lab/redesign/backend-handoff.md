@@ -42,7 +42,8 @@
 
 ### 从目录生成表单和仪表
 
-- `interfaces.builtin[协议][角色]` 给出与 v1 同源的回调签名、输出和动作。`optionalSignals` 是内置协议允许额外声明的读数，不保证算法已提供。部署前仍要查本次的 bindings。
+- `interfaces.builtin[协议][角色]` 给出与 v1 同源的回调签名、输出和动作。`interfaces.programRoles` 列出没有内置算法兜底的角色，当前为 bridge.forward、rip.receive。未选择时 mode 为 unbound，明确关闭时为 disabled。`optionalSignals` 是内置协议允许额外声明的读数，不保证算法已提供。部署前仍要查本次的 bindings。
+- 从纯接线工程开始时，通过 GET `/api/v1/protocols/standard` 获取标准库。读取 `library.roles.bridge.forward`，调用 versions/import 只保存这个版本，再用 versions/apply 绑定交换机的 forward 角色。可在新建网络时向用户展示默认选择。旧工程保持原绑定。完整用例见 [first_frame](../../../tests/core/recheck_backend.py)。
 - `interfaces.extensions[协议]` 标明 available，缺少安装资源时附 reason。可用时提供 layer、lower、number、openEvent、fields、ports、signals，均来自发布方固定声明，不读取工程代码。字段 access 为 input 或 output，initial 为原值，scale 默认 1。示例 temperature.temp 初值 234，比例 0.1，显示 23.4 °C。整数边界查 `interfaces.ranges[type]`，文本上限 maxTextBytes 个 UTF-8 字节。
 - `interfaces.callbacks` 为扩展的三个可选方法签名，实际调用的方法必须实现。返回单个动作或最多 16 个动作，`interfaces.actions` 按动作列出必要字段。wait.delay 用毫秒，范围 1–1500，需有 on_timer。VLAN 发送只能返回一个 down 或 drop，接收只能返回一个 up 或 drop。
 - `readings.fields` 按观测键给出 name、type、unit、source。例如 TX.queuedMs 的单位为 ms。`*.fdb` 等星号匹配实际产生表变更的事件类型。`readings.compatible` 给出 number、text 或 event 对应的仪表集合。专用图形还需要相应的实际事件。叠加须确认同单位同口径。目录声明不代表已有样本。

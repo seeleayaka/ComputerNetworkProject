@@ -153,6 +153,8 @@ def validate_library(data):
 # The legacy device API consumes only these two decisions. Keep this projection
 # internal. A library and its programs never name a physical device or port.
 _LEGACY = {"switch": ("bridge", "forward"), "router": ("rip", "receive")}
+# These callbacks always use a selected program; there is no built-in fallback.
+PROGRAM_ROLES = frozenset(_LEGACY.values())
 
 
 def roles_of(project):

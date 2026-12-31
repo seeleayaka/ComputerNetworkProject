@@ -39,9 +39,18 @@ def first_frame():
     physical = post("files/topology", dict(project=p))
     bare = post("files/open", dict(file=physical))["snapshot"]
     assert not bare["plans"] and not bare["project"].get("programs")
+    standard = get("/api/v1/protocols/standard")
+    forward = standard["roles"]["bridge"]["forward"]
+    install = post("versions/import", dict(snapshot=bare, library=standard, programId=forward))
+    assignment = dict(nodeId="S1", protocol="bridge", role="forward", programId=forward)
+    ready = post("versions/apply", dict(snapshot=install["snapshot"], assignments=[assignment]))
+    assert dict(protocol="bridge", role="forward") in catalog["interfaces"]["programRoles"]
+    assert dict(assignment, programId=None, mode="unbound") in ready["before"]
+    assert dict(assignment, mode="program") in ready["after"]
     source = post("files/open", dict(file=p))["snapshot"]
-    empty = dict(source, plans=[])
-    snapshot = post("plans/import", dict(snapshot=empty, source=source, planId="current"))["snapshot"]
+    preview = post("plans/import", dict(snapshot=ready["snapshot"], source=source, planId="current"))
+    assert preview["bindingChanges"][0]["target"]["programId"] == forward
+    snapshot = preview["snapshot"]
     assert post("files/open", dict(file=snapshot))["planChecks"][0]["ready"]
     req = dict(snapshot=snapshot, planId="current")
     with session() as ws:
@@ -61,6 +70,14 @@ def first_frame():
         trial = read(ws, 20)
         assert trial["type"] == "protocol.chain.completed"
         assert trial["payload"]["steps"][0]["result"] == detail["outputs"]
+        free_report = post("report", actual)
+        exercise = deepcopy(ready["snapshot"])
+        exercise["project"]["objective"] = dict(layer="link", question="观察首次泛洪")
+        practice = dict(snapshot=exercise, temporary=dict(inputs=p["lab"]["inputs"][:1]))
+        step = _run(ws, practice, "exercise")
+        assert post("report", step)["totals"]["nativeOutputs"] == 1
+        assert post("report", actual) == free_report and free_report["totals"]["nativeOutputs"] == 3
+        assert not free_report["conditions"]["objective"] and post("observe", dict(actual, seq=seq)) == after
         record = _save(req, actual, "三帧学习")
         key = detail["origin"]["programId"]
         library = post("versions/export", dict(snapshot=snapshot, programId=key))

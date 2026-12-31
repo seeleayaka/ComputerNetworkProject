@@ -10,7 +10,7 @@ from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
 from netsim.wire.lab import participants, selected
 from netsim.wire.runtime import options
-from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
+from netsim.wire.library import DEVICE_ROLES, PROGRAM_ROLES, active_roles, effective_bindings
 
 from . import line
 from . import handoff
@@ -34,8 +34,7 @@ class Context:
         self._supported = DEVICE_ROLES[node["type"]]
         self._disabled = {(p, r) for p, choices in node.get("protocolRoles", {}).items()
                           for r, version in choices.items() if version is None and selected(project, p)}
-        self.disabled_slot = next((p for p, r in self._disabled
-                                   if (p, r) in (("rip", "receive"), ("bridge", "forward"))), None)
+        self.disabled_slot = next((p for p, r in self._disabled if (p, r) in PROGRAM_ROLES), None)
         slot = {"switch": "bridge", "router": "rip"}.get(node["type"])
         if slot and (not self.participates(slot) or slot == "rip" and slot not in self._versions):
             self.disabled_slot = slot
@@ -176,7 +175,7 @@ class Context:
         if not self.capture_builtins:
             return
         if (role not in self._supported.get(protocol, ()) or (protocol, role) in self._disabled
-                or (protocol, role) in (("bridge", "forward"), ("rip", "receive"))
+                or (protocol, role) in PROGRAM_ROLES
                 or (role in self._roles.get(protocol, {}) and callback != "on_reply")):
             raise ValueError("该角色未使用内置处理")
         port = self._ingress if port_id is None else self._port(port_id).id

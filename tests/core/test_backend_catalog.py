@@ -25,6 +25,8 @@ def test_catalog_contains_the_published_apis_and_detached_literal_metadata():
         catalog = get("/api/v2/catalog")
     api = catalog["interfaces"]
     assert api["builtin"] == protocol_catalog()["protocols"]
+    assert {(role["protocol"], role["role"]) for role in api["programRoles"]} == {
+        ("bridge", "forward"), ("rip", "receive")}
     assert set(api["builtin"]) | set(api["extensions"]) == set(CATALOG)
     assert {c["callback"] for c in api["callbacks"]} == {"on_send", "on_receive", "on_timer"}
     assert api["actions"]["wait"] == ["key", "delay"]

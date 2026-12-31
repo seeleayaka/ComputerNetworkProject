@@ -7,6 +7,7 @@ from netsim.api import protocol_catalog
 from .common import WireError, loads_json
 from .extensions import ACTION_FIELDS, EXTENSION_CALLBACKS, TYPES, Extension, Interface, Reading, interface
 from .lab import CATALOG
+from .library import PROGRAM_ROLES
 
 # Public built-in callbacks are fixed by the role catalog. Optional diagnostics
 # must also be published, even though their values are supplied by Python.
@@ -69,6 +70,7 @@ def published_interfaces():
         extensions[protocol] = dict(available=True, layer=item.layer, lower=item.lower, number=item.number,
                                     openEvent=item.openEvent, **spec.model_dump())
     return dict(builtin=builtin, optionalSignals=[AMOUNT.model_dump()], extensions=extensions,
+                programRoles=[dict(protocol=p, role=r) for p, r in sorted(PROGRAM_ROLES)],
                 callbacks=list(EXTENSION_CALLBACKS), actions=ACTION_FIELDS,
                 ranges={key: dict(min=lo, max=hi) for key, (lo, hi) in TYPES.items()}, maxTextBytes=1024)
 
