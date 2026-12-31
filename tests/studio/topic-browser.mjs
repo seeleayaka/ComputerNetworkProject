@@ -77,6 +77,20 @@ export async function topicBrowser(ctx, run) {
   await click('添加 TCP 任务');
   await label('TCP 故障').selectOption('first_data');
   await fill('十六进制正文', '616263');
+  // Moving from link-only testing into real IP service must not silently
+  // allocate a subnet. Navigate to each missing host and configure it.
+  const beforeRun = ctx.messages.filter(m => m.type === 'run.start').length;
+  for (const index of [1, 2]) {
+    await click('运行');
+    const warning = page.locator('.notice-bar.error');
+    await warning.waitFor();
+    assert.ok((await warning.innerText()).includes('H' + index + ' · eth0'));
+    assert.equal(ctx.messages.filter(m => m.type === 'run.start').length, beforeRun);
+    await warning.getByRole('button', { name: '定位', exact: true }).click();
+    assert.equal(await label('IPv4 地址').inputValue(), '');
+    await fill('IPv4 地址', '192.168.0.' + index);
+    await fill('前缀长度', '24');
+  }
   const tcp = await run();
   const segment = tcp.events.find(e => e.kind === 'EXTENSION' && e.data.outputs?.values?.retry === 1);
   assert.ok(segment);

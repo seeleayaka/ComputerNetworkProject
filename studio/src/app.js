@@ -1,3 +1,4 @@
+import { networkInputIssue } from './network-inputs.js';
 import { discardPreview } from './version-preview.js';
 import { openSteps, inSteps } from './steps.js';
 import { html, render, nothing, icon, button, toast, confirmAction, detail } from './ui.js';
@@ -425,7 +426,17 @@ class Studio {
     if (!this.data.lab?.goal && !this.challenge?.inputGoal) {
       if (await chooseGoal(this, { start: true, inputs: true }) !== 'original') return;
     }
+    const project = this.draft.data;
+    const issue = networkInputIssue(project);
+    if (issue && this.importedKey !== this.draft.key) return this.error(issue);
     if (!this.draft.trusted) return this.trust();
+    if (issue) {
+      const useLegacy = await confirmAction('沿用旧工程的地址规则？',
+        issue.message + '。旧版服务会补齐缺失地址、前缀或网关，仅用于这次复现。取消后可定位到端口。',
+        '按旧规则运行一次');
+      if (project !== this.draft.data || this.session.active || this.old || !this.online) return;
+      if (!useLegacy) return this.error(issue);
+    }
     this.failure = null;
     try { this.session.start(this.draft.data, true); } catch (err) { this.error(err); }
   }

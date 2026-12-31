@@ -25,7 +25,7 @@ export async function peerSuite(ctx, { until, starts }) {
   for (const [layer, title,, ...templates] of layers) {
     for (const key of templates) {
       const expected = materials.experiments[key];
-      await click('分层仪表');
+      await click('仪表查看');
       await page.locator('[data-layer=' + layer + ']').click();
       const count = sent();
       await page.locator('[data-peer="' + key + '"]').click();
@@ -99,20 +99,20 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   };
   const packet = (result, kind, phase) => result.events.find(e => e.kind === kind && e.data.phase === phase);
   const meter = async (layer,event) => {
-    await click('分层仪表');
+    await click('仪表查看');
     await page.locator('[data-layer=' + layer + ']').click();
     await seek(event.seq);
     if (await btn('查看事件').count()) await click('查看事件');
     await page.locator('[data-observation="' + event.seq + '"]').waitFor();
   };
   const saved = async key => {
-    await click('导出整轮记录');
-    const file = JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件'));
+    const file = JSON.parse(await save('保存实验记录'));
     await writeFile(join(root,'studio/build/' + key + '.replay.json'), JSON.stringify(file));
     return file;
   };
   await load(basic);
-  await click('实验输入');
+  await click('实验编排');
+  await click('选择实验目标');
   await label('最高层').selectOption('application');
   await label('测试目标').selectOption('dns');
   await click('推荐组合');
@@ -120,7 +120,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await click('添加 DNS 任务');
   await fill('查询域名','peer.lab.test');
   await fill('应答 IPv4','192.0.2.11');
-  await click('设备');
+  await click('网络工作台');
   for (const [node,role] of [['A','发起端'],['B','应答端']]) {
     await click('主机 ' + node);
     await click('本机协议');
@@ -151,8 +151,10 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await upload(tampered);
   await page.locator('.notice-bar.error').waitFor();
   assert.deepEqual(JSON.parse(await save()),config);
-  await load(file);
+  await upload(file);
+  await btn('返回草稿').waitFor();
   await atEnd();
+  await click('返回草稿');
   const missing = structuredClone(config);
   missing.flows[0].traffic.answerIp = null;
   await load(missing);
@@ -186,8 +188,10 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await click('协议库');
   await click('数字线路');
   await click('启用模板');
+  await click('应用到全局');
   await click('接收');
   await click('启用模板');
+  await click('应用到全局');
   await click('网络拓扑');
   const match = JSON.parse(await save());
   await review();

@@ -1,7 +1,8 @@
+import { requireAddress, requireEndpoints } from './network-inputs.js';
 import { Issue, checkDraft } from './contract.js';
 import { addNative, broadcast, dependencies, endpoints, priorPlan, setGoal, sources } from './lab-model.js';
 import { activeFlows, inputKinds } from './scope.js';
-import { byId, keyOf, nextFlowId, portAt, problems, same, setFlow } from './project.js';
+import { byId, keyOf, nextFlowId, problems, same, setFlow } from './project.js';
 import { serviceReceipts } from './task.js';
 
 // The transient sequence belongs to the run. It must never leak into a named
@@ -62,17 +63,6 @@ export function lastTime(p) {
     ...p.actions.filter(a => !a.when).map(a => a.tMs));
 }
 
-function requireAddress(p, e) {
-  const port = portAt(p, e);
-  if (!port?.ip || port.bits == null) throw new Issue(e.nodeId + ' · ' + e.portId + ' 请先配置 IPv4 地址与前缀', '', e.nodeId);
-  return port;
-}
-
-function localAddress(port, target) {
-  const value = ip => ip.split('.').reduce((a, b) => (a << 8) + Number(b), 0);
-  return port.bits === 0 || (value(port.ip) ^ value(target)) >>> (32 - port.bits) === 0;
-}
-
 export function appendLinkChange(base, linkId, up, tMs, budget) {
   const p = structuredClone(base);
   if (!byId(p.links, linkId)) throw new Issue('链路已变化，请重新选择');
@@ -115,12 +105,7 @@ export function appendAction(base, form, budget) {
   let task;
   if (kind === 'udp') {
     if (!to) throw new Issue('请选择接收主机');
-    if (p.lab.enabled.includes('ipv4')) {
-      const source = requireAddress(p, from), dest = requireAddress(p, to);
-      if (!source.gateway && !localAddress(source, dest.ip)) {
-        throw new Issue(from.nodeId + ' · ' + from.portId + ' 跨网段发送需要先设置默认网关', '', from.nodeId);
-      }
-    }
+    if (p.lab.enabled.includes('ipv4')) requireEndpoints(p, from, to);
     if (payload.length < 8 || payload.length > 2944) throw new Issue('UDP 需要 4 至 1472 字节内容');
     task = { id: nextFlowId(p), source: from.nodeId, target: to.nodeId,
       startMs, intervalMs: 500, count: 1, ipBytes: 28 + payload.length / 2, ttl: form.ttl, df: form.df };

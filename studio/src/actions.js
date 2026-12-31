@@ -1,3 +1,4 @@
+import { networkInputIssue } from './network-inputs.js';
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
 import { presets, byId, bound, workspaceProject } from './project.js';
 import { Issue, checkDraft, parseJSON, limits } from './contract.js';
@@ -147,6 +148,8 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   if (!choice || !current()) return false;
   ui.pause();
   ui.draft.reset(lesson ? lessonLayout(p) : p);
+  ui.importedKey = importing && p.lab?.goal ? ui.draft.key : null;
+  if (ui.chain) ui.chain.captureOrigin = null;
   ui.documentId++;
   ui.planTab = 'flows';
   ui.selectionPanel = ui.objectQuery = '';
@@ -308,6 +311,8 @@ export async function check(ui) {
     if (issue) locate(ui, issue);
     return;
   }
+  const missing = networkInputIssue(ui.draft.data);
+  if (missing) return ui.error(missing);
   if (!ui.online || ui.session.build === 'd1-synthetic') {
     return detail('本地检查通过', '已检查 v1 结构、预算、绑定与接线。完整地址装配需要连接支持预检的本机服务。此次未执行 Python。');
   }
@@ -321,7 +326,7 @@ export async function check(ui) {
       [id, port, d.ip == null ? null : d.ip + '/' + d.bits, d.mac, d.gateway, d.mtu, d.linkId, d.up ? '通' : '断']));
     return detail('工程预检通过', html`<p>${Object.keys(plan.nodes).length} 台设备 · ${Object.keys(plan.links).length} 条链路 ·
       ${plan.packets.length} 份原报 · 观察到至少 ${plan.minEndMs} ms</p>
-      <p class="muted">以下是零点前的装配结果。预检未执行程序，未改动工程。</p>
+      <p class="muted">以下为旧版服务的预检结果，可能自动补齐空缺地址和网关。预检未执行程序，未改动工程。</p>
       ${plan.warnings.map(w => html`<p class="warning">${w}</p>`)}
       ${table(['设备', '端口', 'IPv4', 'MAC', '网关', 'MTU', '链路', '状态'], ports)}
       ${plan.changes.length ? table(['时刻 ms', '链路', '状态', '代际'],

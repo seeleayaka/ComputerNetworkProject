@@ -1,3 +1,4 @@
+import { networkInputIssue } from '../../studio/src/network-inputs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
@@ -176,4 +177,23 @@ test('one changed field requires matching sources, build, input order and verifi
   }
   assert.equal(left.result.initial.nodes.H1.ports.eth0.mtu, 1500);
   assert.equal(firstEventDifference(left, structuredClone(left)), null);
+});
+
+test('planned IP sends use explicit addresses, while frames and transparent services need none', () => {
+  const p = lan();
+  assert.equal(networkInputIssue(appendAction(p, action(p)).project), null);
+  const udp = action(p, 'udp');
+  for (const [i, n] of p.nodes.slice(0, 2).entries()) Object.assign(n.ports[0], { ip: '192.168.3.' + (i + 1), bits: 24 });
+  const { project: q } = appendAction(p, udp);
+  assert.equal(networkInputIssue(q), null);
+  q.nodes[1].ports[0].ip = '192.168.4.1';
+  assert.equal(networkInputIssue(q).path, '/nodes/0/ports/0/gateway');
+  q.nodes[0].ports[0].gateway = '192.168.3.250';
+  assert.equal(networkInputIssue(q), null, 'allow an intentionally incorrect gateway');
+  q.nodes[1].ports[0].bits = null;
+  assert.equal(networkInputIssue(q).path, '/nodes/1/ports/0/bits');
+  q.lab.enabled = ['udp'];
+  assert.equal(networkInputIssue(q), null);
+  q.lab = undefined;
+  assert.equal(networkInputIssue(q), null, 'legacy projects retain the original run path');
 });

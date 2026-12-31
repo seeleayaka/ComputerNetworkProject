@@ -1,3 +1,4 @@
+import { networkInputIssue } from './network-inputs.js';
 import { html, icon, button, field, select, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
 import { broadcast, sources } from './lab-model.js';
@@ -71,6 +72,8 @@ async function submit(ui, plan) {
       appendLinkChange(base(ui), form.linkId, form.up, form.tMs, ui.session.budget) :
       appendAction(base(ui), form, ui.session.budget);
     if (plan) return addToPlan(ui, project, task);
+    const issue = networkInputIssue(project);
+    if (issue) throw issue;
     const unchanged = sourceKey(project) === sourceKey(draft);
     if (!ui.draft.trusted || !unchanged) {
       if (await review(project, ui.run?.project || { programs: [] }, false, true) !== 'trust') return;
@@ -82,7 +85,7 @@ async function submit(ui, plan) {
     if (ui.session.active) ui.pendingTask = { ...task, runId: ui.session.active.runId, baseKey: ui.draft.key,
       count: form.restart ? 1 : (currentSequence(ui)?.count ?? 0) + 1 };
   } catch (e) {
-    if (ui.quick === form) change(ui, { error: e.message, errorNode: e.nodeId });
+    if (ui.quick === form) change(ui, { error: e.message, errorNode: e.nodeId, errorPort: e.portId });
     else toast(e.message, true);
   }
 }
@@ -172,7 +175,7 @@ export function actionEditor(ui, node) {
       ${destination(ui, p, f)}
       ${content(ui, f, !p.lab || p.lab.enabled.includes('ipv4'))}
       ${f.error ? html`<p role="alert" class="bad">${f.error}</p>
-        ${f.errorNode ? html`<button class="text" @click=${() => ui.select(f.errorNode)}>配置 ${f.errorNode} 端口</button>` : nothing}` : nothing}
+        ${f.errorNode ? html`<button class="text" @click=${() => { ui.select(f.errorNode); ui.port = f.errorPort; ui.draw(); }}>配置 ${f.errorNode} 端口</button>` : nothing}` : nothing}
       ${!ui.online ? html`<small>离线时可先加入编排。</small>` : nothing}
       ${f.restart ? html`<small>更换实验层将另起一轮，不带入先前的临时动作。</small>` :
         currentSequence(ui) ? html`<small>含前 ${ui.transient.count} 个临时动作。立即发送会从头重算。</small>` : nothing}

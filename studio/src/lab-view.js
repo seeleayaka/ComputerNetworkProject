@@ -103,6 +103,7 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
         ${showAll ? '只看当前任务' : '展开同层及其他可选协议'}</button>` : nothing}
       ${p.lab?.goal === goal && adjustedPlan(p, enabled).changed ?
         html`<small>未选服务的输入和相应故障会随原编排保存为独立编排，可从“管理编排”恢复。</small>` : nothing}
+      ${original() ? html`<small>按原目标运行一次会沿用旧规则，可能自动补齐地址、前缀或网关。</small>` : nothing}
       ${goal === 'rip' ? html`<small>RIP 通告使用 UDP 520，仅交换路由时无需添加业务。</small>` : nothing}
       ${!p.lab?.goal && prior && goal === existing ?
         html`<small>根据原编排建议此目标。应用后保留兼容的输入和时序，原编排另存为独立编排。</small>` :
