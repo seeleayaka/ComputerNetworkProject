@@ -9,6 +9,7 @@
 @import "./layers.css";
 @import "./study.css";
 @import "./extensions.css";
+@import "./lab.css";
 
 @layer base {
 :root {

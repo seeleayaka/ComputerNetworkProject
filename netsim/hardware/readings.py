@@ -2,7 +2,7 @@
 from math import isfinite
 
 from netsim.wire.common import WireError
-from netsim.wire.extensions import fits, interface, tcp_fault
+from netsim.wire.extensions import fits, interface, tcp_fault, tcp_service_fault
 
 
 class ReadingCheck:
@@ -102,14 +102,16 @@ class ReadingCheck:
             self._validate_readings(d, path)
         if kind == "EXTENSION":
             self._extension(e, path)
-        if kind not in ("TX", "WIRE_DROP", "RX"):
+        if kind not in ("TX", "WIRE_DROP", "RX", "HANDOFF"):
             return
         flow = self.flows.get(trace) or {}
         fault = (flow.get("traffic") or {}).get("fault")
-        if kind == "TX" and fault and trace not in self.faults:
-            if tcp_fault(fault, flow["source"], flow["target"], e["nodeId"], bytes.fromhex(d["frameHex"])):
+        if (kind == "TX" or d.get("phase") == "send") and fault and trace not in self.faults:
+            args = fault, flow["source"], flow["target"], e["nodeId"]
+            if (tcp_fault(*args, bytes.fromhex(d["frameHex"])) if kind == "TX" else
+                    tcp_service_fault(*args, d["service"], bytes.fromhex(d.get("raw") or ""))):
                 self.faults[trace] = e["seq"]
-        if kind in ("RX", "WIRE_DROP"):
+        if kind in ("RX", "WIRE_DROP") or d.get("phase") in ("receive", "drop"):
             reason = d.get("reason", "")
             marked = trace in self.faults and self.faults[trace] == e["parentSeq"]
             if ((reason in ("tcp_first_ack", "tcp_first_data") and not marked)

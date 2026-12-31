@@ -59,7 +59,7 @@ def _same_call(event, cause, *, port=True):
             and (not port or event.portId == cause.portId))
 
 
-def _check_udp_boundary(event, parent, events, sent, path):
+def _check_udp_boundary(event, parent, events, sent, path, direct):
     """RIP advertises per exit. Its triggering event can name the ingress port."""
     data = event.data
     send = data.role == "send"
@@ -67,7 +67,9 @@ def _check_udp_boundary(event, parent, events, sent, path):
     if send:
         if not _same_call(event, parent, port=not routing):
             raise WireError(path, "UDP 发送与来源事件的设备、端口、业务或时刻不符")
-        if sent is not None and (parent.kind != "SUBNET" or (
+        if direct and parent.kind not in ("SEND", "DNS", "EXTENSION"):
+            raise WireError(path, "直接传送的 UDP 缺少相应的输入")
+        if sent is not None and not direct and (parent.kind != "SUBNET" or (
                 event.kind == "PROTOCOL" and data.inputs and parent.data.ip != data.inputs["src_ip"])):
             raise WireError(path, "UDP 发送缺少同一端口的子网选择")
     disabled = event.kind == "PROTOCOL_OFF"
@@ -86,7 +88,7 @@ def _check_udp_boundary(event, parent, events, sent, path):
         raise WireError(path, "UDP 调用与实际丢弃原因不符")
 
 
-def check_service_call(event, events, sent, dns, path):
+def check_service_call(event, events, sent, dns, path, *, direct=False):
     data = event.data
     parent = events[event.parentSeq - 1] if event.parentSeq else None
     if data.role == "receive" and data.protocol in ("ethernet", "ppp", "ipv4", "udp", "rip"):
@@ -101,7 +103,7 @@ def check_service_call(event, events, sent, dns, path):
     # A device may invoke a stand-alone sender on startup, outside a flow
     # or a routing advertisement. It has no on-wire datagram to corroborate.
     if data.role == "receive" or sent is not None or parent and parent.kind == "RIP_TX":
-        _check_udp_boundary(event, parent, events, sent, path)
+        _check_udp_boundary(event, parent, events, sent, path, direct)
         if event.kind == "PROTOCOL":
             _udp(event, events, sent, dns, path)
 

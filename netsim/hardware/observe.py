@@ -3,7 +3,8 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 
-from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms, transitions, transmissions
+from netsim.core.plan import UNMATCHED_DROP, initial_links, observation_ms
+from .schedule import schedule as verified_schedule
 from netsim.core.topology import assemble
 from netsim.wire import WireError, validate_message
 from netsim.wire.calls import source_digests
@@ -50,8 +51,7 @@ def _check_events(project, result, links):
         raise WireError("/settings/captureBuiltins", "内置处理采集设置与回放不符")
     selected = {n["id"]: active_roles(project, n) for n in project["nodes"]}
     supported = {n["id"]: DEVICE_ROLES[n["type"]] for n in project["nodes"]}
-    expected = list(transmissions(project))
-    schedule = list(transitions(project))
+    expected, schedule = verified_schedule(project, result)
     changes = [c for c in schedule if c["tMs"] >= 0]
     # A transmission started before zero has no TX in the visible replay.
     # The project supplies the missing lower bound and preheat transitions.
@@ -146,15 +146,19 @@ def _check_events(project, result, links):
 
 def _fragment_index(events, tx):
     """Follow the local SPLIT across ARP lookup/resume, not across control frames."""
-    frame = tx["data"]["frameHex"]
-    if tx["data"]["medium"] == "ethernet" and frame[24:30] == "080045":
+    data = tx["data"]
+    frame = data.get("frameHex", "")
+    if tx["kind"] == "HANDOFF" and data["service"] != "network":
+        return None
+    if tx["kind"] == "HANDOFF" or data.get("medium") == "ethernet" and frame[24:30] == "080045":
+        sent = data["raw"][:40] if tx["kind"] == "HANDOFF" else frame[28:68]
         # An ARP reply can be the immediate parent of several waiting frames.
         # The full 20-byte IP header identifies the exact output of the split.
         for event in reversed(events[:tx["seq"] - 1]):
             if (event["kind"] == "SPLIT" and event["traceId"] == tx["traceId"]
                     and event["nodeId"] == tx["nodeId"] and event["data"]["egress"] == tx["portId"]):
                 for i, header in enumerate(event["data"]["headersOut"], 1):
-                    if header["hex"].lower() == frame[28:68].lower():
+                    if header["hex"].lower() == sent.lower():
                         return i
         return None
     origin, counts = {}, Counter()
@@ -188,12 +192,13 @@ def _fragment_index(events, tx):
 def _check_injection(project, result):
     spec = project["settings"].get("dropOnce")
     events = result["events"]
-    injected = [e for e in events if e["kind"] == "WIRE_DROP" and e["data"]["reason"] == "injected"]
+    injected = [e for e in events if e["kind"] in ("WIRE_DROP", "HANDOFF")
+                and e["data"].get("reason") == "injected"]
     missed = UNMATCHED_DROP in result["warnings"]
     if not injected and bool(spec) == missed:
         return
     if spec and not missed and len(injected) == 1:
-        # Wire validation has already matched the drop to its TX. The drop
+        # Transport validation matched the drop to its send event. The drop
         # itself is recorded at the peer, not at the configured egress.
         tx = events[injected[0]["parentSeq"] - 1]
         send = next((e for e in events if e["kind"] == "SEND" and e["traceId"] == tx["traceId"]), None)

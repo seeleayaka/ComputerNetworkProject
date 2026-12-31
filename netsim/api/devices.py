@@ -192,6 +192,15 @@ class Registry:
         self._supported = set(CORE_ROLES)
         self._traffic: set[str] = set()
         self._device_roles = False
+        self.native = None
+
+    def support_native(self, service) -> None:
+        """Register the local stack's real port codecs, independently of IP traffic."""
+        if self.native is not None:
+            raise ValueError("本层输入服务已注册")
+        _signature(service.inject, "inject", 4)
+        _signature(service.receive, "receive", 3)
+        self.native = service
 
     def support_device_roles(self) -> None:
         """Opt in to per-device gates and native service observations together."""
@@ -213,7 +222,7 @@ class Registry:
 
     def support_traffic(self, kind: str) -> None:
         """Opt in explicitly so an older stack cannot silently send legacy UDP."""
-        if kind not in ("udp", "echo", "dns", "extension") or kind in self._traffic:
+        if kind not in ("udp", "echo", "dns", "extension", "ipv4") or kind in self._traffic:
             raise ValueError("业务类型未知或重复注册")
         self._traffic.add(kind)
 

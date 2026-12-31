@@ -42,6 +42,8 @@ _ROLES = {
         "receive": _hook("on_receive", "header payload pieces", "payload", "deliver wait drop"),
     },
     "icmp": {
+        "initiator": _hook("on_echo_request", "txid payload", "raw", "send drop"),
+        "responder": _hook("on_echo_reply", "raw", "raw", "send drop"),
         "send": _hook("on_error", "type code mtu original", "raw", "send drop"),
         "receive": _hook("on_receive", "type code mtu original", "", "accept ignore"),
     },

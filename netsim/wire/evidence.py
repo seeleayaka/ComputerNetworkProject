@@ -15,7 +15,7 @@ def _local_rx(event, events):
         if ((item.traceId, item.nodeId, item.portId, item.tMs)
                 != (event.traceId, event.nodeId, event.portId, event.tMs)):
             break
-        if item.kind == "RX":
+        if item.kind == "RX" or item.kind == "HANDOFF" and item.data.phase == "receive":
             return item, joined
         if item.kind == "REASSEMBLED" and joined is None:
             joined = item
@@ -258,6 +258,11 @@ def received_body(event, events, sent, state, path, *, protocol, size):
     rx, joined = _local_rx(event, events)
     if not rx:
         raise WireError(path, "数据报缺少同时刻的本机收帧")
+    if rx.kind == "HANDOFF" and rx.data.service == "datagram":
+        if (not rx.data.raw or len(rx.data.raw) != size * 2 or rx.parentSeq <= state.previous
+                or protocol != 17 or joined):
+            raise WireError(path, "交接数据报与本次接收不符")
+        return bytes.fromhex(rx.data.raw)
     if event.kind == "REASSEMBLED":
         if joined or state.phase not in ("request", "query", "reply"):
             raise WireError(path, "接收重组缺少对应的请求或应答")
@@ -270,13 +275,19 @@ def received_body(event, events, sent, state, path, *, protocol, size):
     parts = {}
     for seq in sorted(receipts):
         item = events[seq - 1]
-        if (item.kind != "RX" or item.nodeId != event.nodeId or item.portId != event.portId
+        handoff = item.kind == "HANDOFF" and item.data.phase == "receive" and item.data.service == "network"
+        if (item.kind != "RX" and not handoff or item.nodeId != event.nodeId or item.portId != event.portId
                 or item.traceId != event.traceId or item.seq > rx.seq or item.parentSeq <= state.previous):
             raise WireError(path, "收帧与本次传输方向不符")
-        frame = ethernet(item, events)
-        packet = frame[14:]
+        if handoff:
+            packet = bytes.fromhex(item.data.raw)
+        else:
+            frame = ethernet(item, events)
+            if frame[12:14] != b"\x08\x00":
+                raise WireError(path, "收帧不是 IPv4 数据报")
+            packet = frame[14:]
         h = header(packet)
-        if (frame[12:14] != b"\x08\x00" or h["protocol"] != protocol or h["ident"] != sent.packetId
+        if (h["protocol"] != protocol or h["ident"] != sent.packetId
                 or (h["src"], h["dst"]) != (src, dst)):
             raise WireError(path, "接收报文与原报的地址、方向或编号不符")
         chunk = packet[20:h["len"]]

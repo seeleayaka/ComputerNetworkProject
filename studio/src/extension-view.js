@@ -2,14 +2,17 @@ import templates from '../build/extensions.json' with { type: 'json' };
 import { html, icon, button, field, select, nothing, toast, showDialog, confirmAction, toggle } from './ui.js';
 import { byId, nextId } from './project.js';
 import { editSource, versionName } from './editor.js';
-import { Issue, checkDraft } from './contract.js';
+import { Issue } from './contract.js';
+import { checkVersion } from './release.js';
+import { installReference } from './lab-model.js';
+import { chooseGoal } from './lab-view.js';
 import { api, byKey, layers, lowerChoices, extPrograms, services, stack, display, actionTitle, hexView,
   trafficFor, declaration } from './extension-model.js';
 import { addExample, servicePorts, valuesForm } from './extension-setup.js';
 import { trialMeter } from './signal-view.js';
 
 const info = {
-  custom: '用一个整数开始，自己定义字段、收发方法和读数。',
+  water: '传送液位样值，按网络字节序编码并读取实际高度。',
   temperature: '发一条温度读数，再切换收发版本验证兼容性。',
   tcp: '观察握手、序号与确认号、超时重传和连接释放。',
   http: '通过 TCP 请求网页。试试改成不存在的路径。',
@@ -28,59 +31,27 @@ export function openDefinition(ui, x, tab = 'test', fromExperiment = false) {
   ui.setView('library');
 }
 
-function install(p, key, id, name) {
-  if (!available(p, id)) throw new Issue('这个标识已经存在，请直接选择已有协议或换一个标识');
-  const x = structuredClone(templates[key]);
-  if (templates[x.lower] && !byKey(p, x.lower)) install(p, x.lower, x.lower, templates[x.lower].name);
-  x.id = id;
-  x.name = name;
-  const used = versionPool(p);
-  for (const v of x.programs) {
-    const before = v.id;
-    v.id = nextId(used, id.slice(0, 25) + '-v');
-    if (key === 'custom') v.name = name;
-    for (const r of ['send', 'receive']) if (x[r] === before) x[r] = v.id;
-    used.push(v);
-  }
-  (p.extensions ??= []).push(x);
-}
-
-export async function createDefinition(ui, initial = 'custom', fromExperiment = false) {
+export async function createDefinition(ui, initial, fromExperiment = false) {
   ui.pause();
   const p = ui.draft.data;
-  let key, name, id, error = '';
-  const start = k => {
-    key = k;
-    name = templates[k].name;
-    id = available(p, k) ? k : nextId(p.extensions, k);
-  };
-  start(initial);
-  const answer = await showDialog('新建协议', (done, refresh) => html`<div class="stack ext-new">
-    <label class="field">起点${select('协议模板', key, Object.entries(templates).map(([k, x]) =>
-      [k, k === 'custom' ? '自己编写' : x.name]), v => { start(v); error = ''; refresh(); })}</label>
-    <small>${info[key]}${templates[templates[key].lower] ? ' 使用协议库中的 TCP，缺少时自动加入。' : ''}</small>
-    ${field('协议名称', name, v => { name = v; }, { required: true })}
-    ${field('协议标识', id, v => { id = v; }, { required: true })}
-    <small>标识用于引用协议。以英文字母开头，可用数字、连字符和下划线。</small>
-    ${error ? html`<div role="alert" class="bad">${error}</div>` : nothing}
-  </div>`, (done, back, refresh) => html`<button @click=${back}>取消</button>
-    <button class="primary" @click=${() => {
-      try {
-        const draft = structuredClone(p);
-        install(draft, key, id, name);
-        checkDraft(draft);
-        done(true);
-      } catch (e) { error = e.message; refresh(); }
-    }}>添加到协议库</button>`);
+  const options = Object.keys(templates).filter(id => available(p, id));
+  if (!options.length) return toast('本版已收录的协议均已加入，选择协议可重写实现');
+  let id = initial && options.includes(initial) ? initial : options[0];
+  const answer = await showDialog('从目录添加协议', (done, refresh) => html`<div class="stack ext-new">
+    <label class="field">已收录协议${select('已收录协议', id, options.map(k => [k, templates[k].name]),
+      v => { id = v; refresh(); })}</label>
+    <small>${info[id]}${templates[templates[id].lower] ? ' 会一并加入所需的下层参考程序。' : ''}</small>
+    <div>${layers[templates[id].layer]} · ${templates[id].lower} · ${id}</div>
+  </div>`, (done, back) => html`<button @click=${back}>取消</button>
+    <button class="primary" @click=${() => done(true)}>添加到协议库</button>`);
   if (!answer || p !== ui.draft.data) return;
-  ui.edit(q => install(q, key, id, name), () => openDefinition(ui, byKey(ui.draft.data, id),
-    key === 'custom' ? 'code' : 'test', fromExperiment));
+  ui.edit(q => installReference(q, id), () => openDefinition(ui, byKey(ui.draft.data, id), 'test', fromExperiment));
 }
 
 export function extensionList(ui) {
   const busy = !!ui.session.active;
   return html`<section class="devices ext-list">
-    <button class="row-link" ?disabled=${busy} @click=${() => createDefinition(ui)}>${icon('Plus')}<strong>新建协议</strong></button>
+    <button class="row-link" ?disabled=${busy} @click=${() => createDefinition(ui)}>${icon('Plus')}<strong>从目录添加协议</strong></button>
     ${(ui.data.extensions || []).map(x => html`<button class="row-link node-row" ?disabled=${busy}
       aria-pressed=${!ui.chainOpen && ui.extension?.id === x.id} aria-label=${x.name}
       @click=${() => openDefinition(ui, x)}>${icon('Code2')}<span>${x.name}</span><small>${layers[x.layer]}</small></button>`)}
@@ -100,7 +71,12 @@ async function trial(ui) {
 }
 
 async function useNetwork(ui, x) {
-  const t = ui.extension.input, p = ui.data;
+  const t = structuredClone(ui.extension.input);
+  if (!ui.data.lab?.goal || ui.data.lab.layer !== x.layer || !ui.data.lab.enabled.includes(x.id)) {
+    const selected = await chooseGoal(ui, { inputs: true, suggested: x.id });
+    if (selected !== x.id) return;
+  }
+  const p = ui.data;
   const nodes = p.nodes.filter(n => n.type === 'host').map(n => [n.id, n.id]);
   let source = nodes[0]?.[0], target = nodes.at(-1)?.[0];
   if (p.nodes.length) {
@@ -112,11 +88,11 @@ async function useNetwork(ui, x) {
       return toast('打开“本机协议”，选择 ' + x.name + ' 配置端口');
     }
     if (nodes.length < 2) return toast('请先在现有拓扑添加第二台主机', true);
-    const ok = await showDialog('添加业务流', html`<div class="fields">
+    const ok = await showDialog('添加实验输入', html`<div class="fields">
       <label class="field">源主机${select('源主机', source, nodes, id => { source = id; })}</label>
       <label class="field">目标主机${select('目标主机', target, nodes, id => { target = id; })}</label>
-      </div><p>保留当前工程，在“发包”中增加 ${x.name}。${pairHint(x, t)}</p>`,
-      (done, back) => html`<button @click=${back}>取消</button><button class="primary" @click=${() => done(true)}>添加业务流</button>`);
+      </div><p>保留当前工程，在“实验输入”中增加 ${x.name}。${pairHint(x, t)}</p>`,
+      (done, back) => html`<button @click=${back}>取消</button><button class="primary" @click=${() => done(true)}>添加实验输入</button>`);
     if (!ok || ui.data !== p) return;
   }
   ui.edit(q => addExample(q, x, t, source, target), () => {
@@ -226,7 +202,7 @@ function tests(ui, x) {
       <div class="ext-to-net">
         <button ?disabled=${busy} @click=${() => useNetwork(ui, x)}>${icon('Network')}${
           x.lower === 'bridge' ? (ui.data.nodes.length ? '配置交换机' : '搭建 VLAN 实验') :
-            ui.data.nodes.length ? '添加到发包' : '搭建双机实验'}</button>
+            ui.data.nodes.length ? '添加到实验输入' : '搭建双机实验'}</button>
         <small>${pairHint(x, t)}</small>
       </div>
     </section>
@@ -251,7 +227,7 @@ export function extensionWorkspace(ui, x) {
 export function editExtension(ui, x, program, error = null) {
   const options = html`<div class="row wrap library-save">
     <label>版本名称 <input aria-label="版本名称" name="version" .value=${program.name}></label>
-    <label>用于 ${select('使用新版本', 'both', [['both', '收发两端'], ['send', '仅发送'], ['receive', '仅接收'],
+    <label>用于 ${select('使用新版本', 'none', [['both', '收发两端'], ['send', '仅发送'], ['receive', '仅接收'],
       ['none', '暂不启用']], () => {})}</label></div>`;
   return editSource(ui, { title: x.name + ' · 编写 Python', version: program, initial: program.source, error, options,
     commit(modal, source) {
@@ -260,7 +236,7 @@ export function editExtension(ui, x, program, error = null) {
       if (!name) throw new Issue('请填写版本名称');
       const version = { id: nextId(versionPool(ui.data), x.id.slice(0, 25) + '-v'), name, source,
         revision: Math.max(...x.programs.map(v => v.revision)) + 1 };
-      declaration(version);
+      checkVersion(x.id, version);
       ui.draft.edit(p => {
         const item = byKey(p, x.id);
         item.programs.push(version);
@@ -302,9 +278,7 @@ function codePanel(ui, x) {
       <button class="primary" ?disabled=${!!ui.session.active} @click=${() => editExtension(ui, x, v)}>
         ${icon('PencilLine')}复制编辑</button></div>
     <details class="ext-help"><summary>输入、输出和 observe 的写法</summary>
-      <p>在文件开头用双引号声明 INTERFACE 字典。fields 指定字段和初值，signals 声明要观察的量。
-        例如 ${html`<code>{"key":"delay","name":"时延","unit":"ms"}</code>`}。运行到采样点调用
-        <code>observe(delay=meta["now_ms"] - start)</code>，一次回调中同名读数最多提交一次。</p>
+      <p>保留已发布的 INTERFACE，改写下方的 Python 处理逻辑。observe 只能上报目录已声明的读数。</p>
       <p>发送用 on_send(fields, payload, meta)，接收用 on_receive(raw, meta)。pack_fields 和 unpack_fields
         按声明处理网络字节序，也可直接处理 bytes。返回 down 发送、up 交付、drop 拒收、wait 定时、cancel 取消或 observe 记录状态。</p>
     </details>
@@ -314,15 +288,11 @@ function codePanel(ui, x) {
 }
 
 function binding(ui, x) {
-  const edit = fn => ui.edit(p => fn(byKey(p, x.id)));
-  const lower = (row, id) => {
-    row.lower = id;
-    delete row.number;
-    if (id === 'ipv4') row.number = 253;
-    if (id === 'ethernet') row.number = 0x88b5;
-  };
   const deps = ui.data.extensions.filter(item => item.lower === x.id);
   const remove = async () => {
+    if (ui.data.lab?.enabled.includes(x.id) || ui.data.scenes?.some(s => s.versions?.[x.id])) {
+      return toast('实验选配或已保存场景仍在引用此协议', true);
+    }
     if (deps.length || ui.data.flows.some(f => f.traffic?.protocol === x.id) ||
       ui.data.nodes.some(n => n.extensionRoles?.[x.id] || n.vlan?.protocol === x.id)) {
       return toast('请先移除业务、设备或上层协议中的引用', true);
@@ -331,19 +301,7 @@ function binding(ui, x) {
     ui.edit(p => { p.extensions = p.extensions.filter(item => item.id !== x.id); }, () => { ui.extension = null; });
   };
   return html`<section class="ext-bind">
-    <div class="fields">
-      ${field('协议名称', x.name, name => edit(r => { r.name = name; }), { required: true })}
-      <label class="field">所属层${select('所属层', x.layer, Object.entries(layers), layer => edit(r => {
-        r.layer = layer;
-        const options = lowerChoices(ui.data, layer).filter(([id]) => id !== x.id);
-        if (!options.some(([id]) => id === r.lower)) lower(r, options[0][0]);
-      }))}</label>
-      <label class="field">下层服务${select('下层服务', x.lower, lowerChoices(ui.data, x.layer), id => edit(r => lower(r, id)))}</label>
-      ${['ipv4', 'ethernet'].includes(x.lower) ? field(x.lower === 'ipv4' ? 'IP 协议号' : '以太网类型', x.number,
-        n => edit(r => { r.number = n; }), { min: 1, max: x.lower === 'ipv4' ? 255 : 65535, required: true }) : nothing}
-    </div>
-    ${byKey(ui.data, x.lower) ? toggle('下层建立连接时通知本协议', !!x.openEvent,
-      value => edit(r => { r.openEvent = value; }), !!ui.session.active) : nothing}
+    <p>${x.name} · ${layers[x.layer]} · 下层服务 ${x.lower}${x.number ? ' · 编号 ' + x.number : ''}</p>
     <p class="muted">上层调用 · ${deps.map(d => d.name).join('、') || '尚无协议引用'}</p>
     ${versionChoices(ui, x)}
     <button class="text" @click=${remove} ?disabled=${!!ui.session.active}>${icon('Trash2', 14)}移除协议</button>

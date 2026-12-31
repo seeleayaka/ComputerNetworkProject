@@ -12,7 +12,7 @@ export function waveform(step, inputs, result, seq, start = 0) {
   const size = bits.length, stepX = 448 / size, height = b => b === '1' ? 13 : 55;
   const path = [...bits].map((b, i) => (i ? 'V' : 'M23 ') + height(b) + 'H' + (23 + (i + 1) * stepX)).join('');
   return html`<figure class="signal" data-sample=${seq ?? nothing}>
-    <figcaption>数字电平 · ${send ? '编码输出' : '解码输入'}${seq ? ' #' + seq : ''}
+    <figcaption>数字电平 · ${step.direct ? '端口直接给定' : send ? '编码输出' : '解码输入'}${seq ? ' #' + seq : ''}
       <small>${start ? '按发送进度 ' + (start + 1) + '–' + (start + size) : '前 ' + size} / ${raw.length * 4} 个样值</small></figcaption>
     <svg viewBox="0 0 480 80" role="img" aria-label=${'电平样值 ' + bits}>
       <text x="2" y="17">1</text><text x="2" y="59">0</text>

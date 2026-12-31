@@ -2,11 +2,13 @@ import { html, icon, button, field, toggle, select, table, kv, deviceIcon, nothi
 import { types, slots, bound, localBound, bind, users, byId, portAt, addPort, endpoint, linkAt, ends, same, renameNode, templates } from './project.js';
 import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
+import { deviceScope, portScope } from './scope.js';
+import { inScope, names, layerNames, lowerOnly } from './lab-model.js';
 import { roleButton } from './role-view.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
 
-export function stateTables(state, type) {
+export function stateTables(state, type, p) {
   if (!state) return nothing;
   const tables = [
     ['fdb', 'MAC 地址表', ['MAC 地址', '端口', '学习 ms'], r => [r.mac, r.vlan ? r.portId + ' · VLAN ' + r.vlan : r.portId, r.learnedMs]],
@@ -17,7 +19,8 @@ export function stateTables(state, type) {
       r => [r.ident, r.src + ' → ' + r.dst, r.protocol, JSON.stringify(r.ranges), r.expiresMs]],
   ];
   const visible = { host: ['arp', 'reassembly'], router: ['routes', 'arp'], switch: ['fdb'] }[type];
-  return tables.filter(([key]) => visible.includes(key) || state[key].length).map(([key, name, headings, row]) =>
+  const owners = { arp: 'arp', reassembly: 'ipv4', routes: 'ipv4', fdb: 'bridge' };
+  return tables.filter(([key]) => (!p || inScope(p, owners[key])) && (visible.includes(key) || state[key].length)).map(([key, name, headings, row]) =>
     html`<div class="state-table" data-table=${key}><h4>${name}<small>${state[key].length}</small></h4>
       ${state[key].length ? table(headings, state[key].map(row)) : html`<small>当前无记录</small>`}
     </div>`);
@@ -61,14 +64,16 @@ function portFields(ui, node, port, names = '') {
   });
   const input = (label, key, opts = {}) => field(names + label, port[key], change(key),
     { placeholder: String(resolved?.[key] ?? '自动'), ...opts });
-  if (ui.old) return html`${kv('出口 MTU', port.mtu + ' B')}
-    ${['ip', 'bits', 'mac', 'gateway'].map(k => resolved?.[k] != null ? kv(k.toUpperCase(), resolved[k]) : nothing)}`;
+  const scope = portScope(ui.data, node, port);
+  if (!Object.values(scope).some(Boolean)) return nothing;
+  if (ui.old) return html`${scope.mtu ? kv('出口 MTU', port.mtu + ' B') : nothing}
+    ${['ip', 'bits', 'mac', 'gateway'].map(k => scope[k === 'bits' ? 'ip' : k] && resolved?.[k] != null ? kv(k.toUpperCase(), resolved[k]) : nothing)}`;
   return html`<div class="fields">
-    ${input('出口 MTU', 'mtu', { min: 68, max: 1500, unit: 'B', required: true })}
-    ${node.type !== 'switch' ? input('前缀长度', 'bits', { min: 0, max: 32 }) : nothing}
-    ${node.type !== 'switch' ? html`<div class="span">${input('IPv4 地址', 'ip')}</div>` : nothing}
-    ${node.type === 'host' ? html`<div class="span">${input('默认网关', 'gateway')}</div>` : nothing}
-    ${port.medium === 'ethernet' && node.type !== 'switch' ? html`<div class="span">${input('MAC 地址', 'mac')}</div>` : nothing}
+    ${scope.mtu ? input('出口 MTU', 'mtu', { min: 68, max: 1500, unit: 'B', required: true }) : nothing}
+    ${scope.ip ? input('前缀长度', 'bits', { min: 0, max: 32 }) : nothing}
+    ${scope.ip ? html`<div class="span">${input('IPv4 地址', 'ip')}</div>` : nothing}
+    ${scope.gateway ? html`<div class="span">${input('默认网关', 'gateway')}</div>` : nothing}
+    ${scope.mac ? html`<div class="span">${input('MAC 地址', 'mac')}</div>` : nothing}
   </div>`;
 }
 
@@ -115,7 +120,9 @@ function currentEvent(ui) {
 
 function nodePanel(ui, node) {
   const state = ui.live?.state.nodes[node.id];
-  const manifest = ui.session.catalog?.devices?.[node.type];
+  const p = ui.data;
+  const protocols = p.lab ? deviceScope(p, node).ids.map(id => names[id]) : ui.session.catalog?.devices?.[node.type]?.software?.protocols;
+  const tables = state ? stateTables(state, node.type, p) : [];
   return html`<section class="selection">
     <div class="row">${deviceIcon(node.type, 43)}<div class="grow">
       <h2>${node.id}</h2><small>${types[node.type]} · ${node.ports.length} 个端口</small></div>
@@ -126,19 +133,20 @@ function nodePanel(ui, node) {
       }) : nothing}
       ${button('X', '取消选择', () => ui.clear())}
     </div>
-    ${manifest?.software?.protocols ? html`<small>${manifest.software.protocols.join(' / ')}</small>` : nothing}
+    ${protocols?.length ? html`<small>${protocols.join(' / ')}</small>` : nothing}
     ${roleButton(ui, node)}
-    ${node.vlan ? html`<div>${node.ports.map(p => {
+    ${node.vlan && inScope(p, 'vlan') ? html`<div>${node.ports.map(p => {
       const config = node.vlan.ports[p.id];
       return kv(p.id + (config.mode === 'trunk' ? ' 中继' : ' 接入'), 'VLAN ' + config.vlans.join(', '));
     })}</div>` : nothing}
   </section>
   ${ports(ui, node)}
-  ${slots[node.type] ? program(ui, node) : nothing}
+  ${slots[node.type] && inScope(p, slots[node.type]) ? p.lab ? html`<details>
+    <summary>兼容旧设备绑定</summary>${program(ui, node)}</details>` : program(ui, node) : nothing}
   ${currentEvent(ui)}
-  ${state ? html`<section><div class="section-title"><h3>当前状态</h3>
-    <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, stateTables(state, node.type), 'wide')}>展开</button>
-    </div>${stateTables(state, node.type)}</section>` : nothing}`;
+  ${tables.length ? html`<section><div class="section-title"><h3>当前状态</h3>
+    <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, tables, 'wide')}>展开</button>
+    </div>${tables}</section>` : nothing}`;
 }
 
 function linkPanel(ui, link) {
@@ -164,7 +172,7 @@ function linkPanel(ui, link) {
     if (!port) return html`<section class="bad">${endpoint(end)} 不存在</section>`;
     return html`<section>
       <h3>${endpoint(end)} → ${ends(link)[1 - i].nodeId}</h3>
-      ${ui.old ? kv('出口 MTU', port.mtu + ' B') : field(end.nodeId + ' 出口 MTU', port.mtu,
+      ${!portScope(p, byId(p.nodes, end.nodeId), port).mtu ? nothing : ui.old ? kv('出口 MTU', port.mtu + ' B') : field(end.nodeId + ' 出口 MTU', port.mtu,
         v => ui.edit(q => { portAt(q, end).mtu = v; }), { min: 68, max: 1500, required: true, unit: 'B' })}
       <button class="text" @click=${() => { ui.select(end.nodeId); ui.port = end.portId; ui.draw(); }}>查看设备 ${icon('ArrowRight', 14)}</button>
     </section>`;
@@ -175,18 +183,19 @@ function overview(ui) {
   const p = ui.data;
   return html`<section>
     <h3>工程概览</h3>
-    <div class="stats">${[['设备', p.nodes.length], ['链路', p.links.length], ['原报', p.flows.reduce((n, f) => n + f.count, 0)]].map(([name, count]) =>
+    <div class="stats">${[['设备', p.nodes.length], ['链路', p.links.length], ['实验输入', [...p.flows, ...(p.lab?.inputs || [])].reduce((n, f) => n + f.count, 0)]].map(([name, count]) =>
       html`<div><b>${count}</b><small>${name}</small></div>`)}</div>
-    ${kv('RIP 周期', p.settings.periodMs + ' ms')}
-    ${kv('预热时长', p.settings.warmupMs + ' ms')}
-    ${kv('ARP', p.settings.coldArp ? '冷启动' : '预热')}
+    ${p.lab ? kv(layerNames[p.lab.layer], names[p.lab.goal] || '自选协议') : nothing}
+    ${inScope(p, 'rip') ? kv('RIP 周期', p.settings.periodMs + ' ms') : nothing}
+    ${lowerOnly(p) ? nothing : kv('预热时长', p.settings.warmupMs + ' ms')}
+    ${inScope(p, 'arp') ? kv('ARP', p.settings.coldArp ? '冷启动' : '预热') : nothing}
   </section>
   ${currentEvent(ui)}
   ${p.nodes.length ? html`<section>
     <h3>设备列表</h3>${p.nodes.map(n => html`<button class="row-link" @click=${() => ui.select(n.id)}>
       ${deviceIcon(n.type, 26)}${n.id}<small>${types[n.type]}</small>${icon('ChevronRight', 14)}</button>`)}
   </section>` : html`<section class="guide"><h3>实验步骤</h3>
-    ${[['搭建拓扑', '放置设备，选择空闲端口接线。'], ['配置实验', '设置业务流，检查地址与程序。'], ['运行与回放', '审阅源码后运行，逐条查看事件。']].map(([name, text], i) =>
+    ${[['选择实验目标', '确定要测试的层和协议。'], ['搭建拓扑', '连接设备，按需添加实验输入或时序动作。'], ['运行与回放', '审阅源码后运行，逐条查看事件。']].map(([name, text], i) =>
       html`<div class="guide-item"><b>${i + 1}</b><div><strong>${name}</strong><p>${text}</p></div></div>`)}
   </section>`}`;
 }

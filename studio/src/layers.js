@@ -1,3 +1,5 @@
+import { carriers, layerOf } from './lab-model.js';
+
 export const layers = [
   ['line', '物理层', '编码 · 传输', 'line-peer'],
   ['link', '数据链路层', '组帧 · 交换', 'ethernet-peer', 'ppp-peer'],
@@ -5,23 +7,27 @@ export const layers = [
   ['transport', '传输层', '端口 · 校验', 'udp-peer'],
   ['app', '应用层', '查询 · 应答', 'dns-peer'],
 ];
-const mapping = {
-  line: 'line', ethernet: 'link', ppp: 'link', bridge: 'link', arp: 'network', ipv4: 'network',
-  icmp: 'network', rip: 'network', udp: 'transport', dns: 'app',
-};
-export const layerTitle = protocol => layers.find(([key]) => key === mapping[protocol])?.[1];
+export const layerKey = id => ({ physical: 'line', application: 'app' })[id] ?? id;
+export const layerTitle = protocol => layers.find(([key]) => key === layerKey(layerOf(protocol)))?.[1];
 const fixed = {
   LINK: ['line'], TX: ['line', 'link'], RX: ['line', 'link'], WIRE_DROP: ['line'],
   SWITCH: ['link'], ARP: ['network'], SUBNET: ['network'], FORWARD: ['network'], SPLIT: ['network'],
   REASSEMBLED: ['network'], ECHO: ['network'], ICMP: ['network'], RIP_RX: ['network'], RIP_TX: ['network'],
   ROUTE: ['network'], DNS: ['app'], SEND: ['app'], DELIVER: ['app'], LOST: ['app'],
 };
-function scopes(e, events) {
-  if (e.kind === 'EXTENSION') return [({ physical: 'line', application: 'app' })[e.data.layer] || e.data.layer];
-  if (e.kind === 'PROTOCOL' || e.kind === 'PROTOCOL_OFF') return [mapping[e.data.protocol]];
+export function scopes(e, events, lab) {
+  if (e.kind === 'HANDOFF') return [({ neighbor: 'network', network: 'network', datagram: 'transport' })[e.data.service] || 'app'];
+  if (e.kind === 'LAB_INPUT') return [({ bits: 'line', arp: 'network' })[e.data.body.kind] ?? 'link'];
+  if (e.kind === 'LAB_OUTPUT') return [e.data.medium === 'bits' ? 'line' : 'link'];
+  if (e.kind === 'EXTENSION') return [layerKey(e.data.layer)];
+  if (e.kind === 'PROTOCOL' || e.kind === 'PROTOCOL_OFF') {
+    const id = e.data.protocol;
+    const owner = lab && !lab.enabled.includes(id) && lab.enabled.find(key => carriers[key]?.includes(id));
+    return [layerKey(layerOf(owner || id))];
+  }
   if (e.kind === 'DROP') {
     const prev = events[e.parentSeq - 1];
-    return prev && prev.seq < e.seq && prev.kind !== 'DROP' ? scopes(prev, events) : ['network'];
+    return prev && prev.seq < e.seq && prev.kind !== 'DROP' ? scopes(prev, events, lab) : ['network'];
   }
   return fixed[e.kind] ?? [];
 }
@@ -40,7 +46,7 @@ function index(run) {
       pair[kind === 'TX' ? 'tx' : 'end'] = event;
       frames.set(data.frameId, pair);
     }
-    for (const layer of scopes(event, run.events)) {
+    for (const layer of scopes(event, run.events, run.project.lab)) {
       const nodes = layer === 'line' && data.linkId ? cables.get(data.linkId) : [nodeId];
       groups.get(layer)?.push({ event, nodes: nodes || [nodeId] });
     }

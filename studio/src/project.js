@@ -20,11 +20,13 @@ export const portAt = (p, end) => byId(byId(p.nodes, end.nodeId)?.ports ?? [], e
 export const linkAt = (p, end) => p.links.find(link => ends(link).some(e => same(e, end)));
 export const users = (p, id) => p.nodes.filter(n => id && Object.values(n.bindings || {}).includes(id));
 export const localBound = (p, node) => byId(p.programs, node.bindings?.[slots[node.type]]);
+import { inScope, lowerOnly, labProblems, dependencies } from './lab-model.js';
+
 export function bound(p, node) {
   const id = effectiveId(p, node, slots[node.type]);
   return program(p.protocols, id) || byId(p.programs, id);
 }
-export const keyOf = p => JSON.stringify({ ...p, instruments: undefined, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
+export const keyOf = p => JSON.stringify({ ...p, instruments: undefined, scenes: undefined, objective: undefined, nodes: p.nodes.map(({ x, y, ...rest }) => rest) });
 export const sourceKey = p => JSON.stringify([p.programs || [], p.protocols, overrides(p),
   p.extensions, p.nodes.filter(n => n.extensionRoles || n.vlan).map(n => [n.id, n.extensionRoles, n.vlan]),
   p.nodes.filter(n => Object.keys(n.bindings || {}).length).map(n => [n.id, n.bindings])]);
@@ -91,8 +93,13 @@ export function nextId(list, prefix, reserved = []) {
 }
 
 // A missing object can still be referenced by an imported or saved draft.
-const referencedNodes = p => [...p.flows.flatMap(f => [f.source, f.target]), p.settings.dropOnce?.nodeId];
-export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId]);
+const referencedNodes = p => [p, ...(p.scenes || [])].flatMap(scene => [
+  ...scene.flows.flatMap(f => [f.source, f.target]), scene.settings.dropOnce?.nodeId,
+  ...(scene.lab?.inputs || []).map(t => t.nodeId), ...Object.keys(scene.devices || {}),
+  ...[...scene.flows, ...scene.actions, ...(scene.lab?.inputs || [])].map(t => t.when?.nodeId),
+]);
+export const nextFlowId = p => nextId(p.flows, 'F', [p.settings.dropOnce?.flowId, ...(p.lab?.inputs || []).map(t => t.id),
+  ...[...p.actions, ...p.flows, ...(p.lab?.inputs || [])].map(t => t.when?.flowId)]);
 
 export function setFlow(p, index, key, value) {
   const flow = p.flows[index];
@@ -101,6 +108,9 @@ export function setFlow(p, index, key, value) {
   }
   if (key === 'traffic' && value === undefined) delete flow.traffic;
   else flow[key] = value;
+  if (key === 'traffic' && Number.isFinite(flow.ipBytes) && flow.ipBytes < 32) flow.ipBytes = 32;
+  if (key === 'traffic' && value?.kind === 'ipv4' && value.payload) flow.ipBytes = value.payload.length / 2 + 20;
+  if (key === 'traffic' && p.lab && value?.kind === 'udp' && value.payload) flow.ipBytes = value.payload.length / 2 + 28;
   if (key === 'traffic' && value?.kind === 'dns') flow.ipBytes = 46 + value.name.length;
   if (key === 'traffic' && value?.kind === 'extension') flow.ipBytes = null;
   else if (key === 'traffic' && flow.ipBytes === null) flow.ipBytes = 128;
@@ -196,15 +206,24 @@ export function addNodes(p, counts, at, budget = limits) {
 
 export function renameNode(p, id, next) {
   if (id !== next && referencedNodes(p).includes(next) && !byId(p.nodes, next)) {
-    throw new Issue('该编号仍被发包或丢片设置引用，请先修复引用或换用其他编号');
+    throw new Issue('该编号仍被实验输入或丢片设置引用，请先修复引用或换用其他编号');
   }
   byId(p.nodes, id).id = next;
   for (const end of p.links.flatMap(ends)) if (end.nodeId === id) end.nodeId = next;
-  for (const flow of p.flows) {
-    if (flow.source === id) flow.source = next;
-    if (flow.target === id) flow.target = next;
+  for (const scene of [p, ...(p.scenes || [])]) {
+    const inputs = scene.lab?.inputs || [];
+    for (const flow of scene.flows) {
+      if (flow.source === id) flow.source = next;
+      if (flow.target === id) flow.target = next;
+    }
+    if (scene.settings.dropOnce?.nodeId === id) scene.settings.dropOnce.nodeId = next;
+    for (const task of inputs) if (task.nodeId === id) task.nodeId = next;
+    for (const item of [...inputs, ...scene.actions, ...scene.flows]) if (item.when?.nodeId === id) item.when.nodeId = next;
+    if (id !== next && scene.devices?.[id]) {
+      scene.devices[next] = scene.devices[id];
+      delete scene.devices[id];
+    }
   }
-  if (p.settings.dropOnce?.nodeId === id) p.settings.dropOnce.nodeId = next;
 }
 
 function cableErrors(p) {
@@ -235,6 +254,7 @@ function cableErrors(p) {
     if (left === right) return err('连线形成二层环路');
     parent.set(left, right);
   });
+  if (lowerOnly(p)) return problems;
   const gateways = new Set();
   for (const n of p.nodes.filter(n => n.type === 'router')) {
     for (const port of n.ports.filter(e => e.medium === 'ethernet')) {
@@ -259,6 +279,7 @@ export function connect(p, a, b, budget = limits) {
     p.links.pop();
     throw errors[0];
   }
+  if (p.lab?.enabled.includes('ethernet')) p.lab.enabled = dependencies(p, p.lab.enabled);
   return id;
 }
 
@@ -291,7 +312,7 @@ export function problems(p, budget = limits) {
     const slot = slots[n.type];
     const path = '/nodes/' + i;
     const legacy = n.bindings?.[slot];
-    if ((slot && (legacy || effectiveId(p, n, slot) === undefined) && localBound(p, n)?.slot !== slot) ||
+    if ((slot && inScope(p, slot) && (legacy || effectiveId(p, n, slot) === undefined) && localBound(p, n)?.slot !== slot) ||
         Object.keys(n.bindings || {}).some(k => k !== slot)) {
       issue(`${n.id} · ${slot || '主机'} 程序未绑定或不兼容`, path + '/bindings', n.id);
     }
@@ -311,6 +332,7 @@ export function problems(p, budget = limits) {
     });
   });
   list.push(...cableErrors(p));
+  labProblems(p, issue);
   if (p.flows.reduce((n, f) => n + f.count, 0) > budget.maxPackets) issue(`原报上限 ${budget.maxPackets} 份`, '/flows');
   p.flows.forEach((f, i) => {
     if ([f.source, f.target].some(id => byId(p.nodes, id)?.type !== 'host') || f.source === f.target) {

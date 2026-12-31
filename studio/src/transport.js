@@ -1,3 +1,4 @@
+import { checkEligibility } from './release.js';
 import { bytes, checkDraft, checkLibrary, checkMessage, envelope, Issue, limits, parseJSON } from './contract.js';
 import { problems } from './project.js';
 import { Replay } from './replay.js';
@@ -245,6 +246,7 @@ export class Session {
   }
 
   submit(type, payload) {
+    checkEligibility(payload.project ?? payload.experiment ?? payload);
     const runId = crypto.randomUUID();
     const frozen = structuredClone(payload);
     const frame = envelope(type, runId, frozen);

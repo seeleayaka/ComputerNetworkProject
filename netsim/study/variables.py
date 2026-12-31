@@ -62,8 +62,10 @@ def _inputs(project, i, flow, traffic):
 def variables(project):
     # Resolve IDs on this particular baseline, so reordering nodes, ports, links
     # or flows does not change the meaning of a saved plan.
+    lab = project.get("lab")
+    native = lab["inputs"] if lab else []
     for i, node in enumerate(project["nodes"]):
-        if node["type"] == "switch":
+        if node["type"] == "switch" or lab and "ipv4" not in lab["enabled"]:
             continue
         for j, port in enumerate(node["ports"]):
             key = node["id"] + "." + port["id"]
@@ -78,7 +80,20 @@ def variables(project):
         ):
             yield Variable(f"link.{key}.{field}", f"链路 {key} {label}", unit, low, high,
                            ("links", i, field))
-    total = sum(flow["count"] for flow in project["flows"])
+    total = sum(f["count"] for f in [*project["flows"], *native])
+    for i, task in enumerate(native):
+        key = task["id"]
+        for field, label, low, high in (
+            ("count", "次数", 1, LIMITS["maxPackets"] - total + task["count"]),
+            ("startMs", "触发延时" if task.get("when") else "开始时刻", 0, lab["endMs"]),
+            ("intervalMs", "输入间隔", 1, 90_000),
+        ):
+            yield Variable(f"input.{key}.{field}", f"输入 {key} {label}", "次" if field == "count" else "ms",
+                           low, high, ("lab", "inputs", i, field))
+    for i, action in enumerate(project["actions"] if lab else ()):
+        label = "触发延时" if action.get("when") else "发生时刻"
+        yield Variable(f"action.{i}.tMs", f'{action["linkId"]} · 动作 {i+1} {label}', "ms", 0, lab["endMs"],
+                       ("actions", i, "tMs"))
     for i, flow in enumerate(project["flows"]):
         key = flow["id"]
         traffic = flow.get("traffic") or {}
@@ -101,6 +116,8 @@ def variables(project):
         if traffic.get("kind") == "echo":
             yield Variable(f"flow.{key}.reply", f"流 {key} 回显应答（0 关闭，1 开启）", "", 0, 1,
                            ("flows", i, "traffic", "reply"))
+    if lab and not {"rip", "arp"} & set(lab["enabled"]):
+        return
     yield Variable("settings.periodMs", "RIP 通告周期", "ms", 1000, 4000, ("settings", "periodMs"))
     yield Variable("settings.warmupMs", "预热时长", "ms", 0, 10000, ("settings", "warmupMs"))
     yield Variable("settings.coldArp", "ARP 冷启动（0 预热，1 冷启动）", "", 0, 1, ("settings", "coldArp"))

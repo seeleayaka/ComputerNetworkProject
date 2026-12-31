@@ -1,12 +1,17 @@
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
+import { ipTools } from './datagram-view.js';
+import { labInputs, labStep, openInputs, chooseGoal, condition, taskEditor } from './lab-view.js';
+import { flowScope, activeFlows } from './scope.js';
+import { inScope, lowerOnly, names, trafficId } from './lab-model.js';
 import { experiments } from './contrast-view.js';
 import { challengePanel } from './study-view.js';
 import { extensionTraffic } from './extension-setup.js';
 import { trafficFor, byKey } from './extension-model.js';
 
-const tools = [['devices', 'Network', '设备'], ['flows', 'Send', '发包'], ['clock', 'Clock3', '时序']];
+const tools = [['devices', 'Network', '设备'], ['flows', 'Layers3', '实验输入'], ['clock', 'Clock3', '时序']];
 function open(ui, tab) {
+  if (tab === 'flows') return openInputs(ui);
   ui.pause();
   if (tab === 'devices' && ui.left === 'devices') ui.palette = !ui.palette;
   ui.left = tab;
@@ -43,7 +48,11 @@ const symbols = { host: 'Monitor', router: 'CirclePlus', switch: 'RectangleEllip
 function devices(ui) {
   const p = ui.data;
   const ordered = ['router', 'switch', 'host'].flatMap(t => p.nodes.filter(n => n.type === t));
-  return html`${experiments(ui)}
+  return html`${p.lab?.goal ? labStep(ui) : html`
+    ${p.nodes.length && !ui.challenge ? html`<section class="lab-step">
+      <button class="full" @click=${() => chooseGoal(ui)}>${icon('Layers3', 15)}选择实验目标</button>
+    </section>` : nothing}
+    ${experiments(ui)}`}
     <section class="devices">
       <div class="section-title"><h3>网络设备</h3>
         ${button(ui.palette ? 'Minus' : 'Plus', ui.palette ? '收起设备库' : '展开设备库',
@@ -74,24 +83,40 @@ function devices(ui) {
         ${icon(symbols[n.type])}<span>${n.id}</span><small>${types[n.type]}</small>
       </button>`)}
       ${!p.nodes.length && !ui.palette ? html`<button class="row-link" @click=${() => open(ui, 'devices')}>${icon('Plus')}添加设备</button>` : nothing}
-    </section>`;
+    </section>
+    ${p.lab && p.nodes.length ? html`<details class="lab-options-more">
+      <summary>参数对照与示例</summary>${experiments(ui)}</details>` : nothing}`;
+}
+
+function trafficDefaults(p, kind) {
+  if (kind?.startsWith('ext:')) return trafficFor(byKey(p, kind.slice(4)));
+  if (kind === 'ipv4') return { kind, protocol: 253 };
+  if (kind === 'udp') return { kind, srcPort: 40000, dstPort: 9000 };
+  if (kind === 'echo') return { kind, reply: true };
+  if (kind === 'dns') return { kind, name: 'lab.test', answerIp: '192.0.2.7' };
 }
 
 function trafficFields(p, flow, set) {
   const t = flow.traffic;
+  const offered = new Set([...activeFlows(p), trafficId(t)]);
   const setValue = key => value => {
     const next = { ...t, [key]: value };
     if (value === null) delete next[key];
     set(next);
   };
-  const change = kind => set(kind.startsWith('ext:') ? trafficFor(byKey(p, kind.slice(4))) :
-    kind === 'udp' ? { kind, srcPort: 40000, dstPort: 9000 } :
-    kind === 'echo' ? { kind, reply: true } : kind === 'dns' ? { kind, name: 'lab.test', answerIp: '192.0.2.7' } : undefined);
+  const change = kind => set(trafficDefaults(p, kind));
   const port = (key, name) => field(name, t[key], setValue(key), { min: 1, max: 65535, required: true });
   return html`<div class="stack traffic">
     <label class="field">业务类型${select('业务类型', t?.kind === 'extension' ? 'ext:' + t.protocol : t?.kind ?? 'default',
-      [['default', '默认 UDP'], ['udp', '自定义 UDP'], ['echo', 'ICMP Echo'], ['dns', 'DNS 查询'],
-        ...(p.extensions || []).filter(x => x.lower !== 'bridge').map(x => ['ext:' + x.id, x.name])], change)}</label>
+      [...(offered.has('ipv4') ? [['ipv4', 'IPv4 数据报']] : []),
+        ...(offered.has('udp') ? [['default', '默认 UDP'], ['udp', '自定义 UDP']] : []),
+        ...(offered.has('icmp') ? [['echo', 'ICMP Echo']] : []), ...(offered.has('dns') ? [['dns', 'DNS 查询']] : []),
+        ...(p.extensions || []).filter(x => x.lower !== 'bridge' && offered.has(x.id)).map(x => ['ext:' + x.id, x.name])], change)}</label>
+    ${t?.kind === 'ipv4' ? html`
+      <label class="field">协议号${select('协议号', t.protocol, [[253, '253'], [254, '254']], x => setValue('protocol')(Number(x)))}</label>
+      ${field('IPv4 载荷（十六进制）', t.payload, v => setValue('payload')(v?.replace(/\s/g, '') || null),
+        { placeholder: '留空按总长填零' })}
+      <small>首部 20 B。指定载荷后按实际字节数计算总长。</small>` : nothing}
     ${t?.kind === 'extension' ? extensionTraffic(p, t, set, flow.source) : nothing}
     ${t?.kind === 'dns' ? html`
       ${field('查询域名', t.name, setValue('name'), { required: true })}
@@ -99,24 +124,38 @@ function trafficFields(p, flow, set) {
       <small>本机仿真 · 单次 A 查询，UDP 53。域名最多 63 个字符，使用小写字母、数字、点或连字符。留空应答地址表示名称不存在。IP 总长随域名调整。</small>` : nothing}
     ${t?.kind === 'echo' ? toggle('对端应答', t.reply, setValue('reply')) : t?.kind === 'udp' ? html`
       <div class="fields">${port('srcPort', '源端口')}${port('dstPort', '目的端口')}</div>
-      ${field('十六进制载荷', t.payload, setValue('payload'), { placeholder: '留空自动填充', name: 'payload' })}
-      <small>IP 总长 − 28 = ${flow.ipBytes - 28} B<br>每字节两位，不加空格。清空可改总长。</small>` : nothing}
+      ${field('十六进制载荷', t.payload, v => setValue('payload')(v?.replace(/\s/g, '') || null),
+        { placeholder: '留空自动填充', name: 'payload' })}
+      <small>载荷 ${flow.ipBytes - 28} B。输入字节后自动计算长度。</small>` : nothing}
   </div>`;
 }
 
 function flows(ui) {
-  const p = ui.data;
+  const fixed = ui.challenge?.inputGoal;
+  const p = fixed ? { ...ui.data, lab: fixed } : ui.data;
+  if (!p.lab?.goal) return html`<section class="lab-step">
+    <h3>实验输入</h3>
+    <p>先选择实验目标，再按需添加输入。</p>
+    <button class="full" @click=${() => openInputs(ui)}>选择实验目标</button>
+  </section>`;
+  const options = activeFlows(p);
+  if (!options.length && !p.flows.length) return labInputs(ui);
   const hosts = p.nodes.filter(n => n.type === 'host').map(n => [n.id, n.id]);
   const total = p.flows.reduce((s, f) => s + f.count, 0);
+  const primary = options.includes(p.lab.goal) ? p.lab.goal : options[0];
   const add = () => {
     if (hosts.length < 2) return toast('请先放置两台主机', true);
-    ui.edit(data => data.flows.push({ id: nextFlowId(data), source: hosts[0][0], target: hosts.at(-1)[0],
-      startMs: 250, intervalMs: 500, count: 1, ipBytes: 128, ttl: 64, df: false }));
+    ui.edit(data => {
+      const flow = { id: nextFlowId(data), source: hosts[0][0], target: hosts.at(-1)[0],
+        startMs: Math.min(250, data.lab?.endMs ?? 250), intervalMs: 500, count: 1, ipBytes: 128, ttl: 64, df: false };
+      data.flows.push(flow);
+      const type = primary === 'icmp' ? 'echo' : byKey(data, primary) ? 'ext:' + primary : primary;
+      setFlow(data, data.flows.length - 1, 'traffic', trafficDefaults(data, type));
+    });
   };
-  return html`<section>
-    <div class="section-title"><h3>业务流</h3>${button('Plus', '添加业务流', add, 'soft')}</div>
-    <p class="muted">原报 ${total} / ${ui.session.budget.maxPackets} 份</p>
-    <p class="muted">发包用于触发整网业务。UDP 属于传输层，Echo 是网络层回显。不发包也可观察 RIP 和链路通断。</p>
+  return html`${fixed ? html`<section><h3>实验输入 · ${names[fixed.goal]}</h3></section>` : labInputs(ui)}<section>
+    <div class="section-title"><h3>主机任务</h3>
+      <small>${total} / ${ui.session.budget.maxPackets} 次</small></div>
     ${p.flows.map((flow, index) => {
       const set = k => value => ui.edit(data => setFlow(data, index, k, value));
       const num = (k, text, min, max, unit) => field(text, flow[k], set(k), { min, max, unit, required: true });
@@ -125,25 +164,34 @@ function flows(ui) {
         const options = invalid ? [[flow[k], '失效 · ' + flow[k]], ...hosts] : hosts;
         return html`<label class="field ${invalid ? 'bad' : ''}">${text}${select(text, flow[k], options, set(k))}</label>`;
       };
-      return html`<div class="config" data-flow=${index}>
-        <div class="section-title"><strong>${flow.id}</strong>
+      const { network, id } = flowScope(p, flow.traffic);
+      const udp = !network && (!flow.traffic || flow.traffic.kind === 'udp');
+      const contents = html`<div class="config" data-flow=${index}>
+        <div class="section-title"><strong>${flow.id} · ${names[id]}</strong>
           ${button('Trash2', '删除业务流 ' + flow.id, () => ui.edit(q => q.flows.splice(index, 1)))}</div>
         <div class="fields">
           ${host('source', '源主机')}
           ${host('target', '目标主机')}
-          ${num('startMs', '起点 (ms)', 0, 90000)}
+          ${num('startMs', flow.when ? '延时 (ms)' : '起点 (ms)', 0, 90000)}
           ${num('intervalMs', '间隔 (ms)', 1)}
-          ${num('count', '原报数', 1, 60)}
-          ${flow.traffic?.kind === 'extension' ? nothing : flow.traffic?.kind === 'dns' ? html`<span class="field">IP 总长 (B)<strong>${flow.ipBytes}</strong></span>` :
-            num('ipBytes', 'IP 总长 (B)', 32, 1500)}
-          ${num('ttl', 'TTL', 1, 255)}
-          ${toggle('DF', flow.df, set('df'))}
+          ${num('count', '次数', 1, 60)}
+          ${udp ? (flow.traffic?.payload ? nothing : field('UDP 载荷 (B)', flow.ipBytes - 28,
+            n => set('ipBytes')(n + 28), { min: 4, max: 1472, required: true })) :
+            !network || flow.traffic?.kind === 'extension' ? nothing : flow.traffic?.kind === 'dns' ||
+              flow.traffic?.payload ?
+              html`<span class="field">IP 总长 (B)<strong>${flow.ipBytes}</strong></span>` :
+              num('ipBytes', 'IP 总长 (B)', flow.traffic?.kind === 'ipv4' ? 21 : 32, 1500)}
+          ${network ? html`${num('ttl', 'TTL', 1, 255)}${toggle('DF', flow.df, set('df'))}` : nothing}
         </div>
+        ${condition(ui, flow, fn => ui.edit(q => fn(q.flows[index])))}
         ${trafficFields(p, flow, set('traffic'))}
       </div>`;
+      return taskEditor(flow, p.flows.length, index, names[id] + ' · ' + flow.source + ' → ' + flow.target, contents);
     })}
-    ${!p.flows.length ? html`<p class="explain">选择两台主机建立单向通信。无业务流时可单独观察控制报文。</p>` : nothing}
-    <button class="full" @click=${add}>${icon('Plus')}新增业务流</button>
+    ${!primary || fixed ? nothing : hosts.length < 2 ?
+      html`<button class="full" @click=${() => ui.batch()}>添加主机</button>` :
+      html`<button class="full" @click=${add}>${icon('Plus')}添加 ${names[primary]} 任务</button>`}
+    ${inScope(p, 'ipv4') ? html`<button class="full" @click=${() => ipTools(ui)}>解析 IPv4 报文与判断子网</button>` : nothing}
   </section>`;
 }
 
@@ -154,12 +202,12 @@ function clock(ui) {
   const add = () => {
     if (!p.links.length) return toast('请先连接设备', true);
     const link = byId(p.links, ui.link) || p.links[0];
-    ui.edit(q => q.actions.push({ linkId: link.id, tMs: 5000, up: false }));
+    ui.edit(q => q.actions.push({ linkId: link.id, tMs: Math.min(5000, Math.floor((q.lab?.endMs ?? 10000) / 2)), up: false }));
   };
   return html`<section><h3>仿真时序</h3><div class="stack">
-    ${field('RIP 周期', s.periodMs, set('periodMs'), { min: 1000, max: 4000, unit: 'ms', required: true })}
-    ${field('预热时长', s.warmupMs, set('warmupMs'), { min: 0, max: 10000, unit: 'ms', required: true })}
-    ${toggle('冷启动 ARP', s.coldArp, set('coldArp'))}
+    ${inScope(p, 'rip') ? field('RIP 周期', s.periodMs, set('periodMs'), { min: 1000, max: 4000, unit: 'ms', required: true }) : nothing}
+    ${lowerOnly(p) ? nothing : field('预热时长', s.warmupMs, set('warmupMs'), { min: 0, max: 10000, unit: 'ms', required: true })}
+    ${inScope(p, 'arp') ? toggle('冷启动 ARP', s.coldArp, set('coldArp')) : nothing}
     ${toggle('记录协议输入', !!s.captureInputs, value => ui.edit(q => {
       q.settings.captureInputs = value;
       if (!value) q.settings.captureBuiltins = false;
@@ -168,10 +216,10 @@ function clock(ui) {
       if (value) q.settings.captureInputs = q.settings.captureBuiltins = true;
       else q.settings.captureBuiltins = false;
     }))}
-    <small>新工程默认完整记录。回放时可在“分层仪表”查看输入、输出和图表。回放上限 16 MiB，超限可减少发包或关闭完整记录。</small>
-    ${!s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
+    <small>新工程默认完整记录。回放时可在“分层仪表”查看输入、输出和图表。回放上限 16 MiB，超限可减少输入次数或关闭完整记录。</small>
+    ${inScope(p, 'arp') && !s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></section>
-  <section><div class="section-title"><h3>定时动作</h3>${button('Plus', '添加定时动作', add, 'soft')}</div>
+  <section><div class="section-title"><h3>${p.lab ? '通断与触发' : '定时动作'}</h3>${p.lab ? nothing : button('Plus', '添加定时动作', add, 'soft')}</div>
     ${p.actions.map((a, i) => {
       const update = key => value => ui.edit(q => { q.actions[i][key] = value; });
       const options = p.links.map(l => [l.id, l.id]);
@@ -179,18 +227,19 @@ function clock(ui) {
       return html`<div class="config">
         <div class="row">${select('定时链路', a.linkId, options, update('linkId'), 'grow')}
           ${button('Trash2', '删除动作 ' + (i + 1), () => ui.edit(q => q.actions.splice(i, 1)))}</div>
-        <div class="fields">${field('时刻 (ms)', a.tMs, update('tMs'), { min: -10000, max: 90000, required: true })}
+        ${condition(ui, a, fn => ui.edit(q => fn(q.actions[i])))}
+        <div class="fields">${field(a.when ? '延时 (ms)' : '时刻 (ms)', a.tMs, update('tMs'), { min: a.when ? 0 : -10000, max: 90000, required: true })}
           <label class="field">状态${select('通断', a.up, [['false', '断开'], ['true', '接通']], v => update('up')(v === 'true'))}</label>
         </div></div>`;
     })}
     <button class="full" @click=${add}>${icon('Plus')}新增动作</button>
   </section>
-  <section><h3>单次丢片</h3>
+  ${inScope(p, 'ipv4') ? html`<section><h3>单次丢片</h3>
     ${drop ? html`<p>${drop.flowId} · 原报 #${drop.ordinal}</p>
       <p>${endpoint(drop)} · 第 ${drop.fragmentIndex} 片</p>
       <button @click=${() => ui.edit(q => { delete q.settings.dropOnce; })}>${icon('Trash2')}清除条件</button>` :
       html`<p class="explain">在协议详情中选中分片事件，指定下一轮要丢弃的片。</p>`}
-  </section>`;
+  </section>` : nothing}`;
 }
 
 export function setupPanel(ui, brand, commands) {

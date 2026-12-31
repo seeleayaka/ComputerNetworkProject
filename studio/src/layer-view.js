@@ -13,6 +13,8 @@ import { readingControl } from './signal-view.js';
 import { byKey } from './extension-model.js';
 import { meterChart, overview } from './meter-chart.js';
 import { byId, endpoint } from './project.js';
+import { taskScope, selectedLayers } from './task.js';
+import { taskHeader } from './task-view.js';
 
 const hints = {
   line: '按位观察数字编码与还原。整网可核对传输时间和在途丢帧。',
@@ -118,42 +120,54 @@ export function layerView(ui) {
     document.querySelector('.meter-detail')?.scrollTo(0, 0);
   };
   if (run && m.selected > run.state.seq) m.selected = null;
-  const read = () => m.all ? allMeters(run, m) : meterSlice(run, m);
+  const visible = selectedLayers(run?.project ?? ui.data);
+  if (!visible.some(([key]) => key === m.layer)) m.layer = visible.at(-1)?.[0] ?? 'line';
+  const read = () => m.task ? taskScope(run, { ...m, anchor: m.selected }) :
+    m.all ? allMeters(run, m) : meterSlice(run, m);
   let scope = run && read();
   if (scope && m.trace && !scope.traces.includes(m.trace) &&
       !run.events.some(e => e.seq <= run.state.seq && e.traceId === m.trace)) {
     m.trace = m.kind = '';
     scope = read();
   }
-  const showLayer = layer => change({ layer, kind: '', all: false });
+  const showLayer = layer => {
+    const observed = m.task && scope.meters.find(r => r.layer === layer)?.scope.event;
+    change({ layer, kind: '', all: false, task: false,
+      ...(observed ? { trace: observed.traceId || '', selected: observed.seq, list: true } : {}) });
+  };
   return html`<section class="meter" aria-label="五层观察">
-    <nav aria-label="选择层次" class=${run ? 'playing-layers' : ''}>${layers.map(([key, label, subtitle], i) =>
-      html`<button data-layer=${key} aria-label=${label} aria-pressed=${!m.all && m.layer === key}
+    <nav aria-label="选择层次" class=${run ? 'playing-layers' : ''}
+      style=${`grid-template-columns:repeat(${visible.length}, minmax(0,1fr))`}>${visible.map(([key, label, subtitle]) =>
+      html`<button data-layer=${key} aria-label=${label} aria-pressed=${!m.all && !m.task && m.layer === key}
         @click=${() => showLayer(key)}>
-        <span>${i + 1}</span><strong>${label}</strong>${run ? nothing : html`<small>${subtitle}</small>`}</button>`)}</nav>
+        <span>${layers.findIndex(([k]) => k === key) + 1}</span><strong>${label}</strong>${run ? nothing : html`<small>${subtitle}</small>`}</button>`)}</nav>
     ${run ? nothing : peerTools(ui, m.layer)}
     ${!run ? html`<div class="empty-center">
       ${icon('Activity', 32)}<h3>整网记录</h3>
-      <p>上方可独立测试本层。${ui.data.settings.captureBuiltins ? '完整记录已开启，运行工程后点播放即可观察五层。' :
+      <p>上方可独立测试本层。${ui.data.settings.captureBuiltins ? '完整记录已开启，运行后点播放即可观察所选层。' :
         '本工程未开启完整记录，可在“时序”中开启后运行。'}</p>
       <div class="row wrap">
         <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>打开五层联动示例</button>
         <button @click=${() => { ui.setView('topology'); ui.left = 'clock'; ui.setPanel('left'); }}>配置采集</button>
       </div>
     </div>` : html`<div class="meter-filters">
-      <button class="toggle-overview" aria-pressed=${m.all} @click=${() => change({ all: !m.all, kind: '' })}>
-        ${icon('Activity', 15)}五层同看</button>
+      <button class="toggle-overview" aria-pressed=${!!m.task}
+        @click=${() => change({ task: !m.task, all: false, kind: '' })}>${icon('Waypoints', 15)}跟踪任务</button>
+      ${run.project.lab ? nothing : html`<button class="toggle-overview" aria-pressed=${m.all}
+        @click=${() => change({ all: !m.all, task: false, kind: '' })}>${icon('Activity', 15)}五层同看</button>`}
       <strong>${m.selected ? '已选 #' + m.selected : '随回放更新'}</strong>
       ${select('观察设备', m.nodeId, [['', '全部设备'], ...run.project.nodes.map(n => [n.id, n.id])],
         nodeId => change({ nodeId, kind: '' }))}
-      ${m.all ? nothing : html`${readingControl(ui, scope)}
+      ${m.all || m.task ? nothing : html`${readingControl(ui, scope)}
         <button @click=${() => {
           change({ list: !m.list, kind: '' });
           document.querySelector('.meter-list [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
         }}>${icon('List', 15)}${m.list ? '收起事件' : '查看事件'}</button>`}
-      ${!m.all && !m.list && !m.trace ? nothing : select('跟踪业务', m.trace, [['', '全部业务与控制流'], ...[...new Set([...scope.traces, m.trace].filter(Boolean))]
+      ${m.task ? select('跟踪输入', m.trace, [['', '跟随当前任务'], ...scope.traces.map(t =>
+        [t, scope.titles.get(t) || t])], trace => change({ trace, kind: '' })) :
+        !m.all && !m.list && !m.trace ? nothing : select('跟踪业务', m.trace, [['', '全部业务与控制流'], ...[...new Set([...scope.traces, m.trace].filter(Boolean))]
         .map(t => [t, t])], trace => change({ trace, kind: '' }))}
-      ${m.all || !m.list ? nothing : select('观察类型', m.kind, [['', '全部事件'], ...[...new Set([...scope.types, m.kind].filter(Boolean))]
+      ${m.all || m.task || !m.list ? nothing : select('观察类型', m.kind, [['', '全部事件'], ...[...new Set([...scope.types, m.kind].filter(Boolean))]
         .map(k => [k, titles[k] || labels[k] || byKey(run.project, k.slice(4))?.name || k])], kind => change({ kind }))}
       ${!run.result.captureBuiltins ? html`<small>未记录内置处理 · 可在“时序”打开完整记录重跑</small>` : nothing}
       <label class="seq right">游标
@@ -168,7 +182,8 @@ export function layerView(ui) {
           }}>
         <span>/ ${run.events.length}</span></label>
     </div>
-    ${m.all ? overview(run, scope.meters, showLayer, ui) : html`<div class=${m.list ? 'meter-grid' : 'meter-grid focused'}>
+    ${m.task ? taskHeader(ui, scope, change) : nothing}
+    ${m.all || m.task ? overview(run, scope.meters, showLayer, ui) : html`<div class=${m.list ? 'meter-grid' : 'meter-grid focused'}>
       ${m.list ? list(ui, scope, change) : nothing}
       ${scope.event ? inspection(ui, scope, change) : html`<div class="empty-center">
         <h3>当前游标内没有匹配记录</h3>

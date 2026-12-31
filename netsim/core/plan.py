@@ -12,13 +12,15 @@ def transmissions(project):
     """Yield the same ordering used by the virtual application scheduler."""
     requests = [
         (flow["startMs"] + i * flow["intervalMs"], flow["id"], i + 1, flow)
-        for flow in project["flows"] for i in range(flow["count"])
+        for flow in project["flows"] if not flow.get("when") for i in range(flow["count"])
     ]
     for when, _, ordinal, flow in sorted(requests):
         yield when, flow, ordinal
 
 
 def observation_ms(project):
+    if project.get("lab"):
+        return project["lab"]["endMs"]
     last = max([0] + [action["tMs"] for action in project["actions"]]
                + [when for when, _, _ in transmissions(project)])
     return last + max(2500, project["settings"]["periodMs"] + 500)
@@ -27,7 +29,7 @@ def observation_ms(project):
 def transitions(project):
     """Include effective changes only, in physical time then project order."""
     states = {s["id"]: (s["up"], 0) for s in project["links"]}
-    for change in sorted(project["actions"], key=lambda a: a["tMs"]):
+    for change in sorted((a for a in project["actions"] if not a.get("when")), key=lambda a: a["tMs"]):
         key = change["linkId"]
         up, epoch = states[key]
         if change["up"] != up:

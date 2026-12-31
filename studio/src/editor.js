@@ -2,6 +2,7 @@ import { html, icon, showDialog, toast, nothing } from './ui.js';
 import { users, localBound, slots, byId, saveVersion, templates } from './project.js';
 import { roleEntries, roleTitle, effectiveId, addVersion } from './library.js';
 import { bytes } from './contract.js';
+import { objectiveSummary } from './objective.js';
 
 export const versionName = v => v ? `${v.name} · v${v.revision}` : '未绑定';
 const owners = (p, v) => users(p, v.id).filter(n => effectiveId(p, n, v.slot) === v.id)
@@ -17,6 +18,7 @@ export function reviewContent(p, previous) {
   return html`<div class="notice warning">${icon('ShieldQuestion', 20)}
     <div>Python 程序可使用本机权限。请核对源码、角色和设备绑定。确认后仍需手动运行。</div>
   </div>
+  ${objectiveSummary(p)}
   ${p.protocols ? html`<h3>协议库 · 全局选择</h3>
     <div class="review-grid">${roles.map(({ protocol, role, id }) =>
       html`<span>${roleTitle(protocol, role)} → <code>${id ?? '关闭'}</code></span>`)}

@@ -169,9 +169,10 @@ class LocalExtensions(Programs):
     """Adapter for the device stack. Clock, actor and ancestry stay runner-owned."""
 
     def __init__(self, ctx, project, node):
-        super().__init__(project["extensions"], node["id"], node.get("extensionRoles", {}))
+        super().__init__([p for p in project["extensions"] if ctx.participates(p["id"])],
+                         node["id"], node.get("extensionRoles", {}))
         self.ctx = ctx
-        self.vlan = node.get("vlan")
+        self.vlan = node.get("vlan") if ctx.participates("vlan") else None
 
     @property
     def session(self):
@@ -180,14 +181,19 @@ class LocalExtensions(Programs):
     def call(self, protocol, role, callback, port_id, *, values=None, raw=b"", key=None, **context):
         ctx = self.ctx
         meta = dict(context, now_ms=ctx.now_ms, node_id=self.node, port_id=port_id, role=role)
+        # A single receive callback can both acknowledge the peer and pass
+        # data upward. The ACK and its encoders are siblings of that delivery.
+        received = ctx._active
         for data, action in self.invoke(protocol, role, callback, values or {}, raw, meta, key=key,
                                         capture=ctx.capture_inputs):
-            trace = ctx._active
+            trace = received if ctx._engine.lab and callback == "on_receive" and data["action"] == "up" else ctx._active
             if data["action"] == "down" and data["lower"] != "bridge":
                 initiator = context["initiator"]
                 trace = replace(trace, path=(self.node,), first=True, control=not initiator,
                                 returning=not initiator, split=None)
             ctx._active = ctx._engine.replay.record("EXTENSION", ctx.node_id, port_id, data, trace)
+            if data["action"] in ("observe", "cancel") and trace == received:
+                received = ctx._active
             yield action
 
 

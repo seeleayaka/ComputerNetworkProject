@@ -48,12 +48,14 @@ export function checkReadings(project, event, sent, expect, parent) {
     if (parent?.kind === 'SEND') {
       const initial = Object.fromEntries(spec.fields.map(f => [f.key, f.initial]));
       expect(d.callback === 'on_send' && x.id === a.traffic?.protocol &&
-        equalJSON(d.inputs.values, { ...initial, ...a.traffic.values }), '发起程序的字段与发包设置不符');
+        equalJSON(d.inputs.values, { ...initial, ...a.traffic.values }), '发起程序的字段与实验输入不符');
       previous = (a.traffic.body ?? '').toLowerCase();
     } else if (parent?.kind === 'EXTENSION' && d.callback !== 'on_timer' &&
         ((a.action === 'down' && a.lower === x.id && d.role === 'send') ||
         (a.action === 'up' && x.lower === a.protocol && d.role === 'receive'))) {
       previous = a.outputs.hex;
+    } else if (parent?.kind === 'HANDOFF' && a.phase === 'receive' && d.callback === 'on_receive') {
+      previous = a.raw ?? '';
     } else if (parent?.kind === 'PROTOCOL' && a.protocol === x.lower && ['ipv4', 'udp'].includes(x.lower) &&
         a.role === 'receive' && d.callback === 'on_receive') {
       previous = a.outputs?.payload;
@@ -64,18 +66,26 @@ export function checkReadings(project, event, sent, expect, parent) {
 
 export function checkFault(event, sent, expect) {
   const { kind, nodeId, data: d } = event, fault = sent?.event.data.traffic?.fault;
-  if (kind === 'TX') {
+  if (kind === 'TX' || d.phase === 'send') {
     if (!fault || sent.faultSeq) return;
-    const raw = d.frameHex;
-    if (raw.length < 116 || raw.slice(24, 30) !== '080045' || byte(raw, 23) !== 6 || (byte(raw, 20, 2) & 8191)) return;
-    const width = (byte(raw, 46) >> 4) * 4, flags = byte(raw, 47), size = byte(raw, 16, 2) - 20 - width;
+    let raw = d.raw || '';
+    if (kind === 'TX') {
+      if (d.frameHex.slice(24, 30) !== '080045') return;
+      raw = d.frameHex.slice(28);
+    }
+    if (kind === 'TX' || d.service === 'network') {
+      if (raw.length < 80 || byte(raw, 0) !== 69 || byte(raw, 9) !== 6 || (byte(raw, 6, 2) & 8191)) return;
+      raw = raw.slice(40, 2 * byte(raw, 2, 2));
+    } else if (d.service !== 'datagram') return;
+    if (raw.length < 40) return;
+    const width = (byte(raw, 12) >> 4) * 4, flags = byte(raw, 13), size = raw.length / 2 - width;
     if (width >= 20 && (fault === 'first_data' ? nodeId === sent.event.nodeId && size > 0 && !(flags & 7) :
         fault === 'first_ack' && nodeId === sent.target && size === 0 && flags === 16)) sent.faultSeq = event.seq;
   } else {
     const marked = sent?.faultSeq != null && sent.faultSeq === event.parentSeq;
     // A coincident fragment loss is checked separately against dropOnce.
     expect(marked ? ['injected', 'link_changed_in_flight', 'tcp_' + fault].includes(d.reason) :
-      !['tcp_first_ack', 'tcp_first_data'].includes(d.reason), 'TCP 故障与发包设置或实际帧不符');
+      !['tcp_first_ack', 'tcp_first_data'].includes(d.reason), 'TCP 故障与实验输入或实际帧不符');
   }
 }
 
@@ -96,7 +106,7 @@ export function readings(p, event) {
   const prefix = custom || kind === 'PROTOCOL' ? kind + '/' + data.protocol : kind;
   const group = custom ? data.name : kind === 'PROTOCOL' ? titles[data.protocol] : labels[kind];
   function add(path, value, name, unit = '', primary = false) {
-    if (Number.isFinite(value) || (primary && typeof value === 'string')) {
+    if (Number.isFinite(value) || typeof value === 'string') {
       result.push({ key: prefix + '/' + path, group, name, unit, value, primary });
     }
   }
@@ -123,6 +133,10 @@ export function readings(p, event) {
       for (const [key, value] of Object.entries(obj)) {
         if (ignored.has(key)) continue;
         if (Number.isFinite(value)) add(path + key, value, title + (names[key] || key), fieldUnits[key]);
+        else if (typeof value === 'string' && ['action', 'reason', 'phase', 'note', 'op', 'outcome'].includes(key))
+          add(path + key, value, title + ({ action: '动作', reason: '原因', phase: '阶段', note: '说明', op: '操作', outcome: '结果' })[key]);
+        else if (typeof value === 'string' && ['raw', 'payload', 'levels'].includes(key) && /^(?:[a-f\d]{2})*$/i.test(value))
+          add(path + key + '/_bytes', value.length / 2, title + ({raw:'字节串',payload:'载荷',levels:'样值'})[key] + '长度', 'B');
         else if (depth && value && typeof value === 'object' && !Array.isArray(value)) {
           const part = ({ inputs: '输入', outputs: '输出', headerIn: '入站首部' })[key] || key;
           walk(value, path + key + '/', title + part + ' · ', depth - 1);

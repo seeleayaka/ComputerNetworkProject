@@ -32,6 +32,7 @@ export async function materials() {
   const { cases } = await example('callback-cases');
   const instruments = await example('instruments');
   const standard = await scenario('standard.library');
+  const echo = catalog.protocols.icmp?.initiator ? await example('echo.library') : null;
   const programmable = await scenario('programmable.project');
   const direct = await example('two-host.project');
   const arp = await example('arp.library');
@@ -49,6 +50,6 @@ export async function materials() {
     if (!experiment.protocols.programs.length) experiment.protocols = standard;
     experiments[id] = experiment;
   }
-  const library = { catalog, cases, instruments, standard, programmable, direct, samples, services, experiments };
+  const library = { catalog, cases, instruments, echo, standard, programmable, direct, samples, services, experiments };
   await writeFile('build/materials.json', JSON.stringify(library) + '\n');
 }

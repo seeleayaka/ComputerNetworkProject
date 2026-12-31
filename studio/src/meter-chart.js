@@ -4,6 +4,7 @@ import { eventPair, lineSample, sampleStart } from './readings.js';
 import { roleTitle } from './library.js';
 import { labels } from './report.js';
 import { meterSeries, fragmentRanges } from './series.js';
+import { physicalView } from './physical-view.js';
 import { waveform } from './waveform.js';
 
 export function miniChart({ bins, count, latest }) {
@@ -88,7 +89,7 @@ export function meterChart(ui, scope) {
   const { event } = scope, { layer, entry } = ui.meter;
   const sample = layer === 'line' && lineSample(ui.live, event);
   const [input, output] = eventPair(event, entry, ui.live.project);
-  const chart = signalChart(ui, layer, scope) ?? displayChart(ui.live, layer, scope, sample, entry, !!ui.meter.selected);
+  const chart = signalChart(ui, layer, scope, false, fragments) ?? displayChart(ui.live, layer, scope, sample, entry, !!ui.meter.selected);
   return html`<div class="live-meter" data-chart=${layer}>
     <div class="io-summary">
       <div><small>输入</small><strong data-reading="input">${input}</strong></div>
@@ -96,11 +97,12 @@ export function meterChart(ui, scope) {
       <div><small>输出</small><strong data-reading="output">${output}</strong></div>
     </div>
     ${chart}
+    ${layer === 'line' && event ? physicalView(ui.live, event) : nothing}
     ${sample?.preheat ? html`<details class="encoding">
       <summary>预热时编码 · ${sample.event.tMs - sample.event.data.queuedMs} ms 入队 · 查看完整样值</summary>
       <pre>${sample.result.raw}</pre></details>` :
-      sample && sample.event !== event ? html`<details class="encoding">
-      <summary>本帧编码 · #${sample.event.seq} · ${sample.event.nodeId} · 查看输入与输出</summary>
+      sample?.result?.raw && sample.event !== event ? html`<details class="encoding">
+      <summary>${sample.direct ? '直接输入样值' : '本帧编码'} · #${sample.event.seq} · ${sample.event.nodeId} · 查看输入与输出</summary>
       <div>输入帧 · ${sample.inputs?.payload == null ? '未采集' : sample.inputs.payload.length / 2 + ' B'}</div>
       <pre>${sample.inputs?.payload}</pre>
       <div>输出电平 · ${sample.result.raw.length * 4} 个样值</div>
@@ -110,9 +112,9 @@ export function meterChart(ui, scope) {
 }
 
 export function overview(run, meters, showLayer, ui) {
-  return html`<div class="meter-overview scroll" aria-label="五层实时读数">
+  return html`<div class="meter-overview scroll" aria-label="五层实时读数" style=${`--n:${Math.max(1, meters.length)}`}>
     <div class="overview-head">
-      <strong>各层最近事件</strong><span>输入</span><span>输出</span><span>图表 · 点击行查看详情</span>
+      <strong>${ui.meter.task ? '当前任务' : '各层最近事件'}</strong><span>输入</span><span>输出</span><span>图表 · 点击行查看详情</span>
     </div>
     ${meters.map(({ layer, label, scope }) => {
       const e = scope.event;
@@ -127,7 +129,7 @@ export function overview(run, meters, showLayer, ui) {
             <small>#${e.seq} · ${e.tMs} ms</small>` : nothing}
         </div>
         ${e ? html`<div data-reading="input">${input}</div><div data-reading="output">${output}</div>
-          ${signalChart(ui, layer, scope, true) ?? displayChart(run, layer, scope, sample)}` :
+          ${signalChart(ui, layer, scope, true, fragments) ?? displayChart(run, layer, scope, sample)}` :
           html`<small class="overview-empty">${scope.next ? '等待本层事件' :
             run.result.captureBuiltins ? '当前条件下暂无记录' : '暂无记录 · 本轮未完整采集'}</small>`}
       </button>`;

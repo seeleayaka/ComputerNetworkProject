@@ -9,7 +9,9 @@ export const titles = {
 };
 if (catalog.protocols.line) titles.line = '数字线路';
 if (catalog.protocols.dns) titles.dns = 'DNS';
-export const templatesFor = protocol => materials.experiments[protocol + '-peer']?.protocols ?? standard;
+const icmp = materials.echo && { ...standard, programs: [...standard.programs, ...materials.echo.programs],
+  roles: { ...standard.roles, icmp: { ...standard.roles.icmp, ...materials.echo.roles.icmp } } };
+export const templatesFor = protocol => protocol === 'icmp' && icmp ? icmp : materials.experiments[protocol + '-peer']?.protocols ?? standard;
 export const roleNames = { initiator: '发起端', responder: '应答端', send: '发送', receive: '接收', forward: '转发' };
 export const roleTitle = (protocol, role) => titles[protocol] + ' · ' + roleNames[role];
 export const newLibrary = () => ({ format: 'python-lab-protocols', version: 1, programs: [], roles: {} });

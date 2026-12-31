@@ -35,6 +35,28 @@ def ethernet(rx, events):
 
 
 def ethernet_bytes(raw):
-    if not 64 <= len(raw) <= 1518 or crc32(raw[:-4]) != int.from_bytes(raw[-4:], "little"):
+    limit = 1522 if raw[12:14] == b"\x81\x00" else 1518
+    if not 64 <= len(raw) <= limit or crc32(raw[:-4]) != int.from_bytes(raw[-4:], "little"):
         raise WireError(None, "以太帧长度或校验不符")
     return raw[:-4]
+
+
+def ppp_payload(raw):
+    """Check the received bit stream independently of the programmed codec."""
+    if len(raw) < 8 or raw[0] != 126 or raw[-1] != 126 or 126 in raw[1:-1]:
+        raise WireError(None, "PPP 定界符不符")
+    body, escaped, residue = bytearray(), False, 0xffff
+    for value in raw[1:-1]:
+        if escaped:
+            value ^= 32
+            escaped = False
+        elif value == 125:
+            escaped = True
+            continue
+        body.append(value)
+        residue ^= value
+        for _ in range(8):
+            residue = (residue >> 1) ^ (0x8408 if residue & 1 else 0)
+    if escaped or not body.startswith(b"\xff\x03\x00\x21") or residue != 0xf0b8:
+        raise WireError(None, "PPP 帧头或校验不符")
+    return body[4:-2]

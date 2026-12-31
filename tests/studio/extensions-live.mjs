@@ -33,6 +33,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   };
   const network = async (vlan = false) => {
     await click(vlan ? '搭建 VLAN 实验' : '搭建双机实验');
+    await click('应用目标');
     await btn('分层仪表').waitFor();
     if (await btn('待审阅').count()) await trust();
     return run();
@@ -153,10 +154,10 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   console.log('统一入口、TTL 修改、两端版本、零读数、回退、保存与离线复看、协议库导入通过');
   await fresh();
   await click('协议库');
-  await click('新建协议');
-  await fill('协议名称', '液位采样');
-  await fill('协议标识', 'water');
+  await click('从目录添加协议');
+  await label('已收录协议').selectOption('water');
   await click('添加到协议库');
+  await click('编写 Python');
   await click('复制编辑');
   const code = `INTERFACE = {
   "fields": [{"key":"depth","name":"液位","type":"u16","initial":125}],
@@ -172,6 +173,7 @@ class Program:
 `;
   await page.locator('#modal .cm-content').press('Control+a');
   await page.keyboard.insertText(code);
+  await label('使用新版本').selectOption('both');
   await click('保存新版本');
   await fill('液位', 426);
   assert.equal(starts(), before);
@@ -197,7 +199,7 @@ class Program:
   await click('分层仪表');
   const waterCalls = water.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === 'water');
   await seek(waterCalls[0].seq);
-  await click('五层同看');
+  assert.equal(await btn('跟踪任务').getAttribute('aria-pressed'), 'true');
   assert.match(await page.locator('[data-overview="app"] [data-reading=input]').innerText(), /液位 426/);
   assert.match(await page.locator('[data-overview="app"] [data-reading=output]').innerText(), /01 AA · 2 B/);
   await click('应用层');
@@ -240,7 +242,10 @@ class Program:
     assert.ok(steps.some(s => s.action === 'up'), title);
     await shot('ext-' + role + '-trial');
     const result = await network(role === 'vlan');
-    assert.equal(result.metrics.delivered, n, title);
+    if (role === 'vlan') {
+      assert.equal(result.metrics.sent, 0, '二层隔离不创建 UDP 业务');
+      assert.equal(result.events.filter(e => e.kind === 'LAB_OUTPUT').length, n);
+    } else assert.equal(result.metrics.delivered, n, title);
     assert.equal(await nodes(), role === 'vlan' ? 4 : 2);
     const actual = result.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === role);
     assert.ok(actual.length >= 2);

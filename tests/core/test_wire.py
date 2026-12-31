@@ -187,3 +187,18 @@ def test_failure_details_are_short_and_do_not_echo_raw_inputs(key, value):
         validate_message(message)
     assert error.value.path is None
     assert str(value) not in str(error.value)
+
+
+def test_optional_research_objective_is_not_a_protocol_selection():
+    original = example("campus.project")
+    note = {"layer": "network", "question": "断链后路由何时切换？"}
+    annotated = dict(original, objective=note)
+    parsed = validate_project(annotated)
+    assert parsed.model_dump(exclude_unset=True) == annotated
+    assert parsed.lab is None
+    assert parsed.flows == validate_project(original).flows
+    assert parsed.actions == validate_project(original).actions
+    for invalid in [dict(note, layer="unknown"), dict(note, question="*" * 121),
+                    dict(note, question="bad\nlabel"), dict(note, enabled=["rip"])]:
+        with pytest.raises(WireError):
+            validate_project(dict(original, objective=invalid))

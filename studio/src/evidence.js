@@ -1,7 +1,7 @@
 // Corroborate observations in a completed replay without generating any traffic.
 // The checks mirror netsim/wire/evidence.py and packets.py at the v1 boundary.
 import { Issue } from './contract.js';
-import { byte, ip, ipv4Header } from './frames.js';
+import { byte, ip, ipv4Header, ethernetFcs } from './frames.js';
 import { checksum, equalJSON } from './report.js';
 
 function requireEvent(ok, e, message) {
@@ -16,7 +16,7 @@ function sameCall(a, b, matchPort = true) {
 function localRx(e, events) {
   let parent = events[e.parentSeq - 1], joined;
   while (sameCall(parent, e)) {
-    if (parent.kind === 'RX') return { rx: parent, joined };
+    if (parent.kind === 'RX' || parent.kind === 'HANDOFF' && parent.data.phase === 'receive') return { rx: parent, joined };
     if (parent.kind === 'REASSEMBLED' && !joined) joined = parent;
     else if (parent.kind !== 'PROTOCOL' || ['drop', 'wait', 'ignore'].includes(parent.data.action)) break;
     parent = events[parent.parentSeq - 1];
@@ -24,16 +24,10 @@ function localRx(e, events) {
   return {};
 }
 
-function ethernet(raw, e) {
-  requireEvent(typeof raw === 'string' && raw.length >= 128 && raw.length <= 3036 &&
+export function ethernet(raw, e) {
+  requireEvent(typeof raw === 'string' && raw.length >= 128 && raw.length <= (raw.slice(24, 28) === '8100' ? 3044 : 3036) &&
     /^(?:[0-9a-fA-F]{2})+$/.test(raw), e, '缺少完整以太网帧');
-  // Reflected Ethernet CRC-32 including the four little-endian FCS octets.
-  let crc = -1;
-  for (let i = 0; i < raw.length / 2; i++) {
-    crc ^= byte(raw, i);
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  requireEvent((crc >>> 0) === 0xdebb20e3, e, '以太网帧校验不符');
+  requireEvent(ethernetFcs(raw), e, '以太网帧校验不符');
   return raw.slice(0, -8).toLowerCase();
 }
 
@@ -86,15 +80,21 @@ function datagram(e, events, sent, reply, previous, protocol, length) {
   const observation = localRx(e, events);
   const rx = observation.rx, joined = e.kind === 'REASSEMBLED' ? e : observation.joined;
   requireEvent(rx, e, '数据报缺少同时刻的本机收帧');
+  if (rx.kind === 'HANDOFF' && rx.data.service === 'datagram') {
+    requireEvent(protocol === 17 && rx.data.raw?.length === 2 * length && !joined && rx.parentSeq > previous,
+      e, '交接数据报的字节数或来源不符');
+    return rx.data.raw;
+  }
   const src = reply ? sent.dst : sent.src, dst = reply ? sent.src : sent.dst;
   const parts = new Map();
   for (const seq of new Set([rx.seq, ...(joined?.data.relatedSeq ?? [])])) {
     const item = events[seq - 1];
-    requireEvent(item?.kind === 'RX' && item.nodeId === e.nodeId && item.portId === e.portId &&
+    const direct = item?.kind === 'HANDOFF' && item.data.phase === 'receive' && item.data.service === 'network';
+    requireEvent((item?.kind === 'RX' || direct) && item.nodeId === e.nodeId && item.portId === e.portId &&
       item.traceId === e.traceId && item.parentSeq > previous && item.seq <= rx.seq, e, '重组收片时序或来源不符');
-    const frame = received(item, events), packet = frame.slice(28);
+    const frame = direct ? null : received(item, events), packet = direct ? item.data.raw : frame.slice(28);
     const h = readHeader(packet, item);
-    requireEvent(frame.slice(24, 28) === '0800' && h.protocol === protocol && h.ident === sent.packetId &&
+    requireEvent((direct || frame.slice(24, 28) === '0800') && h.protocol === protocol && h.ident === sent.packetId &&
       h.src === src && h.dst === dst, e, '收帧的方向、地址或编号不符');
     const offset = h.offset * 8;
     const part = { hex: packet.slice(40, h.len * 2), mf: h.mf };
@@ -188,7 +188,7 @@ export function dnsMessage(sent, response) {
 }
 
 // Cross-check the recorded service boundary without running the protocol.
-export function serviceEvidence(e, events, send, response) {
+export function serviceEvidence(e, events, send, response, lab) {
   const parent = events[e.parentSeq - 1], d = e.data;
   if (e.kind === 'DROP') {
     if (d.reason.startsWith('disabled_')) {
@@ -212,7 +212,9 @@ export function serviceEvidence(e, events, send, response) {
   if (!receive) {
     if (!send && !announce) return; // A standalone startup callback has no wire exchange.
     requireEvent(sameCall(parent, e, !announce), e, 'UDP 发送与本机来源设备、端口、业务或时刻不符');
-    if (send) requireEvent(parent.kind === 'SUBNET' && (!d.inputs || parent.data.ip === d.inputs.src_ip),
+    if (send && lab && !lab.enabled.includes('ipv4')) {
+      requireEvent(['SEND', 'DNS', 'EXTENSION'].includes(parent.kind), e, 'UDP 缺少本层输入');
+    } else if (send) requireEvent(parent.kind === 'SUBNET' && (!d.inputs || parent.data.ip === d.inputs.src_ip),
       e, 'UDP 发送与本机子网选择不符');
   }
   const off = e.kind === 'PROTOCOL_OFF';
@@ -255,6 +257,11 @@ export function serviceEvidence(e, events, send, response) {
 
 function dnsDatagram(e, events, sent, response, start) {
   const expected = dnsMessage(sent, response);
+  const { rx } = localRx(e, events);
+  if (rx?.kind === 'HANDOFF' && rx.data.service === 'message') {
+    requireEvent(rx.data.raw === expected && rx.parentSeq > start, e, 'DNS 消息交接内容不符');
+    return;
+  }
   const length = expected.length / 2 + 8;
   const body = datagram(e, events, sent, response, start, 17, length);
   const ports = [49152 + sent.packetId, 53];
@@ -376,6 +383,7 @@ function arpDecision(e, project, result, fromSend) {
       e, 'ARP 调用与可见收帧脱离');
     let parent = e.parentSeq, frame;
     for (const protocol of ['ethernet', 'line']) {
+      if (result.lab && !result.lab.enabled.includes(protocol)) continue;
       const local = result.deviceRoles?.[e.nodeId]?.[protocol]?.receive;
       const selected = local === undefined ? result.protocolRoles?.[protocol]?.receive : local;
       if (selected === undefined && !result.captureBuiltins) continue;
@@ -457,6 +465,10 @@ function isLine(e, role) {
 // Encode may precede TX by the queue delay. Decode and an immediate local
 // rejection, if present, must stay in the RX call at this port and time.
 export function lineEvidence(e, result, fromSend) {
+  if (result.lab && !result.lab.enabled.includes('line')) {
+    requireEvent(!e.data.preheatLevels, e, '未选配的物理层不能附加编码记录');
+    return;
+  }
   const { events } = result, d = e.data;
   const parent = ev => events[ev.parentSeq - 1];
   const required = role => result.captureBuiltins ||
@@ -482,6 +494,11 @@ export function lineEvidence(e, result, fromSend) {
       e, '跨零点的物理层样值与发送帧或码型不符');
       return;
     }
+    if (encode?.kind === 'LAB_INPUT' && encode.data.body.levels) {
+      requireEvent(encode.data.body.payload.toLowerCase() === d.frameHex.toLowerCase() &&
+        encode.portId === e.portId && encode.nodeId === e.nodeId && encode.traceId === e.traceId, e, '样值来源不符');
+      return;
+    }
     if (!isLine(encode, 'send')) {
       requireEvent(!required('send'), e, '缺少物理层编码记录');
       return;
@@ -495,7 +512,8 @@ export function lineEvidence(e, result, fromSend) {
   } else if (e.kind === 'RX') {
     const tx = parent(e), encode = parent(tx), next = events[e.seq];
     const frame = tx.data.frameHex.toLowerCase();
-    const raw = isLine(encode, 'send') ? encode.data.outputs.raw : tx.data.preheatLevels ?? frame;
+    const raw = isLine(encode, 'send') ? encode.data.outputs.raw :
+      encode?.data?.body?.levels?.toLowerCase() ?? tx.data.preheatLevels ?? frame;
     if (required('receive')) {
       requireEvent(isLine(next, 'receive') && sameCall(next, e) && next.parentSeq === e.seq,
         e, '到达帧缺少对应的物理层接收');

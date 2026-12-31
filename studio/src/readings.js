@@ -15,6 +15,11 @@ const envelope = (label, raw) => `${label} ${octets(raw)}`;
 // last sample on the cable. Reception does not imply that decoding succeeded.
 export function lineSample(run, event) {
   if (!event || event.seq > run.state.seq) return null;
+  if (event.kind === 'LAB_OUTPUT' && event.data.medium === 'bits') {
+    const parent = run.events[event.parentSeq - 1];
+    return parent && parent.seq < event.seq && parent.traceId === event.traceId &&
+      parent.data.protocol === 'line' ? lineSample(run, parent) : null;
+  }
   if (event.kind === 'PROTOCOL' && event.data.protocol === 'line') {
     return { event, ...event.data, result: event.data.outputs };
   }
@@ -26,6 +31,11 @@ export function lineSample(run, event) {
       inputs: { payload: tx.data.frameHex }, result: { raw: tx.data.preheatLevels } };
   }
   const source = run.events[tx.parentSeq - 1];
+  if (source?.kind === 'LAB_INPUT' && source.data.body.kind === 'bits' && source.data.body.levels &&
+      source.traceId === tx.traceId) {
+    return { event: source, protocol: 'line', role: 'send', direct: true,
+      inputs: { payload: source.data.body.payload }, result: { raw: source.data.body.levels } };
+  }
   if (source?.kind !== 'PROTOCOL' || source.seq >= tx.seq || source.data.protocol !== 'line' ||
       source.data.role !== 'send' || source.nodeId !== tx.nodeId || source.traceId !== tx.traceId) return null;
   return lineSample(run, source);
@@ -105,14 +115,23 @@ function extensionPair(d, project) {
   const input = d.callback === 'on_timer' ? '定时器到期' :
     [inputFields, d.inputs.hex && frame(d.inputs.hex)].filter(Boolean).join(' · ') || '空载荷';
   if (d.action === 'drop') return [input, action];
-  const output = d.action === 'down' && d.outputs.hex ? frame(d.outputs.hex) :
-    brief(d.outputs.values) || (d.outputs.hex && frame(d.outputs.hex)) || action;
+  const output = [brief(d.outputs.values), d.outputs.hex && frame(d.outputs.hex)].filter(Boolean).join(' · ') || action;
   return [input, output];
 }
 
 export function eventPair(e, entry = 0, project) {
   const d = e.data;
   switch (e.kind) {
+    case 'LAB_INPUT': {
+      const b = d.body;
+      return [b.targetIp ?? b.dst ?? (b.levels ? '给定电平' : b.kind), b.kind === 'arp' ? '请求解析' :
+        (b.kind === 'bits' ? bytes(b.payload) * 8 + ' bit' : octets(b.payload ?? b.raw)) + ' · ' + e.portId];
+    }
+    case 'LAB_OUTPUT': return [d.medium + ' · ' + e.portId, e.nodeId + ' 收到 ' + octets(d.payload)];
+    case 'HANDOFF': return d.service === 'neighbor' ? [d.targetIp, d.mac || '没有邻居'] :
+      ['透明交接 · ' + octets(d.raw), ({ send: '交给', receive: '来自', drop: '丢弃' })[d.phase] +
+        ' ' + (d.reason || (d.peer && endpoint(d.peer)) || d.service)];
+    case 'TRIGGER': return ['条件满足 · #' + e.parentSeq, summary(e)];
     case 'PROTOCOL': return callPair(d);
     case 'PROTOCOL_OFF': return [`${d.protocol} · ${d.role}`, '角色关闭，未调用'];
     case 'TX': return [`${endpoint(d.from)} · ${size(d.frameBytes)}`, `发往 ${endpoint(d.to)}`];

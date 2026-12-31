@@ -463,6 +463,39 @@
         "address": "192.0.2.7",
         "reason": "事务和问题一致"
       }
+    },
+    {
+      "case": {
+        "protocol": "icmp",
+        "role": "initiator",
+        "callback": "on_echo_request",
+        "inputs": {
+          "txid": 1,
+          "payload": "00000001596673808d",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "08009e150001000100000001596673808d",
+        "reason": "回显请求"
+      }
+    },
+    {
+      "case": {
+        "protocol": "icmp",
+        "role": "responder",
+        "callback": "on_echo_reply",
+        "inputs": {
+          "raw": "08009e150001000100000001596673808d",
+          "now_ms": 100
+        }
+      },
+      "result": {
+        "action": "send",
+        "raw": "0000a6150001000100000001596673808d",
+        "reason": "回显应答"
+      }
     }
   ]
 }

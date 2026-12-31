@@ -249,6 +249,43 @@
       ]
     },
     "icmp": {
+      "initiator": [
+        {
+          "callback": "on_echo_request",
+          "inputs": [
+            "txid",
+            "payload",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
+      "responder": [
+        {
+          "callback": "on_echo_reply",
+          "inputs": [
+            "raw",
+            "now_ms"
+          ],
+          "outputs": [
+            "action",
+            "raw",
+            "reason"
+          ],
+          "actions": [
+            "send",
+            "drop"
+          ]
+        }
+      ],
       "send": [
         {
           "callback": "on_error",

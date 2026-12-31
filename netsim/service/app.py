@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.requests import ClientDisconnect
 
 from netsim import study
 from netsim.api import protocol_catalog
@@ -210,6 +211,25 @@ async def playback(ws, state, wait, trusted_local, provider):
             state.active = None
 
 
+async def _reject_http(request: Request, status: int, detail: str):
+    # On Windows, closing a socket while a short POST is still arriving can
+    # reset it before the client sees the rejection. Discard only bounded,
+    # already-announced bodies. Never parse them or invite a 100-continue.
+    headers = request.headers
+    length = headers.get("content-length", "")
+    limit = LIMITS["maxInputBytes"]
+    if (headers.get("connection", "").lower() == "close" and "expect" not in headers
+            and "transfer-encoding" not in headers and len(length) <= len(str(limit))
+            and length.isdecimal() and 0 < int(length) <= limit):
+        try:
+            async with asyncio.timeout(0.1):
+                async for _ in request.stream():
+                    pass
+        except (TimeoutError, ClientDisconnect):
+            pass
+    return JSONResponse({"detail": detail}, status)
+
+
 def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None = None, port=None):
     if provider is not None and (not trusted_local or not isinstance(provider, StackProvider)):
         raise ValueError("仅可信本地模式可以指定已注册的协议包")
@@ -225,7 +245,7 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
         origin = request.headers.get("origin")
         if (request.headers.get("host") != authority or origin not in (None, local_origin)
                 or request.headers.get("sec-fetch-site") == "cross-site"):
-            return JSONResponse({"detail": "local requests only"}, 403)
+            return await _reject_http(request, 403, "local requests only")
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -303,7 +323,7 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
         """Read-only requests never instantiate or import a submitted program."""
         media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
         if media != "application/json" or request.headers.get("content-encoding", "identity") != "identity":
-            return JSONResponse({"detail": "请提交未压缩的 UTF-8 JSON 工程"}, 415)
+            return await _reject_http(request, 415, "请提交未压缩的 UTF-8 JSON 工程")
         try:
             body = bytearray()
             async for chunk in request.stream():

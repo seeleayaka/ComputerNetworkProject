@@ -1,9 +1,11 @@
 import { html, icon, nothing, kv, table } from './ui.js';
 import { outputDetail } from './extension-view.js';
 import { byKey } from './extension-model.js';
-import { labels, summary, displayHex, checksum, statuses, dropCondition } from './report.js';
+import { labels, summary, displayHex, statuses, dropCondition } from './report.js';
 import { endpoint } from './project.js';
-import { byte, frameFields, receipts } from './frames.js';
+import { byte, frameFields, receipts, ipv4Header } from './frames.js';
+import { physicalView } from './physical-view.js';
+import { header, ipTools, segmentDetails } from './datagram-view.js';
 import { captureTools, decisionDetail } from './instruments.js';
 import { echoStatus, phaseNames, service, dnsNames, dnsStatus } from './traffic.js';
 import { arpTimeline, icmpReport, routeChart, subnetBits, switchDiff, timeBar } from './measurements.js';
@@ -13,38 +15,24 @@ const hex = n => n.toString(16).padStart(4, '0').toUpperCase();
 const seqButton = (ui, seq, name = '') => seq ?
   html`<button class="seq-link" @click=${() => ui.seek(seq)}>#${seq} ${name}</button>` : '未记录';
 
-function header(h, title) {
-  const sum = checksum(h.hex);
-  return html`<div class="ip-block"><h4>${title} <span class="tag">${h.len} B</span></h4>
-    <div class="ip-grid">
-      <span>版本 / IHL <b>${byte(h.hex, 0) >> 4} / ${byte(h.hex, 0) & 15}</b></span>
-      <span>总长 <b>${h.len} B</b></span>
-      <span>标识 <b>${h.ident}</b></span>
-      <span>偏移 <b>${h.offset} × 8 B</b></span>
-      <span>DF / MF <b>${+h.df} / ${+h.mf}</b></span>
-      <span>TTL <b>${h.ttl}</b></span>
-      <span>协议 <b>${h.protocol}</b></span>
-      <span>校验和 <b>${hex(h.checksum)}</b></span>
-    </div>
-    <p class="mono">${h.src} → ${h.dst}</p>
-    <pre class="hex">${displayHex(h.hex)}</pre>
-    <small class=${sum === 'FFFF' ? 'good' : 'bad'}>含校验和的 16 位反码和为 0x${sum}</small>
-  </div>`;
-}
+const typeField = tag => tag <= 1500 ? kv('802.3 长度', tag + ' B') : kv('类型字段', '0x' + hex(tag));
 
 function frame(ui, event) {
   const d = event.data;
   const tx = event.kind === 'TX' ? event : ui.run.events[event.parentSeq - 1];
-  const { fields = [], header: h } = tx?.kind === 'TX' ? frameFields(tx.data) : {};
-  return html`<h3>${d.medium === 'ppp' ? 'PPP' : 'Ethernet'} · ${d.frameId}</h3>
+  const bits = ui.run.history(event.traceId).some(e => e.kind === 'LAB_INPUT' && e.data.body.kind === 'bits');
+  const { fields = [], header: h, datagram, fcs } = !bits && tx?.kind === 'TX' ? frameFields(tx.data) : {};
+  return html`<h3>${bits ? '比特' : d.medium === 'ppp' ? 'PPP' : 'Ethernet'} · ${d.frameId}</h3>
     ${kv('收发方向', endpoint(d.from) + ' → ' + endpoint(d.to))}
     ${kv('链路 / 代际', d.linkId + ' / ' + d.epoch)}
     ${kv('帧长', d.frameBytes + ' B')}
     ${fields.map(([label, value]) => kv(label, value))}
     ${tx?.kind === 'TX' ? html`
-      ${timeBar(ui, event)}
+      ${timeBar(ui, event, fcs)}
+      ${ui.view !== 'layers' && (!ui.run.project.lab || ui.run.project.lab.enabled.includes('line')) ? physicalView(ui.run, event) : nothing}
       ${kv('发送事件', seqButton(ui, tx.seq))}
-      ${h ? header(h, '帧内 IPv4 首部') : nothing}
+      ${h ? html`${header(h, '帧内 IPv4 首部')}
+        <button @click=${() => ipTools(ui, datagram)}>解析报文与判断子网</button>` : nothing}
       <details><summary>完整线上字节</summary><pre class="hex">${displayHex(tx.data.frameHex)}</pre></details>` : nothing}
     ${d.reason ? kv('丢弃原因', d.reason) : nothing}`;
 }
@@ -77,7 +65,39 @@ function forward(ui, event) {
 export function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
-    case 'EXTENSION': return outputDetail(byKey(ui.live.project, e.data.protocol), e.data);
+    case 'LAB_INPUT': {
+      const b = d.body;
+      return html`<h3>本层输入 · ${d.inputId} / ${d.ordinal}</h3>
+        ${kv('发起端口', e.nodeId + ' / ' + e.portId)}${kv('类型', b.kind)}
+        ${b.targetIp ? kv('查询地址', b.targetIp) : nothing}
+        ${b.dst ? html`${kv('源 MAC', b.src || ui.live.result.initial.nodes[e.nodeId].ports[e.portId].mac)}
+          ${kv('目的 MAC', b.dst)}${typeField(b.etherType)}` : nothing}
+        ${b.levels ? kv('直接输入的电平样值', displayHex(b.levels)) : nothing}
+        ${b.raw || b.payload != null ? html`<h4>${b.raw ? '完整帧' : b.kind === 'bits' ? '信息位' : '输入载荷'}</h4>
+          <pre class="hex">${displayHex(b.raw ?? b.payload) || '空载荷'}</pre>` : nothing}`;
+    }
+    case 'LAB_OUTPUT': return html`<h3>本层交付 · ${d.inputId} / ${d.ordinal}</h3>
+      ${kv('接收端口', e.nodeId + ' / ' + e.portId)}${kv('介质', d.medium)}
+      ${d.src ? kv('源 MAC', d.src) : nothing}${d.dst ? kv('目的 MAC', d.dst) : nothing}
+      ${d.etherType != null ? typeField(d.etherType) : nothing}
+      ${kv('接收事件', seqButton(ui, e.parentSeq))}${kv('长度', d.payload.length / 2 + ' B')}
+      <pre class="hex">${displayHex(d.payload) || '空载荷'}</pre>`;
+    case 'HANDOFF': return html`<h3>${d.service === 'neighbor' ? '给定邻接关系' : '透明交接'}</h3>
+      ${kv('边界', d.service)}${kv('方向', ({send:'发送',receive:'接收',drop:'丢弃',resolve:'解析'})[d.phase])}
+      ${kv('对端', d.peer ? endpoint(d.peer) : '没有邻居')}${d.targetIp ? kv('目标 IP', d.targetIp) : nothing}
+      ${d.mac ? kv('邻居 MAC', d.mac) : nothing}${d.reason ? kv('原因', d.reason) : nothing}
+      ${d.service === 'network' && d.raw?.startsWith('45') && d.raw.length >= 40 ? html`
+        ${header(ipv4Header(d.raw.slice(0, 40)), '交接的 IPv4 首部')}
+        <button @click=${() => ipTools(ui, d.raw)}>解析报文与判断子网</button>` : nothing}
+      ${d.raw ? html`<pre class="hex">${displayHex(d.raw)}</pre>` : nothing}
+      <p>当前边界采用仿真服务，未参与的协议没有线路读数。</p>`;
+    case 'TRIGGER': return html`<h3>条件已满足</h3>${kv('来源', seqButton(ui, e.parentSeq))}
+      ${kv('触发项', summary(e))}${kv('相对延时', d.dueMs - e.tMs + ' ms')}
+      ${d.dueMs > ui.live.result.endMs ? html`<small>预定执行时间在观察窗口外</small>` : nothing}`;
+    case 'EXTENSION': {
+      const spec = byKey(ui.live.project, d.protocol);
+      return html`${segmentDetails(ui.live, e, spec)}${outputDetail(spec, d)}`;
+    }
     case 'PROTOCOL_OFF': case 'PROTOCOL': return decisionDetail(ui, e);
     case 'TX': case 'RX': case 'WIRE_DROP': return frame(ui, e);
     case 'FORWARD': case 'SPLIT': return forward(ui, e);

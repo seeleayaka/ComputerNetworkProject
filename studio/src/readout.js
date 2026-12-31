@@ -2,6 +2,10 @@ import { inspectRoute } from './measurements.js';
 import { html, icon, nothing, table, kv, button } from './ui.js';
 import { byId, types, endpoint, ends } from './project.js';
 import { labels, statuses, summary } from './report.js';
+import { portScope } from './scope.js';
+import { inScope } from './lab-model.js';
+import { nativeRun, serviceReceipts } from './task.js';
+import { taskReadout } from './task-view.js';
 import { packetView } from './trace.js';
 import { echoStatus, dnsStatus, dnsNames, phaseNames, service, direction } from './traffic.js';
 
@@ -31,10 +35,10 @@ function splitTable(ui, split, prefix = '') {
 function startInfo(ui) {
   const { flows, actions } = ui.live.project;
   const changes = actions.filter(a => a.tMs >= 0).sort((a, b) => a.tMs - b.tMs);
-  return html`<section><h3>发包计划</h3>
+  return html`<section><h3>实验输入</h3>
     ${flows.length ? flows.map(f => kv(f.source + ' → ' + f.target, service(f.traffic) + ' · ' + f.count + ' 份' +
-      (f.ipBytes === null ? '' : ' · ' + f.ipBytes + ' B'))) : '本轮没有业务流'}
-    <small>游标前尚未发出原报。</small></section>
+      (f.ipBytes === null ? '' : ' · ' + f.ipBytes + ' B'))) : '本轮无主动输入'}
+    ${flows.length ? html`<small>游标前尚未发出原报。</small>` : nothing}</section>
     <section><h3>定时动作</h3>${changes.length ? changes.map(a =>
       kv(a.linkId + (a.up ? ' 接通' : ' 断开'), seconds(a.tMs))) : html`<small>本轮没有定时动作</small>`}</section>
     <section><h3>当前事件</h3>${ui.live.current ? eventLink(ui, ui.live.current) : html`<p>初始状态</p>`}
@@ -43,10 +47,12 @@ function startInfo(ui) {
 }
 
 export function packetReadout(ui) {
+  if (nativeRun(ui.live.project)) return taskReadout(ui, eventLink);
   const view = packetView(ui.live);
   if (!view) return startInfo(ui);
   const { packet, send, hops, split, lastHeader, history } = view;
   const d = send.data, drop = history.findLast(e => e.kind === 'DROP' || e.kind === 'WIRE_DROP');
+  const responses = serviceReceipts(send, history).filter(e => e.kind === 'EXTENSION');
   const status = packet.status === 'pending' && split ? '分片传输' : statuses[packet.status];
   const echo = echoStatus(history, ui.live.atEnd), dns = dnsStatus(history, ui.live.atEnd);
   return html`<section>
@@ -58,6 +64,7 @@ export function packetReadout(ui) {
     ${dns ? html`<div data-dns=${dns.phase}>${kv('查询交付', status)}${kv('DNS 结果', dns.text)}</div>` : nothing}
     ${echo ? html`<div data-echo=${echo.phase}>${kv('去程', status)}${kv('回显', echo.label)}
       ${kv('RTT', echo.rttMs === null ? '—' : echo.rttMs + ' ms')}</div>` : nothing}
+    ${responses.map(e => kv('发起端收到', eventLink(ui, e, e.data.note)))}
     ${kv('源地址', d.src)}${kv('目的地址', d.dst)}
     ${d.ipBytes === null ? kv('最近动作', history.findLast(e => e.kind === 'EXTENSION')?.data.note ?? '等待调用') :
       kv('总长度', d.ipBytes + ' B')}
@@ -108,13 +115,20 @@ export function deviceReadout(ui) {
       ${kv('状态', state.up ? '接通' : '断开') }${kv('速率', link.rateKbps + ' kbit/s') }${kv('时延', link.delayMs + ' ms')}
     </section>${ends(link).map(end => {
       const port = run.state.nodes[end.nodeId].ports[end.portId];
-      return html`<section><h3>${endpoint(end)}</h3>${kv('地址', port.ip || '—')}${kv('出口 MTU', port.mtu + ' B')}</section>`;
+      const scope = portScope(run.project, byId(run.project.nodes, end.nodeId), port);
+      return html`<section><h3>${endpoint(end)}</h3>${kv('端口', port.up ? '接通' : '断开')}
+        ${scope.ip ? kv('地址', port.ip || '—') : scope.mac ? kv('MAC 地址', port.mac) : nothing}
+        ${scope.mtu ? kv('出口 MTU', port.mtu + ' B') : nothing}</section>`;
     })}`;
   }
   if (!node) return html`<section class="readout-empty">点击拓扑中的设备，查看接口、转发表和设备事件。</section>`;
   const state = run.state.nodes[node.id];
   const list = recent(run, node.id);
   const type = { router: 'routes', switch: 'fdb', host: 'arp' }[node.type];
+  const stateVisible = inScope(run.project, { routes: 'ipv4', fdb: 'bridge', arp: 'arp' }[type]);
+  const scope = portScope(run.project, node, node.ports[0] ?? {});
+  const ip = scope.ip && node.type !== 'switch';
+  const mac = !ip && node.type !== 'switch' && inScope(run.project, 'ethernet');
   return html`<section>
     <div class="readout-title"><strong>${node.id}</strong>
       ${button('Settings2', '编辑设备属性', () => ui.setPanel('right'))}</div>
@@ -123,10 +137,11 @@ export function deviceReadout(ui) {
     <h3>设备事件</h3>${list.length ? list.map(e => eventLink(ui, e)) : html`<small>当前无记录</small>`}
   </section>
   <section><h3>接口</h3>
-    ${table(['接口', node.type === 'switch' ? '链路' : '地址', 'MTU (B)'], Object.entries(state.ports).map(([id, port]) => [
+    ${table(['接口', ip ? '地址' : mac ? 'MAC 地址' : '链路', ...(scope.mtu ? ['MTU (B)'] : [])], Object.entries(state.ports).map(([id, port]) => [
       html`<button class="text" aria-label="编辑接口 ${id}" title="编辑接口 ${id}" @click=${() => { ui.port = id; ui.setPanel('right'); }}>${id}</button>`,
-      node.type === 'switch' ? port.linkId : port.ip, port.mtu,
+      ip ? port.ip : mac ? port.mac : port.up ? '接通' : '断开', ...(scope.mtu ? [port.mtu] : []),
     ]))}
   </section>
-  <section data-table=${ui.panel === 'right' ? nothing : type}>${stateTable(ui, state, node)}</section>`;
+  ${stateVisible ? html`<section data-table=${ui.panel === 'right' ? nothing : type}>${stateTable(ui, state, node)}</section>` :
+    html`<section><h3>本次实验</h3><button @click=${() => ui.openMeter(node.id)}>查看端口输入与输出</button></section>`}`;
 }

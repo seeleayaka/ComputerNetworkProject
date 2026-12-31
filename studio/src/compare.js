@@ -2,6 +2,7 @@ import { html, nothing, icon, select, table } from './ui.js';
 import { differences, equalJSON, firstDifference, pairPackets, relatedBaseline, ripDifference, statuses, summary } from './report.js';
 import { version } from './contrast.js';
 import { Replay } from './replay.js';
+import { taskCounts, taskMetrics, nativeRun } from './task.js';
 import { compareTimeline, metricNames } from './timeline.js';
 import { byId } from './project.js';
 import { sentHeader, switchInput } from './trace.js';
@@ -43,12 +44,14 @@ function inputValue(p, path, value) {
 }
 
 function summaryRows(ui, a, b) {
-  const stats = Object.entries(metricNames);
+  const lab = nativeRun(a.project) || nativeRun(b.project);
+  const stats = Object.entries(lab ? { ...taskMetrics(a.project), ...taskMetrics(b.project) } : metricNames);
+  const values = new Map([a, b].map(r => [r, lab ? taskCounts(r, r.events.length) : r.result.metrics]));
   return table(['实验', ...stats.map(([, name]) => name)], [a, b].map((run, i) => [
     headline(run, i ? (ui.old ? '旧回放' : '本轮') + ' · ' + ui.runName : '基线 · ' + ui.baselineName),
     ...stats.map(([key]) => {
-      const amount = run.result.metrics[key];
-      const change = amount - a.result.metrics[key];
+      const amount = values.get(run)[key] ?? 0;
+      const change = amount - (values.get(a)[key] ?? 0);
       return html`<b>${amount}</b>${change ? html`<small>（${change > 0 ? '+' : ''}${change}）</small>` : nothing}`;
     }),
   ]));
@@ -207,7 +210,7 @@ export function compare(ui) {
       ${select('比较原报', data.key, packets.map(row => [row.key, row.key]),
         key => { data.key = key; ui.draw(); })}</div>
       ${!equalJSON(flows[0], flows[1]) ?
-        html`<p class="warning">两轮的发包设置不同，请结合上方输入差异解读。</p>` : nothing}
+        html`<p class="warning">两轮的实验输入不同，请结合上方输入差异解读。</p>` : nothing}
       <div class="pair">${[a, b].map((r, i) => html`<div><h4>${i ? '本轮' : '基线'}</h4>
         ${comparePacket(r, pair[i], pair[1 - i], data.arp)}</div>`)}</div>
     </section>` : nothing}

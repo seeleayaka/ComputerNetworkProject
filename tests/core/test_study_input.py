@@ -14,6 +14,12 @@ def test_input_binding_ignores_layout_order_and_capture_but_not_an_unused_contro
     original = sample("lan3.project.json")
     result = simulate(original, load_programs(original))
     assert result["inputDigest"] == input_digest(original)
+    # The v1 lan3 example also has to match a recording made before the
+    # objective field existed. Recomputing both sides would miss schema drift.
+    assert result["inputDigest"] == "2f6dbea200863e1bd4caee005b1e83f4974c8f81ff17defea028534db0d73308"
+    annotated = dict(original, objective={"layer": "link", "question": "交换机如何学习？"})
+    assert input_digest(annotated) == result["inputDigest"]
+    assert simulate(annotated, load_programs(annotated)) == result
     copy = deepcopy(original)
     for key in ("links", "nodes", "flows"):
         copy[key].reverse()

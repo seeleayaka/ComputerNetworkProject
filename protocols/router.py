@@ -13,9 +13,13 @@ class Router(DistanceVector, Endpoint):
         self.routes = {}
 
     def on_start(self):
+        if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
+            return
         for port in self.ctx.ports.values():
             if port.up:
                 self.direct(port)
+        if not getattr(self.ctx, "participates", lambda _: True)("rip"):
+            return
         self.announce()
         self.ctx.after("period", -self.ctx.now_ms if self.ctx.now_ms < 0 else self.settings.period_ms)
 
@@ -45,19 +49,24 @@ class Router(DistanceVector, Endpoint):
 
     def on_link(self, port_id, up):
         super().on_link(port_id, up)
+        if not getattr(self.ctx, "participates", lambda _: True)("ipv4"):
+            return
         if up:
             self.direct(self.ctx.ports[port_id])
         else:
             for row in list(self.routes.values()):
                 if row["portId"] == port_id and row["metric"] < 16:
                     self.poison(row, "接口断开")
-        self.announce()
+        if getattr(self.ctx, "participates", lambda _: True)("rip"):
+            self.announce()
 
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
         raise ValueError("路由器不是业务源")
 
     def error(self, packet, reason, kind, code, mtu=None):
         self.drop(reason)
+        if not getattr(self.ctx, "participates", lambda _: True)("icmp"):
+            return
         if packet.offset or (packet.protocol == 1 and not echo.is_echo(packet.data)):
             return
         route = self.lookup(packet.src)

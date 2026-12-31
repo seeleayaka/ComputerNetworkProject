@@ -2,6 +2,7 @@
 import os
 import socket
 import sys
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -61,8 +62,10 @@ def test_open_only_after_own_listener_is_ready(tmp_path, monkeypatch, capsys, ou
         self.should_exit = True
 
     def open_url(url):
-        assert url == desktop.ORIGIN + "/"
-        with socket.create_connection((app.HOST, port), timeout=2):
+        dest = urlsplit(url)
+        assert dest.hostname == app.HOST and dest.scheme == "http"
+        assert (dest.port != port) == (outcome == "busy")
+        with socket.create_connection((app.HOST, dest.port), timeout=2):
             opened.append(url)
         if outcome == "no-browser":
             raise OSError
@@ -78,14 +81,9 @@ def test_open_only_after_own_listener_is_ready(tmp_path, monkeypatch, capsys, ou
             listener.close()
         monkeypatch.setattr(app, "PORT", port)
         monkeypatch.setattr(desktop, "PORT", port)
-        monkeypatch.setattr(desktop, "ORIGIN", f"http://{app.HOST}:{port}")
         status = desktop.launch()
     output = capsys.readouterr().out
+    assert status == 0 and len(opened) == 1 and opened[0] in output
+    assert ("复制" in output) == (outcome == "no-browser")
     if outcome == "busy":
-        assert status == 1 and not opened and str(port) in output
-        assert "--port 8793" in output and "http://127.0.0.1:8793/" in output
-    else:
-        assert status == 0 and opened == [desktop.ORIGIN + "/"]
-        assert desktop.ORIGIN in output
-        assert "--port 8793" not in output
-        assert ("复制" in output) == (outcome == "no-browser")
+        assert f"默认端口 {port}" in output and f"http://{app.HOST}:{port}/" not in output

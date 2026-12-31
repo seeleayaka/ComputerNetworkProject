@@ -54,6 +54,10 @@ def check_line_call(event, result, path, *, from_send):
 
 def check_line_frame(event, result, active, path):
     events = result.events
+    if result.lab and "line" not in result.lab.enabled:
+        if event.kind == "TX" and event.data.preheatLevels is not None:
+            raise WireError(path, "未选线路编码，不能附加电平样值")
+        return
     roles = active.get("line", {})
     if event.kind == "TX":
         source = _parent(event, events)
@@ -68,6 +72,10 @@ def check_line_frame(event, result, active, path):
                 raise WireError(path, "预热期间的不归零码与原帧不符")
         elif "preheatLevels" in event.data.model_fields_set:
             raise WireError(path, "仅预热期间编码并跨零时刻排队的帧可含独立样值")
+        elif source and source.kind == "LAB_INPUT" and source.data.body.get("levels"):
+            if source.data.body["payload"].lower() != frame or _actor(source) != _actor(event):
+                raise WireError(path, "直接注入的电平不对应本机输入")
+            levels = source.data.body["levels"].lower()
         elif _line(source, "send"):
             if (source.kind != "PROTOCOL" or source.data.action != "send"
                     or _actor(source) != _actor(event) or source.tMs != ready
@@ -90,6 +98,8 @@ def check_line_frame(event, result, active, path):
         source = _parent(tx, events)
         frame = tx.data.frameHex.lower()
         levels = source.data.outputs["raw"] if _line(source, "send") else tx.data.preheatLevels or frame
+        if source and source.kind == "LAB_INPUT" and source.data.body.get("levels"):
+            levels = source.data.body["levels"].lower()
         target = _following(event, events)
         if "receive" in roles or result.captureBuiltins:
             if not _line(target, "receive") or not _match(target, event):

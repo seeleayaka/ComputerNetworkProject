@@ -131,6 +131,9 @@ async def _execute(project, timeout_ms, simulator, mode):
             validate_message(dict(v=1, type=mode, runId="test", payload=project))
         else:
             assemble(project)
+            from netsim.wire.project import Project
+            from netsim.wire.release import check_eligibility
+            check_eligibility(Project.model_validate(project))
         request = _encode(project, LIMITS["maxInputBytes"])
     except WireError as exc:
         raise _wire_error(exc) from None

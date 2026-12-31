@@ -12,6 +12,15 @@
 .topbar { padding: 0 var(--gutter) 0 calc(var(--gutter) - 5px); border-bottom: 1px solid var(--line); }
 .topbar h1 { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.0625rem; font-weight: 650; }
 .topbar h1 span { color: var(--muted); }
+.project-heading { min-width: 0; }
+.topbar .objective-line {
+  min-height: 0; height: 20px; min-width: 0; max-width: 100%; gap: 4px;
+  margin: 0; padding: 0; color: var(--muted); font-size: .8125rem; line-height: 1.3;
+}
+.objective-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.objective-line:hover span, .objective-line:focus-visible span { text-decoration: underline; }
+.objective-summary { overflow-wrap: anywhere; }
+@media (max-height: 475px) { .topbar .objective-line { height: 17px; } }
 .topbar .back { border: none; padding-left: 2px; }
 .workspace-heading, .zoom { display: flex; align-items: center; gap: 3px; }
 .workspace-heading { margin-left: auto; }
@@ -80,6 +89,7 @@
 .tabs { display: flex; align-items: center; }
 .tabs.compact { gap: 2px; }
 .tabs.compact button { border: 0; background: transparent; padding: 4px 5px; flex: 1; }
+.tabs.compact button:nth-child(2) { flex: 1.5; white-space: nowrap; }
 .tabs.compact button[aria-pressed="true"] { background: #e4e4e4; }
 .commands { gap: 6px; margin: 10px 0 4px; }
 .commands button { padding: 4px 8px; gap: 5px; flex: 1; }

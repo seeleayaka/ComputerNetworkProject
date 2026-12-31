@@ -11,6 +11,7 @@ from .experiment import ChainRequest, ChainResult, RoleCase, check_experiment
 from .library import ProtocolLibrary, ProtocolName, check_library
 from .project import Project, check_project, check_version
 from .result import Completed, check_completed
+from .release import check_builtin, check_eligibility, check_release
 from .events import ExtensionCall
 from .extensions import Extension, Values, Number, check_definitions, fits, Observations
 
@@ -94,7 +95,7 @@ class Cancelled(Model):
 
 
 ProjectPath = Annotated[
-    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps)(/[A-Za-z0-9_-]+)*$")
+    str, Field(pattern=r"^/(format|version|nodes|links|programs|protocols|extensions|flows|actions|settings|steps|lab|scenes|instruments)(/[A-Za-z0-9_-]+)*$")
 ]
 
 
@@ -169,11 +170,14 @@ def validate_message(data: dict) -> Message:
         raise model_error(exc, message=True) from None
     if message.type == "run.start":
         check_project(message.payload.project, for_run=True)
+        check_eligibility(message.payload.project)
     elif message.type == "protocol.test":
         check_trial(message.payload)
+        check_builtin(message.payload.protocols.programs, "/protocols/programs")
     elif message.type == "extension.test":
         test = message.payload
         items = check_definitions(test.extensions)
+        check_release(test.extensions)
         if test.protocol not in items:
             raise WireError("/extensions", "请选择要试验的协议")
         fields = {f.key: f.type for f in items[test.protocol].fields_for()}
@@ -181,6 +185,7 @@ def validate_message(data: dict) -> Message:
             raise WireError("/extensions", "试验字段与协议不符")
     elif message.type == "protocol.chain":
         check_experiment(message.payload.experiment)
+        check_builtin(message.payload.experiment.protocols.programs, "/protocols/programs")
     elif message.type == "run.completed":
         check_completed(message.payload)
     return message

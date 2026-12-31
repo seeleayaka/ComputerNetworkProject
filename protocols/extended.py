@@ -59,6 +59,9 @@ class Extended:
                 if index + 1 < len(chain):
                     self._dispatch(index + 1, "send", raw=cmd["raw"], close=cmd.get("close", False),
                                    opened=cmd.get("opened", False))
+                elif not getattr(self.ctx, "participates", lambda _: True)(item["lower"]):
+                    service = {"ipv4": "datagram", "udp": "message", "tcp": "stream"}[item["lower"]]
+                    self.ctx.transfer(port.id, service, cmd["raw"], opened=cmd.get("opened", False))
                 elif not cmd["raw"]:
                     self.host.drop("extension_needs_stream")
                 else:
@@ -95,6 +98,13 @@ class Extended:
             services.send_ethernet(self.ctx, port.id, mac, port.mac, item["number"], body)
         else:
             self.ctx.send(port.id, raw)
+
+    @property
+    def carrier(self):
+        return self._path()[-1]["lower"]
+
+    def receive_service(self, raw, opened):
+        self._dispatch(len(self._path()) - 1, "receive", raw=raw, opened=opened)
 
     def receive_wire(self, raw):
         if not self.lab.session or self._path()[-1]["lower"] != "wire":

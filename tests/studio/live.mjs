@@ -49,6 +49,7 @@ async function suite(ctx) {
   const run = async (expected = 'run.completed', cancel = false) => {
     const index = messages.length;
     await click('运行');
+    if (await btn('按原目标运行一次').count()) await click('按原目标运行一次');
     if (cancel) await click('取消');
     const terminal = () => messages.slice(index).find(m => ['run.completed', 'run.error', 'run.cancelled'].includes(m.type));
     await until(terminal);
@@ -58,7 +59,7 @@ async function suite(ctx) {
       await page.waitForFunction(length => document.querySelector('.seq input')?.max === String(length) &&
         !document.querySelector('.notice-bar.error') && document.querySelector('.seq input')?.value === '0',
       msg.payload.events.length);
-      assert.equal(await page.locator('[data-metric=sent]').textContent(), '0');
+      assert.equal(await page.locator('[data-metric=sent], [data-metric=inputs]').textContent(), '0');
       const m = msg.payload.metrics;
       console.log(msg.payload.build, msg.payload.events.length, '条事件', m.sent, m.delivered, m.lost, m.fragments);
     }
@@ -189,6 +190,7 @@ async function suite(ctx) {
     await run('run.cancelled', true);
     const index = messages.length;
     await click('运行');
+    if (await btn('按原目标运行一次').count()) await click('按原目标运行一次');
     await until(() => messages.slice(index).some(m => m.type === 'run.accepted'));
     await page.evaluate(() => window.dispatchEvent(new Event('cut-test-session')));
     await page.locator('.notice-bar.error').getByText(/状态未知/).waitFor();
@@ -280,6 +282,7 @@ async function suite(ctx) {
   await seek(verifyUdp(learn, false));
   await click('固定当前轮为基线');
   await click('查看属性');
+  if (!process.argv.includes('--scenes-only')) await page.getByText('兼容旧设备绑定', { exact: true }).click();
   await click('仅修改本设备');
   await wait('#modal .cm-content');
   const flood = JSON.parse(await readFile(join(root, 'studio/examples/flood.json'), 'utf8'));
@@ -304,7 +307,8 @@ async function suite(ctx) {
   await open('direct');
   const direct = await run();
   assert.equal(direct.metrics.delivered, 1);
-  await click('发包');
+  await click('实验输入');
+  await click('应用目标');
   await fill('TTL', 1);
   const ttl = await run();
   assert.ok(ttl.events.some(e => e.kind === 'ICMP' && e.data.type === 11 && e.data.code === 0));
@@ -378,6 +382,11 @@ async function suite(ctx) {
   await click('逐包记录');
   assert.match(await page.locator('#modal').innerText(), /no_route/);
   assert.equal(await page.locator('#modal tbody tr').count(), 30);
+  const outlets = page.getByRole('button', { name: 'IPv4 出口流量 · 14 个出口', exact: true });
+  await outlets.click();
+  assert.equal(await page.locator('#modal table').filter({ hasText: '其中分片' }).locator('tbody tr').count(), 14);
+  await outlets.click();
+  assert.equal(await page.locator('#modal tbody tr').count(), 30);
   await cleanShot('packets');
   await click('关闭窗口');
   await click('固定当前轮为基线');
@@ -402,13 +411,17 @@ async function suite(ctx) {
   assert.deepEqual(counts(await run()), [30, 28, 2, 0]);
   await click('查看属性');
   await fill('出口 MTU', 620);
-  await click('发包');
+  await click('实验输入');
+  await click('应用目标');
+  const configured = await run();
+  assert.deepEqual(configured.metrics, campus.metrics);
   await label('DF').check();
   const df = await run();
   assert.deepEqual(counts(df), [30, 18, 12, 0]);
   assert.ok(df.events.some(e => e.kind === 'ICMP' && e.data.type === 3 && e.data.code === 4));
   await label('DF').uncheck();
   await click('路由器 R1');
+  await page.getByText('兼容旧设备绑定', { exact: true }).click();
   await click('仅修改本设备');
   await wait('#modal .cm-content');
   const preset = JSON.parse(await readFile(join(root, 'studio/examples/campus.project.json'), 'utf8'));
@@ -434,6 +447,7 @@ async function suite(ctx) {
   await click('撤销 (Ctrl+Z)');
   await trust();
   await click('查看属性');
+  await page.getByText('兼容旧设备绑定', { exact: true }).click();
   await label('绑定版本').selectOption('reject-v1');
   await trust();
   const rejected = await run();
@@ -443,9 +457,10 @@ async function suite(ctx) {
   await cleanShot('compare');
   await click('网络拓扑');
   await click('查看属性');
+  await page.getByText('兼容旧设备绑定', { exact: true }).click();
   await label('绑定版本').selectOption('rip-v1');
   await trust();
-  assert.deepEqual(await run(), campus);
+  assert.deepEqual(await run(), configured);
   await click('导出整轮记录');
   const csv = await save('逐包 CSV 每个原报一行，时间单位为 ms');
   assert.equal(csv.trim().split('\n').length, 31);

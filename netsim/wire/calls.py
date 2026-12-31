@@ -20,6 +20,15 @@ def input_digest(project):
 
     data = Project.model_validate(project).model_dump()
     data.pop("instruments", None)
+    data.pop("scenes", None)
+    # Author annotations describe the observation, not the simulated input.
+    data.pop("objective", None)
+    # New optional schedule fields must not invalidate historic v1 replays.
+    if data.get("lab") is None:
+        data.pop("lab", None)
+    for item in (*data["flows"], *data["actions"]):
+        if item.get("when") is None:
+            item.pop("when", None)
     for key in ("captureInputs", "captureBuiltins"):
         data["settings"].pop(key, None)
     for key in ("nodes", "links", "flows", "programs"):

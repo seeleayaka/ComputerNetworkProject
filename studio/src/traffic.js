@@ -1,3 +1,4 @@
+import { names } from './lab-model.js';
 import { Issue } from './contract.js';
 import { stack } from './extension-model.js';
 
@@ -8,7 +9,8 @@ export const phaseNames = {
 
 export function service(traffic) {
   if (!traffic) return '默认 UDP';
-  if (traffic.kind === 'extension') return traffic.protocol + ' · 自定义业务';
+  if (traffic.kind === 'ipv4') return 'IPv4 · 协议号 ' + traffic.protocol;
+  if (traffic.kind === 'extension') return names[traffic.protocol] ?? traffic.protocol;
   if (traffic.kind === 'dns') return 'DNS A · ' + traffic.name;
   return traffic.kind === 'udp' ? `UDP ${traffic.srcPort} → ${traffic.dstPort}` : 'ICMP Echo';
 }

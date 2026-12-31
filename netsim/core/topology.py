@@ -47,6 +47,11 @@ def _domains(project: Project, ports: dict[_Key, _Interface]) -> list[list[_Inte
             raise WireError(f"/links/{i}", "连线形成二层环路")
         parent[left] = right
 
+    if project.lab and project.lab.layer in ("physical", "link"):
+        # The cable state and MAC identities still exist. IP networks do not.
+        for end in ports.values():
+            end.spec.ip = end.spec.bits = end.spec.gateway = None
+        return []
     domains = {}
     for key, end in ports.items():
         if end.kind != "switch":

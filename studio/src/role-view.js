@@ -2,6 +2,7 @@ import { html, icon, nothing, select, showDialog, toast } from './ui.js';
 import { byId } from './project.js';
 import { roleEntries, roleNames, roleTitle, titles, templatesFor, useTemplate, program, selectedId } from './library.js';
 import { capabilities, setRole, sourceFor } from './roles.js';
+import { deviceScope, clearVisibleRoles } from './scope.js';
 import { roleSettings } from './extension-setup.js';
 
 const inherit = '@inherit', off = '@off';
@@ -13,7 +14,7 @@ const descriptions = {
   ethernet: '封装与接收以太网帧。', ppp: '处理路由器间的点到点帧。',
   bridge: '学习源 MAC 地址并选择交换出口。', arp: '查询下一跳地址或应答邻居。',
   ipv4: '处理数据报、分片和重组。', udp: '编码或接收 UDP 数据报。',
-  icmp: '仅控制 ICMP 差错。Echo 应答在“发包”中按流设置。', rip: '控制路由通告与逐项选路。',
+  icmp: '主机可改写回显请求与应答，流上关闭应答后不会调用应答程序。差错报文使用发送和接收角色。', rip: '控制路由通告与逐项选路。',
 };
 
 export function sourceText({ origin, id }) {
@@ -34,9 +35,12 @@ export async function configureRoles(ui, original, initial) {
   ui.pause();
   const project = ui.data, node = structuredClone(original);
   const localLibrary = { programs: project.programs, protocols: structuredClone(project.protocols) };
-  const groups = capabilities[node.type], keys = Object.keys(groups);
-  const custom = (project.extensions || []).filter(x => node.type === (x.lower === 'bridge' ? 'switch' : 'host'));
-  let protocol = keys.includes(initial) ? initial : keys.find(k => node.protocolRoles?.[k]) || keys[0];
+  const { groups, keys, custom, ids } = deviceScope(project, node);
+  if (!ids.length) return toast('此设备没有本次选配的协议');
+  const count = () => [...roleEntries(node.protocolRoles), ...roleEntries(node.extensionRoles)]
+    .filter(v => ids.includes(v.protocol)).length;
+  let protocol = [initial, project.lab?.goal, ...ids.filter(k => node.protocolRoles?.[k]), ...ids]
+    .find(k => ids.includes(k));
   const readonly = ui.old || !!ui.session.active;
   const result = await showDialog(node.id + ' · 本机协议', (done, refresh) => {
     const programs = (localLibrary.protocols?.programs ?? []).filter(v => v.protocol === protocol);
@@ -97,8 +101,8 @@ export async function configureRoles(ui, original, initial) {
     </div>`;
   }, (done, back, refresh) => html`
     ${readonly ? html`<span class="muted push">只读查看</span>` : html`
-      <button class="text push" @click=${() => { delete node.protocolRoles; delete node.extensionRoles; refresh(); }}>本机全部继承</button>
-      <small role="status">${roleEntries(node.protocolRoles).length + roleEntries(node.extensionRoles).length} 项本机选择</small>`}
+      <button class="text push" @click=${() => { clearVisibleRoles(node, ids); refresh(); }}>${project.lab ? '本次选配全部继承' : '本机全部继承'}</button>
+      <small role="status">${count()} 项本机选择</small>`}
     <button @click=${back}>${readonly ? '返回' : '取消'}</button>
     ${readonly ? nothing : html`<button class="primary" @click=${() => done(true)}>应用到本机</button>`}`, 'wide role-dialog');
   if (!result || readonly || ui.data !== project || ui.session.active) return;
@@ -121,7 +125,9 @@ export async function configureRoles(ui, original, initial) {
 }
 
 export function roleButton(ui, node) {
-  const local = [...roleEntries(node.protocolRoles), ...roleEntries(node.extensionRoles)];
+  const { ids } = deviceScope(ui.data, node);
+  if (!ids.length) return nothing;
+  const local = [...roleEntries(node.protocolRoles), ...roleEntries(node.extensionRoles)].filter(v => ids.includes(v.protocol));
   return html`<button class="full role-open" aria-label="本机协议" @click=${() => configureRoles(ui, node)}>
     ${icon('Layers3')}本机协议<small class="right">${local.length ? local.length + ' 项自定' : '全部继承'}</small>
     ${icon('ChevronRight', 14)}</button>

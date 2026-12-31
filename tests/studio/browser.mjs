@@ -38,6 +38,7 @@ await withBrowser(url, async ctx => {
   assert.equal(await nodes(), 0);
   await buildNetwork(ctx);
   await click('交换机 S1');
+  await page.getByText('兼容旧设备绑定', { exact: true }).click();
   await click('仅修改本设备');
   await wait('.cm-content');
   await page.locator('.cm-content').press('Control+Home');

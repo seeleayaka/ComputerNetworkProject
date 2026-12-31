@@ -145,8 +145,10 @@ function checkResult(result, row, rules, replay) {
       matches[op](item.actual, target) ? 'pass' : 'fail';
     if (item.status !== status) throw error;
     if (op !== 'observe') required.add(status);
+    const inputs = new Set(replay.events.filter(e => e.kind === 'LAB_INPUT' && e.data.inputId === flowId &&
+      (!ordinal || e.data.ordinal === ordinal)).map(e => e.traceId));
     const inScope = event => (!nodeId || event.nodeId === nodeId) && (!flowId ||
-      replay.result.metrics.packets.some(p => p.traceId === event.traceId && p.flowId === flowId &&
+      inputs.has(event.traceId) || replay.result.metrics.packets.some(p => p.traceId === event.traceId && p.flowId === flowId &&
         (!ordinal || ordinal === p.ordinal)));
     if (metric.startsWith('reading.')) {
       const [, version, key] = metric.split('.');
@@ -227,7 +229,7 @@ export class StudyBatch {
       this.update(row, '已完成');
       size += bytes(JSON.stringify(message));
       if (size >= 48 * 1024 ** 2 && this.rows.length < rows.length) {
-        throw new Issue('已保留的回放达到 48 MiB，已停止。请减少每轮发包数或分批运行');
+        throw new Issue('已保留的回放达到 48 MiB，已停止。请减少每轮输入次数或分批运行');
       }
     }
   }

@@ -156,8 +156,12 @@ export async function buildNetwork(ctx) {
   await click('确认删除');
   await wire('主机 H4', '交换机 S2', '', 'p4');
   assert.equal(await links(), 5);
-  await click('发包');
-  await click('新增业务流');
+  await click('实验输入');
+  await label('最高层').selectOption('transport');
+  await label('测试目标').selectOption('udp');
+  await click('推荐组合');
+  await click('应用目标');
+  await click('添加 UDP 任务');
   assert.equal(await label('目标主机').inputValue(), 'H4');
   const input = JSON.parse(await ctx.save());
   assert.equal(input.nodes.length, 6);
@@ -194,12 +198,16 @@ export async function buildLan(ctx) {
     await page.locator('.port-options button').filter({ hasText: 'p' + (i + 1) }).click();
   }
   assert.equal(await links(), 3);
-  await click('发包');
-  await click('新增业务流');
+  await click('实验输入');
+  await label('最高层').selectOption('transport');
+  await label('测试目标').selectOption('udp');
+  await click('推荐组合');
+  await click('应用目标');
+  await click('添加 UDP 任务');
   await label('源主机').selectOption('B');
   await label('目标主机').selectOption('A');
   await fill('间隔 (ms)', 1000);
-  await click('新增业务流');
+  await click('添加 UDP 任务');
   await label('目标主机').last().selectOption('B');
   for (const [name, value] of [['间隔 (ms)', '1000'], ['起点 (ms)', '1250']]) {
     const field = label(name).last();

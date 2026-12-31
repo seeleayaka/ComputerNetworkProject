@@ -1,0 +1,233 @@
+{
+  "layers": {
+    "line": "physical",
+    "ethernet": "link",
+    "ppp": "link",
+    "bridge": "link",
+    "vlan": "link",
+    "arp": "network",
+    "ipv4": "network",
+    "icmp": "network",
+    "rip": "network",
+    "udp": "transport",
+    "tcp": "transport",
+    "dns": "application",
+    "http": "application",
+    "mail": "application",
+    "temperature": "application",
+    "water": "application"
+  },
+  "requires": {
+    "bridge": [
+      "ethernet"
+    ],
+    "vlan": [
+      "bridge"
+    ],
+    "arp": [
+      "ethernet"
+    ],
+    "rip": [
+      "ipv4",
+      "ppp"
+    ],
+    "icmp": [
+      "ipv4"
+    ]
+  },
+  "carriers": {
+    "rip": [
+      "udp"
+    ]
+  },
+  "meters": {
+    "value": "数值与文本",
+    "line": "趋势图",
+    "bars": "条形图",
+    "wave": "数字波形",
+    "bits": "位段图",
+    "ranges": "字节区间图",
+    "sequence": "交互时序图",
+    "state": "状态表"
+  },
+  "entries": {
+    "line": {
+      "name": "数字线路",
+      "purpose": "发送比特与观察波形",
+      "input": "bits"
+    },
+    "ethernet": {
+      "name": "以太网",
+      "purpose": "收发以太网帧",
+      "input": "ethernet"
+    },
+    "ppp": {
+      "name": "PPP",
+      "purpose": "收发 PPP 帧",
+      "input": "ppp"
+    },
+    "bridge": {
+      "name": "交换转发",
+      "purpose": "观察交换机学习",
+      "input": "ethernet",
+      "lower": "ethernet",
+      "callback": true
+    },
+    "vlan": {
+      "name": "VLAN",
+      "purpose": "VLAN 隔离",
+      "input": "ethernet"
+    },
+    "arp": {
+      "name": "ARP",
+      "purpose": "查询 MAC 地址",
+      "input": "arp",
+      "lower": "ethernet",
+      "callback": true
+    },
+    "ipv4": {
+      "name": "IPv4",
+      "purpose": "转发与分片",
+      "input": "flow"
+    },
+    "icmp": {
+      "name": "ICMP",
+      "purpose": "回显与差错",
+      "input": "flow",
+      "lower": "ipv4",
+      "callback": true
+    },
+    "rip": {
+      "name": "RIP",
+      "purpose": "路由通告与收敛",
+      "input": "timer",
+      "callback": true
+    },
+    "udp": {
+      "name": "UDP",
+      "purpose": "传送 UDP 数据",
+      "input": "flow",
+      "lower": "ipv4"
+    },
+    "tcp": {
+      "name": "TCP",
+      "purpose": "建立连接与重传",
+      "input": "flow"
+    },
+    "dns": {
+      "name": "DNS",
+      "purpose": "查询域名",
+      "input": "flow",
+      "lower": "udp"
+    },
+    "http": {
+      "name": "HTTP",
+      "purpose": "HTTP 请求",
+      "input": "flow"
+    },
+    "mail": {
+      "name": "邮件收发",
+      "purpose": "发送与收取邮件",
+      "input": "flow"
+    },
+    "temperature": {
+      "name": "温度上报",
+      "purpose": "温度上报",
+      "input": "flow"
+    },
+    "water": {
+      "name": "液位采样",
+      "purpose": "液位采样",
+      "input": "flow"
+    }
+  },
+  "deviceRoles": {
+    "host": {
+      "line": [
+        "send",
+        "receive"
+      ],
+      "ethernet": [
+        "send",
+        "receive"
+      ],
+      "arp": [
+        "initiator",
+        "responder"
+      ],
+      "udp": [
+        "send",
+        "receive"
+      ],
+      "ipv4": [
+        "send",
+        "receive"
+      ],
+      "icmp": [
+        "receive",
+        "initiator",
+        "responder"
+      ],
+      "dns": [
+        "initiator",
+        "responder"
+      ]
+    },
+    "switch": {
+      "line": [
+        "send",
+        "receive"
+      ],
+      "ethernet": [
+        "send",
+        "receive"
+      ],
+      "bridge": [
+        "forward"
+      ]
+    },
+    "router": {
+      "line": [
+        "send",
+        "receive"
+      ],
+      "ethernet": [
+        "send",
+        "receive"
+      ],
+      "arp": [
+        "initiator",
+        "responder"
+      ],
+      "udp": [
+        "send",
+        "receive"
+      ],
+      "ipv4": [
+        "send",
+        "forward",
+        "receive"
+      ],
+      "icmp": [
+        "send",
+        "receive"
+      ],
+      "ppp": [
+        "send",
+        "receive"
+      ],
+      "rip": [
+        "send",
+        "receive"
+      ]
+    }
+  },
+  "extensions": [
+    "temperature",
+    "water",
+    "tcp",
+    "http",
+    "mail",
+    "vlan"
+  ]
+}

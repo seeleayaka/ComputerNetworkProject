@@ -62,6 +62,15 @@ _OPS = {"==": eq, "!=": ne, ">": gt, "<": lt, ">=": ge, "<=": le}
 def metrics_for(project):
     """Offer only numeric readings declared by configured program versions."""
     metrics = METRICS.copy()
+    if project.get("lab"):
+        metrics.update(
+            labInput=Metric("本层输入", "次", "实际执行的输入，不计未触发的计划。", True),
+            labOutput=Metric("本层交付", "次", "每个收到解码结果的端口各计一次。", True),
+            labLearn=Metric("学习源地址", "次", "交换决定中 learn 为真。", True),
+            labForward=Metric("选中出口", "个", "交换转发决定中选定端口的合计数。", True),
+            labFiltered=Metric("目的地址不符", "次", "只计旁路主机的 MAC 过滤。", True),
+            labTrigger=Metric("条件已触发", "次", "匹配成功的条件，含延时超过观察窗口的条件。", False, False),
+        )
     for x in project.get("extensions", []):
         versions = {x["send"], x["receive"]}
         for node in project["nodes"]:
@@ -82,7 +91,8 @@ def metrics_for(project):
 
 def check_scope(project, rules):
     nodes = {n["id"] for n in project["nodes"]}
-    flows = {f["id"]: f["count"] for f in project["flows"]}
+    native = {f["id"]: f["count"] for f in (project.get("lab") or {}).get("inputs", [])}
+    flows = {f["id"]: f["count"] for f in project["flows"]} | native
     metrics = metrics_for(project)
     for i, rule in enumerate(rules):
         path = f"/study/rules/{i}"
@@ -92,6 +102,10 @@ def check_scope(project, rules):
         if "nodeId" in rule and (not spec.node or rule["nodeId"] not in nodes):
             raise WireError(path + "/nodeId", "此指标不支持所选设备，或设备不存在")
         if "flowId" in rule:
+            scoped = rule["flowId"] in native
+            metric = rule["metric"]
+            if metric.startswith("lab") and not scoped or scoped and not (metric.startswith("lab") or metric in _KINDS):
+                raise WireError(path + "/flowId", "本层输入与原报业务不能混用该指标")
             if not spec.packet or rule["flowId"] not in flows:
                 raise WireError(path + "/flowId", "此指标不支持所选流，或流不存在")
             if rule.get("ordinal", 1) > flows[rule["flowId"]]:
@@ -168,8 +182,11 @@ def measure(rule, payload, flows, project):
     packets = {p["traceId"]: p for p in payload["metrics"]["packets"]
                if ("flowId" not in rule or p["flowId"] == rule["flowId"])
                and ("ordinal" not in rule or p["ordinal"] == rule["ordinal"])}
+    selected = {e["traceId"] for e in payload["events"] if e["kind"] == "LAB_INPUT"
+                and e["data"]["inputId"] == rule.get("flowId")
+                and ("ordinal" not in rule or e["data"]["ordinal"] == rule["ordinal"])}
     events = [e for e in payload["events"]
-              if ("flowId" not in rule or e["traceId"] in packets)
+              if ("flowId" not in rule or e["traceId"] in packets or e["traceId"] in selected)
               and ("nodeId" not in rule or e["nodeId"] == rule["nodeId"])]
     if name.startswith("reading."):
         _, version, key = name.split(".")
@@ -179,6 +196,18 @@ def measure(rule, payload, flows, project):
                     and key in data.get("observations", {})):
                 return data["observations"][key], event, f'{event["nodeId"]} · 最后一次读数'
         return None, None, "没有匹配的程序读数，请检查版本、设备、业务与采集设置"
+    if name.startswith("lab"):
+        kind = {"labInput": "LAB_INPUT", "labOutput": "LAB_OUTPUT", "labTrigger": "TRIGGER",
+                "labLearn": "SWITCH", "labForward": "SWITCH", "labFiltered": "DROP"}[name]
+        hits = [e for e in events if e["kind"] == kind]
+        if name == "labForward":
+            count = sum(len(e["data"]["outputs"]) for e in hits)
+            return count, next(iter(hits), None), f"{len(hits)} 次交换决策，共选择 {count} 个出口"
+        if name == "labLearn":
+            hits = [e for e in hits if e["data"]["learn"]]
+        if name == "labFiltered":
+            hits = [e for e in hits if e["data"]["reason"] == "mac_filter"]
+        return _count(hits)
     if name in _KINDS:
         return _count([e for e in events if e["kind"] == _KINDS[name]])
     if name.startswith(("dns", "echo")):

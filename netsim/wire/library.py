@@ -4,6 +4,7 @@ from typing import Literal, NotRequired, TypedDict
 from pydantic import Field, PositiveInt, ValidationError
 from .extensions import interface
 
+from .lab import selected as participates
 from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, Model, Text, Version, WireError, check_size, model_error,
 )
@@ -40,6 +41,10 @@ class PairRoles(TypedDict, total=False):
     receive: Id
 
 
+class IcmpRoles(PairRoles, DnsRoles, total=False):
+    pass
+
+
 class IpRoles(PairRoles, total=False):
     forward: Id
 
@@ -53,7 +58,7 @@ class Roles(TypedDict, total=False):
     ethernet: PairRoles
     ppp: PairRoles
     udp: PairRoles
-    icmp: PairRoles
+    icmp: IcmpRoles
     ipv4: IpRoles
 
 
@@ -73,6 +78,10 @@ class DevicePair(TypedDict, total=False):
     receive: Id | None
 
 
+class DeviceIcmp(DevicePair, DeviceEndpoints, total=False):
+    pass
+
+
 class DeviceIp(DevicePair, total=False):
     forward: Id | None
 
@@ -86,14 +95,14 @@ class DeviceRoles(TypedDict, total=False):
     ethernet: DevicePair
     ppp: DevicePair
     udp: DevicePair
-    icmp: DevicePair
+    icmp: DeviceIcmp
     ipv4: DeviceIp
 
 
 _PAIR = ("send", "receive")
 _LAN = {"line": _PAIR, "ethernet": _PAIR, "arp": ("initiator", "responder"), "udp": _PAIR}
 DEVICE_ROLES = {
-    "host": {**_LAN, "ipv4": _PAIR, "icmp": ("receive",), "dns": ("initiator", "responder")},
+    "host": {**_LAN, "ipv4": _PAIR, "icmp": ("receive", "initiator", "responder"), "dns": ("initiator", "responder")},
     "switch": {"line": _PAIR, "ethernet": _PAIR, "bridge": ("forward",)},
     "router": {**_LAN, "ipv4": ("send", "forward", "receive"),
                "icmp": _PAIR, "ppp": _PAIR, "rip": _PAIR},
@@ -146,14 +155,16 @@ _LEGACY = {"switch": ("bridge", "forward"), "router": ("rip", "receive")}
 
 
 def roles_of(project):
-    return (project.get("protocols") or {}).get("roles", {})
+    return {p: roles for p, roles in (project.get("protocols") or {}).get("roles", {}).items()
+            if participates(project, p)}
 
 
 def device_roles(project):
     """Canonical sparse snapshot. Absence inherits, an explicit null stops."""
     snapshot = {}
     for node in project["nodes"]:
-        overrides = {p: dict(roles) for p, roles in node.get("protocolRoles", {}).items() if roles}
+        overrides = {p: dict(roles) for p, roles in node.get("protocolRoles", {}).items()
+                     if roles and participates(project, p)}
         if overrides:
             snapshot[node["id"]] = overrides
     return snapshot
@@ -169,11 +180,12 @@ def overlay_roles(defaults, overrides):
 
 
 def active_roles(project, node):
-    return overlay_roles(roles_of(project), node.get("protocolRoles", {}))
+    return overlay_roles(roles_of(project), {k: v for k, v in node.get("protocolRoles", {}).items()
+                                             if participates(project, k)})
 
 
 def effective_bindings(project, node):
-    selected = dict(node.get("bindings", {}))
+    selected = {k: v for k, v in node.get("bindings", {}).items() if participates(project, k)}
     if mapping := _LEGACY.get(node.get("type")):
         protocol, role = mapping
         choices = active_roles(project, node).get(protocol, {})

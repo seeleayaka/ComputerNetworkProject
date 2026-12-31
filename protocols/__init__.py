@@ -6,6 +6,10 @@ from .switch import Switch
 
 
 def register_devices(registry, settings):
+    if hasattr(registry, "support_native"):
+        from . import native
+        registry.support_native(native)
+        registry.support_traffic("ipv4")
     if hasattr(registry, "support_device_roles"):
         registry.support_device_roles()
     if hasattr(registry, "support_dns"):

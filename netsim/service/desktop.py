@@ -1,11 +1,13 @@
 """Interactive entry point for a packaged Windows workbench with no CLI args."""
+import errno
 import os
+import socket
 import sys
 
 import uvicorn
 
 from netsim.runner.provider import local_provider
-from netsim.service.app import ORIGIN, PORT, create_app, server_options
+from netsim.service.app import HOST, PORT, create_app, server_options
 from netsim.wire import WireError
 
 
@@ -16,10 +18,11 @@ class _DesktopServer(uvicorn.Server):
         await super().startup(sockets=sockets)
         if not self.started:
             return
-        print(f"工作台已启动  {ORIGIN}/\n请保留本窗口，按 Ctrl+C 停止服务。", flush=True)
+        origin = f"http://{HOST}:{self.config.port}"
+        print(f"工作台已启动  {origin}/\n请保留本窗口，按 Ctrl+C 停止服务。", flush=True)
         if sys.stdout.isatty():
             try:
-                os.startfile(ORIGIN + "/")
+                os.startfile(origin + "/")
             except OSError:
                 print("未能自动打开浏览器，请复制上方地址访问。")
 
@@ -31,19 +34,27 @@ def launch() -> int:
     try:
         if input("确认信任本机协议包并启动工作台？输入 Y 确认，直接回车退出  ").strip().lower() != "y":
             return 0
-        app = create_app(trusted_local=True, provider=local_provider())
-        server = _DesktopServer(uvicorn.Config(app, **server_options()))
-        server.run()
+        # Reserve the actual listener before computing host/origin checks.
+        # An older build can keep running on the default port.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            try:
+                listener.bind((HOST, PORT))
+            except OSError as exc:
+                if exc.errno not in (errno.EADDRINUSE, errno.EACCES):
+                    raise
+                listener.bind((HOST, 0))
+                print(f"默认端口 {PORT} 不可用。已为本次启动选用空闲端口。")
+            port = listener.getsockname()[1]
+            app = create_app(trusted_local=True, provider=local_provider(), port=port)
+            server = _DesktopServer(uvicorn.Config(app, **server_options(port=port)))
+            server.run(sockets=[listener])
         return 0
     except (KeyboardInterrupt, EOFError):
         return 0
     except WireError as exc:
         print(exc.message)
     except (OSError, SystemExit):
-        print(f"启动失败，请检查端口 {PORT} 是否已被占用，以及解压目录是否完整。")
-        print("如需保留已打开的工作台，可在本目录的 PowerShell 中选用另一个空闲端口。\n"
-              "例如运行 .\\NetworkLab.exe serve --trusted-local --stack protocols --port 8793\n"
-              "启动成功后手动打开 http://127.0.0.1:8793/")
+        print("启动失败，请检查本机是否允许监听回环地址，以及解压目录是否完整。")
     if sys.stdin.isatty():
         try:
             input("按回车退出  ")

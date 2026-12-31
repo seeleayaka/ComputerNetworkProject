@@ -1,20 +1,31 @@
 import { html, svg, nothing, showDialog, select, icon } from './ui.js';
 import { channelList, layerKey, seriesFor } from './signals.js';
 
-async function selection(project, scope, previous) {
+import release from '../../contracts/v1/lab-catalog.json' with { type: 'json' };
+import { eventInstrument } from './event-instruments.js';
+
+async function selection(project, scope, previous, layer = '') {
   const available = channelList(project, scope);
   const options = available.map(f => [f.key, f.group + ' · ' + f.name + (f.unit ? ' (' + f.unit + ')' : '')]);
-  let signal = available.some(f => f.key === previous?.signal) ? previous.signal : '';
+  const types = layer ? ['sequence', 'bits', 'state', ...(layer === 'physical' ? ['wave'] : []),
+    ...(layer === 'network' ? ['ranges'] : [])] : [];
+  if (types.length) options.unshift(['event', '回放事件与状态']);
+  let signal = options.some(([k]) => k === previous?.signal) ? previous.signal : '';
   let overlay = signal ? previous?.overlay ?? '' : '', kind = previous?.kind ?? 'line';
   return showDialog('选择读数', (done, refresh) => {
     const primary = available.find(v => v.key === signal);
     const numeric = primary && typeof primary.value === 'number';
+    if (signal === 'event' && !types.includes(kind)) kind = types[0];
+    if (signal !== 'event' && (types.includes(kind) || !numeric)) kind = numeric ? 'line' : 'value';
     const second = numeric ? available.filter(v => v.key !== signal && typeof v.value === 'number' &&
       v.unit === primary.unit).map(v => [v.key, v.group + ' · ' + v.name]) : [];
     if (!second.some(([key]) => key === overlay)) overlay = '';
     return html`<div class="trial-form">
       <label class="field">测量项${select('测量项', signal, [['', '自动跟随事件'], ...options],
-        v => { signal = v; overlay = ''; refresh(); })}</label>
+        v => { signal = v; overlay = ''; kind = 'line'; refresh(); })}</label>
+      ${signal === 'event' ? html`<label class="field">事件仪表
+        ${select('事件仪表', kind, types.map(k => [k, release.meters[k]]), v => { kind = v; refresh(); })}
+      </label>` : nothing}
       ${numeric ? html`
         <label class="field">显示方式${select('显示方式', kind, [['line', '折线'], ['bars', '柱形'], ['value', '数值']],
           v => { kind = v; refresh(); })}</label>
@@ -34,7 +45,7 @@ function preference(ui, layer) {
 export async function chooseReadings(ui, scope) {
   ui.pause();
   const layer = layerKey(ui.meter.layer), p = ui.data;
-  const result = await selection(ui.live.project, scope, preference(ui, layer));
+  const result = await selection(ui.live.project, scope, preference(ui, layer), layer);
   if (!result || ui.data !== p) return;
   if (ui.old) {
     (ui.meter.views ??= {})[layer] = result.signal ? result : null;
@@ -56,8 +67,14 @@ export function readingControl(ui, scope) {
 
 const compact = n => n === 0 ? '0' : String(Number(n.toPrecision(4)));
 
-export function signalChart(ui, layer, scope, mini = false) {
+export function signalChart(ui, layer, scope, mini = false, fragments) {
   const choice = preference(ui, layerKey(layer));
+  if (choice?.signal === 'event') {
+    const chart = eventInstrument(ui, scope, choice.kind, mini, fragments);
+    return html`<div class="event-instrument" data-instrument=${choice.kind}>${chart ??
+      html`<small>${release.meters[choice.kind]} · ${choice.kind === 'wave' && !ui.live.result.captureBuiltins ?
+        '未采集线路编码' : '当前范围暂无样本'}</small>`}</div>`;
+  }
   return plot(seriesFor(ui.live.project, scope, choice), mini, !!ui.live.result.sourceDigests);
 }
 

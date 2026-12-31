@@ -1,5 +1,7 @@
 import { html, svg, icon, table, showDialog, nothing } from './ui.js';
 import { statuses, labels } from './report.js';
+import { trafficRows } from './datagrams.js';
+import { nativeRun, taskCounts, taskMetrics, arpReceipt } from './task.js';
 import { metrics } from './timeline.js';
 import { echoStatus, dnsStatus, service } from './traffic.js';
 
@@ -79,17 +81,51 @@ function latencyChart(rows, now) {
   </div>`;
 }
 
+function taskTable(run, jump) {
+  const inputs = run.events.slice(0, run.state.seq).filter(e => e.kind === 'LAB_INPUT');
+  if (!inputs.length) return nothing;
+  return html`<h3>端口输入与结果</h3>
+    ${table(['输入', '开始 ms', '发送端口', '发出', '接收', '交付端口', '局部丢弃'], inputs.map(e => {
+      const events = run.history(e.traceId);
+      const rows = kind => events.filter(v => v.kind === kind);
+      const drops = events.filter(v => ['DROP', 'WIRE_DROP'].includes(v.kind));
+      const results = e.data.body.kind === 'arp' ?
+        rows('ARP').filter(v => arpReceipt(e, v)) : rows('LAB_OUTPUT');
+      const item = e.data.inputId + ' · ' + e.data.ordinal;
+      return [jump(e, item), e.tMs, e.nodeId + ' / ' + e.portId, rows('TX').length, rows('RX').length,
+        results.length ? results.map(v => jump(v, v.nodeId + ' / ' + v.portId)) : '—',
+        drops.length ? jump(drops[0], drops.length + ' · ' + drops[0].data.reason) : '—'];
+    }))}`;
+}
+
+function ipv4Table(rows, jump) {
+  return html`
+    <small>截至当前游标。每跳分别计数，每个分片计一次，字节数包含 IP 首部。透明交接未经过物理链路。</small>
+    ${table(['出口', '承载', '数据报', '其中分片', '总计 B', '首条 ms', '最近 ms'], rows.map(r =>
+      [r.port, r.transparent ? '透明交接' : '线路', r.count, r.fragments, r.bytes,
+        jump(r.first, r.first.tMs), jump(r.last, r.last.tMs)]))}`;
+}
+
 export async function packets(ui) {
   const run = ui.run;
   if (!run) return;
   ui.pause();
   ui.draw();
   const rows = packetRows(run);
-  const choice = await showDialog('逐包记录 · #' + run.state.seq + ' · ' + run.state.tMs + ' ms', done => {
+  const native = nativeRun(run.project);
+  const traffic = trafficRows(run);
+  let expanded = false;
+  const choice = await showDialog((native ? '任务统计' : '逐包记录') + ' · #' + run.state.seq + ' · ' + run.state.tMs + ' ms', (done, refresh) => {
     const jump = (e, label) => e ? html`<button class="seq-link" title="#${e.seq} · ${labels[e.kind]}"
       @click=${() => done(e)}>${label ?? '#' + e.seq}</button>` : '—';
     return html`<small class="mono">${run.result.build} · ${run.runId}</small>
-      ${metrics(run.state.counts)}
+      ${native ? metrics(taskCounts(run), taskMetrics(run.project)) : metrics(run.state.counts)}
+      ${taskTable(run, jump)}
+      ${traffic.length ? html`<button class="text" aria-expanded=${expanded}
+        @click=${() => { expanded = !expanded; refresh(); }}>
+        ${icon(expanded ? 'ChevronDown' : 'ChevronRight')}IPv4 出口流量 · ${traffic.length} 个出口</button>` : nothing}
+      ${expanded ? ipv4Table(traffic, jump) : nothing}
+      ${!run.project.flows.length ? nothing : html`
       ${rows.length ? html`<div class="packet-trends">${chart(rows, run.state.tMs)}
         ${latencyChart(rows, run.state.tMs)}</div>` : html`<p class="muted">游标前尚未发出原报。</p>`}
       <p class="muted">${run.atEnd ? '路径来自本轮逐包统计。' : '仅列出已发生的记录，完整路径在终点显示。'}
@@ -100,7 +136,7 @@ export async function packets(ui) {
           jump(p.terminal, p.doneMs), p.latency, p.split ? jump(p.split, p.fragments + ' 片') : '—',
           jump(p.merged), jump(p.drop, p.drop?.tMs), p.reason, p.path?.join(' → '),
           service(p.traffic), p.echo?.label ?? p.dns?.label, p.echo?.rttMs ?? p.dns?.rttMs,
-        ])) : nothing}
+        ])) : nothing}`}
       <h3>在途帧 · ${run.state.flights.size}</h3>
       <div class="tags">${[...run.state.flights.values()].map(e => jump(e,
         `#${e.seq} · ${e.data.from.nodeId} → ${e.data.to.nodeId} · ${e.data.frameBytes} B`))}</div>`;

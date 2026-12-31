@@ -52,7 +52,7 @@ export function subnetBits(d) {
   </div>`;
 }
 
-export function timeBar(ui, event) {
+export function timeBar(ui, event, fcs) {
   const info = transmission(ui.run, event);
   if (!info) return nothing;
   const { tx, status, rate, observed } = info;
@@ -69,7 +69,7 @@ export function timeBar(ui, event) {
     ${kv('计划到达', d.arrivalMs + ' ms')}
     ${kv('对端接口', endpoint(d.to) + (port.up ? ' · 接通' : ' · 断开'))}
     ${observed ? kv('实际结果', html`${jump(ui, observed)} ${labels[observed.kind]} · ${observed.tMs} ms`) : nothing}
-    ${kv('FCS 校验结论', '未记录')}
+    ${fcs == null ? nothing : kv('FCS 字节复核', fcs ? '通过' : '不通过', fcs ? '' : 'bad')}
   </div>`;
 }
 

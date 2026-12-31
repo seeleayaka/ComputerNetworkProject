@@ -3,8 +3,11 @@ import { html, render, nothing, icon, button, toast, confirmAction, detail } fro
 import { Issue } from './contract.js';
 import { Draft, addNodes, affected, byId, endpoint, problems, remove } from './project.js';
 import { Replay } from './replay.js';
+import { labLayer } from './task.js';
 import { Session, SERVICE } from './transport.js';
 import { setupPanel, batch } from './setup.js';
+import { chooseGoal } from './lab-view.js';
+import { objectiveHeading } from './objective.js';
 import { inspector } from './inspect.js';
 import { canvas, fit, zoomTools } from './canvas.js';
 import { compare } from './compare.js';
@@ -18,6 +21,7 @@ import { chainError, exportChain } from './chain-view.js';
 import { layerView } from './layer-view.js';
 import { current, testRequest, locateExtension } from './extension-view.js';
 import { byKey, trafficFor } from './extension-model.js';
+import { eligibilityError } from './release.js';
 import { experiments } from './experiments-view.js';
 import * as actions from './actions.js';
 
@@ -72,8 +76,10 @@ function header(ui) {
       @click=${() => ui.toggleSidebar()}>${icon('PanelLeft', 18)}</button>
     ${!graph ? html`<button class="back" @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}网络拓扑</button>
       <i class="divider"></i>` : nothing}
-    <h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '对比两次结果'}
+    <div class="project-heading"><h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '对比两次结果'}
       ${graph && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
+      ${graph || ui.view === 'layers' ? objectiveHeading(ui) : nothing}
+    </div>
     ${ui.baseline ? html`<div class="baseline row">
       <button class="text" aria-label="已固定基线" title="基线 · ${ui.baselineName} · ${ui.baseline.runId}" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>基线 · ${ui.baselineName}</span></button>
       ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
@@ -310,7 +316,10 @@ class Studio {
     this.dock = run.project.protocols ? 'decision' : 'packet';
     const flow = run.project.flows.find(f => f.traffic?.kind === 'extension');
     const layer = byKey(run.project, flow?.traffic.protocol)?.layer;
-    if (layer || run.project.nodes.some(n => n.vlan)) {
+    if (run.project.lab) {
+      this.meter = { layer: labLayer(run.project.lab) };
+      this.dock = 'packet';
+    } else if (layer || run.project.nodes.some(n => n.vlan)) {
       this.meter = { layer: ({ application: 'app', physical: 'line' })[layer] || layer || 'link' };
       this.dock = 'packet';
     }
@@ -346,6 +355,9 @@ class Studio {
   async start() {
     if (!this.online || this.session.active || this.old) return;
     this.pause();
+    if (!this.data.lab?.goal && !this.challenge?.inputGoal) {
+      if (await chooseGoal(this, { start: true, inputs: true }) !== 'original') return;
+    }
     if (!this.draft.trusted) return this.trust();
     this.failure = null;
     try { this.session.start(this.draft.data, true); } catch (err) { this.error(err); }
@@ -409,6 +421,8 @@ class Studio {
     this.old = false;
     this.failure = null;
     this.errors = problems(this.data, this.session.budget);
+    const blocked = eligibilityError(this.data);
+    if (blocked) this.errors.unshift(blocked);
     this.selected = this.selected.filter(id => byId(this.data.nodes, id));
     if (!byId(this.data.links, this.link)) this.link = null;
     this.draw();
@@ -456,7 +470,7 @@ class Studio {
     const ok = await confirmAction('删除 ' + title + '？', html`
       ${links.length ? html`<p>将同时移除以下链路。</p>
         ${links.map(l => html`<p class="mono">${l.id} · ${endpoint(l.a)} ↔ ${endpoint(l.b)}</p>`)}` : nothing}
-      ${plans ? html`<p class="bad">${plans} 项发包或定时设置将失效，请重新配置。</p>` : nothing}
+      ${plans ? html`<p class="bad">${plans} 项实验输入或定时设置将失效，请重新配置。</p>` : nothing}
       <p class="muted">可用 Ctrl Z 一次撤销本组变更。</p>`, '确认删除', true);
     if (ok) this.edit(p => remove(p, target), () => { this.tool = 'pick'; this.port = ''; });
   }
@@ -466,8 +480,10 @@ class Studio {
     else if (this.link) this.remove({ linkId: this.link });
   }
 
-  openMeter(nodeId = '', layer = this.meter?.layer ?? 'line', all = false) {
-    this.meter = { nodeId, layer, all, trace: '', kind: '', selected: null, entry: 0 };
+  openMeter(nodeId = '', layer = this.meter?.layer ?? 'line', all = false, trace = '') {
+    const lab = this.live?.project.lab;
+    this.meter = { nodeId, layer: labLayer(lab) ?? layer, all, task: !!(lab || trace) && !all,
+      trace, kind: '', selected: null, entry: 0 };
     this.setView('layers');
   }
 
@@ -530,7 +546,7 @@ class Studio {
   }
 
   schedule(link) {
-    this.edit(p => p.actions.push({ linkId: link.id, tMs: 5000, up: !link.up }), () => {
+    this.edit(p => p.actions.push({ linkId: link.id, tMs: Math.min(5000, Math.floor((p.lab?.endMs ?? 10000) / 2)), up: !link.up }), () => {
       this.left = 'clock'; this.collapsed = false; this.panel = 'left';
     });
   }

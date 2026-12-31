@@ -1,0 +1,19 @@
+{
+  "format": "python-lab-protocols",
+  "version": 1,
+  "programs": [
+    {
+      "id": "echo-v1",
+      "name": "ICMP 回显",
+      "protocol": "icmp",
+      "revision": 1,
+      "source": "from struct import pack\n\n\nclass Program:\n    def encode(self, kind, content):\n        data = pack(\"!BBH\", kind, 0, 0) + content\n        value = sum(int.from_bytes(data[i:i+2].ljust(2, b\"\\0\"), \"big\") for i in range(0, len(data), 2))\n        while value >> 16:\n            value = (value & 65535) + (value >> 16)\n        return data[:2] + pack(\"!H\", 65535 - value) + data[4:]\n\n    def on_echo_request(self, txid, payload, now_ms):\n        packet = self.encode(8, pack(\"!HH\", txid, txid) + payload)\n        return dict(action=\"send\", raw=packet, reason=\"回显请求\")\n\n    def on_echo_reply(self, raw, now_ms):\n        if len(raw) < 8 or raw[:2] != b\"\\x08\\x00\":\n            return dict(action=\"drop\", raw=None, reason=\"并非回显请求\")\n        return dict(action=\"send\", raw=self.encode(0, raw[4:]), reason=\"回显应答\")\n"
+    }
+  ],
+  "roles": {
+    "icmp": {
+      "initiator": "echo-v1",
+      "responder": "echo-v1"
+    }
+  }
+}

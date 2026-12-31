@@ -1,14 +1,16 @@
 import { html, button, select, icon, live, nothing } from './ui.js';
+import { openInputs } from './lab-view.js';
 import { primaryLink } from './lessons.js';
 import { chapters, splitMoment } from './trace.js';
 import { packetReadout, deviceReadout, seconds } from './readout.js';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { labels, summary } from './report.js';
+import { taskCounts, taskMetrics, nativeRun } from './task.js';
 import { decisionReadout } from './instruments.js';
 
 export const metricNames = { sent: '已发送', delivered: '已交付', lost: '已判失', pending: '待决', fragments: '生成片数' };
-export function metrics(counts) {
-  return html`<div class="metrics">${Object.entries(metricNames).map(([k, name]) =>
+export function metrics(counts, fields = metricNames) {
+  return html`<div class="metrics">${Object.entries(fields).map(([k, name]) =>
     html`<div class=${k}><span>${name}</span><b data-metric=${k}>${counts?.[k] ?? '—'}</b></div>`)}</div>`;
 }
 
@@ -170,7 +172,7 @@ function player(ui, run, seq, time, end) {
 }
 
 function dockTabs(ui, run) {
-  const tabs = [['packet', '数据报'], ['device', '设备详情'], ['events', '事件记录']];
+  const tabs = [['packet', nativeRun(run.project) ? '任务记录' : '数据报'], ['device', '设备详情'], ['events', '事件记录']];
   const showDecisions = run.project.protocols || run.result.deviceRoles || run.result.captureBuiltins;
   if (showDecisions) tabs.splice(1, 0, ['decision', '协议决策']);
   return html`<div class="dock-bar ${showDecisions ? 'has-decisions' : ''}">
@@ -185,7 +187,7 @@ function dockTabs(ui, run) {
         @click=${() => ui.setView('compare')}>${icon('GitCompareArrows', 15)}<span>对比两次结果</span></button>
       ${button('Pin', '固定当前轮为基线', () => ui.pin(), ui.baseline ? 'active' : '', !!ui.run.unverified)}
       ${button('Download', '导出整轮记录', () => ui.exportRun(), '', !!ui.run.unverified)}
-      ${button('Package', '逐包记录', () => ui.packets())}
+      ${button('Package', nativeRun(run.project) ? '查看任务统计' : '逐包记录', () => ui.packets())}
     </div>
     <label class="seq" title="输入事件序号，按回车跳转">#<input aria-label="事件序号" type="number" min="0" max=${run.events.length}
       @focus=${e => e.target.select()} @keydown=${e => finishJump(e, run.state.seq)}
@@ -195,7 +197,7 @@ function dockTabs(ui, run) {
         if (Number.isInteger(seq) && seq !== run.state.seq) ui.seek(seq);
       }}>
       <span>/ ${run.events.length}</span></label>
-    ${metrics(run.state.counts)}
+    ${nativeRun(run.project) ? metrics(taskCounts(run), taskMetrics(run.project)) : metrics(run.state.counts)}
   </div>`;
 }
 
@@ -204,8 +206,8 @@ export function timeline(ui) {
   if (!run) return html`<footer class="draft-bar">
     <span>设备 ${ui.data.nodes.length} / ${ui.session.budget.maxNodes}</span>
     <span>链路 ${ui.data.links.length} / ${ui.session.budget.maxLinks}</span>
-    <button class="text" @click=${() => { ui.left = 'flows'; ui.setPanel('left'); }}>
-      ${icon('Send', 14)}业务流 ${ui.data.flows.length}</button>
+    <button class="text" @click=${() => openInputs(ui)}>
+      ${icon('Layers3', 14)}实验输入 ${ui.data.flows.length + (ui.data.lab?.inputs.length ?? 0)}</button>
     <button class="text" @click=${() => { ui.left = 'clock'; ui.setPanel('left'); }}>
       ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
     ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right', !!ui.run.unverified) : nothing}

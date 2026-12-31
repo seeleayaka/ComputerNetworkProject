@@ -7,6 +7,7 @@ from pydantic import AfterValidator, Field, JsonValue, NonNegativeInt, PositiveI
 from netsim.api.protocols import callbacks
 
 from .common import ID_PATTERN, LIMITS, Id, IPv4, Mac, Model, Prefix, Text
+from .lab import Body
 from .library import ProtocolName
 from .extensions import Layer, Values, Label, Observations
 from .project import DnsName, Endpoint, IpBytes, Medium, Mtu, PortConfig, Traffic, Ttl
@@ -117,6 +118,39 @@ Patch = FdbPatch | ArpPatch | RoutePatch | ReassemblyPatch | UpPatch | EpochPatc
 
 class Data(Model):
     patch: list[Patch] = Field(default_factory=list)
+
+
+class Handoff(Data):
+    service: Literal["neighbor", "network", "datagram", "message", "stream"]
+    phase: Literal["resolve", "send", "receive", "drop"]
+    opened: bool = False
+    peer: Endpoint | None
+    raw: Hex | None = None
+    targetIp: IPv4 | None = None
+    mac: Mac | None = None
+    reason: Text | None = None
+
+
+class LabInput(Data):
+    inputId: Id
+    ordinal: PositiveInt
+    body: Body
+
+
+class LabOutput(Data):
+    inputId: Id
+    ordinal: PositiveInt
+    payload: Hex
+    medium: Literal["bits", "ethernet", "ppp"]
+    etherType: Word | None = None
+    src: Mac | None = None
+    dst: Mac | None = None
+
+
+class Trigger(Data):
+    group: Literal["inputs", "flows", "actions"]
+    index: NonNegativeInt
+    dueMs: NonNegativeInt
 
 
 class LinkChange(Data):
@@ -370,7 +404,11 @@ class Record[Kind, Payload](Model):
 
 
 Event = Annotated[
-    Record[Literal["LINK"], LinkChange]
+    Record[Literal["HANDOFF"], Handoff]
+    | Record[Literal["LAB_INPUT"], LabInput]
+    | Record[Literal["LAB_OUTPUT"], LabOutput]
+    | Record[Literal["TRIGGER"], Trigger]
+    | Record[Literal["LINK"], LinkChange]
     | Record[Literal["PROTOCOL"], ProtocolDecision]
     | Record[Literal["PROTOCOL_OFF"], ProtocolOff]
     | Record[Literal["EXTENSION"], ExtensionCall]

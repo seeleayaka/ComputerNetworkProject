@@ -1,0 +1,67 @@
+.lab-editor { min-width: 0; gap: 12px; }
+.lab-editor .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lab-editor .field, .lab-editor select, .native-inputs .field { min-width: 0; }
+.lab-options { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; gap: 8px; }
+.lab-options > span { color: var(--muted); }
+.lab-options .row { gap: 8px 16px; }
+.lab-editor .grow { white-space: normal; overflow-wrap: anywhere; }
+.native-inputs > .stack { margin: 12px 0; }
+.native-inputs .field, .lab-condition .field { display: grid; gap: 4px; }
+.native-inputs select, .lab-condition select { width: 100%; }
+.native-inputs small { overflow-wrap: anywhere; }
+.lab-condition { margin: 8px 0; }
+@media (max-width: 510px) {
+  .lab-editor .fields, .lab-options { grid-template-columns: minmax(0, 1fr); }
+}
+
+.task-details { border-bottom: 1px solid var(--line); padding: 8px var(--gutter); font-size: .87rem; }
+.task-details > .row { gap: 6px 16px; }
+.task-details summary { color: var(--muted); cursor: pointer; padding-top: 4px; }
+.task-branches { flex-wrap: wrap; gap: 6px 15px; }
+.task-branches button[aria-pressed=true] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.task-path { max-height: min(24vh, 250px); }
+.task-row {
+  width: 100%; display: grid; grid-template-columns: 64px 170px 1fr 105px; align-items: baseline;
+  border: none; border-bottom: 1px solid var(--rule); text-align: left; gap: 8px; white-space: normal;
+}
+.task-row span { overflow-wrap: anywhere; }
+.task-row small { text-align: right; }
+@container meter (max-width: 660px) {
+  .task-row { grid-template-columns: 1fr auto; }
+}
+
+.event-instrument { max-width: 100%; overflow: auto; color: var(--ink); }
+.event-instrument figure { margin: 5px 0; }
+.event-instrument figcaption { color: var(--muted); font-size: .86rem; margin-bottom: 6px; }
+.sequence-instrument svg { display: block; max-height: 370px; width: 100%; fill: currentColor; font: 12px var(--mono); }
+.state-instrument table { font: .86rem var(--mono); }
+.bit-instrument div { display: flex; flex-wrap: wrap; gap: 6px; }
+.bit-instrument code { border: 1px solid var(--line); padding: 5px; display: grid; gap: 3px; letter-spacing: .08em; }
+.bit-instrument small { letter-spacing: normal; color: var(--muted); }
+.overview-row .event-instrument { max-height: 112px; }
+
+.sum-steps, .physical-facts { margin-top: 8px; min-width: 0; }
+.sum-steps summary, .physical-facts summary { cursor: pointer; }
+.sum-steps pre, .ip-tools pre { max-height: 150px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+.ip-tools textarea { width: 100%; resize: vertical; font: 12px var(--mono); }
+.ip-tools .fields button { align-self: end; }
+.wire-progress { padding: 10px 0; flex-wrap: wrap; font: 12px var(--mono); }
+.wire-progress progress { flex: 1; min-width: 40px; height: 5px; accent-color: var(--ink); }
+.wire-progress progress::-webkit-progress-bar { background: var(--line); }
+.wire-progress progress::-webkit-progress-value { background: var(--ink); }
+
+.task-editor, .lab-options-more { border-top: 1px solid var(--line); }
+.task-editor > summary, .lab-options-more > summary, .secondary-inputs > summary {
+  cursor: pointer; padding: 10px 0; overflow-wrap: anywhere;
+}
+.task-editor > summary small { display: block; padding: 3px 0 0 1rem; }
+.task-editor > .config { border-top: 0; padding-top: 4px; }
+.lab-options-more > summary { padding-inline: var(--gutter); }
+.secondary-inputs > summary, .task-editor > summary small, .lab-options-more > summary { color: var(--muted); }
+.secondary-inputs button + button, .left .full + .full { margin-top: 6px; }
+.lab-step p { margin: 6px 0 10px; }
+.ip-grid > span:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 540px) {
+  .welcome > .row, .lab-editor .section-title { flex-wrap: wrap; justify-content: center; }
+  .ip-tools .subnet-bits { overflow: auto; }
+}

@@ -18,6 +18,10 @@
     "packets": {"label": "待发送 IP 数据报", "view": "packet-list", "unit": "B"}
   },
   "events": {
+    "HANDOFF": {"label": "服务边界", "view": "exchange-timeline", "fields": ["service", "phase", "peer", "raw", "targetIp", "mac", "reason", "opened"]},
+    "LAB_INPUT": {"label": "本层输入", "view": "packet-list", "fields": ["inputId", "ordinal", "body"]},
+    "LAB_OUTPUT": {"label": "本层交付", "view": "decision", "fields": ["inputId", "ordinal", "payload", "medium", "etherType", "src", "dst"]},
+    "TRIGGER": {"label": "条件触发", "view": "exchange-timeline", "fields": ["group", "index", "dueMs"]},
     "PROTOCOL": {"label": "协议输入输出", "view": "decision", "fields": ["protocol", "role", "callback", "programId", "action", "reason", "outputs", "inputs", "builtin", "observations"]},
     "EXTENSION": {"label": "自定义协议", "view": "decision", "fields": ["protocol", "name", "layer", "lower", "role", "callback", "programId", "action", "note", "key", "delayMs", "close", "opened", "inputs", "outputs", "observations"]},
     "PROTOCOL_OFF": {"label": "本机角色已关闭", "view": "indicator", "fields": ["protocol", "role"]},

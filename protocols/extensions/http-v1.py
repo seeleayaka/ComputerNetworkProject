@@ -66,14 +66,23 @@ class Program:
                 raise ValueError
         except (ValueError, UnicodeError):
             return dict(action="drop", note="HTTP 首行、正文长度或文本无效")
+        media = "text/plain"
         if method == "GET" and path == "/":
             status, reason, reply = 200, "OK", "欢迎使用 NetLab"
+        elif method == "GET" and path == "/index.html":
+            status, reason, media = 200, "OK", "text/html"
+            reply = '<!doctype html><title>NetLab</title><img src="/topology.svg" alt="host to host">'
+        elif method == "GET" and path == "/topology.svg":
+            status, reason, media = 200, "OK", "image/svg+xml"
+            reply = ('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="32">'
+                     '<path d="M16 16H80" stroke="black"/><circle cx="16" cy="16" r="8"/>'
+                     '<circle cx="80" cy="16" r="8"/></svg>')
         elif method == "POST" and path == "/echo":
             status, reason, reply = 200, "OK", text
         else:
             status, reason, reply = 404, "Not Found", "没有这个资源"
         content = reply.encode("utf-8")
-        response = encode(f"HTTP/1.1 {status} {reason}", ["Content-Type: text/plain; charset=utf-8"], content)
+        response = encode(f"HTTP/1.1 {status} {reason}", [f"Content-Type: {media}; charset=utf-8"], content)
         request = dict(method=method, path=path, host=headers["host"], length=len(body), content=text)
         return [dict(action="up", note="解析请求", fields=request, payload=body),
                 dict(action="down", note="返回响应", raw=response, close=True,

@@ -33,8 +33,16 @@ class Endpoint:
         if not port.up:
             self.drop("link_down")
             return
+        if not getattr(self.ctx, "participates", lambda _: True)(port.medium):
+            self.ctx.transfer(port.id, "network", packet, target=target)
+            return
         if port.medium == "ppp":
             services.send_ppp(self.ctx, port.id, packet)
+            return
+        if not getattr(self.ctx, "participates", lambda _: True)("arp"):
+            mac = self.ctx.neighbor(port.id, target)
+            if mac and packet:
+                services.send_ethernet(self.ctx, port.id, mac, port.mac, wire.IPV4, packet)
             return
         key = f"{port.id}:{target}"
         if key in self.cache:
@@ -163,7 +171,8 @@ class Host(Endpoint):
             self.extended = Extended(self)
 
     def on_start(self):
-        if not self.settings.cold_arp and self.ctx.ports[self.pid].gateway:
+        if (not self.settings.cold_arp and self.ctx.ports[self.pid].gateway
+                and getattr(self.ctx, "participates", lambda _: True)("arp")):
             if self.ctx.now_ms < -1650:
                 self.ctx.after("warm", -1650 - self.ctx.now_ms)
             else:
@@ -196,6 +205,12 @@ class Host(Endpoint):
     def on_send(self, flow_id, ordinal, packet_id, dst_ip, ip_bytes, ttl, df):
         port = self.ctx.ports[self.pid]
         traffic = getattr(self.ctx, "traffic", None)
+        if traffic is not None and traffic["kind"] == "ipv4":
+            target = self.next_hop(port, dst_ip)
+            if target:
+                payload = bytes.fromhex(traffic["payload"]) if "payload" in traffic else bytes(ip_bytes - 20)
+                self.send_ip(port, target, Packet(port.ip, dst_ip, packet_id, ttl, traffic["protocol"], payload, df))
+            return
         if traffic is not None and traffic["kind"] == "extension":
             self.extended.initiate()
             return
@@ -218,6 +233,15 @@ class Host(Endpoint):
         self.send_udp(port, dst_ip, packet_id, ttl, df, args)
 
     def send_udp(self, port, dst_ip, packet_id, ttl, df, args):
+        uses = getattr(self.ctx, "participates", lambda _: True)
+        if not uses("udp"):
+            self.ctx.transfer(port.id, "message", args[2])
+            return
+        if not uses("ipv4"):
+            raw = services.encode_udp(self.ctx, port.id, port.ip, dst_ip, *args)
+            if raw is not None:
+                self.ctx.transfer(port.id, "datagram", raw)
+            return
         target = self.next_hop(port, dst_ip)
         if not target:
             return
@@ -226,9 +250,28 @@ class Host(Endpoint):
             self.send_ip(port, target, Packet(port.ip, dst_ip, packet_id, ttl, 17, udp, df))
 
     def send_echo(self, port, dst_ip, message, kind, ttl, df):
+        raw = message.encode(kind)
+        role, callback, inputs = (
+            ("initiator", "on_echo_request", dict(txid=message.identifier, payload=message.payload))
+            if kind == echo.REQUEST else ("responder", "on_echo_reply", dict(raw=message.encode(echo.REQUEST))))
+        if not services.enabled(self.ctx, "icmp", role, port.id):
+            return
+        if hasattr(self.ctx, "decide"):
+            choice = self.ctx.decide("icmp", role, callback, port_id=port.id, **inputs)
+            if choice is not None:
+                if choice["action"] == "drop":
+                    self.drop("icmp_echo_" + role + "_drop")
+                    return
+                raw = choice["raw"]
+                if len(raw) != len(message.payload) + 8:
+                    self.drop("echo_length")
+                    return
+            elif getattr(self.ctx, "layer_experiment", False):
+                self.ctx.observe_builtin("icmp", role, callback, port_id=port.id, inputs=inputs,
+                                         result=dict(action="send", raw=raw, reason="回显请求" if kind == echo.REQUEST else "回显应答"))
         target = self.next_hop(port, dst_ip)
         if target:
-            packet = Packet(port.ip, dst_ip, message.identifier, ttl, 1, message.encode(kind), df)
+            packet = Packet(port.ip, dst_ip, message.identifier, ttl, 1, raw, df)
             self.send_ip(port, target, packet)
 
     def send_ip(self, port, target, packet):
@@ -284,13 +327,16 @@ class Host(Endpoint):
             if traffic is None or traffic["kind"] != "echo":
                 raise wire.FrameError("traffic_kind")
             request = message
+        elif traffic is not None and traffic["kind"] == "ipv4":
+            if ip.protocol != traffic["protocol"] or ("payload" in traffic and ip.data != bytes.fromhex(traffic["payload"])):
+                raise wire.FrameError("ipv4_payload")
         elif traffic is not None and traffic["kind"] == "extension":
             self.extended.receive_ip(port, ip)
             return
         elif ip.protocol == 17:
             udp = services.decode_udp(self.ctx, port.id, ip)
             if traffic is not None and traffic["kind"] == "dns":
-                self.receive_dns(port, ip, traffic, *udp)
+                self.receive_dns(port, ip.src, ip.ident, traffic, *udp)
                 return
             wire.check_application(ip.ident, *udp, traffic=traffic)
         else:
@@ -309,30 +355,30 @@ class Host(Endpoint):
             self.ctx.emit("ECHO", request.fields("reply"))
             self.send_echo(port, ip.src, request, echo.REPLY, ttl=64, df=False)
 
-    def receive_dns(self, port, ip, traffic, src, dst, raw):
-        question = dns.Question(traffic["name"], ip.ident)
+    def receive_dns(self, port, peer, number, traffic, src, dst, raw):
+        question = dns.Question(traffic["name"], number)
         if src == dns.PORT:
             if (dst != question.client_port
-                    or self.dns_requests.get(ip.ident) != (ip.src, question)):
+                    or self.dns_requests.get(number) != (peer, question)):
                 raise wire.FrameError("dns_unmatched")
             address = question.read_answer(raw)
             if address != traffic["answerIp"]:
                 raise wire.FrameError("dns_answer")
-            del self.dns_requests[ip.ident]
+            del self.dns_requests[number]
             dns.complete(self.ctx, port.id, question, raw, address)
             return
         if (src, dst) != (question.client_port, dns.PORT) or raw != question.query():
             raise wire.FrameError("dns_query")
-        if (ip.src, ip.ident) in self.delivered:
+        if (peer, number) in self.delivered:
             raise wire.FrameError("duplicate")
         if not services.enabled(self.ctx, "dns", "responder", port.id):
             return
         self.ctx.emit("DNS", question.event("received", raw))
         answer = dns.respond(self.ctx, port.id, question, raw, traffic["answerIp"])
-        self.delivered.add((ip.src, ip.ident))
-        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=len(ip.data) + 20))
+        self.delivered.add((peer, number))
+        self.ctx.emit("DELIVER", dict(dst=port.ip, ipBytes=len(raw) + 28))
         if answer is None:
             self.ctx.emit("DNS", question.event("ignored", raw))
             return
         self.ctx.emit("DNS", question.event("reply", answer, question.read_answer(answer)))
-        self.send_udp(port, ip.src, ip.ident, 64, False, (dns.PORT, src, answer))
+        self.send_udp(port, peer, number, 64, False, (dns.PORT, src, answer))

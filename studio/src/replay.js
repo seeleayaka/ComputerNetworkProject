@@ -8,6 +8,7 @@ import { captureEvidence, echoEvidence, dnsEvidence, lineEvidence, serviceEviden
 import { effectiveId, sameRoles, validDecision } from './library.js';
 import { checkReadings, checkFault } from './signals.js';
 import { overrides } from './roles.js';
+import { labSchedule, participating } from './lab-evidence.js';
 
 export function upperBound(items, tMs) {
   let a = 0, b = items.length;
@@ -77,7 +78,8 @@ function checkActions(project, { initial, events }) {
     if (link.up === action.up) continue;
     link.up = action.up;
     const e = changes[pos++];
-    requireAt(e && e.tMs === action.tMs && e.data.linkId === action.linkId && e.data.up === action.up,
+    requireAt(e && e.tMs === action.tMs && e.data.linkId === action.linkId && e.data.up === action.up &&
+      (!project.lab || e.parentSeq === action.parent),
       '链路事件与工程计划不符', e);
   }
   requireAt(changes.length === pos, '回放中存在工程未配置的通断动作');
@@ -86,19 +88,20 @@ function checkActions(project, { initial, events }) {
 
 function checkInjection(project, result, traces) {
   const spec = project.settings.dropOnce;
-  const dropped = result.events.filter(e => e.kind === 'WIRE_DROP' && e.data.reason === 'injected');
+  const dropped = result.events.filter(e => ['WIRE_DROP', 'HANDOFF'].includes(e.kind) && e.data.reason === 'injected');
   const missed = result.warnings.some(w => w.includes('dropOnce') && w.includes('未命中'));
   if (!dropped.length && !!spec === missed) return;
   if (spec && !missed && dropped.length === 1) {
     const tx = result.events[dropped[0].parentSeq - 1];
     const trace = traces.get(tx.traceId);
     const send = trace.find(e => e.kind === 'SEND')?.data;
-    const header = frameFields(tx.data).header;
+    const header = tx.kind === 'HANDOFF'
+      ? (tx.data.service === 'network' && tx.data.raw?.slice(0, 40).toLowerCase()) : frameFields(tx.data).header?.hex;
     const split = trace.findLast(e => e.seq < tx.seq && e.kind === 'SPLIT' &&
       e.nodeId === tx.nodeId && e.data.egress === tx.portId);
     const expected = split?.data.headersOut[spec.fragmentIndex - 1];
     if (send?.flowId === spec.flowId && send.ordinal === spec.ordinal && tx.nodeId === spec.nodeId &&
-        tx.portId === spec.portId && expected && expected.hex.toLowerCase() === header?.hex) return;
+        tx.portId === spec.portId && expected && expected.hex.toLowerCase() === header) return;
   }
   throw new Issue('丢片记录与工程指定的原报、出口或片序不符', '/settings/dropOnce');
 }
@@ -110,8 +113,9 @@ function checkHops(packet, history, send, terminal, control, index) {
   for (const e of history) {
     if (e.seq <= send.seq) continue;
     if (e.seq >= terminal.seq || hop === packet.path.length) break;
-    if (e.kind === 'RX' && !control.has(e.seq) && e.parentSeq > previous &&
-        e.data.from.nodeId === packet.path[hop - 1] && e.nodeId === packet.path[hop]) {
+    const incoming = e.kind === 'RX' ? e.data.from : e.kind === 'HANDOFF' && e.data.phase === 'receive' ? e.data.peer : null;
+    if (incoming && !control.has(e.seq) && e.parentSeq > previous &&
+        incoming.nodeId === packet.path[hop - 1] && e.nodeId === packet.path[hop]) {
       previous = e.seq;
       hop++;
     }
@@ -143,8 +147,12 @@ function checkLossEndpoint(packet, terminal, events, control, index) {
 function verify(project, result) {
   const { initial, events, endMs, metrics } = result;
   checkCapture(project, result);
-  requireAt(sameRoles(project.protocols?.roles, result.protocolRoles), '协议角色与本轮工程不符');
-  if (!equalJSON(overrides(project), result.deviceRoles ?? {})) {
+  const actual = labSchedule(project, result);
+  const local = Object.fromEntries(Object.entries(overrides(project)).map(([id, choices]) =>
+    [id, participating(project, choices)]).filter(([, choices]) => Object.keys(choices).length));
+  const native = ['link', 'physical'].includes(project.lab?.layer);
+  requireAt(sameRoles(participating(project, project.protocols?.roles), result.protocolRoles), '协议角色与本轮工程不符');
+  if (!equalJSON(local, result.deviceRoles ?? {})) {
     throw new Issue('本机协议选择与本轮工程不符', '/payload/deviceRoles');
   }
   if (!!project.settings.captureBuiltins !== !!result.captureBuiltins) {
@@ -152,7 +160,7 @@ function verify(project, result) {
   }
   assertKeys(initial.nodes, project.nodes, '设备');
   assertKeys(initial.links, project.links, '链路');
-  const starts = checkActions(project, result);
+  const starts = checkActions(actual, result);
   const states = structuredClone(initial.links);
   const links = new Map(project.links.map(l => [l.id, l]));
   const nodes = new Map(project.nodes.map(n => [n.id, n]));
@@ -165,6 +173,7 @@ function verify(project, result) {
     for (const port of n.ports) {
       const resolved = node.ports[port.id];
       requireAt(['medium', 'mtu', 'ip', 'mac', 'bits', 'gateway'].every(key =>
+        native && ['ip', 'bits', 'gateway'].includes(key) ? resolved[key] == null :
         port[key] == null || String(resolved[key]).toLowerCase() === String(port[key]).toLowerCase()),
       `${n.id} · ${port.id} 配置不符`);
     }
@@ -179,11 +188,11 @@ function verify(project, result) {
     }
   }
 
-  const plan = project.flows.flatMap(flow => Array.from({ length: flow.count }, (_, index) =>
+  const plan = actual.flows.flatMap(flow => Array.from({ length: flow.count }, (_, index) =>
     ({ flow, ordinal: index + 1, tMs: flow.startMs + index * flow.intervalMs })))
-    .sort((a, b) => a.tMs - b.tMs || (a.flow.id < b.flow.id ? -1 : a.flow.id > b.flow.id ? 1 : 0));
+    .sort((a, b) => a.tMs - b.tMs || (a.flow.parent ?? 0) - (b.flow.parent ?? 0) || (a.flow.id < b.flow.id ? -1 : a.flow.id > b.flow.id ? 1 : 0));
   const lastAction = project.actions.reduce((t, a) => Math.max(t, a.tMs), 0);
-  requireAt(endMs >= Math.max(lastAction, plan.at(-1)?.tMs ?? 0) + Math.max(2500, project.settings.periodMs + 500),
+  if (!project.lab) requireAt(endMs >= Math.max(lastAction, plan.at(-1)?.tMs ?? 0) + Math.max(2500, project.settings.periodMs + 500),
     '回放未达到工程的最短观察窗口');
   let last = 0, fragments = 0, delivered = 0;
   for (const [index, e] of events.entries()) {
@@ -202,6 +211,7 @@ function verify(project, result) {
     const hasPort = id => !!node && Object.hasOwn(initial.nodes[nodeId].ports, id);
     expect(nodeId === null || node, '引用了未知设备');
     expect(portId === null || hasPort(portId), '引用了未知端口');
+    if (kind === 'HANDOFF') checkFault(e, sends.get(trace), expect);
     if (kind === 'EXTENSION' || kind === 'RIP_RX' || d.observations) {
       checkReadings(project, e, sends.get(trace), expect, events[parentSeq - 1]);
     }
@@ -265,8 +275,9 @@ function verify(project, result) {
       const entry = plan[sends.size];
       expect(!sends.has(trace) && d.packetId === sends.size + 1 && entry?.flow.id === d.flowId &&
         entry.ordinal === d.ordinal && entry.tMs === tMs && entry.flow.source === nodeId &&
-        ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与发包计划不符');
-      expect(equalJSON(d.traffic, entry.flow.traffic), '业务类型或参数与发包计划不符');
+        (!project.lab || entry.flow.parent === parentSeq) &&
+        ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与实验输入不符');
+      expect(equalJSON(d.traffic, entry.flow.traffic), '业务类型或参数与实验输入不符');
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
       const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
       expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
@@ -302,7 +313,7 @@ function verify(project, result) {
     } else if (kind === 'REASSEMBLED') {
       const related = d.relatedSeq ?? [];
       expect(sends.has(trace) && new Set(related).size === related.length &&
-        related.every(id => id < seq && events[id - 1].kind === 'RX' &&
+        related.every(id => id < seq && (events[id - 1].kind === 'RX' || events[id - 1].kind === 'HANDOFF' && events[id - 1].data.phase === 'receive') &&
           events[id - 1].traceId === trace && events[id - 1].nodeId === nodeId),
       '重组事件归属无效');
     } else if (kind === 'DELIVER' || kind === 'LOST') {
@@ -322,7 +333,7 @@ function verify(project, result) {
     }
     if (isDecision(e) && e.kind !== 'PROTOCOL_OFF') checkRecord(e, result.sourceDigests);
     if (kind === 'PROTOCOL' || kind === 'PROTOCOL_OFF' || kind === 'DROP') {
-      serviceEvidence(e, events, sends.get(trace)?.event, dnsReplies.has(trace));
+      serviceEvidence(e, events, sends.get(trace)?.event, dnsReplies.has(trace), project.lab);
     }
     if (kind === 'TX' || kind === 'RX' || d.protocol === 'line') lineEvidence(e, result, sends.has(trace));
     if (!traces.has(trace)) traces.set(trace, []);
@@ -374,7 +385,8 @@ function offlinePorts(project) {
           p.mac = '02:' + (++serial).toString(16).padStart(10, '0').match(/../g).join(':');
         } while (reserved.has(p.mac));
       }
-      if (p.ip == null || p.bits == null || (hasRouter && n.type === 'host' && p.gateway == null)) complete = false;
+      if (['link', 'physical'].includes(project.lab?.layer)) p.ip = p.bits = p.gateway = null;
+      else if (p.ip == null || p.bits == null || (hasRouter && n.type === 'host' && p.gateway == null)) complete = false;
     }
   }
   return complete ? nodes : null;

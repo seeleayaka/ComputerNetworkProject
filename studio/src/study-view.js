@@ -12,6 +12,8 @@ const initialRule = catalog => ({
 });
 function defaultReading(catalog, project, variable) {
   const [kind, id, field] = variable.split('.');
+  if (project.lab?.inputs.length) return { metric: 'labOutput', op: 'observe', expected: '',
+    ...(kind === 'input' ? { flowId: id } : {}) };
   if (kind === 'flow' && field === 'input') {
     const flow = project.flows.find(f => f.id === id);
     const x = flow && byKey(project, flow.traffic.protocol);
@@ -38,7 +40,8 @@ function ruleEditor(ctx, rule, i) {
   const { form, catalog, ui, refresh } = ctx;
   const label = '规则 ' + (i + 1);
   const metric = catalog.metrics.find(m => m.id === rule.metric);
-  const { nodes, flows } = ui.draft.data;
+  const { nodes, lab } = ui.draft.data;
+  const flows = [...(lab?.inputs ?? []), ...ui.draft.data.flows];
   const flow = flows.find(f => f.id === rule.flowId);
   const change = fields => { Object.assign(rule, fields); refresh(); };
   return html`<div class="study-rule">
@@ -55,7 +58,7 @@ function ruleEditor(ctx, rule, i) {
       ${metric.node ? select(label + ' 设备', rule.nodeId || '', [['', '全部设备'], ...nodes.map(n => [n.id, n.id])],
         nodeId => change({ nodeId })) : nothing}
       ${metric.packet ? select(label + ' 流', rule.flowId || '', [['', '全部通信流'],
-        ...flows.map(f => [f.id, f.id + ' · ' + f.source + ' → ' + f.target])],
+        ...flows.map(f => [f.id, f.id + ' · ' + (f.body ? f.nodeId + ' / ' + f.portId : f.source + ' → ' + f.target)])],
         flowId => change({ flowId, ordinal: '' })) : nothing}
       ${metric.packet && flow ? select(label + ' 包序号', rule.ordinal || '',
         packetOptions(form, flow, rule.ordinal),

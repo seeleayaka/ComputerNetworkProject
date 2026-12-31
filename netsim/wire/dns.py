@@ -41,6 +41,12 @@ class DnsExchange(ExchangeState):
     def _receive(self, event, events, path):
         reply = self.phase == "reply"
         message = self.response if reply else self.query
+        from .evidence import _local_rx
+        incoming, _ = _local_rx(event, events)
+        if incoming and incoming.kind == "HANDOFF" and incoming.data.service == "message":
+            if incoming.data.raw != message.hex() or incoming.parentSeq <= self.previous:
+                raise WireError(path, "DNS 消息交接内容或来源不符")
+            return
         size = 8 + len(message)
         sent = self.sent.data
         raw = received_body(event, events, sent, self, path, protocol=17, size=size)

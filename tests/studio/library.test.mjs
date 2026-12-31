@@ -18,9 +18,9 @@ test('协议目录、角色和试运行算例一一对应，支持无设备工�
   const all = Object.values(catalog.protocols).flatMap(p => Object.values(p)).flat();
   const extra = !!catalog.protocols.line;
   assert.equal(Object.keys(catalog.protocols).length, extra ? 10 : 8);
-  assert.equal(Object.values(catalog.protocols).flatMap(p => Object.keys(p)).length, extra ? 20 : 16);
+  assert.equal(Object.values(catalog.protocols).flatMap(p => Object.keys(p)).length, catalog.protocols.icmp.initiator ? 22 : extra ? 20 : 16);
   assert.equal(roleEntries(standard.roles).length, 16);
-  assert.equal(all.length, extra ? 22 : 17);
+  assert.equal(all.length, catalog.protocols.icmp.initiator ? 24 : extra ? 22 : 17);
   assert.equal(new Set(cases.map(c => specFor(c.case))).size, all.length);
   for (const { case: input, result } of cases) {
     const spec = specFor(input);

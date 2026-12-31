@@ -1,4 +1,5 @@
 import { html, svg, icon, deviceShape, nothing, button, showDialog, toast } from './ui.js';
+import { chooseGoal } from './lab-view.js';
 import { primaryLink } from './lessons.js';
 import { packetView, sentHeader } from './trace.js';
 import { direction } from './traffic.js';
@@ -328,10 +329,11 @@ export function canvas(ui) {
         <path d="M50 28H181" stroke="#898989" stroke-width="1.5" stroke-dasharray="4 4"/>
         ${['host', 'switch', 'router'].map((type, i) => svg`<g transform="translate(${32 + i * 84} 28) scale(.81)">${deviceShape(type)}</g>`)}
       </svg>
-      <h2>搭建网络拓扑</h2>
-      <p>拖入设备开始接线，或打开一份现有工程。</p>
+      <h2>${ui.data.lab?.goal ? '搭建网络拓扑' : '开始实验'}</h2>
+      <p>${ui.data.lab?.goal ? '放置设备并连接端口。需要主动输入时，打开“实验输入”。' : '选择要测试的层和协议，或直接搭建网络。'}</p>
       <div class="row">
-        <button class="primary" @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
+        ${ui.data.lab?.goal ? nothing : html`<button class="primary" @click=${() => chooseGoal(ui)}>${icon('Layers3')}选择实验目标</button>`}
+        <button @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
         <button @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
       </div>
       <button class="text try-lesson" @click=${() => ui.openLesson('campus')}>${icon('History', 14)}查看校园网故障回放</button>

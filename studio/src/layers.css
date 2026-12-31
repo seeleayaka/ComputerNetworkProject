@@ -23,7 +23,7 @@
 .meter-filters select { max-width: min(100%, 18em); }
 .meter-filters .toggle-overview[aria-pressed=true] { background: var(--ink); color: white; border-color: var(--ink); }
 .meter-overview {
-  flex: 1; min-height: 0; display: grid; grid-template-rows: auto repeat(5,minmax(83px,1fr));
+  flex: 1; min-height: 0; display: grid; grid-template-rows: auto repeat(var(--n,5),minmax(83px,1fr));
   --overview: minmax(148px, .9fr) minmax(0,1fr) minmax(0,1fr) minmax(238px,1.6fr);
 }
 .overview-head, .overview-row {

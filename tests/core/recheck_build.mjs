@@ -87,6 +87,17 @@ async function build(ctx, setup) {
   await setup({ click, btn, label, fill, setLast, nodes, links, wire, edit, run });
 }
 
+// Both scenarios use a UDP workload over the actual cabling. Use the same
+// goal picker as a new project and allow time for the last delivery.
+async function configureUdp(click, label, fill, endMs) {
+  await click('实验输入');
+  await label('最高层').selectOption('transport');
+  await label('测试目标').selectOption('udp');
+  await click('推荐组合');
+  await fill('截止时间 (ms)', endMs);
+  await click('应用目标');
+}
+
 async function campus({ click, btn, label, fill, setLast, nodes, links, wire, edit, run }) {
   for (const [name, count] of [['主机数量', 2], ['交换机数量', 2], ['路由器数量', 4]]) await fill(name, count);
   await click('放入画布');
@@ -135,9 +146,9 @@ async function campus({ click, btn, label, fill, setLast, nodes, links, wire, ed
     await fill('时延 (ms)', 50);
     if (i === 4) await label('初始接通').uncheck();
   }
-  await click('发包');
-  await click('新增业务流');
-  await fill('原报数', 30);
+  await configureUdp(click, label, fill, 18000);
+  await click('添加 UDP 任务');
+  await fill('次数', 30);
   await fill('IP 总长 (B)', 1500);
   await click('时序');
   await fill('预热时长', 5200);
@@ -188,9 +199,9 @@ async function shared({ click, label, fill, setLast, nodes, links, wire, edit, r
     await wire('主机 ' + id, '交换机 S1', 'eth0', 'p' + (i + 1));
   }
   assert.equal(await links(), 3);
-  await click('发包');
+  await configureUdp(click, label, fill, 5000);
   for (const [source, start, bytes] of [['A', 100, 80], ['B', 1200, 80], ['A', 3000, 1500], ['B', 3000, 1500]]) {
-    await click('新增业务流');
+    await click('添加 UDP 任务');
     await label('源主机').last().selectOption(source);
     assert.equal(await label('目标主机').last().inputValue(), 'C');
     await setLast('起点 (ms)', start);

@@ -19,6 +19,10 @@ class Trace:
     levels: bytes | None = None
 
 
+def _arrival(kind, data):
+    return kind == "RX" or kind == "HANDOFF" and data["phase"] == "receive"
+
+
 def _port_state(port):
     data = asdict(port)
     del data["id"]
@@ -54,6 +58,8 @@ class Replay:
         self._size = 0
         self._serial = 0
         self.crossings = 0
+        self.on_event = None
+        self.hard_stop = bool(project.get("lab"))
 
     def control(self):
         self._serial += 1
@@ -90,6 +96,8 @@ class Replay:
         if self._size > LIMITS["maxResultBytes"]:
             raise WireError(None, "回放结果超过大小限制", "LIMIT")
         self.events.append(event)
+        if self.on_event is not None:
+            self.on_event(event)
         if kind == "SEND":
             trace = replace(trace, path=(node,))
             self.packets[trace.key] = dict(
@@ -102,7 +110,7 @@ class Replay:
             trace = replace(trace, control=True, returning=True, split=None)
         elif kind in ("ICMP", "RIP_TX", "RIP_RX") or (kind == "ARP" and data["outcome"] == "sent"):
             trace = replace(trace, control=True, returning=False, split=None)
-        if kind == "RX" and not trace.control:
+        if _arrival(kind, data) and not trace.control:
             trace = replace(trace, path=trace.path + (node,))
         if trace.key in self.packets:
             self._observe(event, trace)
@@ -117,7 +125,7 @@ class Replay:
             packet["fragments"] += len(data["headersOut"])
             if trace.returning:
                 self._reply_splits.add(trace.key)
-        if kind == "RX" and (
+        if _arrival(kind, data) and (
             (packet["fragments"] and not trace.control and node == self._targets[packet["flowId"]])
             or (trace.returning and trace.key in self._reply_splits and node == self._sources[packet["flowId"]])
         ):
@@ -131,7 +139,7 @@ class Replay:
         # A flood observer, ARP reply or returning ICMP must never become the
         # data path. A reassembly may complete on a non-first fragment.
         if trace.first and not trace.control and trace.key not in self._first_arrived:
-            if kind in ("RX", "DELIVER") and node == self._targets[packet["flowId"]]:
+            if (_arrival(kind, data) or kind == "DELIVER") and node == self._targets[packet["flowId"]]:
                 self._first_arrived.add(trace.key)
                 packet["path"] = list(trace.path)
             elif kind in ("FORWARD", "SPLIT", "SWITCH") and len(trace.path) >= len(packet["path"]):
@@ -165,7 +173,7 @@ class Replay:
                     packet["path"] = list(dropped_path)
                 reason = cause["data"].get("reason") if cause["kind"] in ("WIRE_DROP", "DROP") else None
                 self.record("LOST", cause["nodeId"], cause["portId"],
-                            {"reason": reason or "no_delivery"}, Trace(key, cause["seq"]))
+                            {"reason": reason or ("observation_end" if self.hard_stop else "no_delivery")}, Trace(key, cause["seq"]))
         if self.crossings:
             warnings.append(f"有 {self.crossings} 帧在预热期发出并在零点后到达，仅展示接收后的协议处理")
         packets = list(self.packets.values())

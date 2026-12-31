@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import recordings from '../../studio/examples/recordings.json' with { type: 'json' };
+import release from '../../contracts/v1/lab-catalog.json' with { type: 'json' };
+import { unpack } from '../../studio/src/lessons.js';
+import { Replay } from '../../studio/src/replay.js';
+import { taskScope, selectedLayers } from '../../studio/src/task.js';
+import { expand, setGoal, addNative, saveScene, recall } from '../../studio/src/lab-model.js';
+import { keyOf } from '../../studio/src/project.js';
+import { checkEligibility } from '../../studio/src/release.js';
+
+test('当前任务的五层使用同一因果路径，区分辅助服务和去回方向，回退不泄漏应答', async () => {
+  const { project, message } = await unpack(recordings['five-layers']);
+  const run = new Replay(project, message);
+  run.seek(82);
+  const arp = taskScope(run);
+  assert.deepEqual(arp.meters.map(m => m.scope.event.seq), [75, 77, 80, 81, 82]);
+  assert.ok(arp.flags.includes('辅助服务 · ARP'));
+  run.seek(99);
+  assert.ok(taskScope(run).flags.includes('请求'));
+  run.seek(192);
+  const reply = taskScope(run);
+  assert.ok(reply.flags.includes('应答'));
+  assert.ok(reply.siblings.some(e => e.seq === 181));
+  assert.ok(reply.trail.every(e => e.traceId === reply.root.traceId));
+  run.seek(74);
+  const previous = taskScope(run, { trace: reply.key, anchor: 192 });
+  assert.equal(previous.end.seq, 74);
+  assert.deepEqual(previous.meters.map(m => m.layer), ['app']);
+  run.seek(0);
+  assert.deepEqual(taskScope(run, { trace: reply.key }).traces, []);
+});
+
+test('固定目录、角色、场景和仪表不改变历史输入', async () => {
+  assert.equal(Object.keys(release.layers).length, 16);
+  assert.equal(Object.keys(release.meters).length, 8);
+  const { project } = await unpack(recordings['five-layers']);
+  const p = structuredClone(project);
+  setGoal(p, 'bridge', expand(['bridge']), 900);
+  addNative(p, 'ethernet');
+  const original = keyOf(p);
+  saveScene(p, '一帧');
+  p.instruments = { link: { kind: 'sequence', signal: 'event' } };
+  assert.equal(keyOf(p), original);
+  setGoal(p, 'line', ['line'], 1000);
+  assert.deepEqual(selectedLayers(p).map(([k]) => k), ['line']);
+  recall(p, 0);
+  assert.equal(keyOf(p), original);
+  assert.deepEqual(selectedLayers(p).map(([k]) => k), ['link']);
+  setGoal(p, 'water', ['water'], 3000);
+  checkEligibility(p);
+  const water = p.extensions.find(x => x.id === 'water');
+  water.programs[0].source += '\n# custom algorithm\n';
+  checkEligibility(p);
+  water.name = '新协议';
+  assert.throws(() => checkEligibility(p), /发布版固定/);
+});

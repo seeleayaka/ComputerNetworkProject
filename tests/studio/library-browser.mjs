@@ -68,7 +68,7 @@ await withBrowser(url, async ctx => {
   await click('载入标准库');
   await click('替换协议库');
   assert.deepEqual(await exportLib(), standard);
-  for (const { case: test } of cases.filter(c => standard.roles[c.case.protocol])) {
+  for (const { case: test } of cases.filter(c => standard.roles[c.case.protocol]?.[c.case.role])) {
     await click(titles[test.protocol]);
     await click(roleNames[test.role]);
     await label('测试回调').selectOption(test.callback);

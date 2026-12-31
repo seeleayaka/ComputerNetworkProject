@@ -1,6 +1,8 @@
 import { html, field, select, nothing, toast } from './ui.js';
-import { layers, bounds, byKey, stack, api, userFields, assigned } from './extension-model.js';
+import { layers, bounds, byKey, api, userFields, assigned } from './extension-model.js';
 import { addNodes, byId, connect, nextFlowId } from './project.js';
+import { flowScope } from './scope.js';
+import { addNative } from './lab-model.js';
 import { Issue } from './contract.js';
 
 export function valuesForm(x, values, change, disabled = false, version) {
@@ -32,20 +34,20 @@ export function servicePorts(x, t, update) {
 
 export function extensionTraffic(p, t, set, source) {
   const x = byKey(p, t.protocol);
-  const last = stack(p, t.protocol).at(-1);
-  const tcp = last.lower === 'ipv4' && last.number === 6;
+  const { udp, tcp, description } = flowScope(p, t);
   const update = (key, value) => {
     const next = { ...t, [key]: value };
     if (!value) delete next[key];
     set(next);
   };
   return html`
-    ${last.lower === 'udp' || tcp ? servicePorts(x, t, update) : nothing}
+    ${udp || tcp ? servicePorts(x, t, update) : api(x).ports.length > 1 ? html`<label class="field">服务端口${select('服务端口', t.dstPort,
+      api(x).ports.map(v => [v.port, v.name + ' · ' + v.port]), v => update('dstPort', Number(v)))}</label>` : nothing}
     ${valuesForm(x, t.values, v => update('values', v), false, assigned(byId(p.nodes, source), x, 'send') ?? x.send)}
     ${field('十六进制正文', t.body, v => update('body', v), { placeholder: '可留空' })}
-    ${tcp ? html`<label class="field">TCP 故障${select('TCP 故障', t.fault || '',
+    ${tcp || t.fault ? html`<label class="field">TCP 故障${select('TCP 故障', t.fault || '',
       [['', '无'], ['first_data', '丢首个数据段'], ['first_ack', '丢首个数据确认']], v => update('fault', v))}</label>` : nothing}
-    <small>${layers[x.layer]} · ${stack(p, t.protocol).map(r => r.name).join(' → ')} · 按实际报文计长</small>`;
+    <small>${layers[x.layer]} · ${description} · 按实际报文计长</small>`;
 }
 
 export function roleSettings(x, node, readonly, refresh) {
@@ -131,13 +133,16 @@ export function addExample(p, x, t, source, target) {
   } else if (vlan) {
     throw new Issue('已有拓扑可在交换机的“本机协议”里逐端口配置 VLAN');
   }
+  if (vlan) {
+    addNative(p, 'ethernet');
+    return;
+  }
   if (!source || !target || source === target) throw new Issue('请先选择两台不同的主机');
   const flow = { id: nextFlowId(p), source, target, startMs: 250, intervalMs: 1000, count: 1, ttl: 64,
-    df: false, ipBytes: vlan ? 128 : null };
-  if (!vlan) flow.traffic = structuredClone(t);
+    df: false, ipBytes: null, traffic: structuredClone(t) };
   p.flows.push(flow);
   const next = api(x).ports.find(p => p.port === t.dstPort)?.nextPort;
-  if (next && !vlan) {
+  if (next) {
     p.flows.push({ ...flow, id: nextFlowId(p), startMs: 3000, traffic: { ...structuredClone(t),
       srcPort: t.srcPort === 65535 ? 41002 : t.srcPort + 1, dstPort: next } });
   }

@@ -1,5 +1,7 @@
 import { html, icon, nothing, showDialog } from './ui.js';
+import { chooseGoal, scenes } from './lab-view.js';
 import { layers } from './layers.js';
+import { entries, protocolsAt } from './lab-model.js';
 import { layerKey } from './signals.js';
 import { openStudy } from './study-view.js';
 import { openPeer, openChain, presets } from './chain-view.js';
@@ -11,8 +13,10 @@ function basics(ui, done, more) {
   const needNetwork = !p.nodes.length ? '先搭建网络或打开场景，再比较不同取值。' :
     !ui.online || ui.session.build === 'd1-synthetic' ? '请连接本机仿真服务后再比较。' : '';
   const choices = [
-    ['FlaskConical', '测试单层协议', '直接给协议输入，看两端收发，无需搭网。', more],
-    ['Network', '搭建网络', '添加设备、连线，设置发包和故障。', () => done('network')],
+    ['Layers3', p.lab?.goal ? '更换实验目标' : '设置实验目标', '选最高层、要测的协议和参与的下层服务。', () => done('goal')],
+    ['FlaskConical', '测试单层协议', '不搭网络，直接测试收发或单个角色。', more],
+    ['FolderOpen', '同一拓扑的场景', '保存当前编排或载入其他场景。', () => done('scenes')],
+    ['Network', '搭建网络', '放置设备，连接端口。', () => done('network')],
     ['GitCompareArrows', '对比参数', needNetwork || '在当前网络改变一个参数，比较各组结果与预期。', () => done('study'), !!needNetwork],
   ];
   return html`<div class="scenario-list">
@@ -26,6 +30,7 @@ function options(ui, key, ids) {
   const layer = layerKey(key), custom = ui.draft.data.extensions || [];
   return [
     ...ids.map(peer => ({ peer, name: presets[peer] })),
+    ...protocolsAt(layer).filter(id => entries[id].callback).map(callback => ({ callback, name: entries[callback].name })),
     ...custom.filter(x => x.layer === layer).map(protocol => ({ protocol, name: protocol.name })),
     ...Object.entries(templates).filter(([id, x]) => id !== 'custom' && x.layer === layer &&
       !custom.some(y => y.id === id)).map(([create, x]) => ({ create, name: x.name })),
@@ -34,11 +39,11 @@ function options(ui, key, ids) {
 
 function protocols(ui, key, ids, choose) {
   return options(ui, key, ids).map(item => {
-    const { peer, create, name, protocol } = item;
+    const { peer, create, name, protocol, callback } = item;
     const selected = ui.chainOpen ? peer && ui.chain.preset === peer : protocol && ui.extension?.id === protocol.id;
     return html`<button aria-label=${create ? '添加 ' + name : name} data-peer=${peer || nothing}
       ?disabled=${!!ui.session.active} aria-current=${selected ? 'true' : nothing}
-      @click=${() => choose(item)}>${create ? icon('Plus', 14) : nothing}${name}</button>`;
+      @click=${() => choose(item)}>${create ? icon('Plus', 14) : nothing}${name}${callback ? ' · 角色' : ''}</button>`;
   });
 }
 
@@ -67,12 +72,13 @@ function chooseLayer(ui, done, back) {
   </div>
   <div class="row wrap">
     ${ui.chain ? html`<button @click=${() => done('continue')}>继续上次测试</button>` : nothing}
-    <button @click=${() => done({ create: 'custom' })}>${icon('Code2')}新建协议</button>
+    <button @click=${() => done({ create: 'catalog' })}>${icon('BookOpen')}从目录添加协议</button>
     <button class="text right" @click=${() => done('advanced')}>编辑步骤</button>
   </div>`;
 }
 
 async function chooseTest(ui, choice) {
+  if (choice.callback) return ui.openLibrary(choice.callback);
   if (choice.peer) {
     if (ui.chain?.preset === choice.peer) openChain(ui);
     else await openPeer(ui, choice.peer);
@@ -93,6 +99,8 @@ export async function experiments(ui) {
   if (!choice || ui.session.active) return;
   if (choice === 'study') return openStudy(ui);
   if (ui.old) ui.showDraft();
+  if (choice === 'goal') return chooseGoal(ui);
+  if (choice === 'scenes') return scenes(ui);
   if (choice === 'network') {
     ui.setView('topology');
     ui.left = 'devices';

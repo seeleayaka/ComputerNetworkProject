@@ -4,6 +4,7 @@ import socket
 import threading
 import time
 from contextlib import contextmanager
+from http.client import HTTPResponse
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import ProxyHandler, Request, build_opener
@@ -328,6 +329,21 @@ def test_preflight_without_session_trust_or_execution(local):
     with pytest.raises(HTTPError) as wrong_media:
         post_plan(raw, content_type="text/plain")
     assert wrong_media.value.code == 415
+
+
+@pytest.mark.parametrize("extra", ["", "Expect: 100-continue\r\n"])
+def test_preflight_rejects_without_waiting_for_a_missing_body(local, extra):
+    # No body follows. The listener must send the final rejection even when
+    # the client asks for permission to start transmitting the project.
+    host, port = app.AUTHORITY.split(":")
+    with socket.create_connection((host, int(port)), timeout=3) as sock:
+        sock.sendall((f"POST /api/v1/plan HTTP/1.1\r\nHost: {app.AUTHORITY}\r\n"
+                      "Origin: https://example.invalid\r\nConnection: close\r\n"
+                      f"Content-Length: 20\r\n{extra}\r\n").encode("ascii"))
+        with HTTPResponse(sock) as response:
+            response.begin()
+            assert response.status == 403
+            assert json.load(response) == {"detail": "local requests only"}
 
 
 def test_preflight_checks_chunked_size_before_decode_and_provides_field_path(local):

@@ -16,6 +16,7 @@ from netsim.wire.extensions import tcp_fault
 from netsim.wire.library import device_roles, roles_of
 
 from .context import Context
+from .lab import Lab
 from .replay import Replay, Trace
 from .roles import require_support
 
@@ -51,7 +52,11 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
         traffic = flow.get("traffic")
         if traffic and not registry.supports_traffic(traffic["kind"]):
             raise WireError(f"/flows/{i}/traffic", "当前协议栈尚未接入所选业务，请更新本机协议包")
+    if project.get("lab") and getattr(registry, "native", None) is None:
+        raise WireError("/lab", "当前协议栈未提供本层输入服务")
     engine = _Engine(project, ports)
+    if project.get("lab"):
+        engine.lab = Lab(engine, project, registry.native)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
         ctx = engine.contexts[key]
@@ -61,6 +66,8 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
             options["disabled_slot"] = ctx.disabled_slot
         engine.stacks[key] = registry.build(node["type"], ctx, bindings[key], **options)
     result = engine.run(project, build, warnings)
+    if engine.lab:
+        result["lab"] = deepcopy(project["lab"])
     result["inputDigest"] = input_digest(project)
     if project["settings"].get("captureInputs"):
         result["sourceDigests"] = source_digests(project)
@@ -79,6 +86,7 @@ class _Engine:
     def __init__(self, project, ports):
         self.clock = Clock(-project["settings"]["warmupMs"])
         self.replay = Replay(self.clock, project, ports)
+        self.lab = None
         self.ports = ports
         self.stacks = {}
         self.traffic = {}
@@ -120,9 +128,11 @@ class _Engine:
 
     def _notify(self, endpoint, up):
         node, port = endpoint
+        if self.lab and not self.lab.uses_stack(node):
+            return
         self.contexts[node]._call(self._change_trace, port, self.stacks[node].on_link, port, up)
 
-    def _change(self, item):
+    def _change(self, item, parent=None):
         key, up = item["linkId"], item["up"]
         link = self.links[key]
         if link.up == up:
@@ -134,8 +144,30 @@ class _Engine:
             self.ports[node][port] = replace(self.ports[node][port], up=up)
             patch.append({"path": f"/nodes/{node}/ports/{port}/up", "value": up})
         data = dict(linkId=key, up=up, epoch=epoch, patch=patch)
-        self._change_trace = self.replay.record("LINK", None, None, data, self.replay.control())
+        self._change_trace = self.replay.record("LINK", None, None, data,
+                                                replace(self.replay.control(), parent=parent))
         link.set_up(up)
+
+    def _fragment_delivery(self, endpoint, trace, up):
+        """Match a real IPv4 split once, on either physical or transparent egress."""
+        if trace.key not in self.replay.packets:
+            return trace, None
+        reason = None
+        packet = self.replay.packets[trace.key]
+        # ARP lookup/resume may change the direct parent of each fragment.
+        # The split identity only follows its own egress data frames.
+        split = self.replay.events[trace.split - 1] if trace.split is not None else None
+        if split and endpoint == (split["nodeId"], split["data"]["egress"]):
+            self._fragments[trace.split] += 1
+            index = self._fragments[trace.split]
+            trace = replace(trace, first=trace.first and index == 1, split=None)
+            if not self._marked and up and self._drop == {
+                "nodeId": endpoint[0], "portId": endpoint[1], "fragmentIndex": index,
+                "flowId": packet["flowId"], "ordinal": packet["ordinal"],
+            } and index <= len(split["data"]["headersOut"]):
+                self._marked = True
+                reason = "injected"
+        return trace, reason
 
     def send(self, endpoint, raw, trace):
         link = self.cables.get(endpoint)
@@ -143,23 +175,9 @@ class _Engine:
             # No linkId or peer exists for an uncabled port in v1.
             self.replay.record("DROP", *endpoint, {"reason": "unconnected_port"}, trace)
             return
-        reason = None
+        trace, reason = self._fragment_delivery(endpoint, trace, link.up)
         if trace.key in self.replay.packets:
             self._copies += 1
-            packet = self.replay.packets[trace.key]
-            # ARP lookup/resume may change the direct parent of each fragment.
-            # The split identity only follows its own egress data frames.
-            split = self.replay.events[trace.split - 1] if trace.split is not None else None
-            if split and endpoint == (split["nodeId"], split["data"]["egress"]):
-                self._fragments[trace.split] += 1
-                index = self._fragments[trace.split]
-                trace = replace(trace, first=trace.first and index == 1, split=None)
-                if not self._marked and link.up and self._drop == {
-                    "nodeId": endpoint[0], "portId": endpoint[1], "fragmentIndex": index,
-                    "flowId": packet["flowId"], "ordinal": packet["ordinal"],
-                } and index <= len(split["data"]["headersOut"]):
-                    self._marked = True
-                    reason = "injected"
             if link.up and trace.key in self.sessions and trace.key not in self._faults:
                 session = self.sessions[trace.key]
                 fault = self.traffic[trace.key].get("fault")
@@ -170,7 +188,7 @@ class _Engine:
                     reason = reason or "tcp_" + fault
         link.send(endpoint, raw, trace, drop_reason=reason)
 
-    def _inject(self, flow, ordinal):
+    def _inject(self, flow, ordinal, parent=None):
         src = flow["source"]
         source = next(iter(self.ports[src].values()))
         target = next(iter(self.ports[flow["target"]].values()))
@@ -179,7 +197,10 @@ class _Engine:
                     src=source.ip, dst=target.ip, ipBytes=flow["ipBytes"], ttl=flow["ttl"], df=flow["df"])
         if traffic := flow.get("traffic"):
             data["traffic"] = dict(traffic)
-        trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}"))
+        trace = self.replay.record("SEND", src, source.id, data, Trace(f"packet-{number}", parent))
+        if self.lab:
+            self.lab.endpoints[trace.key] = (src, flow["target"])
+            self.lab.numbers[trace.key] = number
         if traffic:
             self.traffic[trace.key] = MappingProxyType(dict(traffic))
             if traffic["kind"] == "extension":
@@ -191,14 +212,19 @@ class _Engine:
 
     def run(self, project, build, warnings):
         for item in project["actions"]:
-            self.clock.at(item["tMs"], LINK_CHANGE, partial(self._change, item))
+            if not item.get("when"):
+                self.clock.at(item["tMs"], LINK_CHANGE, partial(self._change, item))
         for when, flow, ordinal in transmissions(project):
             self.clock.at(when, APPLICATION, partial(self._inject, flow, ordinal))
+        if self.lab:
+            self.lab.schedule()
         for key, stack in self.stacks.items():
+            if self.lab and not self.lab.uses_stack(key):
+                continue
             self.contexts[key]._call(self.replay.control(), None, stack.on_start)
         self.clock.run(observation_ms(project))
         # Periodic control traffic and aging timers must not extend the horizon.
-        while self._copies or any(ctx._waiting() for ctx in self.contexts.values()):
+        while not self.lab and (self._copies or any(ctx._waiting() for ctx in self.contexts.values())):
             when = self.clock.next_ms
             if when is None or when > MAX_TIME_MS:
                 raise WireError(None, "到达虚拟时间上限仍有待处理业务", "LIMIT")

@@ -84,7 +84,7 @@ export async function peerSuite(ctx, { until, starts }) {
 }
 
 export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
-  const { page, click, label, upload, save, shot, fill } = ctx;
+  const { page, click, btn, label, upload, save, shot, fill } = ctx;
   page.setDefaultTimeout(25000);
   const basic = JSON.parse(await readFile(join(root, 'scenarios/roles-builtin.project.json'), 'utf8'));
   const load = async data => {
@@ -102,7 +102,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
     await click('分层仪表');
     await page.locator('[data-layer=' + layer + ']').click();
     await seek(event.seq);
-    await click('查看事件');
+    if (await btn('查看事件').count()) await click('查看事件');
     await page.locator('[data-observation="' + event.seq + '"]').waitFor();
   };
   const saved = async key => {
@@ -112,8 +112,12 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
     return file;
   };
   await load(basic);
-  await click('发包');
-  await label('业务类型').selectOption('dns');
+  await click('实验输入');
+  await label('最高层').selectOption('application');
+  await label('测试目标').selectOption('dns');
+  await click('推荐组合');
+  await click('应用目标');
+  await click('添加 DNS 任务');
   await fill('查询域名','peer.lab.test');
   await fill('应答 IPv4','192.0.2.11');
   await click('设备');

@@ -91,7 +91,7 @@ await withBrowser(url, async ctx => {
     const text = await page.locator('.comparison').innerText();
     assert.match(text, /事件与统计一致/);
     assert.match(text, /输入差异 · 0 项/);
-    assert.doesNotMatch(text, /发包设置不同/);
+    assert.doesNotMatch(text, /实验输入不同/);
     await click('网络拓扑');
   }
   await click('清除基线');

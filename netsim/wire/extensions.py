@@ -85,10 +85,20 @@ Observations = dict[Id, int | float | Annotated[str, Field(max_length=1024)]]
 Signal = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_./-]{0,191}$")]
 
 
-class Instrument(Model):
+class ReadingInstrument(Model):
     signal: Signal
     overlay: Signal | None = None
     kind: Literal["line", "bars", "value"]
+
+
+class EventInstrument(Model):
+    signal: Literal["event"]
+    kind: Literal["wave", "bits", "ranges", "sequence", "state"]
+
+
+Instrument = Annotated[ReadingInstrument | EventInstrument, Field(discriminator="kind")]
+METERS = {"value": "数值与文本", "line": "趋势图", "bars": "条形图", "wave": "数字波形",
+          "bits": "位段图", "ranges": "字节区间图", "sequence": "交互时序图", "state": "状态表"}
 
 
 class Revision(Model):
@@ -218,10 +228,22 @@ def check_extensions(project, reserved):
                 if (setup.mode == "access" and len(setup.vlans) != 1
                         or len(setup.vlans) != len(set(setup.vlans))):
                     raise WireError(f"{path}/vlan/ports/{port}", "接入口只能指定一个 VLAN，中继列表不能重复")
+    for layer, meter in project.instruments.items():
+        path = f"/instruments/{layer}"
+        if isinstance(meter, ReadingInstrument):
+            if meter.signal == "event" or meter.overlay in ("event", meter.signal):
+                raise WireError(path, "请选择不同的实际测量项")
+        elif meter.kind == "wave" and layer != "physical" or meter.kind == "ranges" and layer != "network":
+            raise WireError(path, "波形需要物理层样值，字节区间图需要网络层分片")
     for i, flow in enumerate(project.flows):
         path = f"/flows/{i}"
         traffic = flow.traffic
         custom = bool(traffic and traffic["kind"] == "extension")
+        if flow.ipBytes is not None and flow.ipBytes < 32:
+            traffic = flow.traffic or {}
+            if not (project.lab and (traffic.get("kind") == "ipv4" or
+                    traffic.get("kind") == "udp" and traffic.get("payload") and flow.ipBytes >= 29)):
+                raise WireError(path + "/ipBytes", "此业务需要至少 32 B，短载荷请在分层实验直接指定")
         if custom != (flow.ipBytes is None):
             raise WireError(path + "/ipBytes", "自定义业务按实际报文计算长度，其他业务需要 IP 总长")
         if not custom:
@@ -244,9 +266,26 @@ def tcp_fault(fault, source, target, node, frame):
     if (len(frame) < 58 or frame[12:15] != b"\x08\x00\x45" or frame[23] != 6
             or int.from_bytes(frame[20:22]) & 0x1fff):
         return False
-    width = (frame[46] >> 4) * 4
-    size = int.from_bytes(frame[16:18]) - 20 - width
-    flags = frame[47]
+    return tcp_segment_fault(fault, source, target, node, frame[34:14 + int.from_bytes(frame[16:18])])
+
+
+def tcp_service_fault(fault, source, target, node, service, raw):
+    if service == "network":
+        if len(raw) < 40 or raw[0] != 0x45 or raw[9] != 6 or int.from_bytes(raw[6:8]) & 0x1fff:
+            return False
+        raw = raw[20:int.from_bytes(raw[2:4])]
+    elif service != "datagram":
+        return False
+    return tcp_segment_fault(fault, source, target, node, raw)
+
+
+def tcp_segment_fault(fault, source, target, node, segment):
+    """Same one-shot selector for a real wire frame and an ideal IP service."""
+    if len(segment) < 20:
+        return False
+    width = (segment[12] >> 4) * 4
+    size = len(segment) - width
+    flags = segment[13]
     if width < 20:
         return False
     if fault == "first_data":

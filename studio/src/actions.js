@@ -32,7 +32,7 @@ const localScenarios = { ...presets, twoHosts, programmable, services: materials
 export async function switchTopology(ui) {
   ui.pause();
   const key = await showDialog('换用拓扑', done => html`
-    <p class="muted">保留当前协议库，替换设备、连线、单机绑定和发包设置。可用 Ctrl Z 撤销。</p>
+    <p class="muted">保留当前协议库，替换设备、连线、单机绑定和实验输入。可用 Ctrl Z 撤销。</p>
     <div class="scenes">${Object.entries(topologies).map(([key, p]) =>
       html`<button aria-label=${names[key]} @click=${() => done(key)}>${miniGraph(p)}
         <strong>${names[key]}</strong><small>${p.nodes.length} 台设备 · ${p.links.length} 条链路</small></button>`)}
@@ -268,9 +268,16 @@ export function exportsDialog(ui) {
   const run = ui.run;
   if (!run || run.unverified) return;
   const name = (ui.runName || ui.name) + '-' + run.runId;
+  // An annotation may be added after a run. Never copy a changed draft into
+  // a past recording, or mutate the frozen input used for verification.
+  const annotated = { ...run.project };
+  if (!ui.stale && !ui.old) {
+    if (ui.data.objective) annotated.objective = ui.data.objective;
+    else delete annotated.objective;
+  }
   const options = [
     ['工程与回放', '可重新导入，含本轮源码、版本和完整事件', 'replay.json',
-      { format: 'python-lab-replay', version: 1, project: run.project, message: run.message }],
+      { format: 'python-lab-replay', version: 1, project: annotated, message: run.message }],
     ['本轮输入', '运行时冻结的 v1 工程', 'project.json', run.project],
     ['原始事件', '供 python -m netsim report 或 compare 复核', 'result.json', run.message],
     ['逐包 CSV', '每个原报一行，时间单位为 ms', 'packets.csv', '\uFEFF' + packetsCSV(run.result)],
@@ -303,6 +310,7 @@ export function locate(ui, error, test) {
   ui.draw();
   if (group === 'flows' && p.flows[+index]) {
     const row = document.querySelector(`[data-flow="${+index}"]`);
+    row?.closest('details')?.setAttribute('open', '');
     row?.scrollIntoView({ block: 'nearest' });
     const label = { payload: '十六进制载荷', srcPort: '源端口', dstPort: '目的端口' }[portIndex] ?? '业务类型';
     row?.querySelector(`[aria-label="${label}"]`)?.focus();
@@ -351,12 +359,12 @@ export function help(ui) {
     <p>切换程序或角色后需重新审阅。运行成功后点“对比两次结果”，按业务流与原报序号查看差异。试另一项前点“返回基线”，或按 Ctrl Z 撤销。跨工程比较需要单独确认。</p>
     <h3>搭建网络</h3>
     <p>拖入或批量添加设备。按 C，依次点两台设备并选择兼容端口。也可在右侧属性面板点“连接此口”。按住 Shift 多选，拖动空白处平移。</p>
-    <p>在“发包”选择业务类型和两端主机，在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
+    <p>点击“实验输入”先选目标，再按需添加比特、帧或协议任务。只观察路由通告或定时通断时，主动输入可留空。在“时序”配置预热和故障。选择设备可修改端口或创建 Python 副本。选择链路可分别设置两个方向的 MTU。</p>
     <p>预检只做地址和计划检查。确认信任后，再点运行。本地程序拥有当前用户权限，请勿执行不明源码。</p>
     <h3>试验协议</h3>
     <p>在“协议库”载入 ARP 示例库。选发起端，修改 target_ip，审阅后点“试运行”。独立回调不发帧，也不会替换整网回放。</p>
     <p>点“换用拓扑”选择两主机直连。整网运行后，在“协议决策”按事件查看应答。选用 quiet-v1 再次运行，比较超时和最终判失时刻。</p>
-    <p>“导出协议库”保存角色、程序和自定义协议。保存工程会同时保留拓扑、流量和协议库。</p>
+    <p>“导出协议库”保存角色、程序和自定义协议。点击工程名下方的文字可标注研究层与问题。保存工程会同时保留标注、拓扑、输入和协议库。</p>
     <h3>逐层试验</h3>
     <p>点“实验”选择“测试单层协议”，选层次和协议。审阅源码后点“运行测试”，无需建网。需查看每次调用或修改预期时点“编辑步骤”。</p>
     <p>拓扑中选设备，点“本机协议”可单独指定角色版本、关闭或恢复继承。要看整网的内置处理，在“时序”中打开完整记录后运行，再按层、设备和业务查看实际调用。</p>

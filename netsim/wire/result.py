@@ -13,6 +13,8 @@ from .evidence import (ExchangeState, RouteHistory, check_arp_input, check_arp_s
 from .common import LIMITS, Id, Model, Text, WireError
 from .events import Event, Frame, Initial, LinkChange, ProtocolDecision, Reassembled, RouteChange
 from .library import DeviceRoles, Roles, check_arp_roles, overlay_roles
+from .lab import LabPlan
+from .lab_evidence import LabEvidence
 from .line import check_line_call, check_line_frame
 from .services import check_disabled_drop, check_service_call
 
@@ -39,6 +41,7 @@ class Metrics(Model):
 
 
 class Completed(Model):
+    lab: LabPlan | None = None
     initial: Initial
     inputDigest: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
     protocolRoles: Roles = Field(default_factory=dict)
@@ -203,6 +206,11 @@ class _Transport:
                 raise WireError(f"/payload/events/{tx.seq - 1}", "已到期的帧缺少接收或丢弃事件")
 
 
+def _received(event):
+    return event.kind == "RX" or (event.kind == "HANDOFF" and event.data.phase == "receive"
+                                  and event.data.service == "network")
+
+
 def _check_hops(packet, send, arrivals, index):
     """Each claimed hop needs a real, ordered TX/RX pair for this original."""
     # A trace can contain many copies (flooding and fragments).
@@ -212,7 +220,8 @@ def _check_hops(packet, send, arrivals, index):
     previous = send.seq
     for hop, (source, target) in enumerate(pairwise(packet.path), 1):
         for rx in remaining:
-            if rx.parentSeq > previous and rx.data.from_.nodeId == source and rx.nodeId == target:
+            sender = rx.data.peer if rx.kind == "HANDOFF" else rx.data.from_
+            if rx.parentSeq > previous and sender.nodeId == source and rx.nodeId == target:
                 previous = rx.seq
                 break
         else:
@@ -290,6 +299,7 @@ def _check_selection(event, result, selections, path):
 
 
 def check_completed(result: Completed):
+    lab = LabEvidence(result)
     selections = _role_choices(result)
     sends, terminals = {}, {}
     arrivals, echoes, queries = {}, {}, {}
@@ -307,6 +317,7 @@ def check_completed(result: Completed):
             raise WireError(path + "/parentSeq", "父事件须早于当前事件")
         previous = event.tMs
         _references(event, result.initial, path)
+        lab.check(event, path)
         if event.kind == "ROUTE" or event.data.patch:
             routes.apply(event, path)
         check_record(event, result.sourceDigests, path)
@@ -316,7 +327,8 @@ def check_completed(result: Completed):
         if event.kind in ("PROTOCOL", "PROTOCOL_OFF"):
             check_line_call(event, result, path, from_send=trace in sends)
             sent = sends[trace].data if trace in sends else None
-            check_service_call(event, result.events, sent, queries.get(trace), path)
+            check_service_call(event, result.events, sent, queries.get(trace), path,
+                               direct=bool(result.lab and "ipv4" not in result.lab.enabled))
         elif event.kind == "DROP":
             check_disabled_drop(event, result.events, path)
         # Control branches share a trace with the waiting original. An ARP
@@ -338,12 +350,19 @@ def check_completed(result: Completed):
                 check_arp_send(event, result.events, path)
             if event.kind == "RX" and trace in arrivals and trace not in terminals and event.seq not in control:
                 arrivals[trace].append(event)
+        elif event.kind == "HANDOFF" and data.phase == "receive":
+            if trace in arrivals and trace not in terminals and event.seq not in control:
+                arrivals[trace].append(event)
         elif isinstance(data, LinkChange):
             transport.change(event, path)
         elif event.kind == "RIP_RX" and result.sourceDigests is not None:
             check_routes(event, result.events, path)
         elif event.kind == "SEND":
             key = (data.flowId, data.ordinal)
+            if data.ipBytes is not None and data.ipBytes < 32:
+                t = data.traffic or {}
+                if not (t.get("kind") == "ipv4" or t.get("kind") == "udp" and t.get("payload") and data.ipBytes >= 29):
+                    raise WireError(path + "/data/ipBytes", "原报小于该业务允许的最小长度")
             if bool(data.traffic and data.traffic["kind"] == "extension") != (data.ipBytes is None):
                 raise WireError(path + "/data/ipBytes", "原报类型与 IP 总长不符")
             if (data.traffic and data.traffic["kind"] == "udp" and "payload" in data.traffic
@@ -376,7 +395,7 @@ def check_completed(result: Completed):
             fragments[trace] += len(data.headersOut)
         elif isinstance(data, Reassembled):
             if (trace not in sends or len(set(data.relatedSeq)) != len(data.relatedSeq)
-                    or any(result.events[n - 1].kind != "RX" or result.events[n - 1].traceId != trace
+                    or any(not _received(result.events[n - 1]) or result.events[n - 1].traceId != trace
                            or result.events[n - 1].nodeId != event.nodeId
                            for n in data.relatedSeq)):
                 raise WireError(path, "重组引用必须属于本机同一原报，且不可重复")
@@ -411,6 +430,7 @@ def check_completed(result: Completed):
         elif event.kind == "DNS" or event.kind == "PROTOCOL" and data.protocol == "dns":
             raise WireError(path, "DNS 事件没有对应业务")
 
+    lab.finish()
     transport.finish(result.endMs)
     metrics = result.metrics
     delivered = sum(e.kind == "DELIVER" for e in terminals.values())

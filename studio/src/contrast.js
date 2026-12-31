@@ -1,3 +1,5 @@
+import { inScope } from './lab-model.js';
+import { flowScope } from './scope.js';
 import { byId, endpoint, ends, keyOf, linkAt, portAt, presets, same } from './project.js';
 import flood from '../examples/flood.json' with { type: 'json' };
 import { catalog, choose, globalId, program, roleEntries, roleTitle, samples, selectedId, slotRole } from './library.js';
@@ -129,7 +131,7 @@ function strategyChanges(p, nodes, slot) {
 }
 
 function deviceChanges(p) {
-  return p.nodes.flatMap(n => roleEntries(n.protocolRoles).flatMap(({ protocol, role, id }) => {
+  return p.nodes.flatMap(n => roleEntries(n.protocolRoles).filter(r => inScope(p, r.protocol)).flatMap(({ protocol, role, id }) => {
     const inherited = sourceFor(p, n, protocol, role, true);
     const name = value => value === null ? '已关闭' : value === undefined ?
       '继承 · ' + (inherited.id ?? inherited.origin) : version(program(p.protocols, value));
@@ -170,7 +172,7 @@ function actionsFor(p) {
       [...first, ...rest].map(c => c.edit));
   }
 
-  if (selectedId(lib, 'arp', 'initiator')) {
+  if (inScope(p, 'arp') && selectedId(lib, 'arp', 'initiator')) {
     const id = selectedId(lib, 'arp', 'responder');
     const choices = alternatives(lib, 'arp', 'responder', id);
     strategies('arp-quiet', 'Ban', '静默应答', 'arp', choices.map(next =>
@@ -178,13 +180,13 @@ function actionsFor(p) {
     if (id !== null) add('arp-off', 'Unplug', '关闭 ARP 应答', [roleChange(lib, 'arp', 'responder', null)]);
     if (!routed.length && !switches.size && !choices.length) missing.push('ARP 应答版本');
     opened.add('arp.responder');
-  } else if (!routed.length && !switches.size) missing.push('ARP 示例库');
+  } else if (inScope(p, 'arp') && !routed.length && !switches.size) missing.push('ARP 示例库');
 
   for (const [nodes, slot, key, icon, label, requirement] of [
     [switches, 'bridge', 'bridge-flood', 'Network', '始终泛洪', '泛洪程序'],
     [gateways, 'rip', 'rip-reject', 'Ban', '拒收备用通告', 'RIP 备选程序'],
   ]) {
-    if (!nodes.size) continue;
+    if (!nodes.size || !inScope(p, slot)) continue;
     const choices = strategyChanges(p, nodes, slot);
     strategies(key, icon, label, slot, choices);
     if (!choices.length && (slot === 'bridge' || globalId(p, slot) === undefined)) missing.push(requirement);
@@ -201,7 +203,7 @@ function actionsFor(p) {
   const sources = [...new Set(routed.map(t => t.source))];
 
   const roles = roleEntries(lib?.roles).filter(({ protocol, role }) =>
-    !opened.has(protocol + '.' + role) && (protocol !== 'ppp' || ppp) &&
+    inScope(p, protocol) && !opened.has(protocol + '.' + role) && (protocol !== 'ppp' || ppp) &&
     (protocol !== 'rip' || ppp) && (protocol !== 'bridge' || switched) &&
     (protocol !== 'ipv4' || role !== 'forward' || routed.length));
   add('role-version', 'Code2', '切换角色版本', roles.flatMap(({ protocol, role, id }) =>
@@ -243,6 +245,10 @@ export function contrasts(p, run = null, key = keyOf(p), plan = null) {
   if (drafts.get(p)?.key !== key) drafts.set(p, { key, ...actionsFor(p) });
   const result = drafts.get(p);
   if (!result.connected) return result;
+  if (p.lab && !p.flows.some(f => flowScope(p, f.traffic).network)) {
+    return { ...result, missing: [], groups: result.groups.filter(g =>
+      ['device-role', 'echo-reply', 'dns-answer', 'role-version'].includes(g.key)) };
+  }
   const groups = [...result.groups];
   const current = run?.key === key && !run.unverified ? run : null;
   const nodes = current?.result.initial.nodes ?? plan?.nodes;

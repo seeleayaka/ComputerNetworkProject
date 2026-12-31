@@ -122,10 +122,18 @@ export function checkDraft(p) {
     }
   });
   p.flows.forEach(({ id, traffic, ipBytes }, i) => {
+    if (ipBytes != null && ipBytes < 32 && !(p.lab && (traffic?.kind === 'ipv4' ||
+        traffic?.kind === 'udp' && traffic.payload && ipBytes >= 29))) {
+      throw new Issue(id + ' · 此业务需要至少 32 B，短载荷请在分层实验直接指定', '/flows/' + i + '/ipBytes');
+    }
     if (traffic?.kind === 'dns' && ipBytes !== 46 + traffic.name.length) {
       throw new Issue(`${id} · DNS 查询的 IP 总长应为 ${46 + traffic.name.length} B`, `/flows/${i}/ipBytes`);
     }
-    if (traffic?.payload !== undefined && traffic.payload.length !== (ipBytes - 28) * 2) {
+    if (traffic?.kind === 'ipv4') {
+      if (!p.lab || (traffic.payload != null && traffic.payload.length !== (ipBytes - 20) * 2)) {
+        throw new Issue(id + ' · IPv4 载荷需为 IP 总长减去 20 B', '/flows/' + i + '/traffic/payload');
+      }
+    } else if (traffic?.payload !== undefined && traffic.payload.length !== (ipBytes - 28) * 2) {
       throw new Issue(`${id} · UDP 载荷应为 ${ipBytes - 28} B（IP 总长 − 28），请调整载荷或清空后再改总长`,
         `/flows/${i}/traffic/payload`);
     }

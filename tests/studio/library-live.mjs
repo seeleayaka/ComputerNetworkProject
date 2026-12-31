@@ -278,7 +278,7 @@ export async function librarySuite(ctx, live) {
   assert.deepEqual(r.events.filter(e => e.kind === 'ICMP' && e.data.phase === 'received').map(e =>
     [e.nodeId, e.tMs, e.data.type, e.data.code, e.data.mtu]), [['PC-A', 2706, 11, 0, null], ['PC-A', 8879, 3, 4, 620]]);
   const decisions = r.events.filter(e => e.kind === 'PROTOCOL');
-  for (const { case: c } of cases.filter(c => standard.roles[c.case.protocol])) {
+  for (const { case: c } of cases.filter(c => standard.roles[c.case.protocol]?.[c.case.role])) {
     const match = decisions.find(e => e.data.protocol === c.protocol && e.data.role === c.role && e.data.callback === c.callback);
     if (!match) {
       assert.ok(c.protocol === 'bridge' && count(r, 'SWITCH') || c.protocol === 'rip' && c.role === 'receive' && count(r, 'RIP_RX'));
@@ -338,7 +338,7 @@ export async function librarySuite(ctx, live) {
   await click('协议决策');
   await click('协议库');
   assert.deepEqual(await library(), standard);
-  for (const { case: c, result } of cases.filter(c => standard.roles[c.case.protocol])) {
+  for (const { case: c, result } of cases.filter(c => standard.roles[c.case.protocol]?.[c.case.role])) {
     await click(titles[c.protocol]);
     await click(roleNames[c.role]);
     await label('测试回调').selectOption(c.callback);

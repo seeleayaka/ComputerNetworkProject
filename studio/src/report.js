@@ -4,7 +4,8 @@ import { phaseNames, service, dnsNames } from './traffic.js';
 
 export const statuses = { delivered: '已交付', pending: '待决', lost: '已判失' };
 export const labels = {
-  EXTENSION: '自定义协议', PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
+  HANDOFF: '服务边界', LAB_INPUT: '本层输入', LAB_OUTPUT: '本层交付', TRIGGER: '触发条件',
+  EXTENSION: '协议调用', PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
   SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
@@ -23,6 +24,11 @@ export function summary({ kind, data: d }) {
     case 'ECHO': return `${phaseNames[d.phase]} · ID ${d.identifier} · 序号 ${d.sequence} · ${d.payloadBytes} B`;
     case 'SUBNET': return `${d.localNet} / ${d.targetNet} · 下一跳 ${d.nextHop ?? '未记录'}`;
     case 'ARP': return `${d.op} · ${d.targetIp} · ${d.outcome}`;
+    case 'HANDOFF': return d.service === 'neighbor' ? '给定邻接 · ' + d.targetIp + ' → ' + (d.mac || '未找到') :
+      '透明交接 · ' + d.service + ' · ' + d.phase + ' · ' + (d.raw?.length / 2 || 0) + ' B';
+    case 'LAB_INPUT': return `${d.inputId} · 第 ${d.ordinal} 次 · ${d.body.kind}${d.body.dst ? ' → ' + d.body.dst : ''}`;
+    case 'LAB_OUTPUT': return `${d.inputId} · ${d.medium} · ${d.payload.length / 2} B`;
+    case 'TRIGGER': return `${({ actions: '通断', inputs: '本层输入', flows: '业务' })[d.group]} #${d.index + 1} · ${d.dueMs} ms`;
     case 'SWITCH': return `${d.ingress} → ${d.outputs.join('、') || '不转发'} · ${d.reason}`;
     case 'RIP_RX': case 'RIP_TX': return `${d.neighborIp} · ${d.entries.length} 条路由`;
     case 'ROUTE': return `${d.prefix} · ${d.before?.metric ?? '—'} → ${d.after?.metric ?? '—'} · ${d.reason}`;

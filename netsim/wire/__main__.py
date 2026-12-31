@@ -6,11 +6,13 @@ from pathlib import Path
 
 from netsim.api import protocol_catalog
 
-from .library import ProtocolLibrary
+from .library import DEVICE_ROLES, ProtocolLibrary
 from .extensions import Interface
 from .experiment import Experiment, Reference
 from .message import MESSAGE
 from .project import Project
+from .lab import RELEASE
+from .release import EXTENSIONS
 from .study import Study
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
@@ -44,7 +46,9 @@ def main():
     parser.add_argument("--check", action="store_true", help="Fail if a schema is missing or out of date.")
     check = parser.parse_args().check
     catalog = CONTRACTS / "protocol-catalog.json", json.dumps(protocol_catalog(), indent=2, ensure_ascii=False) + "\n"
-    for path, content in (*schemas(), catalog, *examples()):
+    release = {**RELEASE, "deviceRoles": DEVICE_ROLES, "extensions": EXTENSIONS}
+    lab = CONTRACTS / "lab-catalog.json", json.dumps(release, indent=2, ensure_ascii=False) + "\n"
+    for path, content in (*schemas(), catalog, lab, *examples()):
         if check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 raise SystemExit(f"Regenerate {path.name} with python -m netsim.wire")

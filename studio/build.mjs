@@ -12,8 +12,12 @@ await Promise.all(['build', 'dist'].map(dir => mkdir(dir, { recursive: true })))
 await materials();
 const sources = '../protocols/extensions/';
 const definitions = {};
-for (const name of ['custom', 'temperature', 'tcp', 'http', 'mail', 'vlan']) {
+const release = JSON.parse(await readFile('../contracts/v1/lab-catalog.json', 'utf8'));
+for (const name of release.extensions) {
   const item = JSON.parse(await readFile(sources + name + '.json', 'utf8'));
+  if (item.id !== name || !release.entries[name] || item.layer !== release.layers[name]) {
+    throw new Error('协议实现与发布目录不一致 · ' + name);
+  }
   for (const version of item.programs) {
     version.source = (await readFile(sources + version.id + '.py', 'utf8')).replace(/\r\n?/g, '\n');
   }

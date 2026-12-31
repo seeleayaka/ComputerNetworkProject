@@ -8,9 +8,11 @@ from netsim.api import EventKind, Port, TraceHandle
 from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
+from netsim.wire.lab import participants, selected
 from netsim.wire.library import DEVICE_ROLES, active_roles, effective_bindings
 
 from . import line
+from . import handoff
 from .programs import LocalPrograms, readings
 from .extensions import LocalExtensions
 from .replay import Trace
@@ -20,14 +22,18 @@ from .roles import PendingRequest, accept_arp, decision_data, output
 class Context:
     def __init__(self, engine, node, ports, project):
         self._engine = engine
+        self._enabled = participants(project["lab"]["enabled"]) if project.get("lab") else None
         self._id = node["id"]
         self._versions = effective_bindings(project, node)
         self._roles = active_roles(project, node)
         self._supported = DEVICE_ROLES[node["type"]]
         self._disabled = {(p, r) for p, choices in node.get("protocolRoles", {}).items()
-                          for r, version in choices.items() if version is None}
+                          for r, version in choices.items() if version is None and selected(project, p)}
         self.disabled_slot = next((p for p, r in self._disabled
                                    if (p, r) in (("rip", "receive"), ("bridge", "forward"))), None)
+        slot = {"switch": "bridge", "router": "rip"}.get(node["type"])
+        if slot and not self.participates(slot):
+            self.disabled_slot = slot
         library = project.get("protocols")
         self._programs = LocalPrograms(dict(library, roles=self._roles), self._id) if library and self._roles else None
         self._arp = "arp" in self._roles
@@ -106,7 +112,31 @@ class Context:
         """A stack with programmable Ethernet dispatches ARP after decoding."""
         self._arp = False
 
+    def transfer(self, port_id, service, raw, *, target=None, opened=False):
+        handoff.transfer(self, port_id, service, raw, target=target, opened=opened)
+
+    def neighbor(self, port_id, target):
+        """Resolve a declared adjacency only. No ARP traffic or cache entry."""
+        peer = self._engine.lab.neighbor((self.node_id, port_id), target)
+        node, pid = peer or (None, None)
+        mac = self._engine.ports[node][pid].mac if peer else None
+        data = dict(service="neighbor", phase="resolve", targetIp=target, mac=mac,
+                    peer=dict(nodeId=node, portId=pid) if peer else None)
+        self._active = self._engine.replay.record("HANDOFF", self.node_id, port_id, data, self._active)
+        if not mac:
+            self.emit("DROP", dict(reason="neighbor_not_found"))
+        return mac
+
+    @property
+    def layer_experiment(self):
+        return self._enabled is not None
+
+    def participates(self, protocol):
+        return self._enabled is None or protocol in self._enabled
+
     def allow_protocol(self, protocol, role, *, port_id=None):
+        if not self.participates(protocol):
+            raise ValueError(f"未选配的协议被调用 {protocol}")
         if role not in self._supported.get(protocol, ()):
             raise ValueError("设备不支持该协议角色")
         if (protocol, role) not in self._disabled:
@@ -163,12 +193,15 @@ class Context:
 
     def receive(self, port_id, raw):
         signal = self._active.levels
-        if signal is not None or self.capture_builtins or "receive" in self._roles.get("line", {}):
+        if self.participates("line") and (self._enabled is not None or signal is not None or self.capture_builtins
+                                          or "receive" in self._roles.get("line", {})):
             self._active = replace(self._active, levels=None)
             if reason := line.decode(self, port_id, signal if signal is not None else raw, raw):
                 self._active = self._engine.replay.record("DROP", self._id, port_id, dict(reason=reason),
                                                           self._active)
                 return
+        if self._engine.lab and self._engine.lab.receive(self, port_id, raw):
+            return
         if not self._arp or accept_arp(self, self._ports[port_id], raw):
             return self._engine.stacks[self._id].on_frame(port_id, raw)
 
@@ -194,7 +227,8 @@ class Context:
                 if choice["action"] == "skip":
                     return
         self._check_pending()
-        if self.capture_builtins or "send" in self._roles.get("line", {}):
+        if self.participates("line") and (self._enabled is not None or self.capture_builtins
+                                          or "send" in self._roles.get("line", {})):
             # Keep siblings of a flood or split independent. An ARP lookup
             # may also have handed us a dedicated control trace above.
             previous, self._active = self._active, trace

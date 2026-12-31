@@ -47,6 +47,25 @@
       "title": "DnsRoles",
       "type": "object"
     },
+    "IcmpRoles": {
+      "additionalProperties": false,
+      "properties": {
+        "send": {
+          "$ref": "#/$defs/Id"
+        },
+        "receive": {
+          "$ref": "#/$defs/Id"
+        },
+        "initiator": {
+          "$ref": "#/$defs/Id"
+        },
+        "responder": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "title": "IcmpRoles",
+      "type": "object"
+    },
     "Id": {
       "not": {
         "enum": [
@@ -167,7 +186,7 @@
           "$ref": "#/$defs/PairRoles"
         },
         "icmp": {
-          "$ref": "#/$defs/PairRoles"
+          "$ref": "#/$defs/IcmpRoles"
         },
         "ipv4": {
           "$ref": "#/$defs/IpRoles"

@@ -283,8 +283,10 @@ export async function challengeSuite(ctx, { starts, until }) {
   await click('收起提示');
   await resize(390, 844);
   await resize(1280, 800);
-  await click('发包');
+  await click('实验输入');
+  await click('应用目标');
   const first = page.locator('.config[data-flow="0"]');
+  await page.locator('.task-editor').filter({ has: first }).locator('summary').first().click();
   const set = async (name, value) => {
     const el = first.getByLabel(name, { exact: true });
     await el.fill(String(value));

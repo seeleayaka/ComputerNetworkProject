@@ -10,13 +10,14 @@ from .common import (
     LIMITS, MAX_SOURCE_BYTES, Id, IPv4, Mac, Model, Text, Version, WireError,
     check_size, model_error,
 )
+from .lab import LabPlan, When, check_lab
 from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
 from .extensions import Extension, ExtensionTraffic, Instrument, Layer, Selections, VlanConfig, check_extensions, interface
 
 Medium = Literal["ethernet", "ppp"]
 Slot = Literal["bridge", "rip"]
 Mtu = Annotated[int, Field(ge=68, le=1500)]
-IpBytes = Annotated[int, Field(ge=32, le=1500)]
+IpBytes = Annotated[int, Field(ge=21, le=1500)]
 Ttl = Annotated[int, Field(ge=1, le=255)]
 
 
@@ -70,6 +71,12 @@ class Program(Model):
 PortNumber = Annotated[int, Field(ge=1, le=65_535)]
 
 
+class IPv4Traffic(TypedDict):
+    kind: Literal["ipv4"]
+    protocol: Literal[253, 254]
+    payload: NotRequired[Annotated[str, Field(pattern=r"^(?:[0-9A-Fa-f]{2})+$", max_length=2960)]]
+
+
 class UdpTraffic(TypedDict):
     kind: Literal["udp"]
     srcPort: PortNumber
@@ -91,7 +98,7 @@ class DnsTraffic(TypedDict):
     answerIp: IPv4 | None
 
 
-Traffic = Annotated[UdpTraffic | EchoTraffic | DnsTraffic | ExtensionTraffic, Field(discriminator="kind")]
+Traffic = Annotated[IPv4Traffic | UdpTraffic | EchoTraffic | DnsTraffic | ExtensionTraffic, Field(discriminator="kind")]
 
 
 class Flow(Model):
@@ -105,9 +112,11 @@ class Flow(Model):
     ttl: Ttl
     df: bool
     traffic: Traffic | None = None
+    when: When | None = None
 
 
 class Action(Model):
+    when: When | None = None
     tMs: int = Field(ge=-10_000, le=90_000)
     linkId: Id
     up: bool
@@ -128,6 +137,32 @@ class Settings(TypedDict):
     captureBuiltins: NotRequired[bool]
 
 
+class Objective(Model):
+    """The author's research focus. It never selects the simulated stack or tasks."""
+    layer: Layer
+    question: str = Field(default="", max_length=120, pattern=r"^[^\x00-\x1f\x7f]*$")
+
+
+class SceneDevice(Model):
+    bindings: dict[Slot, Id] = Field(default_factory=dict)
+    protocolRoles: DeviceRoles = Field(default_factory=dict)
+    extensionRoles: Selections = Field(default_factory=dict)
+    vlan: VlanConfig | None = None
+
+
+class Scene(Model):
+    """A named overlay. Ports, cables, positions and version sources live only once."""
+    name: str = Field(min_length=1, max_length=64)
+    settings: Settings
+    lab: LabPlan | None = None
+    objective: Objective | None = None
+    flows: list[Flow]
+    actions: list[Action]
+    devices: dict[Id, SceneDevice]
+    roles: dict[str, dict[str, Id | None]] = Field(default_factory=dict)
+    versions: dict[Id, dict[Literal["send", "receive"], Id]] = Field(default_factory=dict)
+
+
 class Project(Model):
     format: Literal["python-lab"]
     version: Version
@@ -140,6 +175,9 @@ class Project(Model):
     flows: list[Flow]
     actions: list[Action]
     settings: Settings
+    lab: LabPlan | None = None
+    objective: Objective | None = None
+    scenes: list[Scene] = Field(default_factory=list, max_length=24)
 
 
 def _index(items, path):
@@ -164,10 +202,10 @@ def _check_selections(node, path, versions):
                 raise WireError(f"{base}/{role}", "本机所选程序不存在或协议不匹配", nodeId=node.id)
 
 
-def _check_node(node: Node, path, programs, macs, ips, roles):
+def _check_node(node: Node, path, programs, macs, ips, roles, lab):
     slot = {"switch": "bridge", "router": "rip"}.get(node.type)
     role = {"bridge": "forward", "rip": "receive"}.get(slot)
-    if (slot and slot not in node.bindings and role not in roles.get(slot, {})
+    if (slot and (not lab or slot in lab.enabled) and slot not in node.bindings and role not in roles.get(slot, {})
             and role not in node.protocolRoles.get(slot, {})):
         raise WireError(f"{path}/bindings/{slot}", "请先绑定程序", nodeId=node.id)
     for name, ref in node.bindings.items():
@@ -220,9 +258,10 @@ def check_project(project: Project, *, for_run: bool):
         return
     if not nodes:
         raise WireError("/nodes", "请先添加设备")
+    check_lab(project, nodes, links, ports)
     macs, ips = set(), set()
     for i, node in enumerate(project.nodes):
-        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles)
+        _check_node(node, f"/nodes/{i}", programs, macs, ips, roles, project.lab)
 
     def port_at(end, path):
         if end.nodeId not in nodes:
@@ -249,6 +288,11 @@ def check_project(project: Project, *, for_run: bool):
 
     for i, flow in enumerate(project.flows):
         traffic = flow.traffic
+        if traffic and traffic["kind"] == "ipv4":
+            if not project.lab:
+                raise WireError(f"/flows/{i}/traffic", "直接输入数据报需要指定实验目标")
+            if "payload" in traffic and len(traffic["payload"]) != (flow.ipBytes - 20) * 2:
+                raise WireError(f"/flows/{i}/traffic/payload", "IPv4 载荷长度应为 IP 总长减去 20 B")
         if traffic and traffic["kind"] == "dns" and flow.ipBytes != 46 + len(traffic["name"]):
             raise WireError(f"/flows/{i}/ipBytes", "DNS 查询的 IP 总长应为 46 B 加上域名字符数")
         if traffic and traffic["kind"] == "udp" and "payload" in traffic:

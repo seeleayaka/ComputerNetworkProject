@@ -11,8 +11,15 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   const input = JSON.parse(await readFile(join(root, 'contracts/v1/experiments/services.project.json'), 'utf8'));
   await upload(input);
   await click('信任并导入');
-  await click('发包');
+  await click('实验输入');
+  await click('应用目标');
+  const upgraded = JSON.parse(await save());
+  assert.deepEqual(upgraded.flows, input.flows);
+  assert.deepEqual(upgraded.actions, input.actions);
+  assert.deepEqual(upgraded.scenes[0].flows, input.flows);
+  Object.assign(input, upgraded);
   const flow = page.locator('[data-flow="0"]');
+  await page.locator('.task-editor').filter({ has: flow }).locator('summary').first().click();
   const kind = flow.getByLabel('业务类型');
   await kind.selectOption('default');
   assert.ok(!('traffic' in JSON.parse(await save()).flows[0]));
@@ -36,6 +43,7 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   await atEnd();
   assert.match(await panel.innerText(), /对端静默/);
   await click('设备');
+  await page.locator('.lab-options-more summary').click();
   await page.locator('[data-contrast="echo-reply"]').click();
   await label('对照目标').selectOption('1');
   await click('应用对照');

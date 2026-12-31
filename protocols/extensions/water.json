@@ -1,0 +1,15 @@
+{
+  "id": "water",
+  "name": "液位采样",
+  "layer": "application",
+  "lower": "udp",
+  "programs": [
+    {
+      "id": "water-v1",
+      "name": "液位采样",
+      "revision": 1
+    }
+  ],
+  "send": "water-v1",
+  "receive": "water-v1"
+}
