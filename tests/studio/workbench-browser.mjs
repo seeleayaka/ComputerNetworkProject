@@ -276,6 +276,12 @@ async function linkAndHost(ctx) {
   assert.equal(await page.locator('.quick-result button').filter({ hasText:'定位事件' }).count(), 0);
   await click('跳到终点');
   assert.equal(await page.locator('.quick-result button').filter({ hasText:'定位事件' }).count(), 1);
+  await click('故障与触发记录');
+  const actions = page.locator('#modal .fault-row');
+  assert.equal(await actions.count(), 2);
+  assert.match(await actions.first().innerText(), /断开 · 125 ms/);
+  assert.match(await actions.last().innerText(), /接通 · 225 ms/);
+  await page.keyboard.press('Escape');
   assert.deepEqual(JSON.parse(await save()).actions, []);
   await click('加入编排');
   assert.equal(await page.locator('.step-line').count(), 2);
@@ -583,4 +589,54 @@ export async function vlanAdmission(ctx, run) {
   assert.deepEqual(restored.events.filter(e => e.kind === 'LAB_OUTPUT').map(e => e.nodeId), ['H2', 'H1']);
   assert.deepEqual(await net(), plan);
   console.log('VLAN 10 双向帧 · S2 中继入口拒收、反向无可用出口，仪表定位原因，恢复后两端各收到一帧');
+}
+
+export async function duplexBrowser(ctx, run) {
+  const { page, fill, click, label, messages } = ctx;
+  await click('新建工程');
+  await wireLan(ctx, 2);
+  await click('实验编排');
+  await click('选择实验目标');
+  await label('最高层').selectOption('link');
+  await label('测试目标').selectOption('bridge');
+  await fill('截止时间 (ms)', 90000);
+  await click('应用目标');
+  for (let i = 0; i < 2; i++) {
+    await click('添加以太网帧');
+    if (i) {
+      await label('发送端口').nth(i).selectOption({ index: 1 });
+      await label('目标设备').nth(i).selectOption({ index: 2 });
+    }
+    for (const [name, number] of [['起点 (ms)', 85000], ['次数', 30], ['间隔 (ms)', 20]]) {
+      const entry = label(name).nth(i);
+      await entry.fill(String(number));
+      await entry.press('Tab');
+    }
+  }
+  const result = await run();
+  const rows = result.events;
+  const inputs = rows.filter(e => e.kind === 'LAB_INPUT');
+  assert.equal(result.endMs, 90000);
+  assert.equal(inputs.length, 60);
+  assert.equal(inputs[0].tMs, 85000);
+  assert.equal(inputs[1].tMs, 85000);
+  assert.ok(rows.every((event, i) => event.seq === i + 1 && (!i || event.tMs >= rows[i - 1].tMs)));
+  assert.equal(new Set(inputs.map(r => r.traceId)).size, 60);
+  for (const id of ['H1', 'H2']) {
+    assert.equal(inputs.filter(e => e.nodeId === id).length, 30);
+    assert.equal(rows.filter(e => e.nodeId === id && e.kind === 'LAB_OUTPUT').length, 30);
+  }
+  const starts = () => messages.filter(m => m.type === 'run.start').length;
+  const n = starts();
+  const check = async seq => {
+    await fill('事件序号', seq);
+    const seen = rows.slice(0, seq);
+    for (const [name, kind] of Object.entries({inputs: 'LAB_INPUT', outputs: 'LAB_OUTPUT', SWITCH: 'SWITCH', TX: 'TX'})) {
+      const actual = await page.locator('[data-metric=' + name + ']').innerText();
+      assert.equal(actual, String(seen.filter(e => e.kind === kind).length));
+    }
+  };
+  for (const seq of [rows.length, inputs[0].seq - 1, inputs[0].seq, inputs[1].seq, inputs[41].seq, rows.length]) await check(seq);
+  assert.equal(starts(), n);
+  console.log('90 秒模拟，85 秒等待，两端各 30 帧，' + rows.length + ' 条事件，同毫秒双向计数和回退通过');
 }

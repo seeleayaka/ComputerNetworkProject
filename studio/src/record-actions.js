@@ -1,4 +1,5 @@
-import { html, icon, nothing, download, toast } from './ui.js';
+import { faultRows } from './faults.js';
+import { html, icon, nothing, download, toast, showDialog } from './ui.js';
 import { Replay } from './replay.js';
 import { frozenRecord } from './snapshot.js';
 import { equalJSON } from './report.js';
@@ -50,9 +51,28 @@ export function reportMenu(ui, runs) {
     </div>`;
 }
 
+async function showFaults(ui, run, rows) {
+  const seq = await showDialog('故障与触发记录', done => {
+    const jump = (event, label) => event ? html`<button class="text" @click=${() => done(event.seq)}>
+      ${label} #${event.seq} · ${event.tMs} ms ${icon('ArrowRight', 14)}</button>` : nothing;
+    return html`<div class="stack">
+      ${rows.map(({ title, status, event, cause }) => html`<div class="fault-row">
+        <strong>${title}</strong><div class="row wrap"><span>${status}</span>
+        ${jump(cause, '触发')}${jump(event, '定位')}</div>
+      </div>`)}
+    </div>`;
+  });
+  if (seq != null && ui.live === run) ui.seek(seq);
+}
+
 export function finishControls(ui, run) {
-  if (!run.atEnd || ui.playing || ui.old) return nothing;
+  if (!run.atEnd || ui.playing) return nothing;
+  const rows = faultRows(run);
+  const faults = rows.length ? html`<button class="text" @click=${() => showFaults(ui, run, rows)}>
+    故障与触发记录</button>` : nothing;
+  if (ui.old) return rows.length ? html`<div class="finish-controls row">${faults}</div>` : nothing;
   return html`<div class="finish-controls row">
+    ${faults}
     <button class="text" @click=${() => ui.play()}>${icon('RotateCcw', 15)}重新播放</button>
     <button @click=${() => saveRecord(ui)}>${icon('Save', 15)}保存实验记录</button>
     <button class="text" @click=${() => ui.returnToEdit()}>返回编辑</button>

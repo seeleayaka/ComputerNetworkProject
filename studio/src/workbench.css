@@ -169,7 +169,7 @@
 .record-row .row-link span { flex: 1; }
 .record-row .row-link small { display: block; line-height: 1.65; }
 .record-row .row-link span small { margin-top: 4px; }
-.finish-controls { justify-content: center; gap: 10px; border-bottom: 1px solid var(--line); padding-block: 4px; }
+.finish-controls { flex-wrap: wrap; justify-content: center; gap: 10px; border-bottom: 1px solid var(--line); padding-block: 4px; }
 #report-menu { inset: auto; position: fixed; width: auto; }
 @supports (position-area: top) {
   [popovertarget=report-menu] { anchor-name: --report-button; }
@@ -239,3 +239,7 @@
   position: sticky; bottom: 0; padding-block: 8px; background: var(--surface, #fff);
 }
 .quick-form { scroll-padding-bottom: 54px; }
+
+.fault-row { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.fault-row .row { gap: 6px; margin-top: 4px; }
+.fault-row .row > span { margin-right: auto; }

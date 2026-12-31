@@ -283,7 +283,7 @@ class Program:
     await click('网络拓扑');
     if (role === 'tcp') {
       await click('实验编排');
-      await click('实验输入');
+      await click('时序与故障');
       await label('TCP 故障').selectOption('first_data');
       const raw = await save();
       const retry = await run();
@@ -292,6 +292,18 @@ class Program:
       const bad = structuredClone(messages.findLast(m => m.type === 'run.completed'));
       bad.payload.events.find(e => e.kind === 'WIRE_DROP').data.reason = 'tcp_first_ack';
       assert.throws(() => new Replay(JSON.parse(raw), bad), /TCP/);
+      await click('实验编排');
+      await click('时序与故障');
+      await label('TCP 故障').selectOption('first_ack');
+      const ack = await run();
+      const loss = ack.events.find(e => e.kind === 'WIRE_DROP' && e.data.reason === 'tcp_first_ack');
+      assert.ok(loss);
+      await atEnd();
+      await click('故障与触发记录');
+      const modal = page.locator('#modal');
+      assert.match(await modal.innerText(), /丢首个数据确认/);
+      await modal.getByRole('button', { name: /定位 #/ }).click();
+      assert.equal(await label('事件序号').inputValue(), String(loss.seq));
     }
     console.log(title, '独立收发与多层联动通过', actual.length, '次动作');
   }

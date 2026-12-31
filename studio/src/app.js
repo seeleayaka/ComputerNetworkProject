@@ -359,7 +359,7 @@ class Studio {
     this.draw();
     this.fit();
     follow(this);
-    toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件，已停在初态`);
+    toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件`);
   }
 
   previewRecord(entry) {
@@ -694,7 +694,10 @@ class Studio {
 
   seek(target, byTime = false, playing = false) {
     if (!this.run || this.editing) return;
-    if (!playing) this.pause();
+    if (!playing) {
+      this.pause();
+      document.querySelector('#toast.show:not(.error)')?.classList.remove('show');
+    }
     if (this.view === 'layers') this.followMeter();
     if (this.stale) this.showPrevious();
     if (this.view === 'compare') this.view = 'protocol';
@@ -734,6 +737,7 @@ class Studio {
       document.querySelector('.meter-detail')?.scrollTo(0, 0);
     }
     if (this.run.atEnd) this.seek(0);
+    document.querySelector('#toast.show:not(.error)')?.classList.remove('show');
     this.playing = true;
     let last = performance.now(), time = this.run.state.tMs;
     const frame = now => {

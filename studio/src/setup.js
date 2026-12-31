@@ -6,6 +6,7 @@ import { flowScope, activeFlows, deviceScope } from './scope.js';
 import { inScope, lowerOnly, names, trafficId } from './lab-model.js';
 import { gallery } from './contrast-view.js';
 import { configureRoles, configureGroup } from './role-view.js';
+import { tcpFaultNames } from './faults.js';
 import { extensionTraffic } from './extension-setup.js';
 import { trafficFor, byKey } from './extension-model.js';
 
@@ -173,7 +174,7 @@ export function flows(ui) {
         const options = invalid ? [[flow[k], '失效 · ' + flow[k]], ...hosts] : hosts;
         return html`<label class="field ${invalid ? 'bad' : ''}">${text}${select(text, flow[k], options, set(k))}</label>`;
       };
-      const { network, id } = flowScope(p, flow.traffic);
+      const { network, id, tcp } = flowScope(p, flow.traffic);
       const udp = !network && (!flow.traffic || flow.traffic.kind === 'udp');
       const contents = html`<div class="config" data-flow=${index}>
         <div class="section-title"><strong>${flow.id} · ${names[id]}</strong>
@@ -194,6 +195,12 @@ export function flows(ui) {
         </div>
         ${condition(ui, flow, fn => ui.edit(q => fn(q.flows[index])))}
         ${trafficFields(p, flow, set('traffic'))}
+        ${flow.traffic?.kind === 'extension' && (tcp || flow.traffic.fault) ? html`<button class="text"
+          @click=${() => {
+            ui.openPlan('clock');
+            const target = [...document.querySelectorAll('[data-tcp-fault]')].find(el => el.dataset.tcpFault === flow.id);
+            target?.querySelector('select')?.focus();
+          }}>${tcpFaultNames[flow.traffic.fault] || '设置 TCP 故障'} ${icon('ArrowRight', 14)}</button>` : nothing}
       </div>`;
       return taskEditor(flow, p.flows.length, index, names[id] + ' · ' + flow.source + ' → ' + flow.target, contents);
     })}
@@ -201,6 +208,28 @@ export function flows(ui) {
       html`<button class="full" @click=${() => ui.batch()}>添加主机</button>` :
       html`<button class="full" @click=${add}>${icon('Plus')}添加 ${names[primary]} 任务</button>`}
     ${inScope(p, 'ipv4') ? html`<button class="full" @click=${() => ipTools(ui)}>解析 IPv4 报文与判断子网</button>` : nothing}
+  </section>`;
+}
+
+function tcpFaults(ui, p) {
+  const tasks = p.flows.filter(f => f.traffic?.kind === 'extension' && (f.traffic.fault || flowScope(p, f.traffic).tcp));
+  if (!tasks.length) return nothing;
+  return html`<section class="stack"><h3>TCP 故障</h3>
+    ${tasks.map(f => {
+      const ack = f.traffic.fault === 'first_ack';
+      const direction = ack ? [f.target, f.source] : [f.source, f.target];
+      const update = value => ui.edit(q => {
+        const t = byId(q.flows, f.id).traffic;
+        if (value) t.fault = value;
+        else delete t.fault;
+      });
+      return html`<label class="field" data-tcp-fault=${f.id}>
+        ${f.id} · ${direction.join(' → ')}
+        ${select(tasks.length === 1 ? 'TCP 故障' : f.id + ' TCP 故障', f.traffic.fault || '',
+          [['', '无'], ...Object.entries(tcpFaultNames)], update)}
+      </label>`;
+    })}
+    <small>按每次传输的实际报文触发，回放结束后可查看命中记录。</small>
   </section>`;
 }
 
@@ -243,6 +272,7 @@ export function clock(ui) {
     })}
     <button class="full" @click=${add}>${icon('Plus')}新增动作</button>
   </section>
+  ${tcpFaults(ui, p)}
   ${inScope(p, 'ipv4') ? html`<section><h3>单次丢片</h3>
     ${drop ? html`<p>${drop.flowId} · 原报 #${drop.ordinal}</p>
       <p>${endpoint(drop)} · 第 ${drop.fragmentIndex} 片</p>

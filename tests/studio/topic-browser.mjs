@@ -75,8 +75,11 @@ export async function topicBrowser(ctx, run) {
   await click('推荐组合');
   await click('应用目标');
   await click('添加 TCP 任务');
-  await label('TCP 故障').selectOption('first_data');
   await fill('十六进制正文', '616263');
+  await click('设置 TCP 故障');
+  await label('TCP 故障').selectOption('first_data');
+  await click('实验输入');
+  assert.equal(await btn('丢首个数据段').count(), 1);
   // Moving from link-only testing into real IP service must not silently
   // allocate a subnet. Navigate to each missing host and configure it.
   const beforeRun = ctx.messages.filter(m => m.type === 'run.start').length;
@@ -92,6 +95,15 @@ export async function topicBrowser(ctx, run) {
     await fill('前缀长度', '24');
   }
   const tcp = await run();
+  const dropped = tcp.events.find(e => e.kind === 'WIRE_DROP' && e.data.reason === 'tcp_first_data');
+  assert.ok(dropped);
+  assert.equal(await btn('故障与触发记录').count(), 0);
+  await click('跳到终点');
+  await click('故障与触发记录');
+  assert.match(await modal.innerText(), /已注入丢失/);
+  await shot('tcp-loss-evidence');
+  await modal.getByRole('button', { name: /定位 #/ }).click();
+  assert.equal(await label('事件序号').inputValue(), String(dropped.seq));
   const segment = tcp.events.find(e => e.kind === 'EXTENSION' && e.data.outputs?.values?.retry === 1);
   assert.ok(segment);
   await jump(segment.seq);

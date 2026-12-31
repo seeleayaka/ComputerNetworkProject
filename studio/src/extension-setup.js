@@ -45,8 +45,6 @@ export function extensionTraffic(p, t, set, source) {
       api(x).ports.map(v => [v.port, v.name + ' · ' + v.port]), v => update('dstPort', Number(v)))}</label>` : nothing}
     ${valuesForm(x, t.values, v => update('values', v), false, assigned(byId(p.nodes, source), x, 'send') ?? x.send)}
     ${field('十六进制正文', t.body, v => update('body', v), { placeholder: '可留空' })}
-    ${tcp || t.fault ? html`<label class="field">TCP 故障${select('TCP 故障', t.fault || '',
-      [['', '无'], ['first_data', '丢首个数据段'], ['first_ack', '丢首个数据确认']], v => update('fault', v))}</label>` : nothing}
     <small>${layers[x.layer]} · ${description} · 按实际报文计长</small>`;
 }
 
