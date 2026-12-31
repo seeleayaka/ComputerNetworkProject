@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { root } from './helpers.mjs';
 import { presets } from '../../studio/src/project.js';
 
 export async function studySuite(ctx, { run, starts, until }) {
@@ -13,24 +16,27 @@ export async function studySuite(ctx, { run, starts, until }) {
     await until(async () => await btn('编辑参数').isVisible() || await page.locator('.study-status[role=alert]').isVisible());
     assert.match(await status.innerText(), /已完成/);
   };
-  await upload(presets.direct);
+  const direct = structuredClone(presets.direct);
+  direct.settings.captureInputs = direct.settings.captureBuiltins = false;
+  await upload(direct);
   await click('信任并导入');
   const original = JSON.parse(await save());
   await run();
   const first = starts();
-  await click('实验');
-  await click('对比参数');
+  await click('实验编排');
+  await click('批量实验');
   assert.equal(await label('对照变量').inputValue(), 'flow.data.ttl');
-  assert.equal(await label('变量取值').inputValue(), original.flows[0].ttl + ', 1');
+  assert.equal(await label('变量取值').inputValue(), original.plans[0].flows[0].ttl + ', 1');
   await fill('变量取值', '1, 2, 64');
-  await click('单轮判定');
+  await click('单轮核对');
   await click('单变量对照');
   assert.equal(await label('变量取值').inputValue(), '1, 2, 64');
-  await click('单轮判定');
+  await click('单轮核对');
+  await label('规则 1 条件').selectOption('>=');
   await fill('规则 1 期望', 2);
-  await click('判定当前回放');
+  await click('核对当前回放');
   await finished();
-  assert.match(await rows.innerText(), /未通过/);
+  assert.equal(await rows.locator('.study-reading b').innerText(), '1');
   assert.match(await rows.innerText(), /期望 ≥ 2/);
   await evidence.first().click();
   assert.ok(+await events() > 0);
@@ -39,17 +45,17 @@ export async function studySuite(ctx, { run, starts, until }) {
   assert.equal(starts(), first);
 
   // Re-evaluate the same uncaptured run. A missing reading cannot satisfy != 1.
-  await click('实验');
-  await click('对比参数');
+  await click('实验编排');
+  await click('批量实验');
   await click('编辑参数');
   await label('规则 1 指标').selectOption('udpAccepted');
   await label('规则 1 设备').selectOption('PC-B');
   await label('规则 1 流').selectOption('data');
   await label('规则 1 条件').selectOption('!=');
   await fill('规则 1 期望', 1);
-  await click('判定当前回放');
+  await click('核对当前回放');
   await finished();
-  assert.equal(await rows.locator('td').nth(1).innerText(), '无样本');
+  assert.equal(await rows.locator('.study-reading b').innerText(), '无样本');
   assert.match(await rows.innerText(), /未采集的内置 UDP/);
   assert.equal(await evidence.count(), 0);
   assert.equal(starts(), first);
@@ -64,7 +70,7 @@ export async function studySuite(ctx, { run, starts, until }) {
   await file(byCount);
   await status.filter({ hasText: '已套用' }).waitFor();
   assert.equal(await label('规则 1 包序号').inputValue(), '2');
-  assert.deepEqual(JSON.parse(await save('导出对比设置')), byCount);
+  assert.equal(await label('对照变量').inputValue(), byCount.sweep.variable);
   await fill('变量取值', '1, 3');
   assert.match(await label('规则 1 包序号').locator('option:checked').innerText(), /第 2 包.*超出/);
   await click('开始对照');
@@ -74,32 +80,28 @@ export async function studySuite(ctx, { run, starts, until }) {
   await fill('变量取值', '2, 3');
   await click('开始对照');
   await finished();
-  assert.deepEqual(await rows.locator('td:nth-child(2)').allInnerTexts(), ['已观察', '已观察']);
+  assert.equal(await rows.count(), 2);
   assert.deepEqual(await rows.locator('.study-reading b').allInnerTexts(), ['1', '1']);
   await click('编辑参数');
-  await click('单轮判定');
+  await click('单轮核对');
   await label('规则 1 流').selectOption('');
   await label('规则 1 指标').selectOption('delivered');
   await fill('对比名称', '不同 TTL 的逐包判定');
   await click('单变量对照');
   await label('对照变量').selectOption('flow.data.ttl');
   await fill('变量取值', '1，2 64');
-  await label('规则 1 条件').selectOption('==');
-  await fill('规则 1 期望', '0 1 1');
   await label('规则 1 流').selectOption('data');
   await label('规则 1 包序号').selectOption('1');
-  await click('添加规则');
+  await click('添加指标');
   await label('规则 2 指标').selectOption('meanDelayMs');
-  await label('规则 2 条件').selectOption('observe');
   await resize(390, 844);
   await resize(1280, 800);
   await shot('study-edit');
-  const plan = JSON.parse(await save('导出对比设置'));
-  assert.deepEqual(plan.sweep, { variable: 'flow.data.ttl', values: [1, 2, 64] });
-  assert.deepEqual(plan.rules, [
-    { metric: 'delivered', op: '==', flowId: 'data', ordinal: 1, expected: [0, 1, 1] },
-    { metric: 'meanDelayMs', op: 'observe' },
-  ]);
+  const plan = { format: 'python-lab-study', version: 1, name: 'TTL 对照',
+    sweep: { variable: 'flow.data.ttl', values: [1, 2, 64] },
+    rules: [{ metric: 'delivered', op: 'observe', flowId: 'data', ordinal: 1 },
+      { metric: 'meanDelayMs', op: 'observe' }] };
+  assert.equal(await label('规则 1 条件').count(), 0);
   await file({ ...plan, code: 'invalid' });
   await page.locator('.study-status[role=alert]').waitFor();
   await file(plan);
@@ -110,7 +112,7 @@ export async function studySuite(ctx, { run, starts, until }) {
   await finished();
   assert.equal(starts(), beforeTTL + 3);
   assert.equal(await rows.count(), 3);
-  assert.deepEqual(await rows.locator('td:nth-child(2)').allInnerTexts(), ['通过', '通过', '通过']);
+  assert.deepEqual(await rows.locator('td:nth-child(2) b').allInnerTexts(), ['0', '1', '1']);
   const completed = messages.filter(m => m.type === 'run.completed').slice(-3);
   assert.deepEqual(completed.map(m => m.payload.metrics.delivered), [0, 1, 1]);
   assert.equal(new Set(completed.map(m => m.runId)).size, 3);
@@ -122,20 +124,19 @@ export async function studySuite(ctx, { run, starts, until }) {
   await resize(390, 844);
   await resize(1280, 800);
   await shot('study-results');
-  const report = await save('导出 Markdown');
-  for (const { runId, payload } of completed) {
-    assert.ok(report.includes(runId));
-    assert.ok(payload.inputDigest && report.includes(payload.inputDigest));
-    assert.ok(!report.includes(original.programs[0].source));
-  }
-  const svg = await save('导出黑白图');
+  // Batch results are observations. Save one chosen round and verify its actual events.
+  const download = page.waitForEvent('download');
+  await rows.nth(1).getByRole('button', { name: '保存实验记录' }).click();
+  const record = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  assert.equal(record.format, 'netlab-record');
+  assert.deepEqual(record.message, completed[1]);
+  const svg = await page.locator('.study-line').evaluate(el => el.outerHTML);
   assert.match(svg, /无样本/);
-  assert.match(svg, /折线图/);
-  assert.match(svg, /已完成 3 \/ 3 组/);
+  assert.match(await page.locator('.study-line').textContent(), /已完成 3 \/ 3 组/);
   assert.doesNotMatch(svg, /NaN|undefined|<script/);
   await click('条形图');
   assert.match(await page.locator('.study-bar').first().innerText(), /无样本/);
-  assert.match(await save('导出黑白图'), /按运行顺序/);
+  assert.equal(await page.locator('.study-bar').count(), 3);
   const event = rows.nth(1).locator('.study-reading button').first();
   const seq = +(await event.innerText()).match(/#(\d+)/)[1];
   assert.equal(completed[1].payload.events[seq - 1].kind, 'DELIVER');
@@ -145,8 +146,8 @@ export async function studySuite(ctx, { run, starts, until }) {
   await click('返回草稿');
   assert.equal(await events(), '0');
   assert.deepEqual(JSON.parse(await save()), original);
-  await click('实验');
-  await click('对比参数');
+  await click('实验编排');
+  await click('批量实验');
   await click('编辑参数');
   await label('对比示例').selectOption('direct');
   await page.locator('.study-status').filter({ hasText: '已套用' }).waitFor();
@@ -163,7 +164,7 @@ export async function studySuite(ctx, { run, starts, until }) {
   await btn('编辑参数').waitFor();
   assert.match(await status.innerText(), /已停止/);
   assert.equal(starts(), beforeTTL + 4);
-  assert.match(await save('导出 Markdown'), /未完成[\s\S]*未运行/);
+  assert.equal(await rows.count(), 0);
   await click('编辑参数');
   await click('开始对照');
   await finished();
@@ -183,45 +184,48 @@ export async function studySuite(ctx, { run, starts, until }) {
   assert.match(await status.innerText(), /第 2 .*inputDigest/);
   assert.equal(starts(), beforeTTL + 9);
   assert.equal(await rows.count(), 1);
-  const partial = await save('导出 Markdown');
-  assert.match(partial, /完成 1 \/ 3 组[\s\S]*未完成[\s\S]*未运行/);
-  assert.ok(!partial.includes(completed[0].runId));
+  assert.equal(await rows.locator('button[title]').first().getAttribute('title'),
+    messages.filter(m => m.type === 'run.completed').at(-2).runId);
   await shot('study-wrong-group');
   await close();
+  await click('网络工作台');
   assert.equal(await events(), '0');
   assert.deepEqual(JSON.parse(await save()), original);
 
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.time-setup summary').click();
+  await label('记录协议输入').check();
   await label('完整记录（含内置处理）').check();
-  await click('实验');
-  await click('对比参数');
-  await click('单轮判定');
+  await click('批量实验');
+  await click('单轮核对');
   await label('规则 1 指标').selectOption('udpAccepted');
   await label('规则 1 设备').selectOption('PC-B');
   await label('规则 1 流').selectOption('data');
   await label('规则 1 条件').selectOption('==');
-  await click('添加规则');
+  await fill('规则 1 期望', 1);
+  await click('添加指标');
   await label('规则 2 指标').selectOption('udpDropped');
   await label('规则 2 设备').selectOption('PC-B');
   await label('规则 2 条件').selectOption('==');
   await fill('规则 2 期望', 0);
-  await click('运行并判定');
+  await click('运行并核对');
   await finished();
   assert.deepEqual(await rows.locator('.study-reading b').allInnerTexts(), ['1', '0']);
-  assert.equal(await rows.locator('td').nth(1).innerText(), '通过');
+  assert.equal(await rows.locator('.study-reading small').filter({hasText:'期望'}).count(), 2);
   assert.equal(starts(), beforeTTL + 10);
   await close();
-  await click('设备');
-  await click('全部场景');
-  await page.locator('.scenario-list button').filter({ hasText: 'roles-rip.project.json' }).click();
-  await click('替换草稿');
+  await click('网络工作台');
+  await save();
+  await upload(JSON.parse(await readFile(join(root, 'scenarios/roles-rip.project.json'), 'utf8')));
   await click('信任并导入');
-  await click('实验');
-  await click('对比参数');
+  await click('实验编排');
+  await click('批量实验');
   await label('对比示例').selectOption('roles-rip');
   await status.filter({ hasText: '已套用' }).waitFor();
   await click('开始对照');
   await finished();
+  assert.deepEqual(await rows.locator('td:nth-child(3) b').allInnerTexts(), ['8', '6']);
   assert.deepEqual(await rows.locator('td:nth-child(4) b').allInnerTexts(), ['8', '6']);
   assert.deepEqual(await rows.locator('td:last-child b').allInnerTexts(), ['无样本', '无样本']);
   assert.equal(starts(), beforeTTL + 12);

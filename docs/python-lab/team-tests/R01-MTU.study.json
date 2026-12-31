@@ -1,0 +1,20 @@
+{
+  "format": "python-lab-study",
+  "version": 1,
+  "name": "第 13 报的分片数量",
+  "sweep": {
+    "variable": "port.R2.ppp23.mtu",
+    "values": [
+      620,
+      1500
+    ]
+  },
+  "rules": [
+    {
+      "metric": "fragments",
+      "flowId": "data",
+      "ordinal": 13,
+      "op": "observe"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { layers, signalBits } from '../../studio/src/layers.js';
 import { Replay } from '../../studio/src/replay.js';
 import materials from '../../studio/build/materials.json' with { type: 'json' };
@@ -129,7 +129,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
     await click('应用到本机');
   }
   await review();
-  const config = JSON.parse(await save());
+  const config = await preparedProject(page, JSON.parse(await save()));
   assert.deepEqual(config.protocols.roles,{});
   assert.equal(config.protocols.programs.length,1);
   assert.equal(config.flows[0].ipBytes,59);
@@ -150,7 +150,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   packet(tampered.message.payload,'DNS','returned').data.address = '192.0.2.12';
   await upload(tampered);
   await page.locator('.notice-bar.error').waitFor();
-  assert.deepEqual(JSON.parse(await save()),config);
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())),config);
   await upload(file);
   await btn('返回草稿').waitFor();
   await atEnd();
@@ -193,7 +193,7 @@ export async function serviceSuite(ctx, { run, seek, atEnd, starts }) {
   await click('启用模板');
   await click('应用到全局');
   await click('网络工作台');
-  const match = JSON.parse(await save());
+  const match = await preparedProject(page, JSON.parse(await save()));
   await review();
   const wave = await run();
   assert.equal(wave.metrics.delivered,1);

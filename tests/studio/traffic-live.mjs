@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { Replay } from '../../studio/src/replay.js';
 import { receipts } from '../../studio/src/frames.js';
 import { echoStatus } from '../../studio/src/traffic.js';
@@ -14,23 +14,24 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open, compar
   await click('实验编排');
   await click('选择实验目标');
   await click('应用目标');
-  const upgraded = JSON.parse(await save());
+  const file = JSON.parse(await save());
+  const upgraded = await preparedProject(page, file);
   assert.deepEqual(upgraded.flows, input.flows);
   assert.deepEqual(upgraded.actions, input.actions);
-  assert.deepEqual(upgraded.scenes[0].flows, input.flows);
+  assert.deepEqual(file.plans[0].flows, input.flows);
   Object.assign(input, upgraded);
   const flow = page.locator('[data-flow="0"]');
   await page.locator('.task-editor').filter({ has: flow }).locator('summary').first().click();
   const kind = flow.getByLabel('业务类型');
   await kind.selectOption('default');
-  assert.ok(!('traffic' in JSON.parse(await save()).flows[0]));
+  assert.ok(!('traffic' in JSON.parse(await save()).plans[0].flows[0]));
   await kind.selectOption('udp');
   for (const [name, value] of [['源端口', 12001], ['目的端口', 5300], ['十六进制载荷', '4c616221']]) {
     const field = flow.getByLabel(name);
     await field.fill(String(value));
     await field.press('Tab');
   }
-  assert.deepEqual(JSON.parse(await save()), input);
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())), input);
   assert.equal(starts(), 0);
   const normal = await run();
   assert.equal(normal.metrics.delivered, 3);
@@ -52,7 +53,7 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open, compar
   await label('对照目标').selectOption('1');
   await click('应用对照');
   input.flows[2].traffic.reply = true;
-  assert.deepEqual(JSON.parse(await save()), input);
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())), input);
   assert.equal(starts(), 1);
   const changed = await run();
   assert.equal(changed.events.filter(e => e.data.phase === 'returned').length, 2);
@@ -66,7 +67,7 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open, compar
   assert.doesNotMatch(await cursor.innerText(), /RTT \d+ ms/);
   await click('网络工作台');
   await open('traffic');
-  const project = JSON.parse(await save());
+  const project = await preparedProject(page, JSON.parse(await save()));
   project.nodes.find(n => n.id === 'R3').ports.find(p => p.id === 'ppp23').mtu = 620;
   for (const nodeId of [null, 'R2', 'R3']) {
     if (nodeId) project.settings.dropOnce = { flowId: 'split', ordinal: 1, nodeId, portId: 'ppp23', fragmentIndex: 2 };

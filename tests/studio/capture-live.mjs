@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { captureAt, verifySources } from '../../studio/src/capture.js';
 import { Replay } from '../../studio/src/replay.js';
 
@@ -18,7 +18,8 @@ export async function captureSuite(ctx, { run, seek, until }) {
   await page.locator('.time-setup summary').click();
   await label('记录协议输入').check();
   project.settings.captureInputs = true;
-  assert.deepEqual(JSON.parse(await save()), project);
+  project.runtime ??= { addressing: 'legacy' };
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())), project);
   const result = await run();
   const message = messages.findLast(m => m.type === 'run.completed');
   const replay = new Replay(project, message);
@@ -78,7 +79,7 @@ export async function captureSuite(ctx, { run, seek, until }) {
     }
     await click('返回原回放');
     assert.equal(await events(), String(e.seq));
-    assert.deepEqual(JSON.parse(await save()), project);
+    assert.deepEqual(await preparedProject(page, JSON.parse(await save())), project);
   }
   console.log(count, '次采集、17 个回调、5 条浏览器复测与 ARP 单变量对照通过');
 }

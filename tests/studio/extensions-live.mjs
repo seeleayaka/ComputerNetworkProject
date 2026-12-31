@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { Replay } from '../../studio/src/replay.js';
 
 export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, trust }) {
@@ -101,8 +101,8 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   assert.deepEqual(JSON.parse(await save()), activeTemperature);
   assert.ok(await btn('搭建双机实验').isDisabled());
   await click('结束试用');
-  assert.equal(await label('发送程序').inputValue(), activeTemperature.extensions[0].send);
-  assert.equal(await label('接收程序').inputValue(), activeTemperature.extensions[0].receive);
+  assert.equal(await label('发送程序').inputValue(), activeTemperature.project.extensions[0].send);
+  assert.equal(await label('接收程序').inputValue(), activeTemperature.project.extensions[0].receive);
   await fill('温度 (0.1 °C)', 0);
   assert.equal((await trial()).at(-1).observations.celsius, 0);
   const library = JSON.parse(await save('导出协议库'));
@@ -133,7 +133,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await click('查看事件');
   assert.match(await page.locator('.meter-detail').innerText(), /接收温度/);
   await click('网络工作台');
-  const p = JSON.parse(await save());
+  const p = await preparedProject(page, JSON.parse(await save()));
   assert.equal(p.instruments.application.kind, 'bars');
   const message = messages.findLast(m => m.type === 'run.completed');
   new Replay(p, message);
@@ -161,7 +161,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await click('从目录添加协议');
   await label('已收录协议').selectOption('water');
   await click('添加到协议库');
-  const activeWater = JSON.parse(await save()).extensions[0];
+  const activeWater = JSON.parse(await save()).project.extensions[0];
   await click('编写 Python');
   await click('复制编辑');
   const code = `INTERFACE = {
@@ -185,12 +185,12 @@ class Program:
   assert.equal((await trial()).at(-1).observations.height, 42.6);
   assert.match(await page.locator('.measured').innerText(), /实际高度\s+42.6 cm/);
   await shot('first-program');
-  const stagedWater = JSON.parse(await save()).extensions[0];
+  const stagedWater = JSON.parse(await save()).project.extensions[0];
   assert.equal(stagedWater.send, activeWater.send);
   assert.equal(stagedWater.receive, activeWater.receive);
   assert.equal(stagedWater.programs.length, activeWater.programs.length + 1);
   await click('应用到全局');
-  const applied = JSON.parse(await save()).extensions[0];
+  const applied = JSON.parse(await save()).project.extensions[0];
   assert.equal(applied.send, applied.programs.at(-1).id);
   assert.equal(applied.receive, applied.send);
   const water = await network();
@@ -201,13 +201,14 @@ class Program:
   await click('保存实验记录');
   const example = join(root, 'studio/build/examples');
   await mkdir(example, { recursive: true });
-  await writeFile(join(example, 'water.project.json'), saved);
-  const filename = join(example, 'water.replay.json');
+  await writeFile(join(example, 'water.snapshot.json'), saved);
+  const filename = join(example, 'water.record.json');
   await (await download).saveAs(filename);
   const imported = JSON.parse(await readFile(filename, 'utf8'));
-  assert.equal(imported.format, 'python-lab-replay');
-  assert.deepEqual(imported.project, JSON.parse(saved));
-  new Replay(imported.project, imported.message);
+  assert.equal(imported.format, 'netlab-record');
+  const waterProject = await preparedProject(page, imported);
+  assert.deepEqual(waterProject, await preparedProject(page, JSON.parse(saved)));
+  new Replay(waterProject, imported.message);
   await click('仪表查看');
   const waterCalls = water.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === 'water');
   await seek(waterCalls[0].seq);
@@ -261,7 +262,7 @@ class Program:
     assert.equal(await nodes(), role === 'vlan' ? 4 : 2);
     const actual = result.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === role);
     assert.ok(actual.length >= 2);
-    const project = JSON.parse(await save());
+    const project = await preparedProject(page, JSON.parse(await save()));
     new Replay(project, messages.findLast(m => m.type === 'run.completed'));
     await atEnd();
     await click('仪表查看');
@@ -285,13 +286,13 @@ class Program:
       await click('实验编排');
       await click('时序与故障');
       await label('TCP 故障').selectOption('first_data');
-      const raw = await save();
+      const baseline = await preparedProject(page, JSON.parse(await save()));
       const retry = await run();
       assert.ok(retry.events.some(e => e.kind === 'WIRE_DROP' && e.data.reason === 'tcp_first_data'));
       assert.equal(retry.metrics.delivered, 1);
       const bad = structuredClone(messages.findLast(m => m.type === 'run.completed'));
       bad.payload.events.find(e => e.kind === 'WIRE_DROP').data.reason = 'tcp_first_ack';
-      assert.throws(() => new Replay(JSON.parse(raw), bad), /TCP/);
+      assert.throws(() => new Replay(baseline, bad), /TCP/);
       await click('实验编排');
       await click('时序与故障');
       await label('TCP 故障').selectOption('first_ack');

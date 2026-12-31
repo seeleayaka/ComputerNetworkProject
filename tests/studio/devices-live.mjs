@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { Replay } from '../../studio/src/replay.js';
 import { captureAt } from '../../studio/src/capture.js';
 
@@ -15,7 +15,8 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
     await upload(data);
     await click('信任并导入');
     assert.equal(starts(), before);
-    assert.deepEqual(JSON.parse(await save()), data);
+    data.runtime ??= { addressing: 'legacy' };
+    assert.deepEqual(await preparedProject(page, JSON.parse(await save())), data);
     return data;
   };
   const layer = id => page.locator('[data-layer=' + id + ']').click();
@@ -105,7 +106,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   assert.equal(await ctx.events(), String(event.seq));
   assert.ok(await btn('返回草稿').isVisible());
   await click('返回草稿');
-  assert.deepEqual(JSON.parse(await save()), p);
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())), p);
   await click('主机 B');
   await click('本机协议');
   await label('UDP · 接收').selectOption('@off');
@@ -118,7 +119,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   const blocked = selected(off,'B');
   assert.equal(blocked.kind, 'PROTOCOL_OFF');
   assert.equal(selected(off,'C').data.programId, 'count-udp-v2');
-  const disabled = { project:JSON.parse(await save()), message:messages.findLast(m => m.type === 'run.completed') };
+  const disabled = { project:await preparedProject(page, JSON.parse(await save())), message:messages.findLast(m => m.type === 'run.completed') };
   changed(disabled, (_, r) => { selected(r, 'B').data.role = 'send'; });
   await click('仪表查看');
   await observe('transport', blocked);

@@ -17,7 +17,7 @@
 
 [统一版入口、文件兼容与联调记录](docs/python-lab/redesign/workbench-integration.md) · [重构前的基准版复测](docs/python-lab/redesign/acceptance.md)
 
-**统一版从 `main` 获取。** [下载源码 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/main.zip) 或克隆默认分支即可获得内核、标准协议、场景、五层仪表和十项分步动画。旧的开发分支与演示分支用于追溯。
+**统一版从 `main` 获取。** [下载源码 ZIP](https://github.com/seeleayaka/ComputerNetworkProject/archive/refs/heads/main.zip) 或克隆默认分支即可获得内核、标准协议、场景、五层仪表、真实回放和 11 节教学实验。旧的开发分支与演示分支用于追溯。
 
 ## 第一次运行
 
@@ -38,8 +38,10 @@ npm.cmd --prefix studio run build
 ```
 
 1. 点左侧「实验目录 → 实验记录 → 校园网故障切换」再点播放。要修改实验，可在空白画布点「快速选择 → 网络快照」。只想复用接线则选「网络拓扑」。
-2. 点左上角「NetLab → 教学实验」，在 11 个课题中选一课。看完分步讲解后点「开始搭建」，从空白画布按提示接线、配置、运行并核对结果。切回自由实验可继续原草稿。
+2. 点左上角「NetLab → 教学实验」，在 11 个课题中选一课。看完原理后点「开始搭建」，从空白画布按提示接线、配置、运行并核对结果。左上角书本表示教学，点「NetLab → 自由实验」可继续原草稿。回放栏的「分步动画」只跟踪本轮实验。
 3. 新工程默认开启完整记录。要补采旧工程，在「实验编排 → 时序与故障 → 实验准备与记录设置」开启「完整记录（含内置处理）」，重新运行。
+
+**[四人测试目录](docs/python-lab/team-tests/README.md)** · [新版使用报告](docs/python-lab/team-tests/使用报告.md) · [44 组样例与预期结果](docs/python-lab/team-tests/样例索引.md) · [生成离线检查表与配套样例](tests/studio/team/README.md)
 
 **[当前工作台与联调验收](docs/python-lab/redesign/workbench-integration.md)** · [从源码复测](docs/python-lab/source.md) · [整版联调和打包](docs/python-lab/integration.md) · [旧版逐键手册与八个实验](docs/python-lab/web-guide.md)
 

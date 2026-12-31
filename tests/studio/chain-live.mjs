@@ -95,7 +95,7 @@ export async function chainSuite(ctx, { run, seek, until }) {
       }
     }
   }
-  assert.equal(JSON.parse(await save()).nodes.length, 0);
+  assert.equal(JSON.parse(await save()).project.nodes.length, 0);
   const read = async file => JSON.parse(await readFile(join(root, 'contracts/v1', file), 'utf8'));
   const input = await read('experiments/capture.project.json');
   input.protocols = await read('protocols/arp.library.json');
@@ -120,8 +120,8 @@ export async function chainSuite(ctx, { run, seek, until }) {
   const recording = JSON.parse(await save('保存实验记录'));
   await click('新建工程');
   const empty = JSON.parse(await save());
-  assert.equal(empty.nodes.length, 0);
-  await upload(recording, '已归档.replay.json');
+  assert.equal(empty.project.nodes.length, 0);
+  await upload(recording, '已归档.record.json');
   await btn('返回草稿').waitFor();
   await seek(e.seq);
   await click('协议决策');
