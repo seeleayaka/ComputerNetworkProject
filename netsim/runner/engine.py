@@ -60,7 +60,7 @@ def simulate(project: dict, bindings: dict, *, registry: Registry | None = None)
     for node in sorted(project["nodes"], key=lambda n: n["id"]):
         key = node["id"]
         ctx = engine.contexts[key]
-        ctx.bound_programs = bindings[key]
+        ctx.attach_programs(bindings[key])
         options = {"observe": ctx.observe_binding} if ctx.capture_inputs else {}
         if ctx.disabled_slot:
             options["disabled_slot"] = ctx.disabled_slot

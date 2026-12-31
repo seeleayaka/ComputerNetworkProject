@@ -17,7 +17,7 @@ from netsim.core.topology import assemble
 from netsim.hardware import CONTRACTS, catalog
 from netsim.runner.engine import BUILD as LIVE_BUILD, prepare
 from netsim.runner.provider import StackProvider
-from netsim.service import challenges, comparison, experiments, files, observations, planning, scenarios, studies
+from netsim.service import challenges, comparison, experiments, files, observations, planning, scenarios, studies, versions
 from netsim.wire import LIMITS, WireError, loads_json, validate_message
 from netsim.wire.study import MAX_STUDY_BYTES
 from netsim.wire.workspace import MAX_DRAFT, MAX_RECORD
@@ -361,6 +361,9 @@ def create_app(*, delay=0.2, trusted_local=False, provider: StackProvider | None
     register_readonly("plans/import", files.import_plan, MAX_DRAFT * 2 + 1024)
     register_readonly("observe", observations.observe, MAX_RECORD)
     register_readonly("compare", comparison.compare, MAX_RECORD * 2 + 1024)
+    register_readonly("versions/export", versions.export_version, MAX_DRAFT + 1024)
+    register_readonly("versions/import", versions.import_version, MAX_DRAFT + LIMITS["maxInputBytes"] + 1024)
+    register_readonly("versions/apply", versions.apply_versions, MAX_DRAFT + LIMITS["maxInputBytes"])
 
     # Planning and evaluation never dispatch work. Only a trusted run.start
     # on the existing single-session WebSocket can execute a derived project.

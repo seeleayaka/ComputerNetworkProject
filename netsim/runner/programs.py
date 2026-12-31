@@ -97,7 +97,7 @@ def readings(program):
     return result
 
 
-def _instantiate(origin: _Source, text: str, specs=None, *, helpers=None):
+def _instantiate(origin: _Source, text: str, specs=None, *, helpers=None, scope=None):
     if len(text.encode("utf-8")) > MAX_SOURCE_BYTES:
         raise origin.error("LIMIT", "源码超过 64 KiB")
     try:
@@ -112,6 +112,8 @@ def _instantiate(origin: _Source, text: str, specs=None, *, helpers=None):
     # Register a real module so decorators such as @dataclass can resolve
     # annotations. The interpreter is discarded at the end of this round.
     name = f"_netsim_policy_{origin.node_id}_{origin.slot.replace('.', '_')}_{origin.program_id}"
+    if scope is not None:
+        name += f"_scope_{scope}"
     module = ModuleType(name)
     module.__dict__["__netsim_source__"] = origin
     spec = interface(text, origin.path)
@@ -175,14 +177,25 @@ def load_programs(project: dict) -> dict:
 
 
 class LocalPrograms:
-    """Instantiate one role only on first use. No caller sees topology or peer state."""
+    """One local instance per selected version, or per role for a legacy project."""
 
-    def __init__(self, library, node_id=None):
+    def __init__(self, library, node_id=None, *, shared=False, scope=None):
         self.roles = library["roles"]
         self._versions = {p["id"]: (i, p["source"]) for i, p in enumerate(library["programs"])}
         self._node = node_id
         self._instances = {}
+        self._shared = shared
+        self._scope = scope
+        self._checked = set()
         self.observations = {}
+
+    def attach(self, bindings, versions):
+        # A pre-bound RIP receiver can also implement the sender callback.
+        if self._shared:
+            for protocol, program in bindings.items():
+                version = versions[protocol]
+                if version in self._versions:
+                    self._instances[protocol, version] = program
 
     def invoke(self, protocol, role, callback, *, validate=None, **inputs):
         self.observations = {}
@@ -194,12 +207,23 @@ class LocalPrograms:
             if (protocol, role, callback) != ("arp", "responder", "on_request"):
                 raise ValueError("仅支持关闭 ARP 应答")
             return dict(action="ignore", reason="实验已关闭 ARP 应答")
-        key = protocol, role
+        key = protocol, version if self._shared else role
+        index, text = self._versions[version]
+        origin = _Source(index, version, self._node, f"{protocol}.{role}", True)
         if key not in self._instances:
-            index, text = self._versions[version]
-            origin = _Source(index, version, self._node, f"{protocol}.{role}", True)
-            self._instances[key] = origin, _instantiate(origin, text, callbacks(*key))
-        origin, program = self._instances[key]
+            self._instances[key] = _instantiate(origin, text, callbacks(protocol, role), scope=self._scope)
+            self._checked.add((protocol, role))
+        program = self._instances[key]
+        if (protocol, role) not in self._checked:
+            for spec in callbacks(protocol, role):
+                method = spec["callback"]
+                if spec.get("optional") and not hasattr(program, method):
+                    continue
+                try:
+                    _signature(getattr(program, method, None), method, len(spec["inputs"]))
+                except TypeError:
+                    raise origin.error("PROGRAM_RUNTIME", f"请核对 {method} 方法及同步参数") from None
+            self._checked.add((protocol, role))
         if (protocol, role, callback) == ("arp", "initiator", "on_reply") and not hasattr(program, callback):
             return None
         try:

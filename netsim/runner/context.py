@@ -40,7 +40,8 @@ class Context:
         if slot and (not self.participates(slot) or slot == "rip" and slot not in self._versions):
             self.disabled_slot = slot
         library = project.get("protocols")
-        self._programs = LocalPrograms(dict(library, roles=self._roles), self._id) if library and self._roles else None
+        self._programs = (LocalPrograms(dict(library, roles=self._roles), self._id, shared=self.explicit_network)
+                          if library and self._roles else None)
         self._arp = "arp" in self._roles
         self._ports = ports
         self._view = MappingProxyType(ports)
@@ -56,6 +57,11 @@ class Context:
         self.bound_programs = {}
         self.input_port = None
         self.destination_mac = None
+
+    def attach_programs(self, bindings):
+        self.bound_programs = bindings
+        if self._programs:
+            self._programs.attach(bindings, self._versions)
 
     @property
     def node_id(self) -> str:

@@ -171,6 +171,53 @@ def open_file(body):
     return reply
 
 
+def _ends(link):
+    return frozenset((end["nodeId"], end["portId"]) for end in (link["a"], link["b"]))
+
+
+def _check_targets(plan, before, after):
+    """Match referenced endpoints, including the peer of each named port."""
+    nodes = {n["id"]: n for n in before["nodes"]}
+    targets = {n["id"]: n for n in after["nodes"]}
+    old_links = {link["id"]: _ends(link) for link in before["links"]}
+    new_links = {link["id"]: _ends(link) for link in after["links"]}
+    old_cables = {port: key for key, ends in old_links.items() for port in ends}
+    new_cables = {port: key for key, ends in new_links.items() for port in ends}
+
+    def check_link(key):
+        if key and (key not in old_links or new_links.get(key) != old_links[key]):
+            raise WireError("/source/project/links", f"链路 {key} 的端点不匹配")
+
+    def check_device(key, pid=None, *, endpoint=False):
+        if key not in nodes or key not in targets or nodes[key]["type"] != targets[key]["type"]:
+            raise WireError("/source/project/nodes", "目标设备不存在或类型不符", nodeId=key)
+        if pid is None and endpoint and len(nodes[key]["ports"]) == 1:
+            pid = nodes[key]["ports"][0]["id"]
+        if pid is None:
+            return
+        original, current = ({p["id"]: p["medium"] for p in n["ports"]} for n in (nodes[key], targets[key]))
+        if pid not in original or original[pid] != current.get(pid):
+            raise WireError("/source/project/nodes", f"端口 {key} · {pid} 不存在或介质不符", nodeId=key)
+        cable = old_cables.get((key, pid))
+        if new_cables.get((key, pid)) != cable:
+            raise WireError("/source/project/links", f"端口 {key} · {pid} 接线不匹配", nodeId=key)
+        check_link(cable)
+
+    for key, overrides in plan.get("devices", {}).items():
+        check_device(key)
+        for pid in (overrides.get("vlan") or {}).get("ports", {}):
+            check_device(key, pid)
+    for group in ("actions", "controls", "inputs", "flows"):
+        for item in plan.get(group, []):
+            if group == "flows":
+                for role in ("source", "target"):
+                    check_device(item[role], item.get(role + "PortId"), endpoint=True)
+            for ref in (item, item.get("when") or {}):
+                check_link(ref.get("linkId"))
+                if ref.get("nodeId"):
+                    check_device(ref["nodeId"], ref.get("portId"))
+
+
 def import_plan(body):
     fields(body, ["snapshot", "source", "planId"])
     source, snapshot = body["source"], deepcopy(body["snapshot"])
@@ -184,18 +231,16 @@ def import_plan(body):
     if any(item["id"] == key or item["name"] == candidate["name"] for item in plans):
         raise WireError("/planId", "编排标识或名称冲突，请另存后再导入")
     before, after = source["project"], snapshot["project"]
+    _check_targets(candidate, before, after)
     dest = source_digests(after)
     for version, digest in source_digests(before).items():
         if version in dest and digest != dest[version]:
             raise WireError("/source/project", f"版本 {version} 同名异码，请先另存为新版本")
-    cable = {link["id"]: (link["a"], link["b"]) for link in after["links"]}
-    references = {item.get("linkId") for group in ("actions", "controls", "inputs", "flows")
-                  for item in candidate.get(group, [])}
-    references.update((item.get("when") or {}).get("linkId") for group in ("actions", "controls", "inputs", "flows")
-                      for item in candidate.get(group, []))
-    for link in before["links"]:
-        if link["id"] in references and cable.get(link["id"]) != (link["a"], link["b"]):
-            raise WireError("/source/project/links", f"链路 {link['id']} 的端点不匹配")
+    origin = prepare(dict(snapshot=source, planId=key))
     plans.append(deepcopy(candidate))
     result = prepare(dict(snapshot=snapshot, planId=key))
-    return dict(snapshot=snapshot, warnings=result["warnings"])
+    warnings = list(result["warnings"])
+    if origin["inputDigest"] != result["inputDigest"]:
+        warnings.append("目标网络与来源网络的有效配置不同，请检查设备绑定、地址和运行设置")
+    return dict(snapshot=snapshot, warnings=warnings, sourceBindings=origin["bindings"],
+                targetBindings=result["bindings"])

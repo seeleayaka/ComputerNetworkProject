@@ -32,6 +32,9 @@
 | POST `/api/v2/files/open` | `{file}` | `{kind,readOnly,warnings,...}`。可编辑时返回 snapshot，回放时返回 project、message，不下发执行命令 |
 | POST `/api/v2/files/record` | `{request,message,name,note?}`，message 为本轮完整的 run.completed | 核对后返回实验记录对象。冻结时用运行前保留的 request，不能取运行后又改过的草稿 |
 | POST `/api/v2/plans/import` | `{snapshot,source,planId}`，source 为另一份快照 | `{snapshot,warnings}`。只复制指定编排到副本，引用或版本冲突报错，不改目标网络 |
+| POST `/api/v2/versions/export` | `{snapshot,programId}` | 单版本 v1 协议库，扩展含所需下层版本，不带设备角色 |
+| POST `/api/v2/versions/import` | `{snapshot,library,programId,asId?}` | `{snapshot,programId,protocol,added,sourceDigest,deployed:false}`。只保存选中版本，不继承外部角色 |
+| POST `/api/v2/versions/apply` | `{snapshot,assignments}` | `{snapshot,before,after,warnings}`。批量修改指定设备的角色副本，任一项冲突则整组拒绝 |
 | POST `/api/v2/observe` | `{project?,message,seq?,nodeId?,traceId?,offset?,limit?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到终点。读数带事件号、时间、单位、来源 |
 | POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
 
@@ -228,3 +231,10 @@ const diff = await post('compare', { left: firstRecord, right: secondRecord });
 | rip.triggeredUpdates | 布尔，默认 true | 路由变化时是否额外通告。关闭不影响周期通告、实际路由变化或接收 |
 | rip.reverseMode | poison、omit 或 off，默认 poison | 仅内置发送角色。分别表示毒性逆转、水平分割和正常通告。用户自定义发送实现时不允许用此参数覆盖其输出 |
 | rip.timeoutMs / garbageMs | 各 1000–60000 ms，默认 12000 / 8000 | 以最后一次有效更新为准，先失效后回收。RIP 的设备和端口选配仍然生效 |
+
+### 版本接入与跨网复用
+
+- 导出返回 `python-lab-protocols` 或 `python-lab-library`，与旧协议库共用格式。对同一 ID、内容和修订重复导入会返回 added=false。冲突时指定新 asId，不替换现有版本。扩展须已在目标网络选择其协议，导入本身不能改变部署或启用状态。外来文件不携带执行授权。
+- 例 `assignments:[{"nodeId":"R1","protocol":"rip","role":"receive","programId":"rip-edited"}]`。programId 为 null 表示关闭角色。恢复继承用 `{"nodeId":"R1","protocol":"rip","role":"receive","inherit":true}`，省略 programId。一次 1–512 条。before 和 after 给出当前选配的绑定，旧场景的独立设备覆盖不随之改写，运行前仍要预检实际使用的编排。
+- 显式网络中，同一设备使用同一版本的收发回调共享实例，R1 与 R2 以及不同轮次各自初始化。多步独测用 step.instance 指定局部实例名。同名实例上的同一版本可跨回调保留状态，不导入整网运行内存。旧工程及未命名独测保留原有角色作用域。
+- 跨快照导入会核对引用的设备类型、端口、介质、接线、条件与版本。只交换一条线的 a/b 顺序不改变物理端点。配置有差异时检查 warnings、sourceBindings 和 targetBindings。成功后仍需 A 接受返回的副本，用户取消时保留原草稿。
