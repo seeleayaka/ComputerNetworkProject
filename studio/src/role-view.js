@@ -114,7 +114,7 @@ export async function configureRoles(ui, original, initial) {
   const parameters = deviceParameters(project, node, ui.session.workspace, readonly);
   const result = await showDialog(node.id + ' · 本机协议', (done, refresh) => {
     const programs = (localLibrary.protocols?.programs ?? []).filter(v => v.protocol === protocol);
-    const versions = programs.map(v => [v.id, v.name + ' · v' + v.revision + ' · ' + v.id]);
+    const versions = programs.map(v => [v.id, v.name, 'v' + v.revision + ' · ' + v.id]);
     const roles = groups[protocol];
     const current = byId(custom, protocol);
     const set = (targets, value) => {
@@ -148,13 +148,13 @@ export async function configureRoles(ui, original, initial) {
           const template = templatesFor(protocol);
           const example = program(template, selectedId(template, protocol, role));
           const copy = example && !programs.some(v => v.source === example.source) ?
-            [['@copy', '复制模板到本机 · ' + example.id]] : [];
+            [['@copy', '复制模板到本机', example.id]] : [];
           const v = byId(programs, effective.id) || byId(project.programs, effective.id);
           return html`<div class="role-row" data-role=${role}>
             <div class="role-label"><strong>${roleNames[role]}</strong><small>${role}</small></div>
             <div>
               ${select(roleTitle(protocol, role), asValue(local),
-                [[inherit, '继承 · ' + sourceText(inherited)], [off, '关闭 · 不执行'], ...versions, ...copy],
+                [[inherit, '继承', sourceText(inherited)], [off, '关闭', '本机不执行此角色'], ...versions, ...copy],
                 value => set([role], value), 'wide-input', readonly)}
               <small class=${local === null ? 'bad' : ''}>${sourceText(effective)}
                 ${local !== undefined ? '　继承时使用' + sourceText(inherited) : ''}</small>

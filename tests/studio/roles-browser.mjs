@@ -19,6 +19,17 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('本机协议');
   assert.equal(await page.locator('[data-group]').count(), catalog.protocols.line ? 7 : 5);
   await page.locator('[data-group=udp]').click();
+  const role = label('UDP · 接收');
+  if (await role.evaluate(() => CSS.supports('appearance', 'base-select'))) {
+    await role.click();
+    assert.ok(await role.evaluate(s => s.matches(':open') &&
+      parseFloat(getComputedStyle(s, '::picker(select)').borderRadius) > 0));
+    assert.ok(await role.locator('option:checked .option-hint').isVisible());
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await role.inputValue(), '@off');
+    await role.selectOption('@inherit');
+  }
   await click('整组关闭');
   assert.equal(await page.locator('.test-role').count(), 0);
   await click('整组继承');

@@ -52,7 +52,54 @@ button:disabled, select:disabled { opacity: .42; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 input:focus-visible, select:focus-visible { border-color: var(--ink); outline-offset: 0; }
 input, select { line-height: 1.35; }
-select { text-overflow: ellipsis; padding: 4px 7px; }
+select { text-overflow: ellipsis; padding: 4px 8px; border-radius: 7px; border-color: var(--line); }
+select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; border-color: var(--line); }
+select:open { background: var(--soft); border-color: #c3c3c3; outline: none; }
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select { align-items: center; gap: 8px; }
+  select::picker-icon {
+    content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 auto;
+    border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+  }
+  select::picker(select) {
+    background: white; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 11px; padding: 4px; margin-block: 4px;
+    box-shadow: 0 5px 18px #00000012, 0 1px 3px #00000008;
+    max-height: min(46vh, 340px); min-width: anchor-size(width);
+    width: max-content; max-width: min(32rem, 100vw - 16px);
+    scrollbar-width: thin; scrollbar-color: #ccc transparent;
+  }
+  select option {
+    gap: 14px; align-items: center; color: var(--ink); background: transparent;
+    padding: 7px 10px; min-height: 33px; border-radius: 7px;
+    font-size: .8125rem; font-weight: 400; line-height: 1.45;
+    white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+  }
+  select option::checkmark { order: 1; margin-left: auto; color: var(--ink); }
+  select option:checked { background: var(--soft); font-weight: 600; }
+  select option:is(:focus-visible, :hover) { outline: none; background: var(--tint); color: var(--ink); }
+  select option:disabled { color: var(--subtle); cursor: default; }
+  select option .option-hint { display: block; font-size: .75rem; font-weight: 400; color: var(--muted); }
+  select option .option-separator { display: none; }
+  select option:has(.option-hint) + option { margin-top: 3px; }
+  /* Separate defaults from named items, and actions from choices. */
+  select option:is(
+    [value="@copy"], [value="@template"], [value="broadcast"],
+    [value=""] + option:not(:last-child, [value^="@"], [value="ff:ff:ff:ff:ff:ff"]),
+    [value="ff:ff:ff:ff:ff:ff"] + option,
+    :is([value="@off"], [value="@default"]) + option:not([value^="@"])
+  ):not(:first-child) {
+    position: relative; margin-top: 9px;
+    &::before {
+      content: ""; position: absolute; inset: -5px 10px auto; height: 1px; background: var(--rule);
+    }
+  }
+  .topology-select option { white-space: pre-wrap; }
+  @media (forced-colors: active) {
+    select:open, select option:focus-visible { outline: 1px solid Highlight; outline-offset: -1px; }
+  }
+}
 input[type="checkbox"] { margin: 0; width: 15px; height: 15px; accent-color: var(--ink); }
 input[type="range"] { min-width: 40px; flex: 1; accent-color: var(--ink); }
 button.primary { background: #242424; border-color: #242424; color: white; font-weight: 600; }

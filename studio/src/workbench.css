@@ -77,14 +77,16 @@
 .navigation .undo-tools { gap: 0; }
 .navigation .zoom { gap: 0; padding-inline: 6px; border-inline: 1px solid var(--line); }
 .file-menu { position: fixed; inset: calc(var(--header, 60px) - 4px) auto auto 10px; width: 210px;
-  padding: 5px; margin: 0; background: white; border: 1px solid var(--line); border-radius: 7px; }
+  padding: 5px; margin: 0; background: white; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 5px 18px #00000012; }
 .file-menu .row-link { padding: 7px 9px; gap: 9px; }
-.choice-menu { border-radius: 8px; color: var(--ink); box-shadow: 0 4px 14px #0000000d; }
+.choice-menu { color: var(--ink); }
 .choice-menu .row-link > span { flex: 1; text-align: left; }
+.choice-menu .row-link + .row-link { margin-top: 3px; }
 .choice-menu .row-link[aria-current=true] { background: var(--soft); font-weight: 600; }
 .choice-menu .row-link:focus-visible { outline-offset: -2px; }
 .choice-menu .row-link:not(:disabled):hover { background: var(--tint); }
-.choice-menu .row-link small { color: var(--muted); }
+.choice-menu .row-link small { display: block; margin-top: 2px; font-weight: 400; color: var(--muted); }
 .tools-rail, .rail-status { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .tools-rail { flex: 0 0 50px; overflow: auto; padding-block: 12px; border-right: 1px solid var(--line); }
 .tools-rail button.icon-button { width: 34px; height: 34px; }

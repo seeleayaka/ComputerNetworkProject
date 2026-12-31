@@ -71,7 +71,8 @@ export const field = (label, value, change, options = {}) => {
 export function select(label, value, options, change, cls = '', disabled = false) {
   return html`<select title=${label} aria-label=${label} class=${cls} ?disabled=${disabled}
     @change=${e => change(e.target.value)}>
-    ${options.map(([id, text]) => html`<option value=${id} .selected=${live(String(id) === String(value))}>${text}</option>`)}
+    ${options.map(([id, text, hint]) => html`<option value=${id} .selected=${live(String(id) === String(value))}>${hint ?
+      html`<span>${text}<span class="option-separator"> · </span><span class="option-hint">${hint}</span></span>` : text}</option>`)}
   </select>`;
 }
 
@@ -187,8 +188,8 @@ export function choiceMenu({ id, label, title = label, trigger, className, choic
     <div id=${id} class="file-menu choice-menu" popover role="group" aria-label=${label} @keydown=${move}>
       ${choices.map(({ key, name, graphic, hint }) => html`<button type="button" class="row-link" aria-label=${name}
         aria-current=${selected === key ? 'true' : nothing} ?disabled=${disabled} @click=${() => pick(key)}>
-        ${graphic}<span>${name}</span>
-        ${selected === key ? icon('Check', 15) : hint ? html`<small>${hint}</small>` : nothing}
+        ${graphic}<span>${name}${hint ? html`<small>${hint}</small>` : nothing}</span>
+        ${selected === key ? icon('Check', 15) : nothing}
       </button>`)}
     </div>`;
 }
