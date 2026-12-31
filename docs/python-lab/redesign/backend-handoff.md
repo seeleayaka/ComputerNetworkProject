@@ -149,7 +149,8 @@ function runApprovedProject(runId) {
 | --- | --- |
 | addressing | `explicit` 或 `legacy`。后者仅用于明确选择原版自动装配的复现路径 |
 | devices | 对象，默认空。RIP 仅路由器，ARP 仅具备该能力的端点 |
-| rip.enabled / periodMs | 布尔，缺省 true，仍须本轮选配 RIP。周期整数 1000–4000 ms，缺省继承 settings.periodMs |
+| ripDefaultEnabled | runtime 下的布尔值。lab 已明确选配 RIP 时缺省 true。若由个别设备启用操作推导参与栈，prepare 将默认值设为 false，避免其他路由器跟随发送 |
+| rip.enabled / periodMs | 设备上的布尔开关优先于 ripDefaultEnabled，仍须本轮选配 RIP。周期整数 1000–4000 ms，缺省继承 settings.periodMs。仅调整周期不会启动 RIP |
 | rip.interfaces | 端口 ID 到 `active/passive/off`。课堂版在 PPP 交换，缺省 active，passive 仅收，off 不收发 |
 | arp.timeoutMs / ageMs | 查询等待 1–10000 ms 与缓存寿命 1–120000 ms，整数，缺省 1500 / 60000。清表不伪造应答 |
 | controls | 统一动作列表，默认空。编排和即时操作复用，不允许未知动作。定时项用 tMs 及可选 when |
@@ -237,7 +238,9 @@ const diff = await post('compare', { left: firstRecord, right: secondRecord });
 
 ### 参数与继承
 
-`GET /api/v2/catalog` 的 parameters 含 name、key、type、group、unit、default、devices、可选的 min/max、values、medium、builtinRole 与 inherit。prepare.configurations 按设备给出 changed（生效值相对默认值的改动项数）和 fields，每项含 key、portId、default、value、changed、inherited。恢复默认删除该设备下相应键，不改其他设备。数值项可用 `device.R1.rip.periodMs`、`device.A.arp.retries` 等变量做批量预检。settings.periodMs 改变时，继承它的端口与设备不会被重复计成独立变量。
+`GET /api/v2/catalog` 的 parameters 含 name、key、type、group、unit、default、devices、可选的 min/max、values、medium、builtinRole 与 inherit。prepare.configurations 按设备给出 changed（全部改动项数）、advancedChanged（高级改动项数）和 fields，每项含 key、group、portId、default、value、changed、inherited。恢复默认删除该设备下相应键，不改其他设备。数值项可用 `device.R1.rip.periodMs`、`device.A.arp.retries` 等变量做批量预检。settings.periodMs 改变时，继承它的端口与设备不会被重复计成独立变量。
+
+例如未显式选层时，在 `project.runtime` 填入 `{"addressing":"explicit","devices":{"R1":{"rip":{"enabled":true}}}}`，只启动 R1。若手动指定 lab.enabled 含 rip 且仍只允许个别路由器参与，请同时设置 `runtime.ripDefaultEnabled=false`，再逐台覆盖。旧网未填写该字段时保留原有选配行为。
 
 | 设备字段 | 类型与默认 | 作用 |
 | --- | --- | --- |

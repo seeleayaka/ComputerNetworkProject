@@ -12,7 +12,7 @@ from .common import (
 )
 from .lab import LabPlan, When, check_lab
 from .library import DEVICE_ROLES, DeviceRoles, ProtocolLibrary, check_library
-from .runtime import Runtime, check_runtime, explicit
+from .runtime import Runtime, check_runtime, explicit, rip_enabled
 from .extensions import Extension, ExtensionTraffic, Instrument, Layer, Selections, VlanConfig, check_extensions, interface
 
 Medium = Literal["ethernet", "ppp"]
@@ -215,7 +215,7 @@ def _check_node(node: Node, path, programs, macs, ips, roles, project):
     required = slot and (not lab or slot in lab.enabled)
     if slot == "rip":
         rip = device.get("rip", {})
-        if not rip.get("enabled", True) or explicit(project) and not any(
+        if not rip_enabled(project.runtime, node.id) or explicit(project) and not any(
                 p.medium == "ppp" and p.ip is not None and p.bits is not None
                 and rip.get("interfaces", {}).get(p.id) != "off" for p in node.ports):
             required = False

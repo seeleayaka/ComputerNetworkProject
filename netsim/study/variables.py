@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from netsim.wire import LIMITS, WireError
 from netsim.wire.extensions import TYPES, interface
-from netsim.wire.runtime import PARAMETERS
+from netsim.wire.runtime import PARAMETERS, parameter_default
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ def variables(project):
                 if (spec["type"] != "integer" or node["type"] not in spec["devices"]
                         or protocol not in lab["enabled"]):
                     continue
-                default = project["settings"]["periodMs"] if spec.get("inherit") else spec["default"]
+                default = parameter_default(project, spec)
                 owner = node["id"]
                 yield Variable(f"device.{owner}.{spec['key']}", f"{owner} · {spec['name']}", spec["unit"],
                                spec["min"], spec["max"], ("runtime", "devices", owner, protocol, key), default)

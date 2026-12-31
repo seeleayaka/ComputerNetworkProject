@@ -119,6 +119,13 @@ def routing():
         overview = post("observe", quiet)
         assert not overview["totals"]["sent"] and overview["counts"]["RIP_RX"] > 0
         assert {v["scope"] for v in overview["communication"]["highest"]} == {"routing"}
+        selected = deepcopy(snapshot)
+        del selected["project"]["lab"]
+        selected["project"]["runtime"]["devices"] = {"R1": {"rip": {"enabled": True}}}
+        local = _run(ws, dict(snapshot=selected), "only-r1")
+        assert local["project"]["runtime"]["ripDefaultEnabled"] is False
+        assert {e["nodeId"] for e in rows(local["message"]["payload"], "RIP_TX")} == {"R1"}
+        assert not rows(local["message"]["payload"], "RIP_RX")
         for period in (2000, 1000):
             item = dict(req, variation=dict(variable=variable, value=period))
             actual = _run(ws, item, f"period-{period}")

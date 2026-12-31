@@ -123,7 +123,10 @@ def _minimum_lab(project, inputs):
             chosen.add("udp")
         if key in ("dns", "udp", "icmp", "ipv4"):
             chosen.add("ipv4")
-    if any(d.get("rip", {}).get("enabled") for d in project["runtime"].get("devices", {}).values()):
+    runtime = project["runtime"]
+    if runtime.get("ripDefaultEnabled") or any(d.get("rip", {}).get("enabled") for d in runtime.get("devices", {}).values()):
+        # An inferred stack must not start RIP on routers the user never selected.
+        runtime.setdefault("ripDefaultEnabled", False)
         chosen.add("rip")
     commands = project["runtime"].get("controls", [])
     if any(item["kind"] == "arpClear" for item in commands):

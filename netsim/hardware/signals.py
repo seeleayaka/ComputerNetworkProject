@@ -5,7 +5,7 @@ from itertools import chain
 from netsim.wire.extensions import interface
 from netsim.wire.lab import CATALOG, participants
 from netsim.wire.library import DEVICE_ROLES, PROGRAM_ROLES, active_roles, effective_bindings
-from netsim.wire.runtime import options
+from netsim.wire.runtime import rip_enabled
 
 # Only direct measurements and counts over recorded lists belong here.
 FIELDS = {
@@ -62,7 +62,7 @@ def bindings(project):
         for protocol, supported in DEVICE_ROLES[node["type"]].items():
             if selected is not None and protocol not in selected:
                 continue
-            if protocol == "rip" and not options(project, node_id).get("rip", {}).get("enabled", True):
+            if protocol == "rip" and not rip_enabled(project.get("runtime"), node_id):
                 continue
             for role in supported:
                 choice = roles.get(protocol, {})

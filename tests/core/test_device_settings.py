@@ -80,6 +80,7 @@ def test_configuration_defaults_changes_and_reset_stay_local():
     original = deepcopy(request)
     profiles = planning.prepare(request)["configurations"]
     assert profiles["R1"]["changed"] == 2 and profiles["R2"]["changed"] == 0
+    assert profiles["R1"]["advancedChanged"] == 1 and profiles["R2"]["advancedChanged"] == 0
     period = next(x for x in profiles["R2"]["fields"] if x["key"] == "rip.periodMs")
     assert not period["inherited"] and period["value"] == 3000
     assert profiles["PC-A"]["changed"] == 1
@@ -87,6 +88,45 @@ def test_configuration_defaults_changes_and_reset_stay_local():
     del request["snapshot"]["project"]["runtime"]["devices"]["R1"]
     reset = planning.prepare(request)["configurations"]
     assert not reset["R1"]["changed"] and reset["R2"] == profiles["R2"] and reset["PC-A"] == profiles["PC-A"]
+
+
+def test_inferred_rip_starts_only_the_chosen_router_even_if_another_has_a_saved_period():
+    p = campus()
+    del p["lab"]
+    p["runtime"]["devices"] = {"R1": {"rip": {"enabled": True}}, "R2": {"rip": {"periodMs": 1300}}}
+    req = with_commands(p)
+    original = deepcopy(req)
+    info = planning.prepare(req)
+    assert info["project"]["runtime"]["ripDefaultEnabled"] is False
+    assert {v["nodeId"] for v in info["bindings"] if v["protocol"] == "rip"} == {"R1"}
+    profile = info["configurations"]["R2"]
+    enabled = next(f for f in profile["fields"] if f["key"] == "rip.enabled")
+    assert not enabled["value"] and enabled["inherited"] and not enabled["changed"]
+    assert profile["advancedChanged"] == 1
+    record = archive(req)
+    result = record["message"]["payload"]
+    assert [(e["nodeId"], e["tMs"]) for e in rows(result, "RIP_TX")] == [("R1", 0), ("R1", 2000)]
+    assert not rows(result, "RIP_RX") and not rows(result, "SEND")
+    assert files.open_file(dict(file=record))["project"] == info["project"] and req == original
+    del p["runtime"]["devices"]["R1"]
+    assert "rip" not in planning.prepare(with_commands(p))["project"]["lab"]["enabled"]
+    p["runtime"]["ripDefaultEnabled"] = True
+    assert {e["nodeId"] for e in rows(archive(with_commands(p))["message"]["payload"], "RIP_TX")} == {
+        "R1", "R2", "R3", "R4"}
+
+
+def test_inactive_router_does_not_require_a_receive_binding_or_accept_simulated_enable():
+    p = campus()
+    p["runtime"].update(ripDefaultEnabled=False, devices={"R1": {"rip": {"enabled": True}}})
+    for node in p["nodes"]:
+        if node["type"] == "router" and node["id"] != "R1":
+            node.pop("bindings")
+    assert {e["nodeId"] for e in rows(run(p), "RIP_TX")} == {"R1"}
+    with pytest.raises(WireError, match="选配"):
+        planning.prepare(with_commands(p, dict(PROTOCOL, nodeId="R2", protocol="rip", enabled=True)))
+    p["runtime"]["ripDefaultEnabled"] = 1
+    with pytest.raises(WireError):
+        validate_project(p)
 
 
 def test_device_parameter_batches_are_independent_and_compare_in_either_order():

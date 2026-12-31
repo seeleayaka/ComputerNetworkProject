@@ -9,7 +9,7 @@ from netsim.api._requests import copy_event, timer_key
 from netsim.core.clock import TIMER
 from netsim.wire.calls import verify_call
 from netsim.wire.lab import participants, selected
-from netsim.wire.runtime import options
+from netsim.wire.runtime import options, rip_enabled
 from netsim.wire.library import DEVICE_ROLES, PROGRAM_ROLES, active_roles, effective_bindings
 
 from . import line
@@ -26,6 +26,7 @@ class Context:
         self._enabled = participants(project["lab"]["enabled"]) if project.get("lab") else None
         self._id = node["id"]
         self.configuration = options(project, self._id)
+        self._rip_enabled = rip_enabled(project.get("runtime"), self._id)
         self.suspended = {}
         self.explicit_network = ((project.get("runtime") or {}).get("addressing", "explicit") == "explicit"
                                  and project.get("runtime") is not None)
@@ -150,7 +151,7 @@ class Context:
         return self._enabled is not None
 
     def participates(self, protocol):
-        if protocol == "rip" and not self.configuration.get("rip", {}).get("enabled", True):
+        if protocol == "rip" and not self._rip_enabled:
             return False
         return self._enabled is None or protocol in self._enabled
 

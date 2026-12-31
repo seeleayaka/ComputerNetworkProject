@@ -2292,6 +2292,10 @@
           "title": "Addressing",
           "type": "string"
         },
+        "ripDefaultEnabled": {
+          "title": "Ripdefaultenabled",
+          "type": "boolean"
+        },
         "devices": {
           "additionalProperties": {
             "$ref": "#/$defs/DeviceOptions"

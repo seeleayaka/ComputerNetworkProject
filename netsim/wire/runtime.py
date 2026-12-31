@@ -8,7 +8,8 @@ from .lab import CatalogId, Time, When, _condition, participants
 
 
 PARAMETERS = [
-    dict(key="rip.enabled", name="RIP 进程", type="boolean", group="basic", devices=["router"], default=True, unit=""),
+    dict(key="rip.enabled", name="RIP 进程", type="boolean", group="basic", devices=["router"],
+         default=True, inherit="runtime.ripDefaultEnabled", unit=""),
     dict(key="rip.interfaces", name="参与方式", type="map", group="basic", devices=["router"], medium="ppp",
          values=["active", "passive", "off"], default="active", unit=""),
     dict(key="rip.periodMs", name="通告周期", type="integer", group="advanced", devices=["router"],
@@ -86,12 +87,27 @@ class DeviceOptions(TypedDict, total=False):
 
 class Runtime(TypedDict, total=False):
     addressing: Literal["explicit", "legacy"]
+    ripDefaultEnabled: bool
     devices: dict[Id, DeviceOptions]
     controls: Annotated[list[Control], Field(max_length=512)]
 
 
 def options(project, node):
     return (project.get("runtime") or {}).get("devices", {}).get(node, {})
+
+
+def rip_enabled(runtime, node):
+    """A device choice overrides the default for this particular experiment."""
+    runtime = runtime or {}
+    rip = runtime.get("devices", {}).get(node, {}).get("rip", {})
+    return rip.get("enabled", runtime.get("ripDefaultEnabled", True))
+
+
+def parameter_default(project, spec):
+    if "inherit" not in spec:
+        return spec["default"]
+    section, key = spec["inherit"].split(".")
+    return (project.get(section) or {}).get(key, spec["default"])
 
 
 def configurations(project):
@@ -110,15 +126,16 @@ def configurations(project):
             if role and (role in local or role in roles.get(protocol, {})):
                 continue
             configured = settings.get(protocol, {})
-            default = project["settings"]["periodMs"] if spec.get("inherit") else spec["default"]
+            default = parameter_default(project, spec)
             ports = [p["id"] for p in node["ports"] if p["medium"] == spec.get("medium")] if spec.get("medium") else [None]
             for pid in ports:
                 target, key = (configured.get(field, {}), pid) if pid else (configured, field)
                 value = target.get(key, default)
-                rows.append(dict(key=spec["key"], portId=pid, default=default, value=value,
+                rows.append(dict(key=spec["key"], group=spec["group"], portId=pid, default=default, value=value,
                                  changed=value != default, inherited=key not in target))
         if rows:
-            profiles[node["id"]] = dict(fields=rows, changed=sum(row["changed"] for row in rows))
+            profiles[node["id"]] = dict(fields=rows, changed=sum(row["changed"] for row in rows),
+                                        advancedChanged=sum(row["changed"] for row in rows if row["group"] == "advanced"))
     return profiles
 
 
@@ -195,7 +212,7 @@ def _check_controls(project, nodes, ports):
             protocol = cmd.protocol
             ext = extensions.get(protocol)
             supported = protocol in DEVICE_ROLES[nodes[key].type]
-            if protocol == "rip" and not project.runtime.get("devices", {}).get(key, {}).get("rip", {}).get("enabled", True):
+            if protocol == "rip" and not rip_enabled(project.runtime, key):
                 supported = False
             if ext:
                 supported = bool(nodes[key].vlan) if ext.lower == "bridge" else nodes[key].type == "host"
