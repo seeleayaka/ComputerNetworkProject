@@ -1,3 +1,5 @@
+import { openObservations } from './observation-view.js';
+import { workspaceAPI } from './transport.js';
 import { faultRows } from './faults.js';
 import { html, icon, nothing, download, toast, showDialog } from './ui.js';
 import { Replay } from './replay.js';
@@ -23,13 +25,21 @@ export function rememberRecord(ui, name, run) {
   return entry;
 }
 
-export function saveRecord(ui, run = ui.run, name = ui.runName || ui.name) {
+export async function saveRecord(ui, run = ui.run, name = ui.runName || ui.name) {
   if (!run || run.unverified) return;
   ui.pause();
   try {
-    const body = frozenRecord(run, run === ui.live && !ui.old ? ui.draft.data : null);
-    const archive = new Replay(body.project, body.message);
-    archive.seek(run.state.seq, run.state.tMs);
+    const history = ui.records, seq = run.state.seq, tMs = run.state.tMs;
+    const body = run.record || (run.request ? await workspaceAPI('files/record', {
+      request: run.request, message: run.message, name: name.trim().slice(0, 64) || '实验记录',
+    }) : frozenRecord(run, run === ui.live && !ui.old ? ui.draft.data : null));
+    if (history !== ui.records) return;
+    const archive = new Replay(run.request ? run.project : body.project, body.message);
+    if (run.request) {
+      archive.request = run.request;
+      run.record = archive.record = body;
+    }
+    archive.seek(seq, tMs);
     rememberRecord(ui, name, archive);
     download(name + '-' + run.runId + '.replay.json', body);
     ui.draw();
@@ -47,6 +57,11 @@ export function reportMenu(ui, runs) {
   };
   return html`<button class="icon-button" aria-label="更多" title="更多" popovertarget="report-menu">${icon('FileText')}</button>
     <div id="report-menu" class="file-menu" popover>
+      ${runs.length === 1 && ui.live === runs[0].run && ui.session.workspace && runs[0].run.result.inputDigest ?
+        html`<button class="row-link" @click=${() => {
+          document.querySelector('#report-menu')?.hidePopover();
+          openObservations(ui, runs[0].run);
+        }}>${icon('Activity')}当前观测</button>` : nothing}
       <button class="row-link" @click=${pdf}>${icon('Download')}导出报告</button>
     </div>`;
 }

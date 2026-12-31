@@ -48,6 +48,7 @@ export class Draft {
   }
 
   reset(data) {
+    this.workspace = null;
     this.data = structuredClone(checkDraft(data));
     this.saved = JSON.stringify(data);
     this.undoStack.length = this.redoStack.length = 0;

@@ -1,3 +1,4 @@
+import { addressPair, trackControl } from './runtime-evidence.js';
 import { checkDraft, checkMessage, Issue } from './contract.js';
 import { ends, same, keyOf, problems } from './project.js';
 import { frameFields } from './frames.js';
@@ -194,7 +195,8 @@ function verify(project, result) {
   const lastAction = project.actions.reduce((t, a) => Math.max(t, a.tMs), 0);
   if (!project.lab) requireAt(endMs >= Math.max(lastAction, plan.at(-1)?.tMs ?? 0) + Math.max(2500, project.settings.periodMs + 500),
     '回放未达到工程的最短观察窗口');
-  let last = 0, fragments = 0, delivered = 0;
+  const stops = new Map();
+  let last = 0, fragments = 0, delivered = 0, attempted = 0;
   for (const [index, e] of events.entries()) {
     const { kind, seq, tMs, data: d, nodeId, portId, traceId: trace, parentSeq } = e;
     const expect = (ok, message) => requireAt(ok, message, e);
@@ -215,6 +217,8 @@ function verify(project, result) {
     if (kind === 'EXTENSION' || kind === 'RIP_RX' || d.observations) {
       checkReadings(project, e, sends.get(trace), expect, events[parentSeq - 1]);
     }
+    if (kind === 'CONTROL') trackControl(stops, e);
+    const stop = stops.get('protocol/' + nodeId + '/' + d.protocol);
     const patch = d.patch ?? [];
     if (kind !== 'LINK') {
       for (const { path, value } of patch) {
@@ -271,27 +275,37 @@ function verify(project, result) {
         }
         frames.set(d.frameId, null);
       }
+    } else if (kind === 'BLOCKED') {
+      const entry = plan[attempted++];
+      expect(entry && entry.flow.id === d.flowId && entry.ordinal === d.ordinal && entry.tMs === tMs &&
+        entry.flow.parent === parentSeq && d.reason === 'missing_ipv4' && !patch.length, '阻塞事件与输入计划不符');
+      const missing = addressPair(initial, entry.flow).find(p => p.ip == null);
+      expect(missing && missing.nodeId === nodeId && missing.portId === portId, '阻塞位置与缺少 IPv4 的端口不符');
     } else if (kind === 'SEND') {
-      const entry = plan[sends.size];
+      const entry = plan[attempted++];
       expect(!sends.has(trace) && d.packetId === sends.size + 1 && entry?.flow.id === d.flowId &&
         entry.ordinal === d.ordinal && entry.tMs === tMs && entry.flow.source === nodeId &&
         (!project.lab || entry.flow.parent === parentSeq) &&
         ['ipBytes', 'ttl', 'df'].every(k => d[k] === entry.flow[k]), '原报与实验输入不符');
       expect(equalJSON(d.traffic, entry.flow.traffic), '业务类型或参数与实验输入不符');
       sends.set(trace, { event: e, fragments: 0, target: entry.flow.target });
-      const hostIP = id => Object.values(initial.nodes[id].ports)[0].ip;
-      expect(hostIP(nodeId) === d.src && hostIP(entry.flow.target) === d.dst, '原报源地址或目标地址不符');
+      const [source, target] = addressPair(initial, entry.flow);
+      expect(source.ip != null && target.ip != null && source.ip === d.src && target.ip === d.dst &&
+        (entry.flow.sourcePortId == null || source.portId === portId) &&
+        (entry.flow.dstMac ?? null) === (d.dstMac ?? null), '原报源地址或目标地址不符');
     } else if (kind === 'DNS') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'dns', '缺少对应的 DNS 业务');
       if (d.phase === 'reply') dnsReplies.add(trace);
     } else if (kind === 'ECHO') {
       expect(sends.get(trace)?.event.data.traffic?.kind === 'echo', '缺少对应的回显业务');
     } else if (kind === 'PROTOCOL_OFF') {
-      expect(node && node.protocolRoles?.[d.protocol]?.[d.role] === null && !d.patch?.length,
+      const disabled = stop ? stop.seq === d.controlSeq :
+        d.controlSeq == null && node?.protocolRoles?.[d.protocol]?.[d.role] === null;
+      expect(node && disabled && !d.patch?.length,
         '角色未在本机关闭，或关闭事件修改了协议表');
     } else if (kind === 'PROTOCOL') {
       if (d.protocol === 'dns') expect(sends.get(trace)?.event.data.traffic?.kind === 'dns', 'DNS 调用缺少对应业务');
-      expect(node && validDecision(project, node, d), '协议决策与本轮角色、版本或回调不符');
+      expect(!stop && node && validDecision(project, node, d), '协议决策与本轮角色、版本或回调不符');
     } else if (kind === 'SWITCH') {
       expect(node?.type === 'switch' && effectiveId(project, node, 'bridge') === d.programId &&
         [d.ingress, ...d.outputs].every(hasPort), '交换程序或端口不符');
@@ -340,7 +354,7 @@ function verify(project, result) {
     traces.get(trace).push(e);
   }
   for (const tx of frames.values()) if (tx) requireAt(tx.data.arrivalMs > endMs, '到期帧未处理', tx);
-  requireAt(sends.size === plan.length && sends.size === done.size && sends.size === metrics.sent &&
+  requireAt(attempted === plan.length && sends.size === done.size && sends.size === metrics.sent &&
     metrics.packets.length === sends.size && metrics.delivered === delivered &&
     metrics.lost === sends.size - delivered && metrics.fragments === fragments, '整轮统计与事件不一致');
   let i = 0;
@@ -421,7 +435,7 @@ export function verifyAssembly(replay, plan = null) {
 }
 
 function start(initial) {
-  return { ...structuredClone(initial), seq: 0, tMs: 0, flights: new Map(), packets: new Map(),
+  return { ...structuredClone(initial), seq: 0, tMs: 0, controls: new Map(), blocked: [], flights: new Map(), packets: new Map(),
     frames: { TX: 0, RX: 0, WIRE_DROP: 0 }, advertisements: { RIP_TX: 0, RIP_RX: 0 },
     counts: { sent: 0, delivered: 0, lost: 0, pending: 0, fragments: 0 } };
 }
@@ -429,7 +443,7 @@ function start(initial) {
 // Tables and event objects are immutable. Copy the mutable containers only.
 function copy(s) {
   return {
-    ...s, counts: { ...s.counts }, frames: { ...s.frames }, advertisements: { ...s.advertisements },
+    ...s, controls: new Map(s.controls), blocked: s.blocked.slice(), counts: { ...s.counts }, frames: { ...s.frames }, advertisements: { ...s.advertisements },
     flights: new Map(s.flights), packets: new Map(s.packets),
     nodes: { ...s.nodes }, links: { ...s.links },
   };
@@ -439,6 +453,8 @@ function apply(s, e) {
   const { data: d, kind, traceId, tMs, seq } = e;
   s.seq = seq;
   s.tMs = tMs;
+  if (kind === 'CONTROL') trackControl(s.controls, e);
+  if (kind === 'BLOCKED') s.blocked.push(e);
   if (Object.hasOwn(s.frames, kind)) s.frames[kind]++;
   if (Object.hasOwn(s.advertisements, kind)) s.advertisements[kind]++;
   for (const { path, value } of d.patch ?? []) {

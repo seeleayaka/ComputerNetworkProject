@@ -1,3 +1,5 @@
+import { controlSummary } from './runtime-evidence.js';
+
 export const tcpFaultNames = { first_data: '丢首个数据段', first_ack: '丢首个数据确认' };
 
 // Summaries are only exposed at the end of a verified replay. An injected
@@ -6,7 +8,7 @@ export function faultRows(run) {
   if (!run.atEnd || run.unverified) return [];
   const { project: p, events } = run;
   const rows = [], spec = p.settings.dropOnce;
-  if (!spec && !p.actions.length && !p.flows.some(f => f.traffic?.fault || f.when) &&
+  if (!spec && !p.runtime?.controls?.length && !run.state?.blocked?.length && !p.actions.length && !p.flows.some(f => f.traffic?.fault || f.when) &&
     !p.lab?.inputs.some(t => t.when)) return rows;
   const triggers = new Map(), sends = new Map(), drops = [], links = [];
   for (const event of events) {
@@ -22,10 +24,21 @@ export function faultRows(run) {
     if (item.when) {
       if (!trigger) add(title, '条件未触发');
       else if (trigger.data.dueMs > run.result.endMs) add(title, '已触发，执行时刻超出本轮', null, trigger);
-      else if (group !== 'actions') add(title, '条件命中，计划在 ' + trigger.data.dueMs + ' ms 执行', null, trigger);
+      else if (group !== 'actions' && group !== 'controls') add(title, '条件命中，计划在 ' + trigger.data.dueMs + ' ms 执行', null, trigger);
     }
     return trigger;
   };
+  for (const e of run.state?.blocked || []) {
+    add(e.data.flowId + ' · ' + e.nodeId + ' / ' + e.portId, '缺少 IPv4 地址，未发送', e);
+  }
+  const executed = new Map(events.filter(e => e.kind === 'CONTROL').map(e => [e.data.index, e]));
+  for (const [index, c] of (p.runtime?.controls || []).entries()) {
+    const title = controlSummary(c);
+    const cause = schedule(c, 'controls', index, title);
+    if (c.when && (!cause || cause.data.dueMs > run.result.endMs)) continue;
+    const event = executed.get(index);
+    add(title, event ? '已执行' : '超出本轮', event, cause);
+  }
   for (const [index, a] of p.actions.entries()) {
     const title = a.linkId + (a.up ? ' · 接通' : ' · 断开');
     const cause = schedule(a, 'actions', index, title);

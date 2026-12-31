@@ -1,3 +1,4 @@
+import { controlSummary } from './runtime-evidence.js';
 import { Issue } from './contract.js';
 import { keyOf } from './project.js';
 import { phaseNames, service, dnsNames } from './traffic.js';
@@ -6,7 +7,7 @@ export const statuses = { delivered: '已交付', pending: '待决', lost: '已�
 export const labels = {
   HANDOFF: '服务边界', LAB_INPUT: '本层输入', LAB_OUTPUT: '本层交付', TRIGGER: '触发条件',
   EXTENSION: '协议调用', PROTOCOL: '协议决策', PROTOCOL_OFF: '角色关闭',
-  SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
+  BLOCKED: '输入受阻', CONTROL: '动态操作', SEND: '发出原报', SUBNET: '子网判断', ARP: '地址解析', SWITCH: '交换决策',
   RIP_RX: '接收通告', RIP_TX: '发送通告', ROUTE: '路由更新', LINK: '链路变化',
   TX: '发送帧', RX: '接收帧', WIRE_DROP: '链路丢帧', FORWARD: '路由转发',
   SPLIT: '分片', REASSEMBLED: '重组完成', ICMP: '差错通知', DROP: '局部丢弃',
@@ -15,8 +16,11 @@ export const labels = {
 
 export function summary({ kind, data: d }) {
   switch (kind) {
+    case 'CONTROL': return controlSummary(d.command);
+    case 'BLOCKED': return d.flowId + ' · 第 ' + d.ordinal + ' 次 · 缺少 IPv4 地址，未发送';
     case 'EXTENSION': return [d.name, d.note || d.action, ...Object.values(d.observations || {})].join(' · ');
-    case 'PROTOCOL_OFF': return `${d.protocol}.${d.role} · 已关闭，未执行`;
+    case 'PROTOCOL_OFF': if (d.controlSeq) return d.protocol + '.' + d.role + ' · 操作 #' + d.controlSeq + ' 已停用';
+      return `${d.protocol}.${d.role} · 已关闭，未执行`;
     case 'PROTOCOL': return `${d.builtin ? '内置 · ' : ''}${d.protocol}.${d.role} · ${d.action} · ${d.reason}`;
     case 'SEND': return `${d.src} → ${d.dst} · ${d.ipBytes === null ? '' : d.ipBytes + ' B · '}TTL ${d.ttl} · ${service(d.traffic)}`;
     case 'DNS': return `${dnsNames[d.phase]} · ${d.name} · ID ${d.txid}` +
@@ -28,7 +32,7 @@ export function summary({ kind, data: d }) {
       '透明交接 · ' + d.service + ' · ' + d.phase + ' · ' + (d.raw?.length / 2 || 0) + ' B';
     case 'LAB_INPUT': return `${d.inputId} · 第 ${d.ordinal} 次 · ${d.body.kind}${d.body.dst ? ' → ' + d.body.dst : ''}`;
     case 'LAB_OUTPUT': return `${d.inputId} · ${d.medium} · ${d.payload.length / 2} B`;
-    case 'TRIGGER': return `${({ actions: '通断', inputs: '本层输入', flows: '业务' })[d.group]} #${d.index + 1} · ${d.dueMs} ms`;
+    case 'TRIGGER': return `${({ controls: '动态操作', actions: '通断', inputs: '本层输入', flows: '业务' })[d.group]} #${d.index + 1} · ${d.dueMs} ms`;
     case 'SWITCH': return `${d.vlan == null ? '' : 'VLAN ' + d.vlan + ' · '}${d.ingress} → ${d.outputs.join('、') || '不转发'} · ${d.reason}`;
     case 'RIP_RX': case 'RIP_TX': return `${d.neighborIp} · ${d.entries.length} 条路由`;
     case 'ROUTE': return `${d.prefix} · ${d.before?.metric ?? '—'} → ${d.after?.metric ?? '—'} · ${d.reason}`;

@@ -1,5 +1,6 @@
 // Resolve the one-shot schedule independently of the Python runner. Only
 // earlier visible rows can justify a trigger. No program is loaded here.
+import { carrierActions } from './runtime-evidence.js';
 import { participates as uses } from './lab-model.js';
 import { ethernet } from './evidence.js';
 import { byte, mac, pppFrame } from './frames.js';
@@ -74,12 +75,12 @@ export function labSchedule(project, result) {
   const { lab } = project, { events } = result;
   requireLab(equalJSON(lab ?? null, result.lab ?? null), '选配协议或本层输入与原工程不符');
   if (!lab) {
-    requireLab(!events.some(e => ['TRIGGER', 'LAB_INPUT', 'LAB_OUTPUT', 'HANDOFF'].includes(e.kind)), '本层事件缺少实验计划');
+    requireLab(!events.some(e => ['TRIGGER', 'LAB_INPUT', 'LAB_OUTPUT', 'HANDOFF', 'CONTROL', 'BLOCKED'].includes(e.kind)), '本层事件缺少实验计划');
     return project;
   }
   requireLab(lab.endMs === result.endMs, '实验截止时间与记录不符');
   const sent = new Map(events.filter(e => e.kind === 'SEND').map(e => [e.traceId, e]));
-  const triggered = new Map(), inputs = new Map(), actions = [], flows = [];
+  const controls = new Map(), triggered = new Map(), inputs = new Map(), actions = [], flows = [];
   for (const e of events) {
     const id = e.data.protocol ?? owners[e.kind];
     requireLab(!id || uses(lab, id), '调用了未选配的协议', e);
@@ -89,9 +90,9 @@ export function labSchedule(project, result) {
       !e.nodeId && !e.portId, '条件触发重复或来源不符', e);
     triggered.set(key, e);
   }
-  for (const [group, list] of [['actions', project.actions], ['flows', project.flows], ['inputs', lab.inputs]]) {
+  for (const [group, list] of [['actions', project.actions], ['flows', project.flows], ['inputs', lab.inputs], ['controls', project.runtime?.controls || []]]) {
     for (const [index, item] of list.entries()) {
-      let start = group === 'actions' ? item.tMs : item.startMs, parent = null;
+      let start = group === 'actions' || group === 'controls' ? item.tMs : item.startMs, parent = null;
       if (item.when) {
         let hits = 0;
         const cause = events.find(e => matches(item.when, e, sent.get(e.traceId)) && ++hits === item.when.nth);
@@ -105,7 +106,8 @@ export function labSchedule(project, result) {
         parent = trigger.seq;
       }
       if (start > lab.endMs) continue;
-      if (group === 'actions') actions.push({ ...item, tMs: start, parent });
+      if (group === 'controls') controls.set(index, { start, parent, item });
+      else if (group === 'actions') actions.push({ ...item, tMs: start, parent });
       else if (group === 'flows') flows.push({ ...item, startMs: start, parent,
         count: Math.min(item.count, 1 + Math.floor((lab.endMs - start) / item.intervalMs)) });
       else for (let i = 0; i < item.count; i++) {
@@ -179,8 +181,7 @@ export function labSchedule(project, result) {
   }
   requireLab(!pending.size && !handoffs.size && !drops.size, '收帧或透明交接缺少对应处理结果');
   requireLab(!inputs.size, '回放缺少已到期的本层输入');
-  actions.sort((a, b) => a.tMs - b.tMs || a.parent - b.parent);
-  return { ...project, actions, flows };
+  return { ...project, actions: carrierActions(project, actions, controls, events), flows };
 }
 
 export function participating(project, choices = {}) {

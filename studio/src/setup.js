@@ -1,3 +1,4 @@
+import { hasPlan } from './workspace-model.js';
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { ipTools } from './datagram-view.js';
@@ -143,7 +144,7 @@ function trafficFields(p, flow, set) {
 
 export function flows(ui) {
   const p = ui.data;
-  if (!p.lab?.goal) return html`<section class="lab-step">
+  if (!hasPlan(p)) return html`<section class="lab-step">
     <h3>实验输入</h3>
     <p>先选择实验目标，再按需添加输入。</p>
     <button class="full" @click=${() => openInputs(ui)}>选择实验目标</button>

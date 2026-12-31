@@ -1,3 +1,5 @@
+import { hasPlan } from './workspace-model.js';
+import { runWorkspace } from './workspace-api.js';
 import { networkInputIssue } from './network-inputs.js';
 import { discardPreview } from './version-preview.js';
 import { openSteps, inSteps } from './steps.js';
@@ -166,7 +168,7 @@ class Studio {
   get online() { return this.session.status === 'ready'; }
   get stale() {
     if (!this.run) return false;
-    const key = this.transient?.run === this.run ? this.transient.baseKey : this.run.key;
+    const key = this.transient?.run === this.run ? this.transient.baseKey : this.run.draftKey ?? this.run.key;
     return !!this.beforePreview || this.run.unverified || key !== this.draft.key;
   }
   get live() { return this.editing || this.stale && !this.old ? null : this.run; }
@@ -261,6 +263,7 @@ class Studio {
     } else if (type === 'ready') {
       this.errors = problems(this.draft.data, this.session.budget);
       if (this.session.build !== 'd1-synthetic') void this.session.discover();
+      if (this.session.build === 'protocols-v1') void this.session.capabilities();
     } else if (type === 'chained') {
       this.chain.result = { steps: data.steps, input: data.active.experiment, runId: data.active.runId };
       this.chain.error = null;
@@ -424,11 +427,11 @@ class Studio {
   async start() {
     if (!this.online || this.session.active || this.old) return;
     this.pause();
-    if (!this.data.lab?.goal && !this.challenge?.inputGoal) {
+    if (!hasPlan(this.data) && !this.challenge?.inputGoal) {
       if (await chooseGoal(this, { start: true, inputs: true }) !== 'original') return;
     }
     const project = this.draft.data;
-    const issue = networkInputIssue(project);
+    const issue = project.runtime?.addressing === 'explicit' ? null : networkInputIssue(project);
     if (issue && this.importedKey !== this.draft.key) return this.error(issue);
     if (!this.draft.trusted) return this.trust();
     if (issue) {
@@ -439,7 +442,7 @@ class Studio {
       if (!useLegacy) return this.error(issue);
     }
     this.failure = null;
-    try { this.session.start(this.draft.data, true); } catch (err) { this.error(err); }
+    try { await runWorkspace(this, this.draft.data); } catch (err) { this.error(err); }
   }
 
   async trust() {

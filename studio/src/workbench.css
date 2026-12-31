@@ -243,3 +243,8 @@
 .fault-row { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .fault-row .row { gap: 6px; margin-top: 4px; }
 .fault-row .row > span { margin-right: auto; }
+
+.reading-counts { gap: 8px 18px; }
+[data-observations] .row { column-gap: 12px; }
+[data-observations] .text { height: auto; padding-block: 4px; }
+[data-observations] .table-wrap { max-height: 43vh; }

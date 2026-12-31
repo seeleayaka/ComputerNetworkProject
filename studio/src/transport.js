@@ -27,6 +27,18 @@ async function request(url, init, fetcher = fetch) {
   return response;
 }
 
+// Same-origin preflight and evidence endpoints. Never retry a run through a
+// different version. Only a user action submits the resulting v1 WS project.
+export async function workspaceAPI(path, body, signal) {
+  const timeout = AbortSignal.timeout(30000);
+  const options = { signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+  if (body !== undefined) Object.assign(options, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const response = await request('/api/v2/' + path, options);
+  return parseJSON(await response.text(), limits.maxResultBytes + 4 * limits.maxInputBytes);
+}
+
 export async function previewPlan(project) {
   const response = await request('/api/v1/plan', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(project),
@@ -109,7 +121,7 @@ export class Session {
     const generation = ++this.generation;
     const present = () => this.generation === generation;
     this.status = 'connecting';
-    this.directory = this.standard = this.protocolIssue = null;
+    this.workspace = this.directory = this.standard = this.protocolIssue = null;
     this.notify('connecting');
     const get = async name => (await request('/api/v1/' + name, {}, this.fetch)).json();
     try {
@@ -144,6 +156,17 @@ export class Session {
     } catch (error) {
       if (present()) this.disconnect(error instanceof Issue ? error.message : '未连接本机服务');
     }
+  }
+
+  async capabilities() {
+    const generation = this.generation;
+    try {
+      const catalog = await workspaceAPI('catalog');
+      if (generation !== this.generation || this.status !== 'ready' || catalog.version !== 2 ||
+          !Array.isArray(catalog.parameters) || !catalog.limits) return;
+      this.workspace = catalog;
+      this.notify('directory');
+    } catch { /* Older servers still support v1 editing and execution. */ }
   }
 
   async discover() {
@@ -292,6 +315,11 @@ export class Session {
     let replay;
     if (msg.type === 'run.completed') {
       replay = new Replay(active.project, msg);
+      if (active.prepared) {
+        if (msg.payload.inputDigest !== active.prepared.inputDigest) throw new Issue('本轮输入和预检摘要不符');
+        replay.request = active.prepared.request;
+        replay.draftKey = active.prepared.draftKey;
+      }
       if (replay.result.build !== this.build) throw new Issue('回放与本次会话版本不一致');
     } else {
       checkMessage(msg);

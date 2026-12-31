@@ -1,3 +1,5 @@
+import { importWorkspace, workspaceFile } from './workspace-api.js';
+import { isWorkspaceFile } from './workspace-model.js';
 import { networkInputIssue } from './network-inputs.js';
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
 import { presets, byId, bound, workspaceProject } from './project.js';
@@ -209,12 +211,14 @@ export async function importFile(ui, file) {
   const current = () => token === ui.pendingImport && data === ui.draft.data && documentId === ui.documentId &&
     run === ui.run && !ui.session.active;
   try {
-    const max = limits.maxResultBytes + limits.maxInputBytes + 4096;
+    const max = limits.maxResultBytes + 2 * limits.maxInputBytes + 8192;
     if (file.size > max) throw new Issue('文件过大');
     const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
     if (!current()) return;
     const name = file.name.replace(/(\.project|\.snapshot|\.replay)?\.json$/i, '');
-    if (input?.format === 'python-lab-experiment') {
+    if (isWorkspaceFile(input)) {
+      await importWorkspace(ui, input, name, current, load, importedReplay);
+    } else if (input?.format === 'python-lab-experiment') {
       await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
     } else if (input?.format === 'python-lab-library' && input.version === 1 && Array.isArray(input.extensions)) {
       await replaceLibrary(ui, input.protocols, input.extensions);
@@ -243,8 +247,21 @@ export async function importFile(ui, file) {
 }
 
 export const sample = ui => load(ui, presets.lan3, '三主机 · 教学回放', false, synthetic);
-export function save(ui, type = 'snapshot') {
+export async function save(ui, type = 'snapshot') {
   try {
+    const draft = ui.draft, current = draft.data, name = ui.name;
+    if (current.runtime) {
+      const file = await workspaceFile(ui, type, current);
+      if (draft !== ui.draft || current !== draft.data) return toast('保存期间草稿已改变，请重新保存');
+      download(name + (type === 'wiring' ? '.project.json' : '.snapshot.json'), file);
+      if (type !== 'wiring') {
+        draft.saved = JSON.stringify(current);
+        draft.update();
+        ui.draw();
+      }
+      toast(type === 'wiring' ? '已保存接线工程' : '已保存网络快照及编排');
+      return;
+    }
     if (type === 'wiring') {
       download(ui.name + '.project.json', wiring(ui.draft.data));
       toast('已保存接线，配置与编排仍在当前草稿中');

@@ -1,3 +1,4 @@
+import { hasPlan } from './workspace-model.js';
 import { finishControls, reportMenu } from './record-actions.js';
 import { html, button, select, icon, live, nothing } from './ui.js';
 import { openInputs } from './lab-view.js';
@@ -196,6 +197,7 @@ function dockTabs(ui, run) {
         if (Number.isInteger(seq) && seq !== run.state.seq) ui.seek(seq);
       }}>
       <span>/ ${run.events.length}</span></label>
+    ${run.state.blocked?.length ? html`<button class="text bad" @click=${() => ui.seek(run.state.blocked.at(-1).seq)}>输入受阻 ${run.state.blocked.length}</button>` : nothing}
     ${nativeRun(run.project) ? metrics(taskCounts(run), taskMetrics(run.project)) : metrics(run.state.counts)}
   </div>`;
 }
@@ -206,10 +208,10 @@ export function timeline(ui) {
     <span>设备 ${ui.data.nodes.length} / ${ui.session.budget.maxNodes}</span>
     <span>链路 ${ui.data.links.length} / ${ui.session.budget.maxLinks}</span>
     <button class="text" @click=${() => openInputs(ui)}>
-      ${icon('Layers3', 14)}${ui.data.nodes.length && !ui.data.lab?.goal && ui.left !== 'roles' ? '选择实验目标' :
+      ${icon('Layers3', 14)}${ui.data.nodes.length && !hasPlan(ui.data) && ui.left !== 'roles' ? '选择实验目标' :
         '实验输入 ' + (ui.data.flows.length + (ui.data.lab?.inputs.length ?? 0))}</button>
     <button class="text" @click=${() => { ui.openPlan('clock'); }}>
-      ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
+      ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length + (ui.data.runtime?.controls?.length || 0)}</button>
     ${ui.editing && ui.run && !ui.stale ? html`<button class="text right"
       @click=${() => { ui.editing = false; ui.draw(); }}>回看本轮</button>` : nothing}
   </footer>`;

@@ -1,3 +1,4 @@
+import { runWorkspace } from './workspace-api.js';
 import { networkInputIssue } from './network-inputs.js';
 import { html, icon, button, field, select, kv, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
@@ -81,7 +82,7 @@ async function submit(ui, plan) {
       if (unchanged) ui.draft.trusted = true;
     }
     ui.failure = null;
-    ui.session.start(project, true);
+    if (!await runWorkspace(ui, project, () => ui.quick === form)) return;
     if (ui.session.active) ui.pendingTask = { ...task, runId: ui.session.active.runId, baseKey: ui.draft.key,
       count: form.restart ? 1 : (currentSequence(ui)?.count ?? 0) + 1 };
   } catch (e) {

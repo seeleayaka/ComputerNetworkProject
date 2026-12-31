@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inputTargetBrowser } from './input-target-browser.mjs';
 import { workbenchBrowser, teachingMode, routingAndBatch, vlanAdmission, duplexBrowser } from './workbench-browser.mjs';
+import { v2Browser } from './v2-browser.mjs';
 import { topicBrowser } from './topic-browser.mjs';
 import { withBrowser, root } from './helpers.mjs';
 
@@ -50,6 +51,7 @@ async function suite(ctx, mode = 'lab') {
     assert.equal(await page.locator('.notice-bar.error').count(), 0, (await page.locator('.notice-bar').allTextContents()).join(' '));
     return msg.payload;
   };
+  if (mode === 'v2') return v2Browser(ctx, run);
   if (mode === 'duplex') return duplexBrowser(ctx, run);
   if (mode === 'vlan') return vlanAdmission(ctx, run);
   if (mode === 'workbench') return workbenchBrowser(ctx);
@@ -224,7 +226,7 @@ async function suite(ctx, mode = 'lab') {
 }
 
 async function verify() {
-  const requested = ['topics', 'goals', 'workbench', 'teaching', 'routing', 'vlan', 'duplex'].filter(name => process.argv.includes('--' + name));
+  const requested = ['topics', 'goals', 'workbench', 'teaching', 'routing', 'vlan', 'duplex', 'v2'].filter(name => process.argv.includes('--' + name));
   const suites = requested.length ? requested : process.argv.includes('--running') ? ['lab', 'topics', 'goals'] : ['lab'];
   for (const mode of suites) await withBrowser(url, ctx => suite(ctx, mode));
 }
