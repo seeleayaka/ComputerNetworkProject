@@ -217,3 +217,7 @@
   .record-tools nav button { padding-inline: 4px; }
   .record-tools nav .icon { display: none; }
 }
+
+.staged-version { padding-block: 9px; border-block: 1px solid var(--line); overflow-wrap: anywhere; }
+.staged-version .row { margin-top: 6px; gap: 6px; }
+.staged-version button { flex-shrink: 0; }

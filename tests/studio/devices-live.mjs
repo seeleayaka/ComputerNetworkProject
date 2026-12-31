@@ -36,7 +36,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   const builtin = { project:before, message:messages.findLast(m => m.type === 'run.completed') };
   changed(builtin, p => { delete p.settings.captureBuiltins; });
   changed(builtin, (_, r) => { delete r.events.find(e => e.data.builtin).data.builtin; });
-  await click('分层仪表');
+  await click('仪表查看');
   assert.equal(await detail.count(), 0);
   const tx = data.events.find(e => e.kind === 'TX');
   const rx = data.events.find(e => e.kind === 'RX' && e.data.frameId === tx.data.frameId);
@@ -70,13 +70,13 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   changed(rec, (_, r) => { selected(r,'C').data.programId = 'std-udp'; });
   changed(rec, (_, r) => { delete r.deviceRoles.B; });
   await atEnd();
-  await click('导出整轮记录');
-  const exported = JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件'));
+  const exported = JSON.parse(await save('保存实验记录'));
   assert.deepEqual(exported.message, rec.message);
   await writeFile(join(root, 'studio/build/roles-lan.replay.json'), JSON.stringify(exported));
   await upload(exported);
-  await click('仅导入草稿');
-  await click('分层仪表');
+  await btn('返回草稿').waitFor();
+  assert.equal(await ctx.events(), '0');
+  await click('仪表查看');
   for (const [node, version] of [['B','std-udp'],['C','count-udp-v2']]) {
     const event = selected(result, node);
     replay.seek(event.seq);
@@ -102,7 +102,6 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   assert.equal(messages.findLast(m => m.type === 'protocol.completed').payload.programId, 'count-udp-v2');
   await click('网络拓扑');
   await click('主机 B');
-  await click('编辑设备属性');
   await click('本机协议');
   await label('UDP · 接收').selectOption('@off');
   await click('应用到本机');
@@ -116,7 +115,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   assert.equal(selected(off,'C').data.programId, 'count-udp-v2');
   const disabled = { project:JSON.parse(await save()), message:messages.findLast(m => m.type === 'run.completed') };
   changed(disabled, (_, r) => { selected(r, 'B').data.role = 'send'; });
-  await click('分层仪表');
+  await click('仪表查看');
   await observe('transport', blocked);
   assert.match(await detail.innerText(), /已关闭，未执行/);
   assert.equal(await detail.locator('.capture-tools button, [data-input]').count(), 0);
@@ -124,7 +123,7 @@ export async function devicesSuite(ctx, { run, seek, until, atEnd, starts }) {
   await setup('rip');
   const rip = await run();
   assert.equal(rip.metrics.sent,0);
-  await click('分层仪表');
+  await click('仪表查看');
   const advertised = rip.events.find(e => e.kind === 'RIP_RX' && e.data.entries.length > 1);
   await observe('network', advertised);
   await label('RIP 通告条目').selectOption('1');

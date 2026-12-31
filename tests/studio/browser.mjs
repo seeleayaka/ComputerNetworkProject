@@ -46,6 +46,10 @@ await withBrowser(url, async ctx => {
   await click('取消');
   await click('继续编辑');
   await click('保存新版本');
+  const draftCopy = JSON.parse(await save());
+  const switches = draftCopy.nodes.filter(n => n.type === 'switch');
+  assert.equal(switches[0].bindings.bridge, switches[1].bindings.bridge, '仅保存不部署');
+  await click('应用到所选设备');
   const edited = JSON.parse(await save());
   const [s1, s2] = edited.nodes.filter(n => n.type === 'switch');
   assert.notEqual(s1.bindings.bridge, s2.bindings.bridge);

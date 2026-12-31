@@ -1,3 +1,4 @@
+import { previewRole, deployment, discardPreview } from './version-preview.js';
 import { html, icon, button, select, nothing, live, toast, download, confirmAction, showDialog } from './ui.js';
 import { bytes, checkLibrary, parseJSON, Issue } from './contract.js';
 import { editLibraryCode, versionName, review } from './editor.js';
@@ -191,16 +192,16 @@ function sourcePane(ui) {
   for (const v of entries) options.push([v.id, versionName(v) + ' · ' + v.id]);
   const busy = blocked(ui);
   const update = key => {
-    if (key === '@recorded') {
-      ui.lab.original = true;
-      ui.lab.result = null;
-      ui.lab.reviewed = false;
-      return ui.draw();
-    }
-    ui.edit(p => choose(p, protocol, role, key === '@default' ? undefined : key === '@off' ? null : key),
-      () => { ui.lab.original = false; ui.lab.result = null; });
+    try {
+      if (key === '@recorded') discardPreview(ui.lab);
+      else previewRole(ui, key === '@default' ? undefined : key === '@off' ? null : key);
+      ui.draw();
+    } catch (e) { ui.error(e); }
   };
-  const enable = () => ui.edit(p => useTemplate(p, source, protocol, role));
+  const enable = () => {
+    let saved;
+    ui.edit(p => { saved = useTemplate(p, source, protocol, role, false); }, () => previewRole(ui, saved));
+  };
   const note = ui.session.supports(protocol, role) ? '支持整网运行' : ui.session.trials ? '仅支持独立试运行' :
     ui.online ? ui.session.protocolIssue || '等待协议目录' : '离线编辑';
   return html`<section class="lab-code">
@@ -221,6 +222,7 @@ function sourcePane(ui) {
       <button ?disabled=${busy} @click=${() => editLibraryCode(ui, protocol, role, view)}>
         ${icon('Copy', 15)}复制编辑</button>`}
     </div>
+    ${deployment(ui)}
     ${missing && !original ? html`<p class="role-hint">应答程序可单独选择。若需关闭全局应答，请先配置发起端。
       <button class="text" @click=${() => openLibrary(ui, 'arp', 'initiator')}>选择发起端</button></p>` : nothing}
     ${legacy && !original ? html`<p class="role-hint">本机选择优先。继承时${active ? '先用全局版本，单机绑定已保留。' : '使用各设备的单机绑定。'}</p>` : nothing}
@@ -246,7 +248,7 @@ export function trialInput(lab) {
 
 async function trial(ui) {
   const lab = ui.lab;
-  if (lab.original && !lab.reviewed) {
+  if ((lab.original || lab.preview) && !lab.reviewed) {
     const project = { ...ui.draft.data, nodes: [], programs: [], protocols: trialLibrary(ui) };
     if (await review(project, { programs: [] }) === 'trust' && ui.lab === lab) {
       lab.reviewed = true;
@@ -255,7 +257,7 @@ async function trial(ui) {
     }
     return;
   }
-  if (!lab.original && !ui.draft.trusted) return ui.trust();
+  if (!lab.original && !lab.preview && !ui.draft.trusted) return ui.trust();
   ui.failure = ui.lab.result = null;
   try { ui.session.trial(trialLibrary(ui), trialInput(ui.lab), true); }
   catch (e) { ui.error(e); }
@@ -291,7 +293,7 @@ function origin(ui, record) {
       <pre>${JSON.stringify(inputs, null, 2)}</pre></details>
     <button class="text" ?disabled=${blocked(ui)} @click=${restore}>恢复采集输入</button>
     <button class="text" ?disabled=${blocked(ui)} @click=${() => fromCapture(ui, record)}>提取为测试步骤</button>
-    <small>独立测试会新建实例。选择其他版本会同步修改工程角色。</small>
+    <small>独测使用独立实例。切换试用版本不改变设备绑定。</small>
   </div>`;
 }
 
@@ -302,6 +304,7 @@ function trialPane(ui) {
   const id = selectedId(trialLibrary(ui), protocol, role);
   const reset = cb => {
     const next = labState(protocol, role, cb);
+    if (lab.preview) Object.assign(next, { preview: lab.preview, reviewed: lab.reviewed });
     if (lab.device) Object.assign(next, { original: true, device: lab.device, reviewed: lab.reviewed });
     ui.lab = next;
     ui.failure = null;
@@ -310,7 +313,7 @@ function trialPane(ui) {
   const options = catalog.protocols[protocol][role].map(s => [s.callback, s.callback]);
   const hint = !session.trials ? '连接支持协议库的本机服务后可试运行。' :
     id === undefined ? '先启用模板或选择一个版本。' :
-      !(lab.original ? lab.reviewed : ui.draft.trusted) ? '首次运行前请审阅源码。' : '';
+      !(lab.original || lab.preview ? lab.reviewed : ui.draft.trusted) ? '首次运行前请审阅源码。' : '';
   return html`<section class="trial-pane" aria-label="独立试运行">
     <div class="trial-title"><h3>独立试运行</h3>
       ${button('RotateCcw', '恢复示例输入', () => reset(callback), 'right', busy)}</div>

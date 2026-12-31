@@ -172,7 +172,7 @@ async function suite(ctx, mode = 'lab') {
   await click('网络拓扑');
   await click('协议库');
   await click('单层测试');
-  await click('交换转发');
+  await page.getByRole('dialog').getByRole('button', {name:'交换转发', exact:true}).click();
   await click('复制编辑');
   const code = page.locator('#modal .cm-content');
   await code.press('Control+a');
@@ -185,7 +185,8 @@ async function suite(ctx, mode = 'lab') {
   await click('保存新版本');
   const revision = await label('角色版本').inputValue();
   assert.ok(revision && !revision.startsWith('@'));
-  await label('角色版本').selectOption('@default');
+  await click('结束试用');
+  assert.notEqual(await label('角色版本').inputValue(), revision);
   await click('网络拓扑');
   await click('交换机 S1');
   if (!await page.locator('aside.inspector').isVisible()) await click('查看属性');

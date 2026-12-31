@@ -1,3 +1,4 @@
+import { discardPreview } from './version-preview.js';
 import { openSteps, inSteps } from './steps.js';
 import { html, render, nothing, icon, button, toast, confirmAction, detail } from './ui.js';
 import { Issue } from './contract.js';
@@ -327,7 +328,7 @@ class Studio {
     const flow = run.project.flows.find(f => f.traffic?.kind === 'extension');
     const layer = byKey(run.project, flow?.traffic.protocol)?.layer;
     if (run.project.lab) {
-      this.meter = { layer: labLayer(run.project.lab) };
+      this.meter = { layer: labLayer(run.project.lab), task: true, trace: '', kind: '', nodeId: '' };
       this.dock = 'packet';
     } else if (layer || run.project.nodes.some(n => n.vlan)) {
       this.meter = { layer: ({ application: 'app', physical: 'line' })[layer] || layer || 'link' };
@@ -464,6 +465,7 @@ class Studio {
   }
 
   changed() {
+    if (this.lab.preview && this.lab.preview.source !== this.draft.data.protocols) discardPreview(this.lab);
     if (this.lastKey !== this.draft.key) {
       this.pause();
       if (this.challenge) this.challenge.report = null;

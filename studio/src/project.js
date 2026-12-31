@@ -141,13 +141,22 @@ export function saveVersion(p, nodeId, source, references = [nodeId]) {
   if (!slot || !references.length) throw new Issue('请选择要更新的设备');
   const allowed = new Set(old ? users(p, old.id).map(n => n.id) : [nodeId]);
   if (references.some(id => !allowed.has(id))) throw new Issue('程序绑定已变化，请重新打开编辑器');
+  const id = createSlotVersion(p, nodeId, source);
+  for (const ref of references) bind(p, ref, id);
+  return id;
+}
+
+export function createSlotVersion(p, nodeId, source) {
+  const node = byId(p.nodes, nodeId);
+  const slot = slots[node?.type];
+  if (!slot) throw new Issue('设备没有可编辑的程序槽');
+  const old = localBound(p, node);
   p.programs ??= [];
   const id = nextId(allVersions(p), slot + '-edit-');
   const name = old?.name || slot;
   const revision = 1 + p.programs.reduce((max, item) =>
     item.slot === slot && item.name === name ? Math.max(item.revision, max) : max, 0);
   p.programs.push({ id, name, revision, slot, source: source.replace(/\r\n?/g, '\n') });
-  for (const ref of references) bind(p, ref, id);
   return id;
 }
 

@@ -8,7 +8,8 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
     values: Array.from(row.querySelectorAll('[data-reading]'), el => el.textContent),
     chart: row.querySelector('svg[aria-label]')?.getAttribute('aria-label'),
   })));
-  await click('五层联动回放');
+  await click('仪表查看');
+  await click('打开五层联动示例');
   await wait('[data-overview=line]');
   await click('网络拓扑');
   const project = JSON.parse(await save());
@@ -16,7 +17,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   await trust();
   const result = await run();
   assert.ok(result.captureBuiltins && result.events.length >= 192);
-  await click('分层仪表');
+  await click('仪表查看');
   await click('五层同看');
   await seek(156);
   const before = await readings();
@@ -28,7 +29,8 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   const sample = await wave.getAttribute('aria-label');
   const time = await label('回放时间').inputValue();
   await shot('unified-live');
-  await click('分步动画');
+  await click('NetLab 切换模式');
+  await click('教学场景');
   await page.locator('.school .topic').last().click();
   await wait('svg[aria-label="七路由器双故障"]');
   await label('RIP 选路').uncheck();
@@ -48,7 +50,8 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   await seek(82);
   await click('播放');
   await btn('暂停').waitFor();
-  await click('分步动画');
+  await click('NetLab 切换模式');
+  await click('教学场景');
   const cursor = page.locator('.seq input');
   const frozen = await cursor.inputValue();
   const paused = await readings();

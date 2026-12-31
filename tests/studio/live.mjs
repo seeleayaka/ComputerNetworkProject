@@ -188,6 +188,7 @@ async function suite(ctx) {
       await page.locator('.cm-content').press('Control+a');
       await page.keyboard.insertText('class Program:\n    def on_frame(self, ingress, frame, ports, fdb, now_ms):\n        ' + body + '\n');
       await click('保存新版本');
+      await click('应用到所选设备');
       await trust();
     };
     for (const [body, code] of [['return (]', 'PROGRAM_SYNTAX'], ['raise ValueError("demo")', 'PROGRAM_RUNTIME']]) {
@@ -308,6 +309,7 @@ async function suite(ctx) {
   await page.keyboard.insertText(flood.source);
   await cleanShot('edit');
   await click('保存新版本');
+  await click('应用到所选设备');
   await trust();
   const altered = await run();
   verifyUdp(altered, true);
@@ -459,6 +461,17 @@ async function suite(ctx) {
   await page.locator('.cm-content').press('Control+Home');
   await cleanShot('rip-edit');
   await click('保存新版本');
+  const staged = JSON.parse(await save());
+  assert.ok(staged.nodes.filter(n => n.type === 'router').every(n => n.bindings.rip === 'rip-v1'));
+  await click('测试新版本');
+  const testIndex = messages.length;
+  await click('试运行');
+  await click('确认信任源码');
+  await click('试运行');
+  await until(() => messages.slice(testIndex).some(m => m.type === 'protocol.completed'));
+  assert.deepEqual(JSON.parse(await save()), staged);
+  await click('网络拓扑');
+  await click('应用到所选设备');
   await trust();
   const edited = await run();
   assert.deepEqual(counts(edited), [30, 18, 12, 0]);
@@ -472,6 +485,7 @@ async function suite(ctx) {
   assert.match(await page.locator('#protocol').innerText(), /实验拒绝备用通告/);
   await cleanShot('rip-reject');
   await click('网络拓扑');
+  await click('撤销 (Ctrl+Z)');
   await click('撤销 (Ctrl+Z)');
   await trust();
   await click('查看属性');

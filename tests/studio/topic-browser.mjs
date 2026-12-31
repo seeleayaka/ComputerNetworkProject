@@ -6,8 +6,9 @@ export async function topicBrowser(ctx, run) {
   const { page, click, fill, label, btn, save, shot, resize } = ctx;
   const modal = page.locator('#modal');
   const goal = async (layer, id, minimum = false) => {
-    await click('实验');
-    await click('更换实验目标');
+    await click('实验编排');
+    await click('实验输入');
+    await click('设置实验目标');
     await label('最高层').selectOption(layer);
     await label('测试目标').selectOption(id);
     if (minimum) await click('仅保留必要协议');
@@ -28,6 +29,7 @@ export async function topicBrowser(ctx, run) {
   await click('连接设备 (C)');
   await click('主机 H1');
   await click('主机 H2');
+  await click('实验编排');
   await click('实验输入');
   await click('添加比特');
   await fill('比特序列', '10100101');
@@ -36,7 +38,7 @@ export async function topicBrowser(ctx, run) {
   assert.equal(physical.events.at(-1).kind, 'LAB_OUTPUT');
   assert.equal(physical.metrics.sent, 0);
   await jump(physical.events.length);
-  await click('分层仪表');
+  await click('仪表查看');
   await click('展开物理层');
   await page.locator('.physical-facts summary').first().click();
   assert.match(await page.locator('.physical-facts').first().innerText(), /电气.*数字电平/);
@@ -51,6 +53,7 @@ export async function topicBrowser(ctx, run) {
   await click('添加以太网帧');
   await label('帧格式').selectOption('length');
   await fill('载荷（十六进制）', 'aa aa 03 00 00 00 88 b5 ff');
+  await click('网络工作台');
   await click('主机 H1');
   if (!await page.locator('aside.inspector').isVisible()) await click('查看属性');
   const host = page.locator('aside.inspector');
@@ -90,6 +93,7 @@ export async function topicBrowser(ctx, run) {
   assert.match(await modal.innerText(), /其中分片/);
   await page.keyboard.press('Escape');
   await click('网络拓扑');
+  await click('实验编排');
   await click('实验输入');
   await click('解析 IPv4 报文与判断子网');
   assert.match(await modal.innerText(), /校验和计算 · 通过/);
@@ -124,6 +128,7 @@ export async function topicBrowser(ctx, run) {
   console.log('HTTP 顶层透明承载、切换目标、保留三份场景并重用拓扑通过');
 
   // Build the three application tasks via the page, including both reply dependencies.
+  await click('实验编排');
   await click('实验输入');
   await click('设置实验目标');
   await click('推荐组合');
@@ -159,7 +164,7 @@ export async function topicBrowser(ctx, run) {
   assert.match(received[0].data.outputs.values.content, /topology.svg/);
   assert.match(received[1].data.outputs.values.content, /<svg/);
   await jump(received[1].seq);
-  await click('分层仪表');
+  await click('仪表查看');
   const active = await page.locator('[data-latest]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.latest)));
   assert.equal(active.length, 5);
   const path = active.map(n => web.events[n - 1].data);
@@ -171,10 +176,11 @@ export async function topicBrowser(ctx, run) {
 
   await goal('link', 'bridge');
   await click('添加以太网帧');
-  await click('时序');
+  await click('时序与故障');
   assert.equal(await label('RIP 周期').count(), 0);
+  await click('实验编排');
   await click('实验输入');
-  await click('保存或载入场景');
+  await click('管理编排');
   const webPlan = modal.locator('button[aria-label^="载入 HTTP"]').last();
   await webPlan.click();
   const restored = JSON.parse(await save());

@@ -56,6 +56,7 @@ await withBrowser(url, async ctx => {
   await click('协议库');
   await click('应答端');
   await label('角色版本').selectOption('@off');
+  await click('应用到全局');
   await click('待审阅');
   await click('确认信任源码');
   for (const recording of ['正常应答', '静默应答', '正常应答']) {

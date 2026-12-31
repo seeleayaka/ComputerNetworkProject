@@ -40,8 +40,7 @@ export async function chainSuite(ctx, { run, seek, until }) {
   };
   assert.equal(await nodes(), 0);
   await click('协议库');
-  await click('实验');
-  await click('测试单层协议');
+  await click('单层测试');
   await click('编辑步骤');
   for (const key of ['arp', 'ethernet', 'ppp', 'fragments']) {
     await open(key);

@@ -93,4 +93,5 @@ export function singleRole(protocol, role, { id, name, source, revision }) {
   return checkLibrary({ format: 'python-lab-protocols', version: 1, programs, roles: { [protocol]: { [role]: id } } });
 }
 
-export const trialLibrary = ui => ui.lab.original ? (ui.lab.device || ui.lab.record).protocols : ui.draft.data.protocols;
+export const trialLibrary = ui => ui.lab.preview?.protocols ??
+  (ui.lab.original ? (ui.lab.device || ui.lab.record).protocols : ui.draft.data.protocols);

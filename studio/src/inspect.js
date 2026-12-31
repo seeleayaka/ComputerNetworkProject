@@ -27,6 +27,24 @@ export function stateTables(state, type, p) {
     </div>`);
 }
 
+function pendingSlot(ui, node) {
+  const pending = ui.savedSlot;
+  if (ui.old || pending?.draft !== ui.draft.data || pending.nodeId !== node.id) return nothing;
+  const v = byId(ui.data.programs, pending.id);
+  const apply = () => ui.edit(p => {
+    for (const id of pending.targets) bind(p, id, v.id);
+  }, () => { ui.savedSlot = null; });
+  return html`<div class="staged-version">
+    <p>已保存 ${v.id}，尚未应用。</p>
+    <small>${v.slot} · ${pending.targets.join('、')}</small>
+    <div class="row wrap">
+      <button ?disabled=${!!ui.session.active} @click=${() => ui.testRole(node,
+        { protocol: v.slot, role: slotRole[v.slot], v, effective: { id: v.id } })}>测试新版本</button>
+      <button ?disabled=${!!ui.session.active} @click=${apply}>应用到所选设备</button>
+    </div>
+  </div>`;
+}
+
 function program(ui, node) {
   const p = ui.data, slot = slots[node.type], v = localBound(p, node);
   if (node.protocolRoles?.[slot]?.[slotRole[slot]] !== undefined) return nothing;
@@ -46,6 +64,7 @@ function program(ui, node) {
   const refs = v ? users(p, v.id) : [];
   return html`<section>
     <div class="section-title"><h3>${icon('Code2')}Python 程序</h3><code class="tag">${slot}</code></div>
+    ${pendingSlot(ui, node)}
     ${select('绑定版本', v?.slot === slot ? v.id : '', options, id => {
       if (id) ui.edit(q => bind(q, node.id, id.startsWith('@') ? byId(templates, id.slice(1)) : id));
     }, 'wide-input', ui.old)}
@@ -148,7 +167,7 @@ function nodePanel(ui, node) {
     <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, tables, 'wide')}>展开</button>
     </div>${tables}</section>` : nothing}
   ${ports(ui, node)}
-  ${slots[node.type] && inScope(p, slots[node.type]) ? html`<details class="legacy-binding" ?open=${!bound(p, node)}>
+  ${slots[node.type] && inScope(p, slots[node.type]) ? html`<details class="legacy-binding" ?open=${!bound(p, node) || !ui.old && ui.savedSlot?.draft === p && ui.savedSlot.nodeId === node.id}>
     <summary>设备程序绑定</summary>${program(ui, node)}</details>` : nothing}
   ${currentEvent(ui)}`;
 }

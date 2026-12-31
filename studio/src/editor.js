@@ -1,7 +1,8 @@
 import { html, icon, showDialog, toast, nothing } from './ui.js';
-import { users, localBound, slots, byId, saveVersion, templates } from './project.js';
+import { users, localBound, slots, byId, createSlotVersion, templates } from './project.js';
 import { roleEntries, roleTitle, effectiveId, addVersion } from './library.js';
 import { bytes } from './contract.js';
+import { previewRole } from './version-preview.js';
 import { objectiveSummary } from './objective.js';
 
 export const versionName = v => v ? `${v.name} · v${v.revision}` : '未绑定';
@@ -101,13 +102,16 @@ export async function editCode(ui, id, shared = false, error = null) {
   return editSource(ui, {
     title: `${id} · ${slot} · ${shared ? '更新共享模板' : '仅修改本设备'}`,
     version, initial, error,
-    options: html`<div class="row wrap"><span>保存后切换</span>${refs.map(n =>
+    options: html`<div class="row wrap"><span>预选应用对象，保存不切换</span>${refs.map(n =>
       html`<label class="toggle"><input type="checkbox" checked .value=${n.id} ?disabled=${!shared}>${n.id}</label>`)}</div>`,
     commit(modal, source) {
       const ids = [...modal.querySelectorAll('input[type=checkbox]:checked')].map(el => el.value);
       if (!ids.length) throw new Error('请选择需要更新的设备');
       if (source === initial && version && !shared && !error) return false;
-      ui.draft.edit(p => saveVersion(p, id, source, ids));
+      let saved;
+      ui.rememberDraft();
+      ui.draft.edit(p => { saved = createSlotVersion(p, id, source); });
+      ui.savedSlot = { id: saved, nodeId: id, targets: ids, draft: ui.draft.data };
       return true;
     },
   });
@@ -118,14 +122,13 @@ export function editLibraryCode(ui, protocol, role, version, error = null) {
     title: roleTitle(protocol, role) + ' · 复制编辑', version, initial: version.source, error,
     options: html`<div class="row wrap library-save">
       <label>版本名称 <input name="version" .value=${version.name} autocomplete="off"></label>
-      <label class="toggle"><input name="enable" type="checkbox" checked>
-        保存后用于${roleTitle(protocol, role)}</label>
-      <small>取消勾选可以只保存版本，随后到设备属性中单独选用。</small></div>`,
+      <small>保存到协议库后可单独试运行。设备的现有选择保持不变。</small></div>`,
     commit(modal, source) {
       const name = modal.querySelector('[name=version]').value;
-      const enable = modal.querySelector('[name=enable]').checked;
-      ui.draft.edit(p => addVersion(p, protocol, role, { ...version, name, source }, enable));
-      if (enable) ui.lab.original = false;
+      let id;
+      ui.rememberDraft();
+      ui.draft.edit(p => { id = addVersion(p, protocol, role, { ...version, name, source }, false); });
+      previewRole(ui, id);
       return true;
     },
   });

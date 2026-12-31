@@ -13,7 +13,9 @@ export async function captureSuite(ctx, { run, seek, until }) {
   delete project.settings.captureInputs;
   await upload(project);
   await click('信任并导入');
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.time-setup summary').click();
   await label('记录协议输入').check();
   project.settings.captureInputs = true;
   assert.deepEqual(JSON.parse(await save()), project);

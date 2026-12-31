@@ -31,7 +31,10 @@ await withBrowser(url, async ctx => {
   await click('协议库');
   await click('应答端');
   for (const [visible, expected] of [['@off', null], ['@default', undefined], ['quiet-v1', 'quiet-v1']]) {
+    const original = await exportLib();
     await label('角色版本').selectOption(visible);
+    assert.deepEqual(await exportLib(), original);
+    await click('应用到全局');
     const lib = await exportLib();
     assert.equal(lib.roles.arp.responder, expected);
     assert.equal(Object.hasOwn(lib.roles.arp, 'responder'), expected !== undefined);
@@ -42,6 +45,7 @@ await withBrowser(url, async ctx => {
     assert.equal(await label('角色版本').inputValue(), visible);
     assert.deepEqual(await exportLib(), lib);
   }
+  const beforeCopy = await exportLib();
   await click('待审阅');
   await click('确认信任源码');
   await click('复制编辑');
@@ -53,6 +57,10 @@ await withBrowser(url, async ctx => {
   await click('继续编辑');
   await click('保存新版本');
   await btn('待审阅').waitFor();
+  const preview = await exportLib();
+  assert.deepEqual(preview.roles, beforeCopy.roles, '保存不改变全局绑定');
+  assert.equal(preview.programs.at(-1).id, await label('角色版本').inputValue());
+  await click('应用到全局');
   const changed = await exportLib();
   assert.deepEqual(changed.programs.slice(0, 2), arp.programs);
   assert.equal(changed.programs.at(-1).id, changed.roles.arp.responder);
