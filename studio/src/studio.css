@@ -10,6 +10,7 @@
 @import "./study.css";
 @import "./extensions.css";
 @import "./lab.css";
+@import "./workbench.css";
 
 @layer base {
 :root {

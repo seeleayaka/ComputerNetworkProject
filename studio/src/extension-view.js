@@ -96,10 +96,11 @@ async function useNetwork(ui, x) {
     if (!ok || ui.data !== p) return;
   }
   ui.edit(q => addExample(q, x, t, source, target), () => {
-    ui.left = x.lower === 'bridge' ? 'devices' : 'flows';
+    ui.left = 'devices';
     if (!p.nodes.length) ui.name = x.name;
     ui.setView('topology');
     ui.fit();
+    if (x.lower !== 'bridge') ui.openPlan();
     document.querySelector('[data-flow]:last-child')?.scrollIntoView({ block: 'nearest' });
     toast('已配置网络，审阅后点击“运行”。结果在分层仪表中查看。');
   });

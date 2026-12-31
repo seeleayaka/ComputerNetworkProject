@@ -208,7 +208,7 @@ export function timeline(ui) {
     <span>链路 ${ui.data.links.length} / ${ui.session.budget.maxLinks}</span>
     <button class="text" @click=${() => openInputs(ui)}>
       ${icon('Layers3', 14)}实验输入 ${ui.data.flows.length + (ui.data.lab?.inputs.length ?? 0)}</button>
-    <button class="text" @click=${() => { ui.left = 'clock'; ui.setPanel('left'); }}>
+    <button class="text" @click=${() => { ui.openPlan('clock'); }}>
       ${icon('Clock3', 14)}定时动作 ${ui.data.actions.length}</button>
     ${ui.run ? button('Download', '导出整轮记录', () => ui.exportRun(), 'right', !!ui.run.unverified) : nothing}
   </footer>`;

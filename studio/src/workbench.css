@@ -1,0 +1,152 @@
+/* Shared pages. Only the network and protocol library need a side panel. */
+#app { display: flex; flex-direction: column; --header: 60px; }
+.work { --rail: 214px; flex: 1; height: auto; min-height: 0; }
+.navigation { height: var(--header); gap: 15px; padding: 0 15px; }
+.navigation .brand, .file-tools, .page-links { display: flex; align-items: center; }
+.navigation .brand { height: auto; padding: 0; gap: 14px; }
+.navigation .brand-home { gap: 7px; }
+.navigation .brand-home:hover { color: var(--muted); }
+.navigation .brand-home b { font-size: 1.16rem; }
+.navigation .file-tools { padding-inline: 8px; border-inline: 1px solid var(--line); }
+.navigation .project-heading { flex: 1 1 200px; max-width: min(27vw, 410px); }
+.navigation h1 { font-size: .96rem; }
+.page-links { gap: 4px; flex: none; align-self: stretch; }
+.page-links .text { height: 100%; border: none; border-radius: 0; color: var(--muted); padding-inline: 13px; }
+.page-links .text[aria-current] { color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px currentColor; }
+.navigation .run, .navigation .danger { margin-left: 10px; min-width: 71px; }
+.navigation .undo-tools { gap: 0; }
+.navigation .zoom { gap: 0; padding-inline: 6px; border-inline: 1px solid var(--line); }
+.file-menu { position: fixed; inset: calc(var(--header, 60px) - 4px) auto auto 10px; width: 210px;
+  padding: 5px; margin: 0; background: white; border: 1px solid var(--line); border-radius: 7px; }
+.file-menu .row-link { padding: 7px 9px; gap: 9px; }
+.file-menu .row-link[aria-current] { background: var(--soft); font-weight: 600; }
+.file-menu .row-link > :last-child { margin-left: auto; }
+.tools-rail, .rail-status { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tools-rail { flex: 0 0 50px; overflow: auto; padding-block: 12px; border-right: 1px solid var(--line); }
+.tools-rail button.icon-button { width: 34px; height: 34px; }
+.tools-rail [aria-expanded="true"] { background: var(--tint); }
+.rail-status { margin-top: auto; padding-top: 7px; color: var(--muted); }
+.left > .mobile { margin: 8px 8px 0 auto; }
+.left .link-row { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.left .link-row small { display: block; }
+.role-group { padding: 6px 0; border-top: 1px solid var(--line); }
+.role-group summary, .time-setup summary { padding: 4px 0; }
+.left .devices input[type=search] { width: 100%; margin-block: 4px 10px; }
+.lab-topbar { height: 47px; }
+.lab-topbar h1 { font-size: .9rem; }
+.planner { flex: 1; display: grid; grid-template-columns: minmax(0,1fr) clamp(325px,32vw,440px); min-width: 0; }
+.plan-main, .plan-fields { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.plan-main { padding-inline: clamp(15px, 3vw, 48px); }
+.plan-head { padding-block: 20px; flex-wrap: wrap; }
+.plan-head h2 { margin-right: auto; font-size: 1.0625rem; }
+.plan-search { justify-content: space-between; margin-bottom: 12px; }
+.plan-search input { width: min(70%, 320px); }
+.plan-steps { border-top: 1px solid var(--line); }
+.plan-steps .empty-center { height: 100%; text-align: center; }
+.step-line { display: grid; grid-template-columns: 86px minmax(0,1fr) auto 20px; gap: 10px; width: 100%;
+  min-height: 61px; border: none; border-radius: 0; border-bottom: 1px solid var(--rule); text-align: left; }
+.step-line > span { white-space: normal; overflow-wrap: anywhere; }
+.step-line small { display: block; margin-top: 4px; }
+.step-line[aria-pressed=true] { background: var(--tint); }
+.plan-fields { border-left: 1px solid var(--line); background: var(--soft); }
+.plan-fields > nav { flex: none; padding: 7px 19px; border-bottom: 1px solid var(--line); }
+.plan-fields > .scroll { padding: 15px 20px; }
+.plan-fields .stack { gap: 10px; }
+.plan-fields section + section { margin-top: 17px; }
+.plan-fields .full { margin: 6px 0; }
+.plan-fields .config { padding-block: 13px; }
+.plan-fields .config .section-title { margin-bottom: 5px; }
+.plan-ruler { flex: none; padding-block: 13px 17px; border-top: 1px solid var(--line); }
+.plan-track { position: relative; margin: 20px 12px; border-bottom: 2px solid var(--line); }
+.plan-track .time-mark { position: absolute; top: 1px; width: 23px; min-height: 28px;
+  padding: 0; transform: translate(-50%,-50%); background: transparent; border: none; }
+.time-mark::before { content: ""; height: 14px; width: 3px; background: var(--muted); }
+.time-mark[aria-pressed=true]::before { background: var(--ink); width: 5px; height: 20px; }
+.plan-ruler label { min-height: 26px; }
+@media (max-width: 1240px) {
+  .navigation { gap: 10px; padding-inline: 10px; }
+  .navigation .brand { gap: 8px; }
+  .page-links .text { padding-inline: 8px; }
+  .page-links .icon { display: none; }
+  .navigation .zoom { padding: 0; }
+  .navigation .file-tools { padding-inline: 4px; }
+  .navigation .run { margin-left: 4px; min-width: 60px; }
+}
+@media (max-width: 1040px) {
+  #app { --header: 92px; }
+  .navigation { flex-wrap: wrap; row-gap: 0; align-content: space-between; padding-top: 6px; }
+  .navigation .project-heading { max-width: 100%; flex-basis: 0; }
+  .page-links { order: 1; width: 100%; height: 38px; justify-content: center; }
+  .page-links .text { padding-inline: 18px; }
+  .page-links .icon { display: inline-block; }
+  .file-menu { top: 45px; }
+}
+@media (max-width: 760px) {
+  .work { --rail: min(282px, 91vw); }
+  .tools-rail { flex-basis: 42px; }
+  .tools-rail .icon-button { height: 33px; }
+  .page-links .text { padding-inline: 8px; }
+  .navigation .zoom { display: none; }
+  .navigation .workspace-heading .back span { display: none; }
+  .planner { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0, 40%) minmax(0,1fr); }
+  .plan-head { padding-block: 7px; }
+  .plan-head h2 { font-size: .9rem; }
+  .plan-head button { padding: 5px; }
+  .plan-head .icon { display: none; }
+  .plan-fields { border: 0; border-top: 1px solid var(--line); }
+  .plan-main { overflow: auto; }
+  .plan-steps { min-height: 85px; }
+  .plan-steps .empty-center { gap: 5px; padding: 8px 0; height: auto; }
+  .step-line { gap: 5px; grid-template-columns: 60px minmax(0,1fr) auto 16px; padding: 6px; }
+  .plan-ruler { padding-block: 5px; }
+}
+@media (max-width: 590px) {
+  .navigation { padding: 6px 6px 0; gap: 2px; }
+  .navigation .brand-home { gap: 3px; }
+  .navigation .brand-home img, .navigation .project-heading, .page-links .icon { display: none; }
+  .navigation .brand-home b { font-size: 1rem; }
+  .navigation .undo-tools button:disabled { display: none; }
+  .navigation .file-tools { padding: 0; border: none; }
+  .navigation .workspace-heading { gap: 0; }
+  .page-links { justify-content: space-between; gap: 0; }
+  .page-links .text { padding-inline: 5px; }
+}
+@media (max-width: 395px) {
+  .navigation .brand { gap: 0; }
+  .navigation .run { min-width: 42px; margin: 0; padding-inline: 5px; }
+  .navigation .run .icon, .navigation .undo-tools { display: none; }
+}
+
+.plan-fields > nav { display: flex; gap: 5px; }
+.plan-fields > nav button { background: transparent; border-color: transparent; }
+.plan-fields > nav [aria-pressed=true] { background: var(--tint); font-weight: 600; }
+.plan-fields section h3 { margin-bottom: 8px; }
+
+.inspector .device-actions:not(:empty), .quick-result { margin-top: 12px; }
+.quick-form .stack { gap: 13px; }
+.quick-form .field { min-width: 0; }
+.quick-form .full { width: 100%; margin: 3px 0 8px; }
+.quick-form .packet-options { padding: 9px 0; border-block: 1px solid var(--rule); }
+.quick-form .section-title .text { padding: 4px; }
+.quick-result { padding-block: 8px; border-block: 1px solid var(--line); }
+.quick-result .row-link { text-align: left; white-space: normal; overflow-wrap: anywhere; padding: 4px; }
+.quick-result .row { margin-top: 5px; }
+.quick-result + .device-actions { margin-top: 9px; }
+.legacy-binding { padding: 13px 18px; border-bottom: 1px solid var(--line); }
+.legacy-binding > section { margin-top: 10px; }
+
+@container (max-width: 1030px) {
+  .dock-bar .metrics { display: none; }
+}
+@container (max-width: 535px) {
+  .dock-bar { grid-template-columns: minmax(0,1fr) auto; }
+  .dock-bar .tabs { gap: 7px; flex-wrap: wrap; }
+  .dock-bar .document-actions { grid-column: 1 / -1; }
+}
+@container (max-width: 320px) {
+  .dock-bar { padding-inline: 7px; }
+  .dock-bar.has-decisions .tabs button { font-size: .75rem; }
+  .dock-bar .seq { grid-row: 2; }
+  .dock-bar .tabs { grid-column: 1 / -1; }
+  .dock-bar .document-actions { grid-column: 1; }
+}

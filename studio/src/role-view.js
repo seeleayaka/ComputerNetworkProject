@@ -130,7 +130,5 @@ export function roleButton(ui, node) {
   const local = [...roleEntries(node.protocolRoles), ...roleEntries(node.extensionRoles)].filter(v => ids.includes(v.protocol));
   return html`<button class="full role-open" aria-label="本机协议" @click=${() => configureRoles(ui, node)}>
     ${icon('Layers3')}本机协议<small class="right">${local.length ? local.length + ' 项自定' : '全部继承'}</small>
-    ${icon('ChevronRight', 14)}</button>
-    ${ui.live ? html`<button class="full" @click=${() => ui.openMeter(node.id)}>
-      ${icon('Activity')}本机分层仪表</button>` : nothing}`;
+    ${icon('ChevronRight', 14)}</button>`;
 }

@@ -1,23 +1,13 @@
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { ipTools } from './datagram-view.js';
-import { labInputs, labStep, openInputs, chooseGoal, condition, taskEditor } from './lab-view.js';
-import { flowScope, activeFlows } from './scope.js';
+import { labInputs, openInputs, chooseGoal, condition, taskEditor } from './lab-view.js';
+import { flowScope, activeFlows, deviceScope } from './scope.js';
 import { inScope, lowerOnly, names, trafficId } from './lab-model.js';
-import { experiments } from './contrast-view.js';
-import { challengePanel } from './study-view.js';
+import { gallery } from './contrast-view.js';
+import { configureRoles } from './role-view.js';
 import { extensionTraffic } from './extension-setup.js';
 import { trafficFor, byKey } from './extension-model.js';
-
-const tools = [['devices', 'Network', '设备'], ['flows', 'Layers3', '实验输入'], ['clock', 'Clock3', '时序']];
-function open(ui, tab) {
-  if (tab === 'flows') return openInputs(ui);
-  ui.pause();
-  if (tab === 'devices' && ui.left === 'devices') ui.palette = !ui.palette;
-  ui.left = tab;
-  ui.draw();
-  document.querySelector('.left .scroll')?.scrollTo(0, 0);
-}
 
 export async function batch(ui) {
   const remaining = ui.session.budget.maxNodes - ui.data.nodes.length;
@@ -46,19 +36,9 @@ export async function batch(ui) {
 
 const symbols = { host: 'Monitor', router: 'CirclePlus', switch: 'RectangleEllipsis' };
 function devices(ui) {
-  const p = ui.data;
-  const ordered = ['router', 'switch', 'host'].flatMap(t => p.nodes.filter(n => n.type === t));
-  return html`${p.lab?.goal ? labStep(ui) : html`
-    ${p.nodes.length && !ui.challenge ? html`<section class="lab-step">
-      <button class="full" @click=${() => chooseGoal(ui)}>${icon('Layers3', 15)}选择实验目标</button>
-    </section>` : nothing}
-    ${experiments(ui)}`}
-    <section class="devices">
-      <div class="section-title"><h3>网络设备</h3>
-        ${button(ui.palette ? 'Minus' : 'Plus', ui.palette ? '收起设备库' : '展开设备库',
-          () => { ui.palette = !ui.palette; ui.draw(); })}
-      </div>
-      ${ui.palette ? html`<div class="palette">
+  return html`<section class="devices">
+      <div class="section-title"><h3>设备库</h3></div>
+      <div class="palette">
         ${Object.entries(types).map(([type, name]) => html`<div class="device-row ${ui.tool === type ? 'active' : ''}">
           <button class="device-type" aria-label="放置${name}" draggable="true" title="拖入画布或点击放置${name}"
             @dragstart=${e => {
@@ -70,22 +50,50 @@ function devices(ui) {
         </div>`)}
         <div class="row">
           <button class="text" @click=${() => ui.batch()}>${icon('Plus', 14)}批量</button>
-          <button class="text right" @click=${() => ui.choose('cable')}>${icon('Cable', 14)}连接端口</button>
         </div>
-      </div>` : nothing}
-      ${ordered.map(n => html`<button class="row-link node-row" aria-label="查看设备 ${n.id}"
-        aria-pressed=${ui.selected.includes(n.id) && (ui.picked || ui.dock === 'device')}
-        title="${n.id} · ${types[n.type]}" @click=${() => {
-          ui.view = 'topology';
-          ui.panel = '';
-          ui.select(n.id);
-        }}>
+      </div>
+    </section>`;
+}
+
+function objects(ui) {
+  const p = ui.data;
+  const term = ui.objectQuery?.trim().toLowerCase() || '';
+  const matches = text => text.toLowerCase().includes(term);
+  const nodes = p.nodes.filter(n => matches(n.id + ' ' + types[n.type]));
+  const links = p.links.filter(l => matches([l.id, endpoint(l.a), endpoint(l.b)].join(' ')));
+  return html`<section class="devices">
+    <div class="section-title"><h3>对象列表</h3></div>
+    <input class="full" type="search" aria-label="搜索设备或链路" placeholder="设备、端口或链路"
+      .value=${ui.objectQuery || ''} @input=${e => { ui.objectQuery = e.target.value; ui.draw(); }}>
+    ${!nodes.length && !links.length ? html`<p class="rail-note">${term ? '没有匹配的对象' : '请先添加设备'}</p>` : nothing}
+    ${nodes.map(n => html`<button class="row-link node-row" aria-label="查看设备 ${n.id}"
+      aria-pressed=${ui.selected.includes(n.id)}
+      title="${n.id} · ${types[n.type]}" @click=${() => ui.select(n.id)}>
         ${icon(symbols[n.type])}<span>${n.id}</span><small>${types[n.type]}</small>
       </button>`)}
-      ${!p.nodes.length && !ui.palette ? html`<button class="row-link" @click=${() => open(ui, 'devices')}>${icon('Plus')}添加设备</button>` : nothing}
-    </section>
-    ${p.lab && p.nodes.length ? html`<details class="lab-options-more">
-      <summary>参数对照与示例</summary>${experiments(ui)}</details>` : nothing}`;
+      ${links.map(l => html`<button class="row-link link-row" aria-pressed=${ui.link === l.id}
+        @click=${() => ui.selectLink(l.id)}>${icon('Cable')}<span>${l.id}
+          <small>${endpoint(l.a)} ↔ ${endpoint(l.b)}</small></span></button>`)}
+    </section>`;
+}
+
+function roles(ui) {
+  const p = ui.data, groups = new Map();
+  for (const node of p.nodes) for (const id of deviceScope(p, node).ids) {
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(node);
+  }
+  return html`<section>
+    <div class="section-title"><h3>协议配置</h3></div>
+    <button class="full" ?disabled=${!!ui.session.active} @click=${() => chooseGoal(ui)}>
+      ${icon('Layers3', 15)}${p.lab?.goal ? '调整实验目标' : '选择实验目标'}</button>
+    <p class="muted">按协议查看可配置的设备。</p>
+    ${[...groups].map(([id, nodes]) => html`<details class="role-group">
+      <summary>${names[id] || id} · ${nodes.length}</summary>
+      ${nodes.map(n => html`<button class="row-link" @click=${() => configureRoles(ui, n, id)}>
+        ${icon(symbols[n.type])}${n.id}<small>${types[n.type]}</small></button>`)}
+    </details>`)}
+  </section>`;
 }
 
 function trafficDefaults(p, kind) {
@@ -130,9 +138,8 @@ function trafficFields(p, flow, set) {
   </div>`;
 }
 
-function flows(ui) {
-  const fixed = ui.challenge?.inputGoal;
-  const p = fixed ? { ...ui.data, lab: fixed } : ui.data;
+export function flows(ui) {
+  const p = ui.data;
   if (!p.lab?.goal) return html`<section class="lab-step">
     <h3>实验输入</h3>
     <p>先选择实验目标，再按需添加输入。</p>
@@ -153,7 +160,7 @@ function flows(ui) {
       setFlow(data, data.flows.length - 1, 'traffic', trafficDefaults(data, type));
     });
   };
-  return html`${fixed ? html`<section><h3>实验输入 · ${names[fixed.goal]}</h3></section>` : labInputs(ui)}<section>
+  return html`${labInputs(ui)}<section>
     <div class="section-title"><h3>主机任务</h3>
       <small>${total} / ${ui.session.budget.maxPackets} 次</small></div>
     ${p.flows.map((flow, index) => {
@@ -188,14 +195,14 @@ function flows(ui) {
       </div>`;
       return taskEditor(flow, p.flows.length, index, names[id] + ' · ' + flow.source + ' → ' + flow.target, contents);
     })}
-    ${!primary || fixed ? nothing : hosts.length < 2 ?
+    ${!primary ? nothing : hosts.length < 2 ?
       html`<button class="full" @click=${() => ui.batch()}>添加主机</button>` :
       html`<button class="full" @click=${add}>${icon('Plus')}添加 ${names[primary]} 任务</button>`}
     ${inScope(p, 'ipv4') ? html`<button class="full" @click=${() => ipTools(ui)}>解析 IPv4 报文与判断子网</button>` : nothing}
   </section>`;
 }
 
-function clock(ui) {
+export function clock(ui) {
   const p = ui.data;
   const s = p.settings, drop = s.dropOnce;
   const set = key => value => ui.edit(q => { q.settings[key] = value; });
@@ -204,7 +211,7 @@ function clock(ui) {
     const link = byId(p.links, ui.link) || p.links[0];
     ui.edit(q => q.actions.push({ linkId: link.id, tMs: Math.min(5000, Math.floor((q.lab?.endMs ?? 10000) / 2)), up: false }));
   };
-  return html`<section><h3>仿真时序</h3><div class="stack">
+  return html`<section><details class="time-setup"><summary>实验准备与记录设置</summary><div class="stack">
     ${inScope(p, 'rip') ? field('RIP 周期', s.periodMs, set('periodMs'), { min: 1000, max: 4000, unit: 'ms', required: true }) : nothing}
     ${lowerOnly(p) ? nothing : field('预热时长', s.warmupMs, set('warmupMs'), { min: 0, max: 10000, unit: 'ms', required: true })}
     ${inScope(p, 'arp') ? toggle('冷启动 ARP', s.coldArp, set('coldArp')) : nothing}
@@ -216,15 +223,15 @@ function clock(ui) {
       if (value) q.settings.captureInputs = q.settings.captureBuiltins = true;
       else q.settings.captureBuiltins = false;
     }))}
-    <small>新工程默认完整记录。回放时可在“分层仪表”查看输入、输出和图表。回放上限 16 MiB，超限可减少输入次数或关闭完整记录。</small>
+    <small>新工程默认完整记录。超过 16 MiB 时可减少输入次数或缩小采集范围。</small>
     ${inScope(p, 'arp') && !s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
-  </div></section>
+  </div></details></section>
   <section><div class="section-title"><h3>${p.lab ? '通断与触发' : '定时动作'}</h3>${p.lab ? nothing : button('Plus', '添加定时动作', add, 'soft')}</div>
     ${p.actions.map((a, i) => {
       const update = key => value => ui.edit(q => { q.actions[i][key] = value; });
-      const options = p.links.map(l => [l.id, l.id]);
+      const options = p.links.map(l => [l.id, l.id + ' · ' + endpoint(l.a) + ' ↔ ' + endpoint(l.b)]);
       if (!byId(p.links, a.linkId)) options.unshift([a.linkId, '失效 · ' + a.linkId]);
-      return html`<div class="config">
+      return html`<div class="config" data-action=${i}>
         <div class="row">${select('定时链路', a.linkId, options, update('linkId'), 'grow')}
           ${button('Trash2', '删除动作 ' + (i + 1), () => ui.edit(q => q.actions.splice(i, 1)))}</div>
         ${condition(ui, a, fn => ui.edit(q => fn(q.actions[i])))}
@@ -242,21 +249,14 @@ function clock(ui) {
   </section>` : nothing}`;
 }
 
-export function setupPanel(ui, brand, commands) {
+export function setupPanel(ui, close) {
   return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="工程与设备">
-    ${brand}
+    ${close}
     <div class="scroll">
-      ${ui.challenge ? challengePanel(ui) : nothing}
-      ${ui.old ? html`<section><p class="explain">正在查看上一轮的工程快照。</p>
+      ${ui.old ? html`<section><p class="explain">正在查看只读快照。</p>
         <button class="full" @click=${() => ui.showDraft()}>继续编辑当前工程</button></section>` :
-        ui.left === 'devices' ? devices(ui) : ui.left === 'flows' ? flows(ui) : clock(ui)}
-    </div>
-    <div class="bottom">
-      <nav class="tabs compact" aria-label="配置实验">
-        ${tools.map(([id, glyph, text]) => html`<button aria-pressed=${ui.left === id} ?disabled=${ui.old}
-          @click=${() => open(ui, id)}>${icon(glyph, 15)}${text}</button>`)}
-      </nav>
-      ${commands}
+        ui.left === 'objects' ? objects(ui) : ui.left === 'roles' ? roles(ui) :
+          ui.left === 'examples' ? gallery(ui, true) : devices(ui)}
     </div>
   </aside>`;
 }

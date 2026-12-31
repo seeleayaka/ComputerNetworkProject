@@ -153,7 +153,7 @@ function libraryHeader(ui) {
       ${icon('ArrowLeft')}<span>网络拓扑</span></button>
     <i class="divider"></i><h1>${ui.chainOpen && !ui.chain.simple ? '编辑步骤' : single ? '单层测试' : '协议库'}${!ui.chainOpen && ui.draft.dirty ? html`<span aria-label="尚未保存"> *</span>` : nothing}</h1>
     <div class="workspace-heading">
-      ${tool('FlaskConical', '实验', () => ui.experiments(), blocked(ui))}
+      ${tool('FlaskConical', '单层测试', () => ui.experiments(), blocked(ui))}
       ${single ? tool('BookOpen', '协议库', () => openLibrary(ui), blocked(ui)) : nothing}
       ${ui.chainOpen ? nothing : html`
       ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}

@@ -3,7 +3,7 @@ import { lessons } from './lessons.js';
 import { contrasts } from './contrast.js';
 import { differences, relatedBaseline } from './report.js';
 
-function gallery(ui, empty) {
+export function gallery(ui, empty) {
   const expanded = ui.gallery ?? empty;
   return html`<section class="experiments gallery">
     <div class="section-title">

@@ -7,9 +7,11 @@ import { labLayer } from './task.js';
 import { Session, SERVICE } from './transport.js';
 import { setupPanel, batch } from './setup.js';
 import { chooseGoal } from './lab-view.js';
-import { objectiveHeading } from './objective.js';
+import { navigation, toolsRail } from './navigation.js';
+import { pickDestination, stopPicking } from './quick.js';
+import { planner } from './planner.js';
 import { inspector } from './inspect.js';
-import { canvas, fit, zoomTools } from './canvas.js';
+import { canvas, fit } from './canvas.js';
 import { compare } from './compare.js';
 import { protocol } from './protocol.js';
 import { packets } from './packets.js';
@@ -31,94 +33,47 @@ const progress = { waiting: '等待确认', computing: '正在计算', cancellin
 
 function fileTools(ui) {
   const busy = !!ui.session.active;
-  return html`<div class="brand">
-    <button class="brand-home" title="打开场景" aria-label="场景" @click=${() => ui.examples()} ?disabled=${busy}>
-      <img src="./mark.svg" width="26" height="26" alt=""><b>NetLab</b>
-    </button>
-    ${button('FilePlus2', '新建工程', () => actions.load(ui, new Draft().data, '未命名工程'), 'right', busy)}
+  return html`<div class="file-tools">
+    ${button('FilePlus2', '新建工程', () => actions.load(ui, new Draft().data, '未命名工程'), '', busy)}
     ${button('FolderOpen', '导入工程或回放', () => picker.click(), '', busy)}
     ${button('Save', '保存工程 (Ctrl+S)', () => actions.save(ui))}
-    ${button('X', '收起工具栏', () => ui.setPanel(''), 'mobile')}
   </div>`;
 }
 
-function runControls(ui) {
+function commands(ui) {
+  const { session } = ui;
+  if (session.active) return html`<button class="danger" ?disabled=${session.active.phase === 'cancelling'}
+    @click=${() => session.cancel()}>${icon('Square', 13)}取消</button>`;
+  return html`<button class="primary run" aria-label="运行" title=${ui.online ?
+    ui.errors[0]?.message || '运行本轮工程' : '请连接本机 Python 服务'}
+    ?disabled=${!ui.online || !!ui.errors.length || ui.old} @click=${() => ui.start()}>${icon('Play', 13)}运行</button>`;
+}
+
+function statusTools(ui) {
   const { session, draft } = ui;
-  const busy = !!session.active;
   const status = ui.online ? session.build === 'd1-synthetic' ? '合成服务' :
     session.build === 'd2-lan-probe' ? '局域网联调' : '本机已连接' :
     session.status === 'connecting' ? '连接中' : '离线编辑';
-  return html`<div class="run-controls">
-    <div class="row commands">
-      <button class="trust" ?disabled=${ui.old || busy} title="审阅与信任源码"
-        @click=${() => ui.trust()}>${icon(draft.trusted ? 'ShieldCheck' : 'ShieldQuestion')}${draft.trusted ? '已信任' : '待审阅'}</button>
-      <button class="check" ?disabled=${ui.old} @click=${() => ui.check()}>检查</button>
-      ${busy ? html`<button class="danger" ?disabled=${session.active.phase === 'cancelling'} @click=${() => session.cancel()}>
-        ${icon('Square', 13)}取消</button>` : html`<button class="primary run" aria-label="运行" title=${ui.online ?
-          ui.errors[0]?.message || '运行本轮工程' : '请连接本机 Python 服务'}
-          ?disabled=${!ui.online || !!ui.errors.length || ui.old} @click=${() => ui.start()}>${icon('Play', 13)}运行</button>`}
-    </div>
-    <div class="row status-line">
-      <button class="connection text" title=${ui.online ? session.build : '连接本机服务'}
-        @click=${() => ui.online ? ui.help() : ui.connect()}>
-        ${icon(ui.online ? 'Server' : 'WifiOff', 14)}${status}
-      </button>
-      ${button('CircleHelp', '操作指南', () => ui.help(), 'right')}
-    </div>
+  return html`<div class="rail-status">
+    ${button('CircleCheck', '检查', () => ui.check(), 'check', ui.old)}
+    ${button(draft.trusted ? 'ShieldCheck' : 'ShieldQuestion', draft.trusted ? '已信任' : '待审阅', () => ui.trust(), 'trust', ui.old || !!session.active)}
+    ${button(ui.online ? 'Server' : 'WifiOff', status, () => ui.online ? ui.help() : ui.connect(), 'connection')}
+    ${button('CircleHelp', '操作指南', () => ui.help())}
   </div>`;
-}
-
-function header(ui) {
-  const graph = ui.view === 'topology';
-  const { draft } = ui;
-  return html`<header class="topbar">
-    <button class="icon-button" title="设备与配置" aria-label="设备与配置" aria-expanded=${ui.sidebarVisible}
-      @click=${() => ui.toggleSidebar()}>${icon('PanelLeft', 18)}</button>
-    ${!graph ? html`<button class="back" @click=${() => ui.setView('topology')}>${icon('ArrowLeft')}网络拓扑</button>
-      <i class="divider"></i>` : nothing}
-    <div class="project-heading"><h1 title=${ui.name}>${graph ? ui.name : ui.view === 'protocol' ? '协议详情' : ui.view === 'layers' ? '分层仪表' : '对比两次结果'}
-      ${graph && draft.dirty ? html`<span aria-label="尚未保存" title="尚未保存"> *</span>` : nothing}</h1>
-      ${graph || ui.view === 'layers' ? objectiveHeading(ui) : nothing}
-    </div>
-    ${ui.baseline ? html`<div class="baseline row">
-      <button class="text" aria-label="已固定基线" title="基线 · ${ui.baselineName} · ${ui.baseline.runId}" @click=${() => ui.setView('compare')}>${icon('Pin', 14)}<span>基线 · ${ui.baselineName}</span></button>
-      ${button('PinOff', '清除基线', () => { ui.setBaseline(null); ui.draw(); })}
-    </div>` : nothing}
-    <div class="workspace-heading">
-      <button class="lab-tool" title="实验" aria-label="实验" ?disabled=${!!ui.session.active}
-        @click=${() => experiments(ui)}>${icon('FlaskConical', 17)}<span>实验</span></button>
-      ${ui.view !== 'layers' ? html`<button class="lab-tool" title="分层仪表" aria-label="分层仪表"
-        @click=${() => ui.openMeter()}>${icon('Activity', 17)}<span>分层仪表</span></button>` : nothing}
-      <button class="lab-tool step-entry" title="分步动画" aria-label="分步动画" ?disabled=${!!ui.session.active}
-        @click=${() => openSteps(ui)}>${icon('Layers3', 17)}<span>分步动画</span></button>
-      <button class="lab-tool" title="协议库" aria-label="协议库" @click=${() => ui.openLibrary()}>
-        ${icon('BookOpen', 17)}<span>协议库</span></button>
-      ${graph && (draft.undoStack.length || draft.redoStack.length) ? html`<div class="row undo-tools">
-        ${button('Undo2', '撤销 (Ctrl+Z)', () => ui.undo(false), '', ui.old || !draft.undoStack.length)}
-        ${button('Redo2', '重做 (Ctrl+Y)', () => ui.undo(true), '', ui.old || !draft.redoStack.length)}
-        <i class="divider"></i>
-      </div>` : nothing}
-      ${graph ? zoomTools(ui) : nothing}
-      ${ui.view !== 'compare' && ui.view !== 'layers' ? html`
-        ${button('PanelRight', '查看属性', () => ui.setPanel(ui.panel === 'right' ? '' : 'right'), ui.panel === 'right' ? 'active' : '')}
-        ${ui.live ? button('PanelBottom', ui.logs ? '收起详情' : '展开详情', () => ui.toggleDock()) : nothing}
-      ` : nothing}
-    </div>
-  </header>`;
 }
 
 function workspace(ui) {
   const error = ui.errors[0];
   return html`<main>
-    ${header(ui)}${notice(ui)}
+    ${notice(ui)}
     ${!ui.old && error && ui.data.nodes.length ? html`<button class="error-strip" @click=${() => ui.check()}>
       ${icon('CircleAlert')}${error.message} · 共 ${ui.errors.length} 项</button>` : nothing}
     <div class="stage">
       ${ui.view === 'topology' ? canvas(ui) : ui.view === 'protocol' ? protocol(ui) :
-        ui.view === 'layers' ? layerView(ui) : compare(ui)}
-      ${ui.panel === 'right' && ui.view !== 'compare' ? inspector(ui) : nothing}
+        ui.view === 'planner' ? planner(ui) : ui.view === 'layers' ? layerView(ui) : compare(ui)}
+      ${ui.panel === 'right' && ['topology', 'protocol'].includes(ui.view) ? inspector(ui) : nothing}
     </div>
-    ${ui.view === 'compare' ? nothing : timeline(ui)}
+    ${['compare', 'planner'].includes(ui.view) ? nothing : timeline(ui)}
   </main>`;
 }
 
@@ -153,6 +108,9 @@ class Studio {
   documentId = 0;
   view = 'topology';
   left = 'devices';
+  planTab = 'flows';
+  selectionPanel = '';
+  libraryCollapsed = false;
   panel = '';
   selected = [];
   link = null;
@@ -176,7 +134,7 @@ class Studio {
     for (const { target } of entries) {
       if (!target.isConnected) continue;
       if (target.id === 'trace-events') target.scrollLeft = target.scrollWidth;
-      else if (!this.drag) this.fit();
+      else if (!this.drag && !this.cameraManual) this.fit();
     }
   });
 
@@ -195,18 +153,29 @@ class Studio {
   }
 
   get online() { return this.session.status === 'ready'; }
-  get stale() { return this.run && (!!this.beforePreview || this.run.unverified || this.run.key !== this.draft.key); }
+  get stale() {
+    if (!this.run) return false;
+    const key = this.transient?.run === this.run ? this.transient.baseKey : this.run.key;
+    return !!this.beforePreview || this.run.unverified || key !== this.draft.key;
+  }
   get live() { return this.stale && !this.old ? null : this.run; }
   get data() { return this.old ? this.run.project : this.draft.data; }
 
-  get sidebarVisible() { return this.mobile.matches ? this.panel === 'left' : !this.collapsed; }
+  get sidebarVisible() {
+    if (this.mobile.matches) return this.panel === 'left';
+    return this.view === 'library' ? !this.libraryCollapsed : !this.collapsed;
+  }
 
   draw() {
-    render(html`<div class="work ${this.sidebarVisible ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
-      ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
-      ${(this.view === 'library' ? libraryPanel : setupPanel)(this, fileTools(this), runControls(this))}
-      ${this.view === 'library' ? libraryWorkspace(this, notice(this)) : workspace(this)}
-    </div>`, root);
+    const library = this.view === 'library', network = this.view === 'topology';
+    const close = button('X', '收起工具栏', () => this.toggleSidebar(), 'mobile');
+    render(html`${navigation(this, fileTools(this), commands(this))}
+      <div class="work ${this.sidebarVisible && (network || library) ? 'with-sidebar' : ''} ${this.view === 'compare' ? 'comparing' : ''}">
+        ${this.mobile.matches && this.panel ? html`<div class="shade" @click=${() => this.setPanel('')}></div>` : nothing}
+        ${network ? toolsRail(this, statusTools(this)) : nothing}
+        ${network ? setupPanel(this, close) : library ? libraryPanel(this, close, nothing) : nothing}
+        ${library ? libraryWorkspace(this, notice(this)) : workspace(this)}
+      </div>`, root);
     this.observeLayout();
     if (this.view === 'layers' && !this.meter.selected) {
       const list = root.querySelector('.meter-list');
@@ -221,7 +190,8 @@ class Studio {
   toggleSidebar() {
     if (this.mobile.matches) this.setPanel(this.sidebarVisible ? '' : 'left');
     else {
-      this.collapsed = !this.collapsed;
+      if (this.view === 'library') this.libraryCollapsed = !this.libraryCollapsed;
+      else this.collapsed = !this.collapsed;
       this.draw();
     }
   }
@@ -247,6 +217,7 @@ class Studio {
 
   receive(type, data = {}) {
     if (this.studyBatch?.receive(type, data)) return;
+    if (['offline', 'cancelled', 'error'].includes(type)) this.pendingTask = null;
     if (type === 'offline') {
       if (data.active) this.error(new Issue(data.message));
       else toast(data.message + '，仍可编辑、保存或回放');
@@ -305,6 +276,8 @@ class Studio {
     this.pause();
     this.beforePreview = run.unverified && this.run && !this.run.unverified ?
       { run: this.run, runName: this.runName, lesson: this.lesson, dock: this.dock, filter: this.filter } : null;
+    this.transient = this.pendingTask?.runId === run.runId ? { ...this.pendingTask, run } : null;
+    this.pendingTask = this.quick = null;
     this.run = run;
     this.runName = this.name;
     this.comparison = null;
@@ -313,6 +286,7 @@ class Studio {
     this.fragment = this.logScroll = 0;
     this.filter = { node: '', trace: '', kind: '' };
     this.logs = true;
+    this.meter = null;
     this.dock = run.project.protocols ? 'decision' : 'packet';
     const flow = run.project.flows.find(f => f.traffic?.kind === 'extension');
     const layer = byKey(run.project, flow?.traffic.protocol)?.layer;
@@ -328,6 +302,21 @@ class Studio {
     this.lesson = null;
     this.view = 'topology';
     this.panel = '';
+    this.selectionPanel = '';
+    if (this.transient && !this.stale) {
+      const task = this.transient;
+      run.seekTime(run.result.endMs);
+      this.picked = true;
+      this.selected = [task.from];
+      this.port = task.portId;
+      this.link = null;
+      this.panel = this.selectionPanel = 'right';
+      this.dock = 'device';
+      this.logs = false;
+      this.draw();
+      document.querySelector('#inspector')?.scrollTo(0, 0);
+      return;
+    }
     this.draw();
     this.fit();
     follow(this);
@@ -402,6 +391,7 @@ class Studio {
       this.pause();
       if (this.challenge) this.challenge.report = null;
       this.plan = null;
+      this.quick = null;
       this.wire = null;
       this.pointer = null;
       this.lastKey = this.draft.key;
@@ -416,7 +406,7 @@ class Studio {
           this.extension.instrument = null;
         }
       }
-      if (this.stale && this.view !== 'library') this.view = 'topology';
+      if (this.stale && !['planner', 'library'].includes(this.view)) this.view = 'topology';
     }
     this.old = false;
     this.failure = null;
@@ -439,6 +429,7 @@ class Studio {
   choose(tool) {
     if (this.old && tool !== 'pick' && tool !== 'pan') return;
     this.pause();
+    this.quick = null;
     this.tool = tool !== 'pick' && this.tool === tool ? 'pick' : tool;
     this.wire = null;
     this.pointer = null;
@@ -487,12 +478,27 @@ class Studio {
     this.setView('layers');
   }
 
+  navigate(key) {
+    if (this.view === key) return;
+    if (this.old && ['planner', 'library'].includes(key)) this.showDraft();
+    if (key === 'layers' && !this.meter) return this.openMeter(this.selected[0]);
+    this.setView(key);
+  }
+
+  openPlan(tab = 'flows') {
+    if (this.old) return;
+    this.planTab = tab;
+    this.setView('planner');
+  }
+
   setView(key) {
+    if (this.quick?.picking) stopPicking(this);
     if (key !== 'layers' && !(key === 'topology' && this.view === 'layers')) this.pause();
     const wasComparing = this.view === 'compare';
+    if (this.view === 'topology') this.selectionPanel = this.panel === 'right' ? 'right' : '';
     this.view = key;
     this.tool = 'pick';
-    this.panel = '';
+    this.panel = key === 'topology' ? this.selectionPanel : '';
     this.wire = null;
     if (key === 'protocol' && this.stale) this.showPrevious();
     this.draw();
@@ -501,12 +507,15 @@ class Studio {
 
   setPanel(panel) {
     if (panel === 'right' && this.view === 'compare') this.view = 'topology';
-    if (panel === 'left') this.collapsed = false;
+    if (panel === 'left' && this.view === 'library') this.libraryCollapsed = false;
+    else if (panel === 'left') this.collapsed = false;
     this.panel = panel;
     this.draw();
   }
 
   clear() {
+    if (this.quick?.picking) return stopPicking(this);
+    this.quick = null;
     this.picked = false;
     this.selected = [];
     this.link = null;
@@ -518,6 +527,8 @@ class Studio {
   }
 
   select(id, extend = false, panel = true) {
+    if (this.quick?.picking) return pickDestination(this, id);
+    this.quick = null;
     this.pause();
     this.link = null;
     this.port = '';
@@ -525,17 +536,15 @@ class Studio {
       [...this.selected, id]) : [id];
     this.picked = true;
     if (panel) {
-      if (this.live && !extend && this.panel !== 'right') {
-        this.panel = '';
-        this.dock = 'device';
-        this.logs = true;
-      } else this.panel = 'right';
+      this.panel = 'right';
+      if (this.live && !extend) this.dock = 'device';
     }
     this.draw();
     document.querySelector('#inspector')?.scrollTo(0, 0);
   }
 
   selectLink(id) {
+    this.quick = null;
     this.pause();
     this.selected = [];
     this.link = id;
@@ -547,7 +556,7 @@ class Studio {
 
   schedule(link) {
     this.edit(p => p.actions.push({ linkId: link.id, tMs: Math.min(5000, Math.floor((p.lab?.endMs ?? 10000) / 2)), up: !link.up }), () => {
-      this.left = 'clock'; this.collapsed = false; this.panel = 'left';
+      this.openPlan('clock');
     });
   }
 
@@ -607,7 +616,8 @@ class Studio {
     if (before !== this.run.state.seq || !playing) {
       const e = this.run.current;
       this.fragment = 0;
-      const watch = this.picked && this.dock === 'device' && this.selected.length === 1;
+      const watch = this.picked && (this.dock === 'device' || this.panel === 'right' ||
+        this.view === 'layers' && this.selectionPanel === 'right') && this.selected.length === 1;
       if (!watch) {
         this.picked = false;
         this.selected = e?.nodeId ? [e.nodeId] : [];
@@ -682,7 +692,7 @@ class Studio {
   testRole(node, result) { openDeviceTrial(this, node, result); }
   switchTopology() { return actions.switchTopology(this); }
   openRecording(key) { return actions.openRecording(this, key); }
-  fit() { fit(this); }
+  fit() { this.cameraManual = false; fit(this); }
   check() { return actions.check(this); }
   openLesson(id) { return actions.openLesson(this, id); }
   exportRun() { return actions.exportsDialog(this); }
@@ -740,9 +750,11 @@ document.addEventListener('keydown', e => {
     if (key === '?') ui.help();
     return;
   }
-  if (key === 'escape') ui.clear();
+  if (key === 'escape' && ui.view !== 'topology') ui.navigate('topology');
+  else if (key === 'escape') ui.clear();
   else if (key === '?') ui.help();
   else if (key === 'delete' && ui.view === 'topology') ui.deleteSelection();
+  else if (ui.view === 'planner') return;
   else if (key === 'f') ui.fit();
   else if (key === 'v' || key === 'c') ui.choose(key === 'c' ? 'cable' : 'pick');
   else if (key === 'arrowleft' || key === 'arrowright') {

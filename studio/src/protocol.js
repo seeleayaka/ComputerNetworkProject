@@ -54,7 +54,7 @@ function forward(ui, event) {
     <div class="row wrap">
       <button class="soft" ?disabled=${ui.stale} @click=${() => {
         const condition = dropCondition(ui.run, event, idx);
-        ui.edit(p => { p.settings.dropOnce = condition; }, () => { ui.left = 'clock'; ui.view = 'topology'; });
+        ui.edit(p => { p.settings.dropOnce = condition; }, () => { ui.openPlan('clock'); });
       }}>${icon('Unplug')}下一轮丢弃第 ${idx + 1} 片</button>
       <button @click=${() => ui.focusTrace(event.traceId)}>查看原报</button>
     </div>` : nothing}

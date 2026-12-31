@@ -22,18 +22,17 @@ function keep(p) {
 }
 
 function reveal(ui, inputs = false) {
-  ui.setView('topology');
-  const empty = !ui.draft.data.nodes.length;
-  ui.left = empty && !inputs ? 'devices' : 'flows';
-  if (empty) ui.palette = true;
-  ui.setPanel('left');
-  document.querySelector('.left .scroll')?.scrollTo(0, 0);
+  if (!ui.draft.data.nodes.length && !inputs && ui.view === 'topology') {
+    ui.left = 'devices';
+    ui.palette = true;
+    ui.setPanel('left');
+  } else ui.openPlan();
 }
 
 export function openInputs(ui) {
   if (ui.old) return;
   ui.pause();
-  if (!ui.data.lab?.goal && !ui.challenge?.inputGoal) return chooseGoal(ui, { inputs: true });
+  if (!ui.data.lab?.goal) return chooseGoal(ui, { inputs: true });
   reveal(ui, true);
 }
 
@@ -45,13 +44,11 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
   const blank = !p.lab && !p.flows.length;
   const defaultEnd = ids => Math.min(90000, Math.max(ids.includes('rip') ? 10000 : 3000,
     ...(blank ? p.actions.map(a => a.tMs + 500) : [])));
-  const initial = (ui.challenge ? existing : suggested) || existing || (p.nodes.length && !p.nodes.some(n => n.type === 'switch') ? 'ethernet' : 'bridge');
+  const initial = suggested || existing || (p.nodes.length && !p.nodes.some(n => n.type === 'switch') ? 'ethernet' : 'bridge');
   let goal = initial, layer = layerOf(goal);
   let enabled = dependencies(p, goal === existing ? prior.enabled : suggested ? choices(p, goal) : [goal]);
   let showAll = false;
   let customEnd = goal === existing, end = customEnd ? prior.endMs : suggested ? Math.max(defaultEnd(enabled), 6000) : defaultEnd(enabled);
-  // A challenge owns a fixed project. Changing its schema would invalidate its grading rules.
-  const fixed = ui.challenge && prior && !p.lab;
   const original = () => start && !p.lab && !!prior && goal === existing &&
     end === prior.endMs && equalJSON(enabled, prior.enabled);
   const selectProtocols = (ids, refresh) => {
@@ -69,7 +66,6 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
     refresh();
   };
   const picked = await showDialog('设置实验目标', (done, refresh) => {
-    if (fixed) return html`<p>本题目标为${layerNames[layer]} · ${purposes[goal]}。排障时只修改题目允许的参数。</p>`;
     const required = dependencies(p, [goal]);
     const optional = key => available(key).filter(id => !required.includes(id));
     const compatible = id => !p.nodes.length || enabled.includes(id) || (
@@ -104,24 +100,19 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
       ${hidden || showAll ? html`<button class="text" aria-expanded=${showAll} @click=${() => { showAll = !showAll; refresh(); }}>
         ${showAll ? '只看当前任务' : '展开同层及其他可选协议'}</button>` : nothing}
       ${p.lab?.goal === goal && adjustedPlan(p, enabled).changed ?
-        html`<small>未选服务的输入和相应故障会随原编排保存为场景，可从“保存或载入场景”恢复。</small>` : nothing}
+        html`<small>未选服务的输入和相应故障会随原编排保存为独立编排，可从“管理编排”恢复。</small>` : nothing}
       ${goal === 'rip' ? html`<small>RIP 通告使用 UDP 520，仅交换路由时无需添加业务。</small>` : nothing}
       ${!p.lab?.goal && prior && goal === existing ?
-        html`<small>根据原编排建议此目标。应用后保留兼容的输入和时序，原编排另存为场景。</small>` :
+        html`<small>根据原编排建议此目标。应用后保留兼容的输入和时序，原编排另存为独立编排。</small>` :
         existing !== goal && (p.lab || p.flows.length) ?
-          html`<small>原编排${p.objective ? '和研究重点' : ''}会另存为场景。新目标沿用拓扑和协议版本。</small>` : nothing}
+          html`<small>原编排${p.objective ? '和研究重点' : ''}会另存为独立编排。新目标沿用拓扑和协议版本。</small>` : nothing}
       ${blank && p.actions.length ? html`<small>保留已有通断时序，可不添加主动输入。</small>` : nothing}
     </div>`;
   }, (done, back) => html`<button @click=${back}>取消</button>
-    ${original() && !fixed ? html`<button @click=${() => done('original')}>按原目标运行一次</button>` : nothing}
+    ${original() ? html`<button @click=${() => done('original')}>按原目标运行一次</button>` : nothing}
     <button class="primary" @click=${() => done('apply')}>应用目标</button>`);
   if (!picked || p !== ui.draft.data || ui.old || ui.session.active) return;
   if (picked === 'original' && original()) return 'original';
-  if (fixed) {
-    ui.challenge.inputGoal = prior;
-    reveal(ui, true);
-    return;
-  }
   ui.edit(next => {
     if (next.lab?.goal !== goal || adjustedPlan(next, enabled).changed) keep(next);
     setGoal(next, goal, enabled, end);
@@ -133,18 +124,18 @@ export async function scenes(ui) {
   ui.pause();
   const p = ui.draft.data;
   let name = '', error = '';
-  const result = await showDialog('同一拓扑的场景', (done, refresh) => html`<div class="lab-editor stack">
-    ${field('新场景名称', name, v => { name = v || ''; })}
+  const result = await showDialog('管理编排', (done, refresh) => html`<div class="lab-editor stack">
+    ${field('编排名称', name, v => { name = v || ''; })}
     <button @click=${() => {
       try { saveScene(structuredClone(p), name); done({ name }); }
       catch (e) { error = e.message; refresh(); }
     }}>保存当前编排</button>
     ${error ? html`<div role="alert" class="bad">${error}</div>` : nothing}
-    <small>各场景共用接线和协议库。载入前会保留当前编排。用“保存工程”一起导出。</small>
+    <small>编排共用同一张网络，随网络快照保存。载入前会保留当前编排。</small>
     ${(p.scenes || []).map((s, i) => html`<div class="row wrap">
       <button class="grow" @click=${() => done({ load: i })} aria-label=${'载入 ' + s.name}>${s.name}</button>
       <small>${s.objective ? objectiveText(s) : layerNames[s.lab?.layer] || '整网'} · ${s.flows.length + (s.lab?.inputs.length || 0)} 项输入 · ${s.actions.length} 项通断</small>
-      ${button('Trash2', '移除场景 ' + s.name, () => done({ remove: i }))}
+      ${button('Trash2', '移除编排 ' + s.name, () => done({ remove: i }))}
     </div>`)}
   </div>`, (done, back) => html`<button @click=${back}>关闭</button>`);
   if (!result || p !== ui.draft.data) return;
@@ -154,7 +145,7 @@ export async function scenes(ui) {
     else next.scenes.splice(result.remove, 1);
   }, () => {
     if (result.load != null) reveal(ui);
-    else toast(result.name ? '已保存到当前工程' : '已移除场景，可撤销');
+    else toast(result.name ? '已保存到当前工程' : '已移除编排，可撤销');
   });
 }
 
@@ -266,24 +257,6 @@ function inputForm(ui, task, i) {
   </div>`);
 }
 
-export function labStep(ui) {
-  const p = ui.data, { lab } = p;
-  if (!lab) return nothing;
-  const connect = p.nodes.length >= 2 && !p.links.length &&
-    lab.enabled.some(id => ['line', 'ethernet', 'ppp', 'ipv4'].includes(id));
-  const go = () => {
-    if (connect) return ui.choose('cable');
-    if (!p.nodes.length) return ui.batch();
-    openInputs(ui);
-  };
-  return html`<section class="lab-step">
-    <div class="section-title"><h3>${layerNames[lab.layer]}</h3>
-      <button class="text" @click=${() => chooseGoal(ui)}>调整目标</button></div>
-    <p>${purposes[lab.goal] || '分层实验'}</p>
-    <button class="full" @click=${go}>${!p.nodes.length ? '选择设备数量' : connect ? '连接设备端口' : '实验输入与场景'}</button>
-  </section>`;
-}
-
 export function labInputs(ui) {
   const p = ui.data, { lab } = p;
   if (!lab) return nothing;
@@ -298,7 +271,6 @@ export function labInputs(ui) {
     <div class="stack">
       <small>${lab.enabled.map(k => names[k]).join('、')}</small>
       ${number('截止时间 (ms)', lab.endMs, v => ui.edit(q => { q.lab.endMs = v; }), 1)}
-      <button @click=${() => scenes(ui)}>保存或载入场景</button>
       ${lab.goal === 'vlan' ? switches.length ? switches.map(n => html`<button @click=${() => configureRoles(ui, n, 'vlan')}>
         配置 ${n.id} 的 VLAN${n.vlan ? '' : '（未启用）'}</button>`) : html`<small>请先添加交换机。</small>` : nothing}
       ${kinds.includes(primary) ? add(primary) : nothing}

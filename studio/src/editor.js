@@ -52,11 +52,11 @@ export function reviewContent(p, previous) {
   })}`;
 }
 
-export function review(p, previous, importing = false) {
+export function review(p, previous, importing = false, execute = false) {
   return showDialog(importing ? '导入前审阅' : '审阅本轮程序', reviewContent(p, previous),
     (done, back) => html`<button @click=${back}>取消</button>
       ${importing ? html`<button @click=${() => done('draft')}>仅导入草稿</button>` : nothing}
-      <button class="primary" @click=${() => done('trust')}>${icon('ShieldCheck')}${importing ? '信任并导入' : '确认信任源码'}</button>`, 'wide');
+      <button class="primary" @click=${() => done('trust')}>${icon('ShieldCheck')}${importing ? '信任并导入' : execute ? '信任并运行' : '确认信任源码'}</button>`, 'wide');
 }
 
 export function sourceOffset(text, line, column) {

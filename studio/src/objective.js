@@ -18,9 +18,10 @@ export function objectiveSummary(p) {
 export function objectiveHeading(ui) {
   const p = ui.data;
   if (ui.challenge || !p.objective && !p.lab?.goal && !p.nodes.length) return nothing;
-  const summary = objectiveText(p);
+  const display = !p.objective && ui.transient?.run === ui.live && ui.live ? ui.live.project : p;
+  const summary = display.lab || p.objective ? objectiveText(display) : '标注研究重点';
   const editable = !ui.old && !ui.session.active;
-  const label = p.objective ? '研究重点 · ' : p.lab?.goal ? '实验配置 · ' : '';
+  const label = p.objective ? '研究重点 · ' : display.lab?.goal ? (display === p ? '实验配置 · ' : '临时操作 · ') : '';
   return html`<button class="text objective-line" data-objective title=${label + summary}
     aria-label=${editable ? '标注研究重点' : '查看研究重点'}
     @click=${() => editObjective(ui, p, editable)}>

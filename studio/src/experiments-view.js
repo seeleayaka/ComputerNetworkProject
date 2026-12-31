@@ -1,30 +1,10 @@
 import { html, icon, nothing, showDialog } from './ui.js';
-import { chooseGoal, scenes } from './lab-view.js';
 import { layers } from './layers.js';
 import { entries, protocolsAt } from './lab-model.js';
 import { layerKey } from './signals.js';
-import { openStudy } from './study-view.js';
 import { openPeer, openChain, presets } from './chain-view.js';
 import { openDefinition, createDefinition } from './extension-view.js';
 import templates from '../build/extensions.json' with { type: 'json' };
-
-function basics(ui, done, more) {
-  const p = ui.draft.data;
-  const needNetwork = !p.nodes.length ? '先搭建网络或打开场景，再比较不同取值。' :
-    !ui.online || ui.session.build === 'd1-synthetic' ? '请连接本机仿真服务后再比较。' : '';
-  const choices = [
-    ['Layers3', p.lab?.goal ? '更换实验目标' : '设置实验目标', '选最高层、要测的协议和参与的下层服务。', () => done('goal')],
-    ['FlaskConical', '测试单层协议', '不搭网络，直接测试收发或单个角色。', more],
-    ['FolderOpen', '同一拓扑的场景', '保存当前编排或载入其他场景。', () => done('scenes')],
-    ['Network', '搭建网络', '放置设备，连接端口。', () => done('network')],
-    ['GitCompareArrows', '对比参数', needNetwork || '在当前网络改变一个参数，比较各组结果与预期。', () => done('study'), !!needNetwork],
-  ];
-  return html`<div class="scenario-list">
-    ${choices.map(([glyph, title, hint, choose, disabled]) => html`<button aria-label=${title} aria-description=${hint}
-        ?disabled=${disabled} @click=${choose}>
-      ${icon(glyph, 19)}<span>${title}<small>${hint}</small></span>${icon('ChevronRight')}</button>`)}
-  </div>`;
-}
 
 function options(ui, key, ids) {
   const layer = layerKey(key), custom = ui.draft.data.extensions || [];
@@ -92,21 +72,10 @@ async function chooseTest(ui, choice) {
 
 export async function experiments(ui) {
   ui.pause();
-  let single = false;
-  const choice = await showDialog('实验', (done, refresh) => single ?
-    chooseLayer(ui, done, () => { single = false; refresh(); }) :
-    basics(ui, done, () => { single = true; refresh(); }));
+  const choice = await showDialog('测试单层协议', done => chooseLayer(ui, done, () => done(null)));
   if (!choice || ui.session.active) return;
-  if (choice === 'study') return openStudy(ui);
   if (ui.old) ui.showDraft();
-  if (choice === 'goal') return chooseGoal(ui);
-  if (choice === 'scenes') return scenes(ui);
-  if (choice === 'network') {
-    ui.setView('topology');
-    ui.left = 'devices';
-    ui.palette = true;
-    ui.setPanel('left');
-  } else if (choice === 'advanced' || choice === 'continue') {
+  if (choice === 'advanced' || choice === 'continue') {
     if (choice === 'advanced' && ui.chain) ui.chain.simple = false;
     openChain(ui);
   } else await chooseTest(ui, choice);

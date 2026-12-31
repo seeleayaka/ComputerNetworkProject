@@ -6,7 +6,7 @@ import { configureRoles } from './role-view.js';
 import { direct as twoHosts, programmable } from './library.js';
 import { labState, locateLibrary, replaceLibrary } from './library-view.js';
 import { miniGraph } from './canvas.js';
-import { previewPlan, scenarioList, readScenario, challengeRequest } from './transport.js';
+import { previewPlan, scenarioList, readScenario } from './transport.js';
 import { packetsCSV } from './report.js';
 import { Replay, verifyAssembly } from './replay.js';
 import { verifySources } from './capture.js';
@@ -98,18 +98,11 @@ export async function openLesson(ui, id) {
 
 export async function examples(ui) {
   ui.pause();
-  let files = [], challenges = [], message = '';
+  let files = [], message = '';
   if (ui.online && ui.session.build !== 'd1-synthetic') {
-    [files, challenges] = await Promise.all([
-      scenarioList().catch(() => { message = '暂时无法读取场景目录，仍可使用本地预设。'; return []; }),
-      challengeRequest().catch(() => []),
-    ]);
+    files = await scenarioList().catch(() => { message = '暂时无法读取场景目录，仍可使用本地预设。'; return []; });
   }
   const select = await showDialog('选择实验场景', done => html`<p class="muted">场景可以修改。审阅源码并点击运行后才会执行 Python。</p>
-    ${challenges.length ? html`<h3>故障排查</h3>
-      <div class="challenge-list">${challenges.map(c => html`<button data-challenge=${c.id}
-        @click=${() => done({ challenge: c.id })}>
-        <small>${c.level}</small><strong>${c.name}</strong>${icon('ChevronRight')}</button>`)}</div>` : nothing}
     ${files.length ? html`<h3>本机服务 · ${files.length} 个工程</h3>
       <div class="scenario-list">${files.map(file => html`<button @click=${() => done({ file })}>
         ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file.replace(/\.project\.json$/, '')}
@@ -124,19 +117,6 @@ export async function examples(ui) {
   if (!select) return;
   if (select.sample) return ui.sample();
   try {
-    if (select.challenge) {
-      const { data } = ui.draft;
-      const current = () => data === ui.draft.data && !ui.session.active;
-      const { id, name, level, hints, summary, project } = await challengeRequest(select.challenge);
-      if (id !== select.challenge || !Array.isArray(hints) || hints.length !== 3) throw new Issue('挑战格式不兼容');
-      if (!await load(ui, workspaceProject(checkDraft(project)), name, true, null, null, current)) return;
-      ui.challenge = { id, name, level, hints, summary, revealed: 0, documentId: ui.documentId };
-      ui.collapsed = false;
-      if (ui.mobile.matches) ui.panel = 'left';
-      ui.draw();
-      ui.fit();
-      return;
-    }
     const project = select.file ? await readScenario(select.file.url) : localScenarios[select.id];
     const id = select.file ? select.file.file.replace(/\.project\.json$/, '') : select.id;
     await load(ui, workspaceProject(checkDraft(project)), names[id] || id, !!select.file);
@@ -168,6 +148,10 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.pause();
   ui.draft.reset(lesson ? lessonLayout(p) : p);
   ui.documentId++;
+  ui.planTab = 'flows';
+  ui.selectionPanel = ui.objectQuery = '';
+  ui.meter = ui.quick = ui.planSelection = ui.transient = ui.pendingTask = null;
+  ui.stepSearch = '';
   ui.study = null;
   ui.challenge = null;
   ui.contrastEdit = ui.comparison = null;
@@ -304,8 +288,9 @@ export function locate(ui, error, test) {
     else if (error.programId && error.programId === bound(p, node)?.id) editCode(ui, node.id, false, error);
   } else if (group === 'links' && p.links[+index]) ui.selectLink(p.links[+index].id);
   else {
-    ui.left = group === 'flows' ? 'flows' : ['settings', 'actions'].includes(group) ? 'clock' : 'devices';
-    ui.setPanel('left');
+    if (['flows', 'lab'].includes(group)) ui.openPlan();
+    else if (['settings', 'actions'].includes(group)) ui.openPlan('clock');
+    else { ui.left = 'devices'; ui.setPanel('left'); }
   }
   ui.draw();
   if (group === 'flows' && p.flows[+index]) {

@@ -4,6 +4,7 @@ import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
 import { deviceScope, portScope } from './scope.js';
 import { inScope, names, layerNames, lowerOnly } from './lab-model.js';
+import { actionEditor, deviceActions } from './quick.js';
 import { roleButton } from './role-view.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
@@ -63,7 +64,7 @@ function portFields(ui, node, port, names = '') {
     portAt(p, { nodeId: node.id, portId: port.id })[key] = value;
   });
   const input = (label, key, opts = {}) => field(names + label, port[key], change(key),
-    { placeholder: String(resolved?.[key] ?? '自动'), ...opts });
+    { placeholder: key === 'mac' ? String(resolved?.mac ?? '自动') : '未设置', ...opts });
   const scope = portScope(ui.data, node, port);
   if (!Object.values(scope).some(Boolean)) return nothing;
   if (ui.old) return html`${scope.mtu ? kv('出口 MTU', port.mtu + ' B') : nothing}
@@ -119,10 +120,12 @@ function currentEvent(ui) {
 }
 
 function nodePanel(ui, node) {
+  if (!ui.old && ui.quick?.from === node.id) return actionEditor(ui, node);
   const state = ui.live?.state.nodes[node.id];
   const p = ui.data;
-  const protocols = p.lab ? deviceScope(p, node).ids.map(id => names[id]) : ui.session.catalog?.devices?.[node.type]?.software?.protocols;
-  const tables = state ? stateTables(state, node.type, p) : [];
+  const active = ui.live?.project ?? p;
+  const protocols = active.lab ? deviceScope(active, node).ids.map(id => names[id]) : [];
+  const tables = state ? stateTables(state, node.type, ui.live.project) : [];
   return html`<section class="selection">
     <div class="row">${deviceIcon(node.type, 43)}<div class="grow">
       <h2>${node.id}</h2><small>${types[node.type]} · ${node.ports.length} 个端口</small></div>
@@ -133,6 +136,7 @@ function nodePanel(ui, node) {
       }) : nothing}
       ${button('X', '取消选择', () => ui.clear())}
     </div>
+    ${deviceActions(ui, node)}
     ${protocols?.length ? html`<small>${protocols.join(' / ')}</small>` : nothing}
     ${roleButton(ui, node)}
     ${node.vlan && inScope(p, 'vlan') ? html`<div>${node.ports.map(p => {
@@ -140,13 +144,13 @@ function nodePanel(ui, node) {
       return kv(p.id + (config.mode === 'trunk' ? ' 中继' : ' 接入'), 'VLAN ' + config.vlans.join(', '));
     })}</div>` : nothing}
   </section>
-  ${ports(ui, node)}
-  ${slots[node.type] && inScope(p, slots[node.type]) ? p.lab ? html`<details>
-    <summary>兼容旧设备绑定</summary>${program(ui, node)}</details>` : program(ui, node) : nothing}
-  ${currentEvent(ui)}
   ${tables.length ? html`<section><div class="section-title"><h3>当前状态</h3>
     <button class="text" @click=${() => detail(node.id + ' · #' + ui.live.state.seq, tables, 'wide')}>展开</button>
-    </div>${tables}</section>` : nothing}`;
+    </div>${tables}</section>` : nothing}
+  ${ports(ui, node)}
+  ${slots[node.type] && inScope(p, slots[node.type]) ? html`<details class="legacy-binding" ?open=${!bound(p, node)}>
+    <summary>设备程序绑定</summary>${program(ui, node)}</details>` : nothing}
+  ${currentEvent(ui)}`;
 }
 
 function linkPanel(ui, link) {
@@ -195,7 +199,7 @@ function overview(ui) {
     <h3>设备列表</h3>${p.nodes.map(n => html`<button class="row-link" @click=${() => ui.select(n.id)}>
       ${deviceIcon(n.type, 26)}${n.id}<small>${types[n.type]}</small>${icon('ChevronRight', 14)}</button>`)}
   </section>` : html`<section class="guide"><h3>实验步骤</h3>
-    ${[['选择实验目标', '确定要测试的层和协议。'], ['搭建拓扑', '连接设备，按需添加实验输入或时序动作。'], ['运行与回放', '审阅源码后运行，逐条查看事件。']].map(([name, text], i) =>
+    ${[['搭建拓扑', '放置设备，连接端口。'], ['安排实验', '点主机发送数据，或进入实验编排。'], ['运行与回放', '审阅源码后运行，逐条查看事件。']].map(([name, text], i) =>
       html`<div class="guide-item"><b>${i + 1}</b><div><strong>${name}</strong><p>${text}</p></div></div>`)}
   </section>`}`;
 }

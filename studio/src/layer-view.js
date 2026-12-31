@@ -148,7 +148,7 @@ export function layerView(ui) {
         '本工程未开启完整记录，可在“时序”中开启后运行。'}</p>
       <div class="row wrap">
         <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>打开五层联动示例</button>
-        <button @click=${() => { ui.setView('topology'); ui.left = 'clock'; ui.setPanel('left'); }}>配置采集</button>
+        <button @click=${() => { ui.openPlan('clock'); }}>配置采集</button>
       </div>
     </div>` : html`<div class="meter-filters">
       <button class="toggle-overview" aria-pressed=${!!m.task}

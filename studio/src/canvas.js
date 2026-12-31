@@ -1,5 +1,4 @@
 import { html, svg, icon, deviceShape, nothing, button, showDialog, toast } from './ui.js';
-import { chooseGoal } from './lab-view.js';
 import { primaryLink } from './lessons.js';
 import { packetView, sentHeader } from './trace.js';
 import { direction } from './traffic.js';
@@ -61,6 +60,7 @@ function zoom(ui, factor, point) {
   point ||= { x: el.clientWidth / 2, y: el.clientHeight / 2 };
   const { x, y } = world(ui.camera, point);
   const k = clamp(ui.camera.k * factor);
+  ui.cameraManual = true;
   ui.camera = { x: point.x - x * k, y: point.y - y * k, k };
   ui.draw();
 }
@@ -108,6 +108,10 @@ function down(ui, e) {
   const p = local(e);
   const at = world(ui.camera, p);
   const pan = e.button === 1 || ui.tool === 'pan' || ui.space;
+  if (!pan && ui.quick?.picking) {
+    if (id) ui.select(id);
+    return;
+  }
   if (!pan && types[ui.tool] && !ui.old) {
     if (!id && !linkId) ui.add({ [ui.tool]: 1 }, round(at));
     return;
@@ -151,6 +155,7 @@ function movePointer(ui, e) {
     }
   } else {
     if (ui.space) ui.didPan = true;
+    ui.cameraManual = true;
     ui.camera = { x: drag.camera.x + dx, y: drag.camera.y + dy, k: drag.camera.k };
   }
   ui.draw();
@@ -281,7 +286,7 @@ export function zoomTools(ui) {
     ${button('Minus', '缩小', () => zoom(ui, 0.8))}
     <button class="percent" title="还原至 100%" @click=${() => zoom(ui, 1 / k)}>${Math.round(k * 100)}%</button>
     ${button('Plus', '放大', () => zoom(ui, 1.25))}
-    ${button('Maximize', '适应画布 (F)', () => fit(ui))}
+    ${button('Maximize', '适应画布 (F)', () => ui.fit())}
   </div>`;
 }
 
@@ -300,7 +305,7 @@ export function canvas(ui) {
   const { x, y, k } = ui.camera;
   const empty = !ui.data.nodes.length;
   const source = ui.wire && byId(ui.data.nodes, ui.wire.nodeId);
-  const instruction = ui.wire ? `已选 ${endpoint(ui.wire)}，选择另一台设备` :
+  const instruction = ui.quick?.picking ? '点选接收设备，按 Esc 取消' : ui.wire ? `已选 ${endpoint(ui.wire)}，选择另一台设备` :
     ui.tool === 'cable' ? '选择起点设备或空闲端口' :
       types[ui.tool] ? `点击画布放置${types[ui.tool]}` : null;
   const trace = packetView(ui.live);
@@ -329,15 +334,13 @@ export function canvas(ui) {
         <path d="M50 28H181" stroke="#898989" stroke-width="1.5" stroke-dasharray="4 4"/>
         ${['host', 'switch', 'router'].map((type, i) => svg`<g transform="translate(${32 + i * 84} 28) scale(.81)">${deviceShape(type)}</g>`)}
       </svg>
-      <h2>${ui.data.lab?.goal ? '搭建网络拓扑' : '开始实验'}</h2>
-      <p>${ui.data.lab?.goal ? '放置设备并连接端口。需要主动输入时，打开“实验输入”。' : '选择要测试的层和协议，或直接搭建网络。'}</p>
+      <h2>搭建网络拓扑</h2>
+      <p>拖入设备，连接端口。点主机就能发送数据。</p>
       <div class="row">
-        ${ui.data.lab?.goal ? nothing : html`<button class="primary" @click=${() => chooseGoal(ui)}>${icon('Layers3')}选择实验目标</button>`}
+        <button class="primary" @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
         <button @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
-        <button @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
       </div>
-      <button class="text try-lesson" @click=${() => ui.openLesson('campus')}>${icon('History', 14)}查看校园网故障回放</button>
     </section>` : nothing}
-    ${instruction ? html`<div class="hint">${instruction}${button('X', '取消操作', () => ui.choose('pick'))}</div>` : nothing}
+    ${instruction ? html`<div class="hint">${instruction}${button('X', '取消操作', () => ui.quick?.picking ? ui.clear() : ui.choose('pick'))}</div>` : nothing}
   </div>`;
 }

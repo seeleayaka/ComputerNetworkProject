@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
+import { actionBase, actionForm, appendAction, chooseTarget, targets, sendTypes, payloadOf }
+  from '../../studio/src/quick-model.js';
+import { stepsOf, reschedule } from '../../studio/src/plan-model.js';
+
+function lan() {
+  const p = new Draft().data;
+  addNodes(p, { host: 3, switch: 1 });
+  for (let i = 1; i <= 3; i++) p.links.push({ id: 'L' + i, a: { nodeId: 'H' + i, portId: 'eth0' },
+    b: { nodeId: 'S1', portId: 'p' + i }, up: true, delayMs: 1, rateKbps: 10000 });
+  return p;
+}
+
+function action(p, kind = 'ethernet', index = 0) {
+  const form = actionForm(p, p.nodes[index], null, kind);
+  chooseTarget(form, targets(p, form.from, kind)[0]);
+  return form;
+}
+
+test('immediate frames are independent of draft, address configuration and saved plans', () => {
+  const draft = lan(), before = structuredClone(draft);
+  let p = draft;
+  for (const from of [0, 1, 0]) p = appendAction(p, action(p, 'ethernet', from)).project;
+  assert.deepEqual(draft, before);
+  assert.deepEqual(p.lab.inputs.map(t => t.startMs), [100, 200, 300]);
+  assert.deepEqual(p.lab.enabled, ['line', 'ethernet', 'bridge']);
+  assert.equal(p.flows.length, 0);
+  assert.equal(sourceKey(p), sourceKey(draft));
+  assert.deepEqual(p.nodes, draft.nodes);
+  const job = { baseKey: keyOf(draft), run: { project: p } };
+  draft.nodes[0].x += 10;
+  assert.deepEqual(actionBase(draft, job).lab, p.lab);
+  assert.equal(actionBase(draft, job).nodes[0].x, draft.nodes[0].x);
+  draft.links[0].up = false;
+  assert.equal(actionBase(draft, job), draft);
+  assert.deepEqual(sendTypes(p, p.nodes[0]), ['ethernet']);
+  assert.throws(() => appendAction(p, action(p, 'udp')), /不支持/);
+});
+
+test('target fields, payloads and real IP prerequisites are checked before a run', () => {
+  const p = lan();
+  const frame = action(p);
+  assert.throws(() => appendAction(p, { ...frame, dst: '' }), /目的 MAC/);
+  assert.throws(() => appendAction(p, { ...frame, etherType: 'GG' }), /EtherType/);
+  assert.throws(() => payloadOf({ encoding: 'hex', content: 'AA 0' }), /十六进制/);
+  assert.equal(payloadOf({ encoding: 'hex', content: 'AA 00' }), 'aa00');
+  assert.throws(() => appendAction(p, action(p, 'udp')), /H1 · eth0/);
+  for (const [i, n] of p.nodes.slice(0, 3).entries()) Object.assign(n.ports[0], { ip: '192.168.1.' + (i + 1), bits: 24 });
+  const send = { ...action(p, 'udp'), content: '网络', ttl: 3, df: true };
+  const { project: q } = appendAction(p, send);
+  assert.equal(q.flows[0].ipBytes, 34);
+  assert.equal(q.flows[0].traffic.payload, 'e7bd91e7bb9c');
+  assert.equal(q.flows[0].ttl, 3);
+  assert.equal(q.flows[0].df, true);
+  assert.deepEqual(q.nodes, p.nodes);
+  assert.ok(!q.lab.enabled.includes('rip'));
+  assert.equal(appendAction(p, action(p, 'arp')).project.lab.inputs[0].body.targetIp, '192.168.1.2');
+  assert.equal(appendAction(p, action(p, 'bits')).project.lab.inputs[0].body.payload, 'a5');
+});
+
+test('steps and ruler share inputs, conditional actions never acquire invented timestamps', () => {
+  const p = lan(), { project: q } = appendAction(p, action(p));
+  q.actions = [{ linkId: 'L1', up: false, tMs: 2, when: { event: 'RX', nth: 1 } },
+    { linkId: 'L2', up: false, tMs: 50 }];
+  const steps = stepsOf(q);
+  assert.deepEqual(steps.map(s => s.time), [50, 100, null]);
+  assert.ok(steps[0].detail.includes('H2 · eth0'));
+  reschedule(q, steps[0], 60);
+  reschedule(q, steps[1], 90);
+  reschedule(q, steps[2], 100);
+  assert.deepEqual(q.actions.map(a => a.tMs), [2, 60]);
+  assert.equal(q.lab.inputs[0].startMs, 90);
+});
