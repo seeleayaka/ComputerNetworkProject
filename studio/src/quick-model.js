@@ -56,7 +56,7 @@ export function payloadOf(form) {
   return Array.from(new TextEncoder().encode(form.content), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function lastTime(p) {
+export function lastTime(p) {
   const tasks = [...(p.lab?.inputs ?? []), ...p.flows];
   return Math.max(0, ...tasks.filter(t => !t.when).map(t => t.startMs + (t.count - 1) * t.intervalMs),
     ...p.actions.filter(a => !a.when).map(a => a.tMs));
@@ -64,7 +64,26 @@ function lastTime(p) {
 
 function requireAddress(p, e) {
   const port = portAt(p, e);
-  if (!port?.ip || port.bits == null) throw new Issue(e.nodeId + ' · ' + e.portId + ' 请先配置 IPv4 地址与前缀');
+  if (!port?.ip || port.bits == null) throw new Issue(e.nodeId + ' · ' + e.portId + ' 请先配置 IPv4 地址与前缀', '', e.nodeId);
+  return port;
+}
+
+function localAddress(port, target) {
+  const value = ip => ip.split('.').reduce((a, b) => (a << 8) + Number(b), 0);
+  return port.bits === 0 || (value(port.ip) ^ value(target)) >>> (32 - port.bits) === 0;
+}
+
+export function appendLinkChange(base, linkId, up, tMs, budget) {
+  const p = structuredClone(base);
+  if (!byId(p.links, linkId)) throw new Issue('链路已变化，请重新选择');
+  if (!Number.isInteger(tMs) || tMs < 0 || tMs > 90000) throw new Issue('通断时刻应为 0 至 90000 毫秒');
+  if (!p.lab && (p.flows.length || p.actions.length)) throw new Issue('请先在实验编排中确认原有任务，再追加通断');
+  prepare(p, 'bits', tMs);
+  p.actions.push({ linkId, tMs, up });
+  checkDraft(p);
+  const [issue] = problems(p, budget);
+  if (issue) throw issue;
+  return { project: p, linkId, kind: 'link', up, startMs: tMs, index: p.actions.length - 1 };
 }
 
 function prepare(p, kind, startMs) {
@@ -97,8 +116,10 @@ export function appendAction(base, form, budget) {
   if (kind === 'udp') {
     if (!to) throw new Issue('请选择接收主机');
     if (p.lab.enabled.includes('ipv4')) {
-      requireAddress(p, from);
-      requireAddress(p, to);
+      const source = requireAddress(p, from), dest = requireAddress(p, to);
+      if (!source.gateway && !localAddress(source, dest.ip)) {
+        throw new Issue(from.nodeId + ' · ' + from.portId + ' 跨网段发送需要先设置默认网关', '', from.nodeId);
+      }
     }
     if (payload.length < 8 || payload.length > 2944) throw new Issue('UDP 需要 4 至 1472 字节内容');
     task = { id: nextFlowId(p), source: from.nodeId, target: to.nodeId,

@@ -339,9 +339,9 @@ class Studio {
       const task = this.transient;
       run.seekTime(run.result.endMs);
       this.picked = true;
-      this.selected = [task.from];
-      this.port = task.portId;
-      this.link = null;
+      this.selected = task.from ? [task.from] : [];
+      this.port = task.portId || '';
+      this.link = task.linkId || null;
       this.panel = this.selectionPanel = 'right';
       this.dock = 'device';
       this.logs = false;
@@ -629,12 +629,6 @@ class Studio {
     document.querySelector('#inspector')?.scrollTo(0, 0);
   }
 
-  schedule(link) {
-    this.edit(p => p.actions.push({ linkId: link.id, tMs: Math.min(5000, Math.floor((p.lab?.endMs ?? 10000) / 2)), up: !link.up }), () => {
-      this.openPlan('clock');
-    });
-  }
-
   showDraft() {
     this.pause();
     if (this.beforePreview) {
@@ -649,7 +643,7 @@ class Studio {
 
   showPrevious() {
     if (!this.stale || this.old) return;
-    if (this.view === 'library') this.view = 'topology';
+    if (this.view === 'library' || this.view === 'planner') this.view = 'topology';
     this.editing = false;
     this.old = true;
     this.restoreSelection();

@@ -145,6 +145,7 @@ export async function workbenchBrowser(ctx) {
   await resize(390, 844);
   await resize(1440, 900);
   await roundTrip(ctx, record);
+  await linkAndHost(ctx);
   console.log('真实服务 · 无 IP 三帧学习、游标回退、教学隔离、临时动作与编排结果一致');
 }
 
@@ -209,4 +210,78 @@ async function roundTrip({ click, label, fill, page, save, upload, messages, wai
   assert.deepEqual(JSON.parse(await save('保存网络快照')), copy);
   assert.equal(runs(), before);
   console.log('工程、快照、跨快照导入、只读回放、两轮记录和中文 PDF 文件验证通过');
+}
+
+async function linkAndHost(ctx) {
+  const { click, page, label, fill, btn, save, messages, shot } = ctx;
+  await click('新建工程');
+  await wireLan(ctx, 2);
+  const link = page.locator('[data-link]').first();
+  const linkId = await link.getAttribute('data-link');
+  await link.press('Enter');
+  await click('模拟故障');
+  await fill('通断时刻', 125);
+  const down = await runAndRead(ctx, '立即执行');
+  assert.deepEqual(down.input.flows, []);
+  assert.deepEqual(down.input.lab.inputs, []);
+  assert.equal(down.events.filter(e => e.kind === 'LINK' && e.data.linkId === linkId && !e.data.up).length, 1);
+  assert.ok(await link.evaluate(el => el.classList.contains('off')));
+  await click('模拟故障');
+  assert.equal(await label('链路状态').inputValue(), 'true');
+  const up = await runAndRead(ctx, '立即执行');
+  assert.deepEqual(up.events.filter(e => e.kind === 'LINK').map(e => [e.tMs, e.data.up]), [[125, false], [225, true]]);
+  await click('回到初态');
+  assert.equal(await page.locator('.quick-result button').filter({ hasText:'定位事件' }).count(), 0);
+  await click('跳到终点');
+  assert.equal(await page.locator('.quick-result button').filter({ hasText:'定位事件' }).count(), 1);
+  assert.deepEqual(JSON.parse(await save()).actions, []);
+  await click('加入编排');
+  assert.equal(await page.locator('.step-line').count(), 2);
+  const scheduled = await runAndRead(ctx, '运行');
+  assert.deepEqual(scheduled.events, up.events);
+  await save();
+  await click('新建工程');
+  await wireLan(ctx, 2);
+  const send = async kind => {
+    await click('主机 H1');
+    await click('发送数据');
+    await label('发送类型').selectOption(kind);
+    await label('目标设备').selectOption('H2/eth0');
+  };
+  await send('udp');
+  const count = messages.filter(m => m.type === 'run.start').length;
+  await click('立即发送');
+  assert.match(await page.locator('.quick-form [role=alert]').innerText(), /H1 · eth0/);
+  assert.equal(messages.filter(m => m.type === 'run.start').length, count);
+  await click('配置 H1 端口');
+  for (const i of [1, 2]) {
+    if (i === 2) await click('主机 H2');
+    await fill('IPv4 地址', '192.168.3.' + i);
+    await fill('前缀长度', 24);
+  }
+  await send('udp');
+  await page.locator('.packet-options summary').click();
+  await fill('TTL', 19);
+  await fill('发送内容', 'test text');
+  await label('发送类型').selectOption('ethernet');
+  assert.equal(await label('TTL').count(), 0);
+  await label('发送类型').selectOption('udp');
+  assert.equal(await label('TTL').inputValue(), '19');
+  assert.equal(await label('发送内容').inputValue(), 'test text');
+  assert.equal(await label('目标设备').inputValue(), 'H2/eth0');
+  const udp = await runAndRead(ctx, '立即发送');
+  assert.equal(udp.input.flows[0].ttl, 19);
+  assert.ok(udp.events.some(e => e.kind === 'DELIVER' && e.nodeId === 'H2'));
+  assert.ok(await btn('追踪任务').isVisible());
+  await shot('send-udp');
+  await send('arp');
+  assert.equal(await label('查询 IPv4 地址').inputValue(), '192.168.3.2');
+  const arp = await runAndRead(ctx, '立即发送');
+  assert.deepEqual(arp.input.flows, []);
+  assert.equal(arp.input.lab.inputs[0].body.kind, 'arp');
+  await page.locator('.quick-result').getByText('已解析').waitFor();
+  assert.match(await page.locator('#inspector [data-table=arp]').innerText(), /192\.168\.3\.2/);
+  await click('回到初态');
+  assert.doesNotMatch(await page.locator('#inspector [data-table=arp]').innerText(), /192\.168\.3\.2/);
+  console.log('链路通断零业务、与编排等价、UDP 字段保留、缺 IP 拦截、实际 ARP 查询与回退通过');
 }

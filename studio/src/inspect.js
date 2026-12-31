@@ -4,7 +4,7 @@ import { editCode, versionName } from './editor.js';
 import { slotRole } from './library.js';
 import { deviceScope, portScope } from './scope.js';
 import { inScope, names, layerNames, lowerOnly } from './lab-model.js';
-import { actionEditor, deviceActions } from './quick.js';
+import { actionEditor, deviceActions, linkActions } from './quick.js';
 import { roleButton } from './role-view.js';
 import { attach } from './canvas.js';
 import { labels, summary } from './report.js';
@@ -167,7 +167,7 @@ function linkPanel(ui, link) {
       </div>
       ${toggle('初始接通', link.up, set('up'))}
       <div class="row wrap">
-        <button @click=${() => ui.schedule(link)}>${icon('Timer')}定时通断</button>
+        ${linkActions(ui, link)}
         <button @click=${() => ui.remove({ linkId: link.id })}>${icon('Unplug')}移除链路</button>
       </div>`}
   </section>${currentEvent(ui)}

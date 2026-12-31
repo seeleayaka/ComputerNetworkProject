@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addNodes, Draft, keyOf, sourceKey } from '../../studio/src/project.js';
-import { actionBase, actionForm, appendAction, chooseTarget, targets, sendTypes, payloadOf }
+import { actionBase, actionForm, appendAction, appendLinkChange, chooseTarget, targets, sendTypes, payloadOf }
   from '../../studio/src/quick-model.js';
 import { wiring, extractPlan } from '../../studio/src/snapshot.js';
 import { saveScene } from '../../studio/src/lab-model.js';
@@ -121,4 +121,30 @@ test('PDF object references use binary byte offsets across multiple pages', asyn
   const offsets = [...str.slice(pointer).matchAll(/(\d{10}) 00000 n /g)];
   assert.equal(offsets.length, 8);
   offsets.forEach(([, offset], i) => assert.ok(str.slice(Number(offset)).startsWith((i + 1) + ' 0 obj')));
+});
+
+test('a disconnect and recovery need no traffic and retain a complete independent schedule', () => {
+  const p = lan();
+  const down = appendLinkChange(p, 'L2', false, 100);
+  const both = appendLinkChange(down.project, 'L2', true, 220).project;
+  assert.deepEqual(p.actions, []);
+  assert.equal(both.lab.goal, 'line');
+  assert.deepEqual(both.lab.inputs, []);
+  assert.deepEqual(both.flows, []);
+  assert.deepEqual(both.actions, [{ linkId: 'L2', tMs: 100, up: false }, { linkId: 'L2', tMs: 220, up: true }]);
+  assert.equal(both.links[1].up, true);
+  assert.throws(() => appendLinkChange(p, 'L4', false, 10), /重新选择/);
+  assert.throws(() => appendLinkChange(p, 'L1', false, 90001), /90000/);
+  assert.throws(() => appendLinkChange({ ...p, actions: both.actions }, 'L1', false, 100), /确认原有任务/);
+});
+
+test('a routed quick send never supplies a gateway for the student', () => {
+  const p = lan();
+  Object.assign(p.nodes[0].ports[0], { ip: '10.0.0.1', bits: 24 });
+  Object.assign(p.nodes[1].ports[0], { ip: '10.0.1.1', bits: 24 });
+  assert.throws(() => appendAction(p, action(p, 'udp')), /H1 · eth0.*网关/);
+  assert.equal(p.nodes[0].ports[0].gateway, null);
+  p.nodes[0].ports[0].bits = 16;
+  assert.equal(appendAction(p, action(p, 'udp')).project.nodes[0].ports[0].gateway, null);
+  assert.equal(appendAction(p, action(p, 'ethernet')).project.lab.goal, 'ethernet');
 });

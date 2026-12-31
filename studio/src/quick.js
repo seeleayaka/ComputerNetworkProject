@@ -1,10 +1,10 @@
-import { html, icon, field, select, toggle, nothing, toast } from './ui.js';
+import { html, icon, button, field, select, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
 import { broadcast, sources } from './lab-model.js';
 import { labels } from './report.js';
 import { review } from './editor.js';
 import { actionBase, actionForm, actionNames, sendTypes, targets, endId, chooseTarget,
-  appendAction, actionEvidence } from './quick-model.js';
+  appendAction, actionEvidence, appendLinkChange, lastTime } from './quick-model.js';
 
 export function currentSequence(ui) {
   return !ui.old && ui.transient?.run === ui.live && ui.transient?.baseKey === ui.draft.key ? ui.transient : null;
@@ -47,18 +47,19 @@ export function pickDestination(ui, id) {
   document.querySelector('.quick-form select[aria-label="目标设备"]')?.focus();
 }
 
-function addToPlan(ui, project, taskId) {
+function addToPlan(ui, project, task) {
   ui.edit(p => {
     p.lab = project.lab;
     p.flows = project.flows;
     p.actions = project.actions;
     p.settings = project.settings;
   }, () => {
-    const i = project.lab.inputs.findIndex(t => t.id === taskId);
-    ui.planSelection = i < 0 ? 'flow' + project.flows.findIndex(t => t.id === taskId) : 'native' + i;
+    const i = project.lab.inputs.findIndex(t => t.id === task.taskId);
+    ui.planSelection = task.kind === 'link' ? 'action' + task.index :
+      i < 0 ? 'flow' + project.flows.findIndex(t => t.id === task.taskId) : 'native' + i;
     ui.quick = null;
     ui.transient = null;
-    ui.openPlan();
+    ui.openPlan(task.kind === 'link' ? 'clock' : 'flows');
   });
 }
 
@@ -66,8 +67,10 @@ async function submit(ui, plan) {
   const form = ui.quick, draft = ui.draft.data;
   if (!form || ui.old || ui.session.active) return;
   try {
-    const { project, ...task } = appendAction(base(ui), form, ui.session.budget);
-    if (plan) return addToPlan(ui, project, task.taskId);
+    const { project, ...task } = form.kind === 'link' ?
+      appendLinkChange(base(ui), form.linkId, form.up, form.tMs, ui.session.budget) :
+      appendAction(base(ui), form, ui.session.budget);
+    if (plan) return addToPlan(ui, project, task);
     const unchanged = sourceKey(project) === sourceKey(draft);
     if (!ui.draft.trusted || !unchanged) {
       if (await review(project, ui.run?.project || { programs: [] }, false, true) !== 'trust') return;
@@ -79,7 +82,7 @@ async function submit(ui, plan) {
     if (ui.session.active) ui.pendingTask = { ...task, runId: ui.session.active.runId, baseKey: ui.draft.key,
       count: form.restart ? 1 : (currentSequence(ui)?.count ?? 0) + 1 };
   } catch (e) {
-    if (ui.quick === form) change(ui, { error: e.message });
+    if (ui.quick === form) change(ui, { error: e.message, errorNode: e.nodeId });
     else toast(e.message, true);
   }
 }
@@ -118,14 +121,14 @@ function content(ui, f, network) {
   const update = key => v => change(ui, { [key]: v });
   const udp = f.kind === 'udp', frame = f.kind === 'ethernet';
   const port = (key, name) => field(name, f[key], update(key), { min: 1, max: 65535, required: true });
-  const changed = frame ? f.etherType !== '88B5' : f.ttl !== 64 || f.df;
+  const changed = [frame ? f.etherType !== '88B5' : f.ttl !== 64, f.df, f.encoding !== 'text'].filter(Boolean).length;
   return html`
     ${udp ? html`<div class="fields">${port('srcPort', '源端口')}${port('dstPort', '目的端口')}</div>` : nothing}
     <label class="field"><span>${f.kind === 'bits' ? '比特内容（十六进制）' : '发送内容'}</span>
       <input aria-label="发送内容" .value=${f.content} maxlength="4500"
         @input=${e => { f.content = e.target.value; }}></label>
     ${f.kind === 'bits' ? nothing : html`<details class="packet-options">
-      <summary>报文封装 · ${changed || f.encoding === 'hex' ? '自定义' : '自动'}</summary>
+      <summary>报文封装 · ${changed ? '已修改 ' + changed + ' 项' : '自动'}</summary>
       <div class="stack">
         ${select('内容格式', f.encoding, [['text', '文字 · UTF-8'], ['hex', '十六进制字节']], update('encoding'))}
         ${frame ? field('EtherType（十六进制）', f.etherType, v => update('etherType')(v || '')) :
@@ -142,8 +145,11 @@ function content(ui, f, network) {
 function openForm(ui, node, kind) {
   ui.pause();
   const sequence = base(ui, null);
+  const drafts = ui.quick?.from === node.id ? ui.quick.drafts : new Map();
+  if (ui.quick?.from === node.id) drafts.set(ui.quick.kind, { ...ui.quick, drafts: undefined });
   const restart = kind && !sendTypes(sequence, node).includes(kind);
-  ui.quick = actionForm(restart ? ui.draft.data : sequence, node, ui.port, kind);
+  ui.quick = drafts.has(kind) ? { ...drafts.get(kind) } : actionForm(restart ? ui.draft.data : sequence, node, ui.port, kind);
+  Object.assign(ui.quick, { drafts, picking: false, error: '' });
   ui.quick.restart = !!restart;
   ui.tool = 'pick';
   ui.wire = null;
@@ -165,7 +171,8 @@ export function actionEditor(ui, node) {
         v => change(ui, { portId: v })) : nothing}
       ${destination(ui, p, f)}
       ${content(ui, f, !p.lab || p.lab.enabled.includes('ipv4'))}
-      ${f.error ? html`<p role="alert" class="bad">${f.error}</p>` : nothing}
+      ${f.error ? html`<p role="alert" class="bad">${f.error}</p>
+        ${f.errorNode ? html`<button class="text" @click=${() => ui.select(f.errorNode)}>配置 ${f.errorNode} 端口</button>` : nothing}` : nothing}
       ${!ui.online ? html`<small>离线时可先加入编排。</small>` : nothing}
       ${f.restart ? html`<small>更换实验层将另起一轮，不带入先前的临时动作。</small>` :
         currentSequence(ui) ? html`<small>含前 ${ui.transient.count} 个临时动作。立即发送会从头重算。</small>` : nothing}
@@ -190,7 +197,7 @@ function result(ui, task) {
     <div class="row wrap">
       ${info.root ? html`<button @click=${() => ui.openMeter(task.kind === 'arp' ? task.from : task.to || '', 'link', false, info.root.traceId)}>
         ${icon('Waypoints', 15)}${task.kind === 'ethernet' ? '追踪此帧' : '追踪任务'}</button>` : nothing}
-      <button class="text" @click=${() => addToPlan(ui, run.project, task.taskId)}>加入编排</button>
+      <button class="text" @click=${() => addToPlan(ui, run.project, task)}>加入编排</button>
     </div>
   </div>`;
 }
@@ -207,4 +214,38 @@ export function deviceActions(ui, node) {
         ${icon('Activity', 15)}查看仪表</button>` : nothing}
     </div>
   `;
+}
+
+export function linkActions(ui, link) {
+  const f = ui.quick, task = currentSequence(ui), disabled = !!ui.session.active;
+  const action = task?.linkId === link.id && task;
+  const event = action && action.run.events.find(e => e.seq <= action.run.state.seq && e.kind === 'LINK' &&
+    e.data.linkId === link.id && e.tMs === action.startMs && e.data.up === action.up);
+  if (f?.linkId !== link.id) return html`
+    ${action ? html`<div class="quick-result">
+      <strong>${action.startMs} ms · ${action.up ? '恢复' : '断开'}</strong>
+      ${event ? html`<button class="text" @click=${() => ui.seek(event.seq)}>定位事件 #${event.seq}</button>` :
+        html`<span>${action.run.atEnd ? '未观察到链路变化' : '尚无对应事件'}</span>`}
+      <button class="text" ?disabled=${disabled} @click=${() => addToPlan(ui, action.run.project, action)}>加入编排</button>
+    </div>` : nothing}
+    <button ?disabled=${disabled} @click=${() => {
+      ui.pause();
+      const p = base(ui, null);
+      const last = p.actions.filter(a => a.linkId === link.id && !a.when).sort((a,b) => a.tMs - b.tMs).at(-1);
+      ui.quick = { kind: 'link', linkId: link.id, up: !(last?.up ?? link.up), tMs: lastTime(p) + 100 };
+      ui.draw();
+    }}>${icon('Timer')}模拟故障</button>`;
+  return html`<div class="quick-form stack">
+    <div class="section-title"><h3>链路通断</h3>${button('X', '取消设置', () => { ui.quick = null; ui.draw(); })}</div>
+    <div class="fields">
+      ${field('通断时刻', f.tMs, tMs => change(ui, { tMs }), { unit: 'ms', min: 0, max: 90000, required: true })}
+      <label class="field">状态${select('链路状态', String(f.up), [['false', '断开'], ['true', '恢复']], v => change(ui, { up: v === 'true' }))}</label>
+    </div>
+    <small>${!base(ui).lab && !ui.data.flows.length ? '仅测试物理链路。' : ''}立即执行会从起点重算，草稿不变。</small>
+    ${f.error ? html`<p role="alert" class="bad">${f.error}</p>` : nothing}
+    <div class="row">
+      <button class="primary" ?disabled=${disabled || !ui.online} @click=${() => submit(ui, false)}>立即执行</button>
+      <button ?disabled=${disabled} @click=${() => submit(ui, true)}>加入编排</button>
+    </div>
+  </div>`;
 }
