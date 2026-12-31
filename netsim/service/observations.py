@@ -2,7 +2,7 @@
 from netsim.hardware.communication import communication
 from netsim.hardware.observe import verify_prefix
 from netsim.hardware.signals import collect
-from netsim.hardware.timeline import actions, at_cursor, evidence
+from netsim.hardware.timeline import actions, active_controls, at_cursor, evidence
 from netsim.wire import LIMITS, WireError, validate_message, validate_project
 from netsim.wire.common import check_size
 from netsim.wire.workspace import fields
@@ -40,7 +40,7 @@ def observe(body):
     cursor, visible, selected, state = at_cursor(message, body.get("seq"), body.get("nodeId"), body.get("traceId"))
     if interrupted:
         cursor.update(interrupted=True, complete=False)
-    data = dict(cursor=cursor, state=state, actions=actions(project, visible, cursor),
+    data = dict(cursor=cursor, state=state, actions=actions(project, visible, cursor), activeControls=active_controls(visible),
                 communication=communication(visible, cursor),
                 verifiedInput=bool(project and result.get("inputDigest")),
                 **evidence(selected), **collect(project, result, selected, cursor["nodeId"], offset, limit))

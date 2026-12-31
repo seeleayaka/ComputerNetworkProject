@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from netsim.hardware.communication import communication
 from netsim.hardware.signals import bindings
-from netsim.hardware.timeline import actions, at_cursor, evidence
+from netsim.hardware.timeline import actions, active_controls, at_cursor, evidence
 from netsim.report import aggregate
 from netsim.wire import LIMITS, WireError, validate_message
 from netsim.wire.calls import source_digests
@@ -58,7 +58,8 @@ def report_data(body):
                   verifiedInput=bool(project and result.get("inputDigest")),
                   inputDigest=message["payload"].get("inputDigest"), conditions=_conditions(project, result),
                   units=dict(time="ms", length="B", metric="跳"), route=deepcopy(body.get("route")),
-                  actions=actions(project, visible, cursor), communication=communication(visible, cursor),
+                  actions=actions(project, visible, cursor), activeControls=active_controls(visible),
+                  communication=communication(visible, cursor),
                   **evidence(visible))
     check_size(report, LIMITS["maxResultBytes"])
     return report

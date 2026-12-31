@@ -207,7 +207,7 @@ HTTP 422 返回 `{"detail":{"code":"INVALID_PROJECT","path":"/planId","nodeId":n
 
 ### 观察、对比与报告接入
 
-`prepare.bindings` 是选配的设备与角色清单，含 nodeId、protocol、role、mode（program、builtin 或 disabled）、programId（可空）。这是运行前范围，不代表已发生调用。sourceDigests 是版本 ID 到源码 SHA-256 的映射。输入摘要用于配对与复核变更，不是数字签名，不能证明外部文件可信。
+`prepare.bindings` 是选配的设备与角色清单，含 nodeId、protocol、role、mode（program、builtin、disabled 或 unbound）、programId（可空）。这是运行前范围，不代表已发生调用。sourceDigests 是版本 ID 到源码 SHA-256 的映射。输入摘要用于配对与复核变更，不是数字签名，不能证明外部文件可信。
 
 ```js
 // Keep the original prepared project and the completed message together.
@@ -216,7 +216,8 @@ const whole = await post('observe', { project: prepared.project, message });
 const diff = await post('compare', { left: firstRecord, right: secondRecord });
 ```
 
-- `cursor` 含 runId、build、seq、tMs、complete、nodeId、traceId。指定 seq 得到第 seq 条事件后的状态，0 为初态。省略 seq 表示整轮截止时间，包含末事件后的空闲时段。对象和追踪筛选只限制读数、计数和证据，state 始终为全网，actions 始终为本轮全局动作。原始消息无 project 可只读，verifiedInput 为 false，缺少声明时不推测单位或动作。
+- `cursor` 含 runId、build、seq、tMs、complete、nodeId、traceId。指定 seq 得到第 seq 条事件后的状态，0 为初态。省略 seq 表示整轮截止时间，包含末事件后的空闲时段。最后事件早于截止时间时，指定最后序号仍为 complete=false，未命中条件继续 waiting。对象和追踪筛选只限制读数、计数和证据，state 始终为全网，actions 始终为本轮全局动作。原始消息无 project 可只读，verifiedInput 为 false，缺少声明时不推测单位或动作。
+- `observe` 和 `report` 都返回 `activeControls:[{seq,tMs,command}]`，从截至游标实际发生的 CONTROL 提取仍在生效的端口、方向和协议停用，恢复后从列表移除。条件动作以外层 tMs 为实际发生时刻。ARP 清表只记一次动作。线路实际连通看 state.links，程序配置看 bindings，仪表隐藏由 A 本地维护。
 - `readings` 每条含 key、name、value、unit、source（runtime 或 program）、programId、meters、nodeId、portId、traceId、seq、tMs、kind。RIP 收到的通告、平台候选值、已采集的函数输出与生效表项分别为 `RIP_RX.advertised`、`RIP_RX.candidate`、`RIP_RX.decisionMetric`、`ROUTE.metric`，按 prefix、entry 定位。自定义读数为 `reading.版本ID.信号键`。同单位且 meters 兼容再叠加，换仪表不重跑。专用图形从同一事件取真实字段，禁止补算算法输出。
 - `offset` 是从 0 开始的读数偏移，limit 默认及最大 2000，最小 1。按 `page.nextOffset` 继续，null 表示读完，total 是筛选后的总读数。分页不改变状态、计数与证据。capture 表示采集开关和参与协议，signals 含声明、单位、状态、样本数。notParticipating、notCollected、noSamples、measured 分开，measured 的 value 可以为 0。未参与项在指定 nodeId 时列出。
 - `counts` 按事件类别计数，`evidence.kinds.TX` 等数组直接索引到消息的 events[seq-1]，traces 按 traceId 分组，reasons 按类别和原因列出 seqs。totals 分列 sent、delivered、blocked、fragments、nativeOutputs、wireDrops、lost、unfinished。原始 LOST 中 reason 为 observation_end 的归到 unfinished。旁听丢副本不能当成业务丢失。整轮 PDF 使用省略游标与筛选的汇总，局部表标明范围。

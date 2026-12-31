@@ -18,14 +18,33 @@ def at_cursor(message, seq, node, trace):
         raise WireError("/nodeId", "请选择本轮的设备")
     if trace is not None and (not isinstance(trace, str) or not trace):
         raise WireError("/traceId", "追踪标识应为非空字符串")
-    complete = seq is None or seq == len(events) and seq > 0
     visible = events if seq is None else events[:seq]
     time = result["endMs"] if seq is None else visible[-1]["tMs"] if visible else 0
+    # A quiet tail is still part of the observation window.
+    complete = seq is None or (seq > 0 and seq == len(events) and time == result["endMs"])
     cursor = dict(runId=message["runId"], build=result["build"], seq=len(visible), tMs=time,
                   complete=complete, nodeId=node, traceId=trace)
     selected = [e for e in visible if (node is None or node == e["nodeId"])
                 and (trace is None or trace == e["traceId"])]
     return cursor, visible, selected, state_at(result["initial"], visible)
+
+
+def active_controls(events):
+    """Separate ongoing simulated stops from bindings and effective carrier state."""
+    stops = {}
+    for event in events:
+        if event["kind"] != "CONTROL":
+            continue
+        command = event["data"]["command"]
+        kind = command["kind"]
+        if kind == "arpClear":
+            continue
+        identity = kind, command["nodeId"], command.get("protocol", command.get("portId"))
+        if command.get("enabled", command.get("up")):
+            stops.pop(identity, None)
+        else:
+            stops[identity] = dict(seq=event["seq"], tMs=event["tMs"], command=dict(command))
+    return sorted(stops.values(), key=lambda row: row["seq"])
 
 
 def evidence(events):

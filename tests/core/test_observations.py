@@ -131,6 +131,32 @@ def test_link_applied_versus_unchanged_direction_failures_and_blocked_packets():
     assert blocked["totals"]["sent"] == blocked["totals"]["lost"] == 0
 
 
+def test_last_event_before_a_quiet_tail_never_labels_a_condition_as_missed():
+    cmd = dict(PROTOCOL, when=dict(event="DELIVER", nth=3))
+    body = view(archive(with_commands(udp(), cmd)))
+    last = len(body["message"]["payload"]["events"])
+    early = observe(dict(body, seq=last))
+    full = observe(body)
+    assert early["cursor"]["tMs"] < full["cursor"]["tMs"]
+    assert early["actions"][-1]["status"] == "waiting" and not early["cursor"]["complete"]
+    assert full["actions"][-1]["status"] == "notTriggered" and full["cursor"]["complete"]
+
+
+def test_active_stops_follow_actual_events_without_changing_bindings_or_filtering_state():
+    stop = dict(PROTOCOL, nodeId="S1", protocol="bridge", tMs=15)
+    restart = dict(stop, enabled=True, tMs=156)
+    commands = [PORT, stop, DIRECTION, restart, dict(PORT, up=True, tMs=200), dict(DIRECTION, up=True, tMs=202)]
+    body = view(archive(with_commands(lab(), *commands)))
+    controls = rows(body["message"]["payload"], "CONTROL")
+    early = observe(dict(body, seq=controls[2]["seq"], nodeId="C"))
+    assert [s["command"] for s in early["activeControls"]] == [PORT, stop, DIRECTION]
+    assert early["activeControls"][1]["seq"] == controls[1]["seq"]
+    standalone = observe(dict(message=body["message"], seq=controls[3]["seq"]))
+    assert [s["command"] for s in standalone["activeControls"]] == [PORT, DIRECTION]
+    assert not observe(body)["activeControls"]
+    assert not observe(dict(body, seq=0))["activeControls"]
+
+
 @pytest.mark.parametrize("case,fault", [("31-ipv4-loss", "fragment"), ("33-tcp-retry", "tcp"),
                                        ("34-tcp-retry", "tcp"), ("35-tcp-retry", "tcp")])
 def test_trace_fault_to_real_frame_or_transparent_service(case, fault):
