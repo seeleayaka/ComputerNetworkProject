@@ -14,7 +14,12 @@ export async function librarySuite(ctx, live) {
   const { until, trust, run, open, seek, atEnd, cleanShot, evidence } = live;
   const backup = async () => JSON.parse(await save());
   const library = async () => JSON.parse(await save('导出协议库'));
-  const role = async value => label('角色版本').selectOption(value);
+  const role = async value => {
+    const before = await backup();
+    await label('角色版本').selectOption(value);
+    assert.deepEqual(await backup(), before);
+    await click('应用到全局');
+  };
   const review = async () => {
     const before = requests(ctx).length;
     if (await btn('待审阅').isVisible()) await trust();
@@ -55,7 +60,8 @@ export async function librarySuite(ctx, live) {
   await page.locator('.source-meta').getByText('arp-v1').waitFor();
   await page.getByText('支持整网运行', { exact: true }).waitFor();
   assert.equal((await backup()).nodes.length, 0);
-  assert.ok(await btn('运行').isDisabled());
+  assert.equal(await btn('运行').count(), 0);
+  assert.ok(await btn('试运行').isEnabled());
   await click('试运行');
   await click('确认信任源码');
   assert.equal(requests(ctx).length, 0);
@@ -102,7 +108,7 @@ export async function librarySuite(ctx, live) {
   await click('网络拓扑');
   assert.equal(await events(), String(firstRx));
   assert.deepEqual(await counters(ctx), ['1', '1', '0']);
-  await click('固定当前轮为基线');
+  await save('保存实验记录');
 
   // M04: round trip each distinct responder mode, changing this field only.
   const variant = async (value, id) => {
@@ -152,14 +158,18 @@ export async function librarySuite(ctx, live) {
   await click('网络拓扑');
   await atEnd();
   assert.equal(await page.locator('[data-metric=lost]').textContent(), '1');
-  await click('对比两次结果');
+  await live.compareLast();
   const difference = await page.locator('.comparison').innerText();
   assert.ok(difference.includes('首个不同事件 #' + ignore.seq));
   assert.match(difference, /arp-v1 · reply/);
   assert.match(difference, /quiet-v1 · ignore/);
   await cleanShot('lab-compare');
   await click('网络拓扑');
-  await click('清除基线');
+  await click('仪表查看');
+  await click('实验记录');
+  await label('选择记录 1').uncheck();
+  await label('选择记录 2').uncheck();
+  await click('网络工作台');
   assert.equal(requests(ctx).length, previous);
   const defaulted = await variant('@default', undefined);
   assert.equal(defaulted.metrics.delivered, 1);
@@ -205,9 +215,11 @@ export async function librarySuite(ctx, live) {
   await click('协议库');
   await click('交换转发');
   await click('启用模板');
+  await click('应用到全局');
   await click('RIP');
   await click('接收');
   await click('启用模板');
+  await click('应用到全局');
   await review();
   const checkGlobal = r => {
     const switches = r.events.filter(e => e.kind === 'SWITCH');
@@ -401,6 +413,7 @@ async function failures(ctx, live, trial, review) {
     await page.locator('.cm-content').press('Control+a');
     await page.keyboard.insertText('class Program:\n    def on_resolve(self, *args):\n        ' + body + '\n');
     await click('保存新版本');
+    await click('应用到全局');
     await btn('待审阅').waitFor();
     await review();
     assert.equal(requests(ctx).length, count);
@@ -435,10 +448,10 @@ async function failures(ctx, live, trial, review) {
   await page.evaluate(() => window.dispatchEvent(new Event('end-test-socket')));
   await page.locator('.notice-bar.error').getByText(/状态未知/).waitFor();
   assert.ok(await btn('试运行').isDisabled());
-  assert.ok(await btn('运行').isDisabled());
+  assert.equal(await btn('运行').count(), 0);
   const n = requests(ctx).length;
   await until(() => page.evaluate(async () => (await (await fetch('/api/v1/health')).json()).status === 'ready'));
-  await click('离线编辑');
+  await until(() => messages.slice(index).some(m => m.type === 'session.ready'), 18000);
   await page.getByText('支持整网运行', { exact: true }).waitFor();
   assert.equal(requests(ctx).length, n);
   assert.equal(await events(), '6');
@@ -446,6 +459,7 @@ async function failures(ctx, live, trial, review) {
   assert.equal(await events(), '6');
   assert.equal(await page.locator('.trial-result').count(), 0);
   await label('角色版本').selectOption('arp-v1');
+  await click('应用到全局');
   await review();
   assert.equal((await trial()).result.action, 'request');
   const restored = await run();

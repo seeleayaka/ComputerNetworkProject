@@ -20,8 +20,10 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
       assert.ok((p.programs ?? []).every(code => templates.some(t => t.source === code.source)));
     }
     const count = starts();
+    if (await btn('返回草稿').count()) await click('返回草稿');
     await upload(p);
-    await click(trusted ? '信任并导入' : '仅导入草稿');
+    if (p.format === 'python-lab-replay') await btn('返回草稿').waitFor();
+    else await click(trusted ? '信任并导入' : '仅导入草稿');
     assert.equal(starts(), count);
   };
   const rejected = async (input, reason) => {
@@ -57,12 +59,15 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   assert.deepEqual(replaced.actions, p.actions);
   await open(replaced, true);
   assert.ok(await btn('运行').isDisabled());
-  await click('时序');
+  await click('实验编排');
+  await click('时序与故障');
   assert.equal(await label('定时链路').inputValue(), 'L1');
   await ctx.shot('guard-link');
   await label('定时链路').selectOption('L2');
   const failed = await run();
   assert.equal(failed.metrics.packets[0].reason, 'link_down');
+  await click('实验编排');
+  await click('时序与故障');
   await click('删除动作 1');
   const delivered = await run();
   assert.equal(delivered.metrics.delivered, 1);
@@ -82,12 +87,10 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   await click('确认配对');
   await atEnd();
   assert.equal(await events(), '44');
-  await click('固定当前轮为基线');
-  await click('导出整轮记录');
-  const saved = JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件'));
+  const saved = JSON.parse(await save('保存实验记录'));
   await open(saved);
   assert.deepEqual(await draft(), automatic);
-  await click('清除基线');
+  await click('返回草稿');
   await open(automatic, true);
   const recomputed = await run();
   assert.equal(recomputed.metrics.delivered, 1);
@@ -138,13 +141,19 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
       await open(bundle(project, message));
       await atEnd();
       assert.equal(Number(await events()), message.payload.events.length, file);
-      assert.ok(await btn('固定当前轮为基线').isEnabled());
+      await click('仪表查看');
+      await click('实验记录');
+      const row = page.locator('.record-row').filter({ has: page.locator('.row-link[aria-current=true]') });
+      assert.equal(await row.locator('.row-link').getAttribute('title'), message.runId);
+      assert.ok(await row.getByRole('checkbox').isEnabled());
+      await click('网络工作台');
       count++;
       packets += message.payload.metrics.packets.length;
     }
   }
   assert.equal(count, 25);
   const valid = bundle(await read('source-results/programmable.project'), await read('source-results/programmable'));
+  await open(valid.project);
   await open(valid);
   await atEnd();
   const broken = structuredClone(valid);
@@ -152,14 +161,23 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   await rejected(broken, /\/payload\/metrics\/packets\/2\/path\/1/);
   await rejected(broken.message, /\/payload\/metrics\/packets\/2\/path\/1/);
   assert.equal(Number(await events()), valid.message.payload.events.length);
-  const exportCsv = async () => {
-    await click('导出整轮记录');
-    return save('逐包 CSV 每个原报一行，时间单位为 ms');
+  // Re-download the actual recording. The redesigned UI intentionally
+  // has no CSV format picker. Check the full per-packet path and cursor.
+  const exportPaths = async archive => {
+    await click('仪表查看');
+    await click('实验记录');
+    const row = page.locator('.record-row').filter({ has: page.locator('.row-link[aria-current=true]') });
+    const downloaded = page.waitForEvent('download');
+    await row.getByRole('button', { name: /下载记录/ }).click();
+    const file = JSON.parse(await readFile(await (await downloaded).path(), 'utf8'));
+    assert.deepEqual(file, archive);
+    await click('网络工作台');
+    return file.message.payload.metrics.packets.map(p => p.path.join(' -> ')).join('\n');
   };
-  const csv = await exportCsv();
-  assert.ok(csv.includes('PC-A -> S1 -> R1 -> R2 -> R3 -> R4 -> S2 -> PC-B'));
-  assert.ok(!csv.includes('PC-A -> R4 -> PC-B'));
-  console.log('X-03、X-04 · 实际预检', count, '份正常回放、', packets, '份原报。两种坏路径均拒绝，旧轮 CSV 完整');
+  const paths = await exportPaths(valid);
+  assert.ok(paths.includes('PC-A -> S1 -> R1 -> R2 -> R3 -> R4 -> S2 -> PC-B'));
+  assert.ok(!paths.includes('PC-A -> R4 -> PC-B'));
+  console.log('X-03、X-04 · 实际预检', count, '份正常回放、', packets, '份原报。两种坏路径均拒绝，旧轮实验记录 完整');
 
   // Leave the cursor on the causal DROP, not the terminal event or the start.
   const ttl = bundle(await read('source-results/ttl1.project'), await read('source-results/ttl1'));
@@ -169,9 +187,10 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
     assert.ok(index >= 0);
     const { traceId, path } = metrics.packets[index];
     const drop = history.find(e => e.traceId === traceId && e.kind === 'DROP' && e.data.reason === reason);
+    await open(record.project);
     await open(record);
     await ctx.fill('事件序号', drop.seq);
-    const before = await exportCsv();
+    const before = await exportPaths(record);
     assert.ok(before.includes(path.join(' -> ')));
     const pointer = new RegExp(`/payload/metrics/packets/${index}/path(?!/)`);
     for (const keep of [1, path.length - 1]) {
@@ -180,10 +199,10 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
       for (const input of [damaged, damaged.message]) {
         await rejected(input, pointer);
         assert.equal(await events(), String(drop.seq));
-        assert.equal(await exportCsv(), before);
+        assert.equal(await exportPaths(record), before);
       }
     }
   }
   assert.equal(starts(), 3);
-  console.log('X-07 · TTL 耗尽、DF 超 MTU 的 8 次截短导入均被拒绝，草稿、丢弃事件游标和 CSV 不变');
+  console.log('X-07 · TTL 耗尽、DF 超 MTU 的 8 次截短导入均被拒绝，草稿、丢弃事件游标和实验记录不变');
 }

@@ -1,3 +1,4 @@
+import { fieldLabel, inputSummary } from './comparison-labels.js';
 import { pageDocument } from './page-document.js';
 import { differences, labels, summary, firstDifference } from './report.js';
 import { taskCounts, taskMetrics } from './task.js';
@@ -91,8 +92,8 @@ async function comparePages(entries) {
   const pages = [], limit = 16;
   // A difference may contain source code. Include fields and scalar values,
   // not arbitrary source bodies in a report shared with other students.
-  const value = (path, v) => v === undefined ? '未设置' :
-    path.endsWith('/source') ? '源码有变化' : v && typeof v === 'object' ? '详见快照' : String(v);
+  const value = (p, path, v) => v === undefined ? '未设置' :
+    path.endsWith('/source') ? '源码有变化' : v && typeof v === 'object' ? inputSummary(p, path) || '详见快照' : typeof v === 'boolean' ? v ? '是' : '否' : String(v);
   const total = Math.max(1, Math.ceil(Math.min(160, delta.length) / limit));
   for (let i = 0; i < total; i++) {
     const { text, section, rect, encode } = page('两轮实验对比', firstDifference(left.run, right.run), i + 1);
@@ -105,9 +106,9 @@ async function comparePages(entries) {
     delta.slice(i * limit, (i + 1) * limit).forEach(([path, l, r], j) => {
       const y = 590 + j * 57;
       rect(margin, y - 36, body, 1);
-      text(path, margin, y, 19, 450);
-      text(value(path, l), 552, y, 20, 261);
-      text(value(path, r), 834, y, 20, 270);
+      text(fieldLabel(path), margin, y, 19, 450);
+      text(value(left.run.project, path, l), 552, y, 20, 261);
+      text(value(right.run.project, path, r), 834, y, 20, 270);
     });
     text('以下按左右顺序分别列出整轮统计。请结合初始状态和全部输入差异解读。', margin, 1532, 20);
     pages.push(await encode());

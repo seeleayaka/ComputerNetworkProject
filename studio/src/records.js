@@ -24,15 +24,16 @@ function recordList(ui) {
     <p>已保存和打开的记录保留在此标签页。可从下载的文件重新打开。</p>
     ${!ui.records.length ? html`<div class="empty-center">${icon('History', 28)}<h3>还没有保存记录</h3>
       <p>回放结束后可保存本轮结果。选两份记录即可对比。</p></div>` : ui.records.map(({ name, run }, i) => {
-      const entry = ui.records[i], checked = ui.marked.includes(entry);
+      const entry = ui.records[i], checked = ui.marked.includes(entry), here = entry === ui.recordPreview;
       return html`<div class="record-row">
         <input type="checkbox" aria-label=${'选择记录 ' + (i + 1)} ?checked=${checked}
           ?disabled=${run.unverified || !checked && ui.marked.length === 2}
           @change=${e => toggle(entry, e.target.checked)}>
-        <button class="row-link" @click=${() => ui.previewRecord(entry)} ?disabled=${!!ui.session.active}>
+        <button class="row-link" aria-current=${here ? 'true' : nothing} title=${run.runId}
+          @click=${() => ui.previewRecord(entry)} ?disabled=${!!ui.session.active}>
           <span><strong>${name} · ${run.runId.slice(0, 8)}</strong>
             <small>${objectiveText(run.project)} · ${run.events.length} 条事件 · ${run.result.endMs} ms</small>
-          </span><small>${run.unverified ? '地址待核验' : '回放'}</small>${icon('ChevronRight', 15)}
+          </span><small>${run.unverified ? '地址待核验' : here ? '当前回放' : '回放'}</small>${icon('ChevronRight', 15)}
         </button>
         ${button('Download', '下载记录 ' + (i + 1), () => saveRecord(ui, run, name), '', !!run.unverified)}
       </div>`;

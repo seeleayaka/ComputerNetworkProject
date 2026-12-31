@@ -60,7 +60,18 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     rounds.push({ id, runId, events: result.events.length, ...totals });
     return { runId, packets, events: result.events };
   };
+  const suggestions = async () => {
+    await click('实验编排');
+    await click('时序与故障');
+    if (!await page.locator('.suggestions[open]').count()) await page.locator('.suggestions summary').click();
+  };
+  const restore = async () => {
+    await suggestions();
+    await click('还原本项');
+    await click('网络工作台');
+  };
   const change = async (key, project, next, index = 0) => {
+    await suggestions();
     const count = starts();
     await control(key).click();
     if (index) {
@@ -68,6 +79,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
       await cleanShot(key === 'ttl-one' ? 'contrast-custom-preview' : 'contrast-h2-preview');
     }
     await click('应用对照');
+    await click('网络工作台');
     assert.ok(await btn('查看旧回放').isVisible());
     assert.deepEqual(await draft(), next);
     const code = ['arp-quiet', 'arp-off', 'bridge-flood', 'rip-reject'].includes(key);
@@ -79,7 +91,15 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     return delta[0][0];
   };
   const compare = async (baseline, current, id, field, packet) => {
-    await click('对比两次结果');
+    await save('保存实验记录');
+    await click('仪表查看');
+    await click('实验记录');
+    for (const check of (await page.locator('.record-row input:checked').all()).reverse()) await check.uncheck();
+    for (const record of [baseline, current]) {
+      const row = page.locator('.record-row').filter({ has: page.locator('[title="' + record.runId + '"]') });
+      await row.getByRole('checkbox').check();
+    }
+    await click('对比');
     const comparison = page.locator('.comparison');
     const text = await comparison.innerText();
     assert.ok(text.includes(baseline.runId) && text.includes(current.runId), '轮次错配');
@@ -117,25 +137,24 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     const project = await read(file(base) + '.project');
     await open(project, base);
     const baseline = await execute(base, file(base));
-    await click('固定当前轮为基线');
+    await save('保存实验记录');
     for (const [key, id, packet] of variants) {
       const next = await read(file(id) + '.project');
       const field = await change(key, project, next);
       const current = await execute(id, file(id));
       await compare(baseline, current, id, field, packet);
-      await click('返回基线');
+      await restore();
       assert.deepEqual(await draft(), project);
       if (await btn('待审阅').isVisible()) await trust();
       console.log('单变量对照通过', id, field, packet);
     }
-    await click('清除基线');
   }
 
   const project = routedPair();
   await open(project, '双向通信');
   const before = await execute('custom-before');
   await write('custom-before.project', await draft());
-  await click('固定当前轮为基线');
+  await save('保存实验记录');
   await cleanShot('contrast-custom-before');
   const next = structuredClone(project);
   next.flows[1].ttl = 1;
@@ -150,12 +169,10 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
   await compare(before, after, 'custom-after', field, 'reply · 1');
   await click('撤销 (Ctrl+Z)');
   assert.deepEqual(await draft(), project);
-  await click('清除基线');
 
   const extended = extendedCampus();
   const archive = async name => {
-    await click('导出整轮记录');
-    await write(name + '.replay', JSON.parse(await save('工程与回放 可重新导入，含本轮源码、版本和完整事件')));
+    await write(name + '.replay', JSON.parse(await save('保存实验记录')));
   };
   await open(extended, 'H2 到 PC-B');
   await write('h2-before.project', await draft());
@@ -174,7 +191,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
   const index = splits.findIndex(e => e.tMs > cut.tMs && e.tMs < restored.tMs);
   const split = splits[index], original = initial.packets.find(p => p.traceId === split.traceId);
   await ctx.fill('事件序号', split.seq);
-  await click('固定当前轮为基线');
+  await save('保存实验记录');
   await cleanShot('contrast-h2-route');
   const modified = structuredClone(extended);
   modified.settings.dropOnce = { flowId: original.flowId, ordinal: original.ordinal, nodeId: split.nodeId,
@@ -186,7 +203,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
   assert.deepEqual(dropped.packets.filter(p => p.status === 'lost').map(p => [p.ordinal, p.reason]),
     [[original.ordinal, 'reassembly_timeout']]);
   await compare(initial, dropped, 'h2-missing', changed, original.flowId + ' · ' + original.ordinal);
-  await click('返回基线');
+  await restore();
   assert.deepEqual(await draft(), extended);
   console.log('扩展校园网 · H2 到 PC-B 断线前、断线中、恢复后', phase.join('/'), '份同路径交付。仅原报',
     original.ordinal, '第 2 片被丢弃后重组超时');

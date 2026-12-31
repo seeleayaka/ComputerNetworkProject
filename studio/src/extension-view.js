@@ -1,7 +1,8 @@
+import { deploymentBar, effect } from './version-preview.js';
 import templates from '../build/extensions.json' with { type: 'json' };
 import { html, icon, button, field, select, nothing, toast, showDialog, confirmAction, toggle } from './ui.js';
 import { byId, nextId } from './project.js';
-import { editSource, versionName } from './editor.js';
+import { editSource, versionName, review } from './editor.js';
 import { Issue } from './contract.js';
 import { checkVersion } from './release.js';
 import { installReference } from './lab-model.js';
@@ -22,7 +23,10 @@ const info = {
 
 const available = (p, id) => !byKey(p, id);
 const versionPool = p => [...extPrograms(p), ...p.programs || [], ...p.protocols?.programs || []];
-export const current = ui => byKey(ui.data, ui.extension?.id);
+export const current = ui => {
+  const s = ui.extension;
+  return s?.preview && s.preview.source === ui.data.extensions ? s.preview.version : byKey(ui.data, s?.id);
+};
 export const extState = x => ({ id: x.id, tab: 'test', role: 'send', sendVersion: x.send, input: trafficFor(x), steps: null });
 export function openDefinition(ui, x, tab = 'test', fromExperiment = false) {
   if (ui.old) ui.showDraft();
@@ -60,12 +64,23 @@ export function extensionList(ui) {
 
 export function testRequest(ui) {
   const { input: t, id } = ui.extension;
-  return { protocol: id, extensions: ui.data.extensions, values: t.values, body: t.body || '',
+  const version = current(ui);
+  const extensions = ui.data.extensions.map(item => item.id === id ? version : item);
+  return { protocol: id, extensions, values: t.values, body: t.body || '',
     srcPort: t.srcPort, dstPort: t.dstPort };
 }
 
 async function trial(ui) {
-  if (!ui.draft.trusted) return ui.trust();
+  const { preview } = ui.extension;
+  if (preview && !preview.reviewed) {
+    const project = { ...ui.data, extensions: testRequest(ui).extensions };
+    if (await review(project, ui.data) === 'trust' && ui.extension?.preview === preview) {
+      preview.reviewed = true;
+      ui.draw();
+    }
+    return;
+  }
+  if (!preview && !ui.draft.trusted) return ui.trust();
   ui.failure = ui.extension.steps = null;
   try { ui.session.extension(testRequest(ui), true); } catch (e) { ui.error(e); }
 }
@@ -179,6 +194,7 @@ function outcome(ui, x) {
 
 function tests(ui, x) {
   const s = ui.extension, t = s.input, busy = !!ui.session.active;
+  const trusted = s.preview ? s.preview.reviewed : ui.draft.trusted;
   const update = (key, val) => {
     if (val == null) delete t[key]; else t[key] = val;
     s.steps = null;
@@ -196,15 +212,15 @@ function tests(ui, x) {
       </details>
       ${x.programs.length > 1 ? versionChoices(ui, x) : nothing}
       <div class="row wrap"><button class="primary" ?disabled=${busy || !ui.session.trials} @click=${() => trial(ui)}>
-        ${icon(ui.draft.trusted ? 'Play' : 'ShieldQuestion')}${ui.draft.trusted ? '运行测试' : '审阅程序'}</button>
+        ${icon(trusted ? 'Play' : 'ShieldQuestion')}${trusted ? '运行测试' : '审阅程序'}</button>
         ${busy ? html`<button @click=${() => ui.session.cancel()}>取消</button>` : nothing}
         ${!ui.session.trials ? html`<small>连接本机服务后可试验</small>` : nothing}
       </div>
       <div class="ext-to-net">
-        <button ?disabled=${busy} @click=${() => useNetwork(ui, x)}>${icon('Network')}${
+        <button ?disabled=${busy || !!s.preview} @click=${() => useNetwork(ui, x)}>${icon('Network')}${
           x.lower === 'bridge' ? (ui.data.nodes.length ? '配置交换机' : '搭建 VLAN 实验') :
             ui.data.nodes.length ? '添加到实验输入' : '搭建双机实验'}</button>
-        <small>${pairHint(x, t)}</small>
+        <small>${s.preview ? '先应用试用版本或结束试用，再设置网络实验。' : pairHint(x, t)}</small>
       </div>
     </section>
     ${outcome(ui, x)}
@@ -228,25 +244,24 @@ export function extensionWorkspace(ui, x) {
 export function editExtension(ui, x, program, error = null) {
   const options = html`<div class="row wrap library-save">
     <label>版本名称 <input aria-label="版本名称" name="version" .value=${program.name}></label>
-    <label>用于 ${select('使用新版本', 'none', [['both', '收发两端'], ['send', '仅发送'], ['receive', '仅接收'],
-      ['none', '暂不启用']], () => {})}</label></div>`;
+    <label>保存后试用 ${select('试用新版本', 'both', [['both', '收发两端'], ['send', '仅发送'], ['receive', '仅接收'],
+      ['none', '仅保存']], () => {})}</label><small>只保存代码。试用不会改变现有收发版本。</small></div>`;
   return editSource(ui, { title: x.name + ' · 编写 Python', version: program, initial: program.source, error, options,
     commit(modal, source) {
-      const mode = modal.querySelector('[aria-label="使用新版本"]').value;
+      const mode = modal.querySelector('[aria-label="试用新版本"]').value;
       const name = modal.querySelector('[name=version]').value.trim();
       if (!name) throw new Issue('请填写版本名称');
       const version = { id: nextId(versionPool(ui.data), x.id.slice(0, 25) + '-v'), name, source,
         revision: Math.max(...x.programs.map(v => v.revision)) + 1 };
       checkVersion(x.id, version);
       ui.draft.edit(p => {
-        const item = byKey(p, x.id);
-        item.programs.push(version);
-        for (const r of ['send', 'receive']) if (mode === r || mode === 'both') item[r] = version.id;
+        byKey(p, x.id).programs.push(version);
       });
+      const next = { send: x.send, receive: x.receive };
+      for (const role of ['send', 'receive']) if (mode === role || mode === 'both') next[role] = version.id;
       ui.extension.role = mode === 'receive' ? 'receive' : 'send';
       ui.extension.tab = 'test';
-      ui.extension.input = trafficFor(byKey(ui.draft.data, x.id));
-      ui.extension.steps = null;
+      stageVersions(ui, next, false);
       return true;
     } });
 }
@@ -260,14 +275,44 @@ export function locateExtension(ui, error) {
   if (version && error.programId) editExtension(ui, x, version, error);
 }
 
+function stageVersions(ui, roles, draw = true) {
+  const s = ui.extension, saved = byKey(ui.data, s.id);
+  const version = { ...saved, ...roles };
+  const changed = ['send', 'receive'].filter(role => version[role] !== saved[role]);
+  s.preview = changed.length ? { source: ui.data.extensions, version, changed, reviewed: false } : null;
+  if (s.sendVersion !== version.send) {
+    s.sendVersion = version.send;
+    s.input = trafficFor(version);
+    s.instrument = null;
+  }
+  s.steps = null;
+  if (draw) ui.draw();
+}
+
+function applyVersions(ui, x, preview) {
+  if (ui.old || ui.session.active || preview.source !== ui.data.extensions || preview !== ui.extension.preview) return;
+  ui.edit(p => {
+    const item = byKey(p, x.id);
+    for (const role of preview.changed) item[role] = x[role];
+  }, () => {
+    ui.extension.preview = null;
+    toast('已应用到全局，本机指定的版本保持不变');
+  });
+}
+
 function versionChoices(ui, x) {
   const choices = x.programs.map(v => [v.id, versionName(v)]);
-  return html`<div class="fields ext-roles">${['send', 'receive'].map(role => {
-    const label = role === 'send' ? '发送程序' : '接收程序';
-    return html`<label class="field">${label}${select(label, x[role], choices, id => ui.edit(p => {
-      byKey(p, x.id)[role] = id;
-    }, () => { if (role === 'send') ui.extension.input = trafficFor(byKey(ui.data, x.id)); }), '', !!ui.session.active)}</label>`;
-  })}</div>`;
+  const { preview } = ui.extension;
+  const labels = { send: '发送程序', receive: '接收程序' };
+  const type = x.lower === 'bridge' ? 'switch' : 'host';
+  const inherited = role => ui.data.nodes.filter(n => n.type === type && n.extensionRoles?.[x.id]?.[role] === undefined);
+  return html`<div class="fields ext-roles">${Object.entries(labels).map(([role, label]) =>
+    html`<label class="field">${label}${select(label, x[role], choices, id =>
+      stageVersions(ui, { send: x.send, receive: x.receive, [role]: id }), '', !!ui.session.active)}</label>`)}
+  </div>
+  ${!preview ? nothing : deploymentBar(ui,
+    preview.changed.map(role => labels[role] + ' ' + x[role] + ' · ' + effect(inherited(role))),
+    () => applyVersions(ui, x, preview), () => stageVersions(ui, {}))}`;
 }
 
 function codePanel(ui, x) {

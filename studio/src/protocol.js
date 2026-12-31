@@ -62,6 +62,24 @@ function forward(ui, event) {
       ${header(out, split ? `第 ${idx + 1} 片首部` : '出站首部')}</div>`;
 }
 
+function vlanPorts(run, event) {
+  const { vlan, ingress, outputs } = event.data;
+  if (vlan == null) return nothing;
+  const ports = run.project.nodes.find(n => n.id === event.nodeId)?.vlan?.ports;
+  if (!ports) return nothing;
+  return html`<h3>VLAN ${vlan} · ${event.nodeId}</h3>
+    ${table(['端口', '模式', '允许 VLAN', '本帧'], Object.entries(ports).map(([port, config]) =>
+      [port, config.mode === 'trunk' ? '中继' : '接入', config.vlans.join('、'),
+        port === ingress ? '入口' : outputs.includes(port) ? '转发' : !config.vlans.includes(vlan) ? '未放行' : '未转发']))}`;
+}
+
+function vlanDrop(ui, e) {
+  if (e.data.reason !== 'vlan_no_egress') return nothing;
+  const prior = ui.run.history(e.traceId).findLast(row =>
+    row.seq < e.seq && row.kind === 'SWITCH' && row.nodeId === e.nodeId && row.data.vlan != null);
+  return prior ? html`${kv('交换决策', seqButton(ui, prior.seq))}${vlanPorts(ui.run, prior)}` : nothing;
+}
+
 export function details(ui, e) {
   const d = e.data;
   switch (e.kind) {
@@ -122,7 +140,7 @@ export function details(ui, e) {
       ${kv('源 MAC', d.srcMac)}${kv('目的 MAC', d.dstMac)}${kv('入端口', d.ingress)}
       ${kv('学习', d.learn ? '是' : '否')}
       ${kv('出端口', d.outputs.join('、') || '无')}
-      ${kv('理由', d.reason)}${switchDiff(ui.run, e)}${captureTools(ui, e)}`;
+      ${kv('理由', d.reason)}${vlanPorts(ui.run, e)}${switchDiff(ui.run, e)}${captureTools(ui, e)}`;
     case 'ARP': return arpTimeline(ui, e);
     case 'SEND': return html`${kv('流 / 序号', d.flowId + ' / ' + d.ordinal)}${kv('源 → 目的', d.src + ' → ' + d.dst)}
       ${kv('业务', service(d.traffic))}
@@ -152,7 +170,7 @@ export function details(ui, e) {
       ${kv('状态', d.up ? '接通' : '断开')}${kv('切换时间', e.tMs + ' ms')}
       ${kv('在途帧', [...ui.run.state.flights.values()].filter(tx => tx.data.linkId === d.linkId).length + ' 帧')}`;
     case 'DROP': case 'LOST': return html`${kv(e.kind === 'LOST' ? '最终判失时刻' : '局部丢弃时刻', e.tMs + ' ms')}
-      ${kv('原因', d.reason)}<p class="muted">局部丢弃与原报最终判失分别记录。</p>`;
+      ${kv('原因', summary(e))}${vlanDrop(ui, e)}${ui.run.state.packets.has(e.traceId) ? html`<p class="muted">局部丢弃与原报最终判失分别记录。</p>` : nothing}`;
     default: return html`<p>${summary(e)}</p>`;
   }
 }

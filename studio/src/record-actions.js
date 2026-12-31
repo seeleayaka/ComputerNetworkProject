@@ -11,6 +11,12 @@ export function rememberRecord(ui, name, run) {
     equalJSON(r.run.message, run.message) && equalJSON(r.run.project, run.project));
   if (existing && !existing.run.unverified) return existing;
   if (existing) { existing.run = run; return existing; }
+  // Two compatible projects can be paired with the same raw event file.
+  // Disambiguate them in this tab without changing the downloaded evidence.
+  const shortId = run.runId.slice(0, 8);
+  const used = new Set(ui.records.filter(r => r.run.runId.slice(0, 8) === shortId).map(r => r.name));
+  const base = name;
+  for (let n = 2; used.has(name); n++) name = base + ' (' + n + ')';
   const entry = { name, run };
   ui.records.unshift(entry);
   return entry;

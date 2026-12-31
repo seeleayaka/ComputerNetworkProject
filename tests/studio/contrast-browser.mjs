@@ -163,7 +163,9 @@ await withBrowser(pageURL, async ctx => {
     }
     await click('对比');
     await wait('.comparison');
-    assert.match(await page.locator('.comparison').innerText(), /跨工程比较/);
+    const comparison = await page.locator('.comparison').innerText();
+    assert.match(comparison, /拓扑或通信端点不同/);
+    assert.doesNotMatch(comparison, /单变量对照/);
     await cleanShot('contrast-cross');
     await click('网络拓扑');
     await click('返回草稿');

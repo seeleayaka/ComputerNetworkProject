@@ -25,33 +25,33 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
     return msg.payload.steps.map(r => r.data);
   };
   const select = async title => {
-    await click('实验');
-    await click('测试单层协议');
-    await click('添加 ' + title);
+    await click('协议库');
+    await click('单层测试');
+    await page.getByRole('dialog').getByRole('button', { name: '添加 ' + title, exact: true }).click();
     await click('添加到协议库');
     await page.locator('.ext-test').waitFor();
   };
   const network = async (vlan = false) => {
     await click(vlan ? '搭建 VLAN 实验' : '搭建双机实验');
     await click('应用目标');
-    await btn('分层仪表').waitFor();
+    await click('网络工作台');
     if (await btn('待审阅').count()) await trust();
     return run();
   };
   const fresh = async () => {
     await save();
     await click('新建工程');
-    await btn('实验').waitFor();
+    await btn('实验编排').waitFor();
     assert.equal(await nodes(), 0);
   };
-  await click('实验');
-  assert.ok(await btn('对比参数').isDisabled());
-  assert.match(await page.locator('#modal').innerText(), /先搭建网络或打开场景/);
+  await click('实验编排');
+  assert.ok(await btn('批量实验').isDisabled());
+  assert.ok(await btn('选择实验目标').isVisible());
   await shot('experiment-actions');
-  await click('搭建网络');
+  await click('回到网络工作台');
   assert.equal(await nodes(), 0);
-  await click('实验');
-  await click('测试单层协议');
+  await click('协议库');
+  await click('单层测试');
   await shot('choose-layer');
   await resize(390, 844);
   await shot('choose-layer-narrow');
@@ -91,14 +91,18 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await click('下一个动作');
   assert.match(await page.locator('.measured').innerText(), /23.4/);
   await shot('temperature-test');
+  const activeTemperature = JSON.parse(await save());
   await label('发送程序').selectOption({ index: 1 });
   calls = await trial();
   assert.equal(calls.at(-1).action, 'drop');
   await label('接收程序').selectOption({ index: 1 });
   calls = await trial();
   assert.equal(calls.at(-1).action, 'up');
-  await label('发送程序').selectOption({ index: 0 });
-  await label('接收程序').selectOption({ index: 0 });
+  assert.deepEqual(JSON.parse(await save()), activeTemperature);
+  assert.ok(await btn('搭建双机实验').isDisabled());
+  await click('结束试用');
+  assert.equal(await label('发送程序').inputValue(), activeTemperature.extensions[0].send);
+  assert.equal(await label('接收程序').inputValue(), activeTemperature.extensions[0].receive);
   await fill('温度 (0.1 °C)', 0);
   assert.equal((await trial()).at(-1).observations.celsius, 0);
   const library = JSON.parse(await save('导出协议库'));
@@ -107,7 +111,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   assert.equal(r.metrics.delivered, 1);
   const e = r.events.find(e => e.kind === 'EXTENSION' && e.data.observations);
   assert.equal(e.data.observations.celsius, 0);
-  await click('分层仪表');
+  await click('仪表查看');
   await click('应用层');
   await seek(e.seq);
   const graph = page.locator('[data-channel="EXTENSION/temperature/signal/celsius"]');
@@ -138,13 +142,13 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   assert.throws(() => new Replay(p, wrong), /读数/);
   const before = starts();
   await upload({ format: 'python-lab-replay', version: 1, project: p, message });
-  await click('仅导入草稿');
+  await btn('返回草稿').waitFor();
   await click('跳到终点');
-  await click('分层仪表');
+  await click('仪表查看');
   await click('应用层');
   await graph.waitFor();
   assert.equal(starts(), before);
-  await click('网络拓扑');
+  await click('返回草稿');
   await fresh();
   await upload(library, 'devices.library.json');
   await btn('审阅程序').waitFor();
@@ -157,6 +161,7 @@ export async function extensionSuite(ctx, { run, seek, until, atEnd, starts, tru
   await click('从目录添加协议');
   await label('已收录协议').selectOption('water');
   await click('添加到协议库');
+  const activeWater = JSON.parse(await save()).extensions[0];
   await click('编写 Python');
   await click('复制编辑');
   const code = `INTERFACE = {
@@ -173,20 +178,27 @@ class Program:
 `;
   await page.locator('#modal .cm-content').press('Control+a');
   await page.keyboard.insertText(code);
-  await label('使用新版本').selectOption('both');
+  await label('试用新版本').selectOption('both');
   await click('保存新版本');
   await fill('液位', 426);
   assert.equal(starts(), before);
   assert.equal((await trial()).at(-1).observations.height, 42.6);
   assert.match(await page.locator('.measured').innerText(), /实际高度\s+42.6 cm/);
   await shot('first-program');
+  const stagedWater = JSON.parse(await save()).extensions[0];
+  assert.equal(stagedWater.send, activeWater.send);
+  assert.equal(stagedWater.receive, activeWater.receive);
+  assert.equal(stagedWater.programs.length, activeWater.programs.length + 1);
+  await click('应用到全局');
+  const applied = JSON.parse(await save()).extensions[0];
+  assert.equal(applied.send, applied.programs.at(-1).id);
+  assert.equal(applied.receive, applied.send);
   const water = await network();
   assert.equal(water.metrics.delivered, 1);
   await atEnd();
   const saved = await save();
-  await click('导出整轮记录');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^工程与回放/ }).click();
+  await click('保存实验记录');
   const example = join(root, 'studio/build/examples');
   await mkdir(example, { recursive: true });
   await writeFile(join(example, 'water.project.json'), saved);
@@ -196,7 +208,7 @@ class Program:
   assert.equal(imported.format, 'python-lab-replay');
   assert.deepEqual(imported.project, JSON.parse(saved));
   new Replay(imported.project, imported.message);
-  await click('分层仪表');
+  await click('仪表查看');
   const waterCalls = water.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === 'water');
   await seek(waterCalls[0].seq);
   assert.equal(await btn('跟踪任务').getAttribute('aria-pressed'), 'true');
@@ -209,8 +221,8 @@ class Program:
   assert.match(await page.locator('.measured').innerText(), /实际高度\s+42.6 cm/);
   await click('网络拓扑');
   assert.doesNotMatch(await page.locator('body').innerText(), /载入 ARP 示例库/);
-  await click('实验');
-  await click('对比参数');
+  await click('实验编排');
+  await click('批量实验');
   assert.equal(await label('变量取值').inputValue(), '426, 0');
   assert.match(await label('规则 1 指标').inputValue(), /^reading\..+\.height$/);
   await click('开始对照');
@@ -224,8 +236,8 @@ class Program:
   await shot('water-compare');
   await page.locator('#modal header button').click();
   assert.deepEqual(JSON.parse(await save()), JSON.parse(saved));
+  await click('网络工作台');
   await click('主机 H2');
-  await click('编辑设备属性');
   await click('本机协议');
   await page.locator('[data-group=water]').click();
   await label('液位采样 · 接收').selectOption('@off');
@@ -252,7 +264,7 @@ class Program:
     const project = JSON.parse(await save());
     new Replay(project, messages.findLast(m => m.type === 'run.completed'));
     await atEnd();
-    await click('分层仪表');
+    await click('仪表查看');
     await click(role === 'vlan' ? '数据链路层' : role === 'tcp' ? '传输层' : '应用层');
     await seek(actual.at(-1).seq);
     if (role === 'tcp') {
@@ -270,6 +282,8 @@ class Program:
     await shot('ext-' + role + '-meter');
     await click('网络拓扑');
     if (role === 'tcp') {
+      await click('实验编排');
+      await click('实验输入');
       await label('TCP 故障').selectOption('first_data');
       const raw = await save();
       const retry = await run();

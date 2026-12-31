@@ -1,3 +1,4 @@
+import { fieldLabel, inputSummary } from './comparison-labels.js';
 import { html, nothing, icon, select, table } from './ui.js';
 import { differences, equalJSON, firstDifference, firstEventDifference, singleVariable, pairPackets, sameNetwork, ripDifference, statuses, summary } from './report.js';
 import { version } from './contrast.js';
@@ -26,6 +27,11 @@ const headline = (run, name) => html`<div class="comparison-head"><h3>${name}
   <span class="tag">${run.result.build}</span></h3><small>${run.runId}</small></div>`;
 
 function inputValue(p, path, value) {
+  if (value && typeof value === 'object') {
+    const task = inputSummary(p, path);
+    if (task) return html`<details><summary>${task}</summary><pre>${JSON.stringify(value, null, 2)}</pre></details>`;
+  }
+  if (typeof value === 'boolean') return value ? '是' : '否';
   const local = path.match(/^\/nodes\/([^/]+)\/protocolRoles\/([^/]+)\/([^/]+)$/);
   if (local) {
     const [, nodeId, protocol, role] = local;
@@ -173,13 +179,13 @@ export function compare(ui) {
         ${seq === null ? nothing : html`<button class="text" aria-label="定位首个不同事件"
           @click=${locate}>${icon('ArrowRight', 15)}定位 #${seq}</button>`}
       </div>
-      ${data.single ? html`<p>单变量对照 · ${delta[0][0]}</p>` :
+      ${data.single ? html`<p>单变量对照 · ${fieldLabel(delta[0][0])}</p>` :
         delta.length || data.cross ? html`<p class="muted">${data.cross ? '拓扑或通信端点不同。' : ''}
         ${delta.length > 1 ? '有多项输入变化，请结合下表解读。' : '无法确认其余条件一致，仅列出已知差异。'}</p>` : nothing}
     </section>
     <section><h3>输入差异 · ${delta.length} 项</h3>
       ${delta.length ? table(['字段', '左侧', '右侧'], delta.map(([path, l, r]) =>
-        [path, inputValue(a.project, path, l), inputValue(b.project, path, r)])) :
+        [fieldLabel(path) === path ? path : html`<div>${fieldLabel(path)}</div><small>${path}</small>`, inputValue(a.project, path, l), inputValue(b.project, path, r)])) :
         html`<p class="muted">仿真配置相同，已忽略画布坐标。</p>`}
     </section>
     <section class="run-totals">${summaryRows(ui, a, b)}</section>

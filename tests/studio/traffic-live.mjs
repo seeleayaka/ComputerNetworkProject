@@ -6,12 +6,13 @@ import { Replay } from '../../studio/src/replay.js';
 import { receipts } from '../../studio/src/frames.js';
 import { echoStatus } from '../../studio/src/traffic.js';
 
-export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
+export async function trafficSuite(ctx, { starts, run, atEnd, seek, open, compareLast }) {
   const { click, label, page, upload, save, shot, resize } = ctx;
   const input = JSON.parse(await readFile(join(root, 'contracts/v1/experiments/services.project.json'), 'utf8'));
   await upload(input);
   await click('信任并导入');
-  await click('实验输入');
+  await click('实验编排');
+  await click('选择实验目标');
   await click('应用目标');
   const upgraded = JSON.parse(await save());
   assert.deepEqual(upgraded.flows, input.flows);
@@ -42,8 +43,11 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   assert.doesNotMatch(await panel.innerText(), /102 ms/);
   await atEnd();
   assert.match(await panel.innerText(), /对端静默/);
-  await click('设备');
-  await page.locator('.lab-options-more summary').click();
+  await click('网络工作台');
+  await save('保存实验记录');
+  await click('实验编排');
+  await click('时序与故障');
+  await page.locator('.suggestions summary').click();
   await page.locator('[data-contrast="echo-reply"]').click();
   await label('对照目标').selectOption('1');
   await click('应用对照');
@@ -52,9 +56,9 @@ export async function trafficSuite(ctx, { starts, run, atEnd, seek, open }) {
   assert.equal(starts(), 1);
   const changed = await run();
   assert.equal(changed.events.filter(e => e.data.phase === 'returned').length, 2);
-  await click('对比两次结果');
+  await compareLast();
   assert.equal(await label('比较原报').inputValue(), 'quiet · 1');
-  const cursor = page.locator('.cursors > div').last();
+  const cursor = page.locator('.cursors > div').first();
   const ack = changed.events.findLast(e => e.data.phase === 'returned');
   await cursor.getByText('#' + ack.seq + ' ECHO', { exact: true }).click();
   assert.match(await cursor.locator('[data-echo]').innerText(), /RTT \d+ ms/);

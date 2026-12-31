@@ -47,6 +47,7 @@ async function suite(ctx) {
     assert.equal(starts(), before);
   };
   const run = async (expected = 'run.completed', cancel = false) => {
+    if (!await btn('运行').count()) await click('网络工作台');
     const index = messages.length;
     await click('运行');
     if (await btn('按原目标运行一次').count()) await click('按原目标运行一次');
@@ -143,7 +144,7 @@ async function suite(ctx) {
   }
   if (process.argv.includes('--traffic')) {
     const { trafficSuite } = await import('./traffic-live.mjs');
-    return trafficSuite(ctx, { starts, run, atEnd, seek, open });
+    return trafficSuite(ctx, { starts, run, atEnd, seek, open, compareLast });
   }
   if (process.argv.includes('--contrasts')) {
     assert.equal(mode, 'protocols');
@@ -159,7 +160,7 @@ async function suite(ctx) {
   if (process.argv.includes('--library') || process.argv.includes('--library-failures')) {
     assert.equal(mode, 'protocols');
     const { librarySuite } = await import('./library-live.mjs');
-    return librarySuite(ctx, { until, trust, run, open, seek, atEnd, cleanShot, evidence });
+    return librarySuite(ctx, { until, trust, run, open, seek, atEnd, cleanShot, evidence, compareLast });
   }
 
   if (process.argv.includes('--failures')) {

@@ -1,3 +1,4 @@
+import { fieldLabel, inputSummary } from '../../studio/src/comparison-labels.js';
 import { networkInputIssue } from '../../studio/src/network-inputs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -196,4 +197,14 @@ test('planned IP sends use explicit addresses, while frames and transparent serv
   assert.equal(networkInputIssue(q), null);
   q.lab = undefined;
   assert.equal(networkInputIssue(q), null, 'legacy projects retain the original run path');
+});
+
+test('comparison labels identify the actual task and port without hiding the raw path', () => {
+  const p = lan();
+  const q = appendAction(p, action(p)).project;
+  assert.equal(fieldLabel('/nodes/R1/ports/eth1/mtu'), 'R1 · eth1 · 出口 MTU (B)');
+  assert.equal(fieldLabel('/lab/inputs/I1'), '实验输入 · I1');
+  assert.equal(fieldLabel('/programs/bridge-v1/source'), '程序源码 · bridge-v1');
+  assert.match(inputSummary(q, '/lab/inputs/I1'), /H1 · eth0 → H2 · eth0 · 100 ms/);
+  assert.equal(inputSummary(q, '/lab/inputs/I2'), '');
 });

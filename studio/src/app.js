@@ -291,7 +291,8 @@ class Studio {
       if (data.active.type === 'protocol.chain') return chainError(this, data.error);
       this.error(data.error);
       if (!modal.open && data.error.path?.startsWith('/extensions/') &&
-        JSON.stringify(this.draft.data.extensions) === JSON.stringify(data.active.extensions ?? data.active.project?.extensions)) {
+        JSON.stringify(data.active.extensions && current(this) ? testRequest(this).extensions : this.draft.data.extensions) ===
+          JSON.stringify(data.active.extensions ?? data.active.project?.extensions)) {
         return locateExtension(this, data.error);
       }
       const trial = data.active.type === 'protocol.test';
@@ -488,6 +489,7 @@ class Studio {
       this.lab.result = null;
       if (this.extension) {
         this.extension.steps = null;
+        if (this.extension.preview?.source !== this.draft.data.extensions) this.extension.preview = null;
         const x = current(this);
         if (!x) this.extension = null;
         else if (x.send !== this.extension.sendVersion) {

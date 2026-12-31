@@ -29,7 +29,7 @@ export function summary({ kind, data: d }) {
     case 'LAB_INPUT': return `${d.inputId} · 第 ${d.ordinal} 次 · ${d.body.kind}${d.body.dst ? ' → ' + d.body.dst : ''}`;
     case 'LAB_OUTPUT': return `${d.inputId} · ${d.medium} · ${d.payload.length / 2} B`;
     case 'TRIGGER': return `${({ actions: '通断', inputs: '本层输入', flows: '业务' })[d.group]} #${d.index + 1} · ${d.dueMs} ms`;
-    case 'SWITCH': return `${d.ingress} → ${d.outputs.join('、') || '不转发'} · ${d.reason}`;
+    case 'SWITCH': return `${d.vlan == null ? '' : 'VLAN ' + d.vlan + ' · '}${d.ingress} → ${d.outputs.join('、') || '不转发'} · ${d.reason}`;
     case 'RIP_RX': case 'RIP_TX': return `${d.neighborIp} · ${d.entries.length} 条路由`;
     case 'ROUTE': return `${d.prefix} · ${d.before?.metric ?? '—'} → ${d.after?.metric ?? '—'} · ${d.reason}`;
     case 'LINK': return `${d.linkId} · ${d.up ? '接通' : '断开'} · 代际 ${d.epoch}`;
@@ -39,7 +39,8 @@ export function summary({ kind, data: d }) {
       return `${d.ingress} → ${d.egress} · MTU ${d.mtu} · ${d.headersOut.map(h => h.len).join(' + ')} B`;
     case 'REASSEMBLED': return `ID ${d.ident} · 载荷 ${d.payloadBytes} B`;
     case 'ICMP': return `${d.type}/${d.code} · ${d.phase}`;
-    case 'DROP': case 'LOST': return d.reason;
+    case 'DROP': case 'LOST': return d.reason === 'vlan_no_egress' ?
+      '没有允许该 VLAN 的其他在线出口 · vlan_no_egress' : d.reason;
     case 'DELIVER': return d.ipBytes === null ? d.dst + ' · 对端已接收' : `${d.dst} · ${d.ipBytes} B`;
     default: return kind;
   }

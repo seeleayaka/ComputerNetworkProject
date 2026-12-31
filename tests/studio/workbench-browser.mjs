@@ -443,3 +443,71 @@ export async function teachingMode(ctx) {
   assert.equal(messages.slice(index).filter(m => m.type === 'run.start').length, 1);
   console.log('交换机、RIP 两个独立练习与自由实验之间互不改变草稿、设备、游标和保存记录');
 }
+
+export async function vlanAdmission(ctx, run) {
+  const { page, click, btn, label, fill, save } = ctx;
+  await click('协议库');
+  await click('单层测试');
+  await page.getByRole('dialog').getByRole('button', { name: '添加 VLAN · 802.1Q' }).click();
+  await click('添加到协议库');
+  await click('搭建 VLAN 实验');
+  await click('应用目标');
+  await click('网络工作台');
+  const net = async () => JSON.parse(await save());
+  const original = await net();
+  const ports = p => p.nodes.find(n => n.id === 'S2').vlan.ports;
+  assert.deepEqual(ports(original).p1, { mode: 'trunk', vlans: [10] });
+  assert.deepEqual(ports(original).p2, { mode: 'access', vlans: [10] });
+  await click('主机 H2');
+  await click('发送数据');
+  await label('目标设备').selectOption('H1/eth0');
+  await click('加入编排');
+  const plan = await net();
+  assert.deepEqual(plan.lab.inputs.map(t => t.nodeId), ['H1', 'H2']);
+  assert.equal(plan.flows.length, 0);
+  const allowed = async vlans => {
+    await click('网络工作台');
+    await click('交换机 S2');
+    await click('本机协议');
+    await page.locator('[data-group=vlan]').click();
+    assert.equal(await label('p1 模式').inputValue(), 'trunk');
+    await fill('p1 VLAN', vlans);
+    await click('应用到本机');
+    return run();
+  };
+  const blocked = await allowed('20');
+  assert.equal(blocked.metrics.sent, 0);
+  assert.equal(blocked.events.filter(e => e.kind === 'LAB_OUTPUT').length, 0);
+  const failures = blocked.events.filter(e => e.kind === 'EXTENSION' && e.data.protocol === 'vlan' && e.data.action === 'drop');
+  // H1 → H2 fails on ingress. In reverse the switch filters the trunk out
+  // before any send callback. Check the real DROP and its preceding decision.
+  assert.deepEqual(failures.map(e => [e.nodeId, e.portId, e.data.role]), [['S2', 'p1', 'receive']]);
+  const [inbound] = failures;
+  assert.match(inbound.data.note, /端口未允许/);
+  const outbound = blocked.events.find(e => e.kind === 'DROP' && e.data.reason === 'vlan_no_egress');
+  assert.equal(outbound?.nodeId, 'S2');
+  assert.notEqual(inbound.traceId, outbound.traceId);
+  const decision = blocked.events.find(e => e.kind === 'SWITCH' && e.nodeId === 'S2' && e.traceId === outbound.traceId);
+  assert.equal(decision.data.vlan, 10);
+  assert.equal(decision.data.ingress, 'p2');
+  assert.deepEqual(decision.data.outputs, []);
+  await fill('事件序号', inbound.seq);
+  await click('仪表查看');
+  await page.locator('[data-layer=link]').click();
+  if (await btn('查看事件').count()) await click('查看事件');
+  await page.locator('[data-observation="' + inbound.seq + '"]').waitFor();
+  assert.ok((await page.locator('.meter-detail').innerText()).includes(inbound.data.note));
+  await click('网络工作台');
+  await fill('事件序号', outbound.seq);
+  await click('协议详情');
+  const detail = page.locator('#protocol');
+  assert.match(await detail.innerText(), /没有允许该 VLAN 的其他在线出口/);
+  assert.match(await detail.innerText(), /p1\s+中继\s+20\s+未放行/);
+  await detail.getByText('#' + decision.seq, { exact: true }).first().click();
+  assert.equal(await ctx.events(), String(decision.seq));
+  await click('网络工作台');
+  const restored = await allowed('10');
+  assert.deepEqual(restored.events.filter(e => e.kind === 'LAB_OUTPUT').map(e => e.nodeId), ['H2', 'H1']);
+  assert.deepEqual(await net(), plan);
+  console.log('VLAN 10 双向帧 · S2 中继入口拒收、反向无可用出口，仪表定位原因，恢复后两端各收到一帧');
+}

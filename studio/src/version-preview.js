@@ -30,12 +30,22 @@ export function deployment(ui) {
       toast('已应用到全局角色，本机指定的版本保持不变');
     });
   };
+  return deploymentBar(ui, [roleTitle(protocol, role) + '。' + effect(targets)], apply,
+    () => { discardPreview(lab); ui.draw(); });
+}
+
+export function effect(targets) {
+  return targets.length ? '继承设备为 ' + targets.map(n => n.id).join('、') : '仅影响后续继承此角色的设备';
+}
+
+export function deploymentBar(ui, details, apply, discard) {
   return html`<div class="role-hint staged-version">
-    <div>试用中 · ${roleTitle(protocol, role)}。应用后生效于${targets.length ?
-      '继承此角色的 ' + targets.map(n => n.id).join('、') : '后续继承此角色的设备'}。</div>
+    <div>试用中 · 尚未应用
+      ${details.map(text => html`<div>${text}</div>`)}
+    </div>
     <div class="row">
       <button ?disabled=${!!ui.session.active} @click=${apply}>应用到全局</button>
-      <button class="text" ?disabled=${!!ui.session.active} @click=${() => { discardPreview(lab); ui.draw(); }}>结束试用</button>
+      <button class="text" ?disabled=${!!ui.session.active} @click=${discard}>结束试用</button>
     </div>
   </div>`;
 }

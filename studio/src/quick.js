@@ -2,7 +2,7 @@ import { networkInputIssue } from './network-inputs.js';
 import { html, icon, button, field, select, toggle, nothing, toast } from './ui.js';
 import { endpoint, sourceKey } from './project.js';
 import { broadcast, sources } from './lab-model.js';
-import { labels } from './report.js';
+import { labels, summary } from './report.js';
 import { review } from './editor.js';
 import { actionBase, actionForm, actionNames, sendTypes, targets, endId, chooseTarget,
   appendAction, actionEvidence, appendLinkChange, lastTime } from './quick-model.js';
@@ -196,7 +196,7 @@ function result(ui, task) {
     ${info.switches.map(e => html`<button class="row-link" @click=${() => ui.select(e.nodeId)}>
       ${e.nodeId} · ${e.data.outputs?.length ? '转发到 ' + e.data.outputs.join('、') : '未转发'}${icon('ChevronRight', 14)}</button>`)}
     ${[...info.receipts, ...(info.drops ?? [])].map(e => html`<button class="row-link" @click=${() => follow(e)}>
-      #${e.seq} · ${e.nodeId || e.data.linkId} · ${labels[e.kind]} <small>${e.tMs} ms</small></button>`)}
+      #${e.seq} · ${e.nodeId || e.data.linkId} · ${e.kind === 'DROP' ? summary(e) : labels[e.kind]} <small>${e.tMs} ms</small></button>`)}
     <div class="row wrap">
       ${info.root ? html`<button @click=${() => ui.openMeter(task.kind === 'arp' ? task.from : task.to || '', 'link', false, info.root.traceId)}>
         ${icon('Waypoints', 15)}${task.kind === 'ethernet' ? '追踪此帧' : '追踪任务'}</button>` : nothing}
