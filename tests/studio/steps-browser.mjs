@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { root, withBrowser } from './helpers.mjs';
 
-await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize, shot}) => {
+await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize, shot, fill}) => {
   await page.locator('.try-lesson').click();
   const time = label('回放时间');
   await time.evaluate(el => {
@@ -17,6 +17,19 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await router.press('Enter');
   assert.equal(await router.getAttribute('aria-pressed'), 'true');
   await click('分步动画');
+  assert.equal(await page.locator('.scene-map use').count(), 8);
+  assert.equal(await label('跟踪对象').inputValue(), 'packet:packet-13');
+  assert.match(await page.locator('.lesson-item.picked').innerText(), /#1040/);
+  const count = await page.locator('.lesson-item').count();
+  await label('显示协议调用').check();
+  assert.ok(await page.locator('.lesson-item').count() > count);
+  await label('显示协议调用').uncheck();
+  await page.locator('.lesson-item button').filter({hasText:'分片'}).first().click();
+  assert.equal(await page.locator('.scene-parts span').count(), 3);
+  assert.match(await page.locator('.scene-picture').innerText(), /MTU 620/);
+  await page.locator('.lesson-item.picked input').uncheck();
+  assert.equal(await page.locator('.scene-parts').count(), 0);
+  await page.locator('.lesson-item.picked input').check();
   await page.keyboard.press('Escape');
   assert.equal(await router.getAttribute('aria-pressed'), 'true', '退出动画不应清空工作台的选择');
   assert.equal(await time.inputValue(), original);
@@ -63,9 +76,34 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await page.waitForFunction(() => Number(document.querySelector('.lesson-seek').value) > 0);
   await click('返回工作台');
   assert.equal(await time.inputValue(), original);
+  await click('分步动画');
+  await label('跟踪对象').selectOption('links');
+  await click('定位到工作台');
+  assert.equal(await time.inputValue(), '5000');
+  await click('新建工程');
+  await click('分步动画');
+  assert.equal(await page.locator('.scene-map').count(), 0);
+  assert.equal(await page.locator('.lesson-item').count(), 0);
+  await click('返回工作台');
+  await click('选择场景');
+  await click('D1 教学回放 · 合成');
   await resize(1280, 720);
   await click('分步动画');
+  assert.equal(await page.locator('.scene-map use').count(), await page.locator('#surface [data-node]').count());
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.school').count(), 0);
-  assert.equal(await time.inputValue(), original);
+  assert.equal(await time.inputValue(), '0');
+  await click('主机 A');
+  await click('编辑设备属性');
+  await fill('出口 MTU', '900');
+  await click('分步动画');
+  assert.equal(await page.locator('.scene-map use').count(), 4);
+  assert.equal(await page.locator('.lesson-item').count(), 0);
+  assert.match(await page.locator('.lesson-note').innerText(), /重新运行/);
+  await click('返回工作台');
+  await click('查看旧回放');
+  await click('分步动画');
+  assert.ok(await page.locator('.lesson-item').count() > 0);
+  assert.match(await page.locator('.lesson-title h2').innerText(), /上一轮/);
+  await page.keyboard.press('Escape');
 });

@@ -125,8 +125,8 @@ export async function buildNetwork(ctx) {
     await fill('IPv4 地址', '192.168.30.' + i);
     await fill('前缀长度', 24);
   }
+  await click('连接设备 (C)');
   const wire = async (node, other, firstPort, lastPort) => {
-    await click('连接设备 (C)');
     await click(node);
     if (firstPort && await page.locator('#modal[open]').count()) {
       await page.locator('.port-options button').filter({ hasText: firstPort }).click();
@@ -139,9 +139,11 @@ export async function buildNetwork(ctx) {
   for (let i = 1; i <= 4; i++) {
     await wire('主机 H' + i, i <= 2 ? '交换机 S1' : '交换机 S2', '', i % 2 ? 'p1' : 'p2');
     assert.equal(await links(), i);
+    assert.equal(await page.locator('#surface.tool-cable').count(), 1);
   }
   await wire('交换机 S1', '交换机 S2', 'p3', 'p3');
   assert.equal(await links(), 5);
+  await click('选择 (V)');
   await click('交换机 S1');
   await click('p3');
   await click('删除端口 p3');
@@ -154,7 +156,11 @@ export async function buildNetwork(ctx) {
   await btn('→ H4 · eth0').click();
   await click('移除链路');
   await click('确认删除');
+  await click('连接设备 (C)');
   await wire('主机 H4', '交换机 S2', '', 'p4');
+  await click('标签');
+  assert.equal(await page.locator('#surface.tool-pick').count(), 1);
+  await click('标签');
   assert.equal(await links(), 5);
   await click('实验输入');
   await label('最高层').selectOption('transport');
@@ -196,6 +202,7 @@ export async function buildLan(ctx) {
     await click('主机 ' + name);
     await click('交换机 S1');
     await page.locator('.port-options button').filter({ hasText: 'p' + (i + 1) }).click();
+    await click('选择 (V)');
   }
   assert.equal(await links(), 3);
   await click('实验输入');

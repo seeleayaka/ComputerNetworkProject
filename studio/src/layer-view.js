@@ -144,8 +144,7 @@ export function layerView(ui) {
     ${run ? nothing : peerTools(ui, m.layer)}
     ${!run ? html`<div class="empty-center">
       ${icon('Activity', 32)}<h3>整网记录</h3>
-      <p>上方可独立测试本层。${ui.data.settings.captureBuiltins ? '完整记录已开启，运行后点播放即可观察所选层。' :
-        '本工程未开启完整记录，可在“时序”中开启后运行。'}</p>
+      ${ui.data.settings.captureBuiltins ? nothing : html`<p>本工程未开启完整记录，可在“时序”中开启后运行。</p>`}
       <div class="row wrap">
         <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>打开五层联动示例</button>
         <button @click=${() => { ui.setView('topology'); ui.left = 'clock'; ui.setPanel('left'); }}>配置采集</button>

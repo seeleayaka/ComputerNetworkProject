@@ -138,7 +138,7 @@ function outcome(ui, x) {
   if (!rows) return html`<section class="ext-preview">
     <h3>对端输出</h3><p>${x.lower === 'bridge' ? '以中继口测试标签的添加和识别。' : '直接交给对端，不运行上下层。'}</p>
     <div class="ext-pipe"><span>发送端</span>${icon('ArrowRight')}<span>报文字节</span>${icon('ArrowRight')}<span>接收端</span></div>
-    <p class="muted">运行后会显示实际传递的内容和接收结果。</p></section>`;
+</section>`;
   const sent = rows.find(r => r.data.action === 'down' && r.data.outputs.hex.length);
   const received = rows.findLast(r => ['up', 'drop'].includes(r.data.action) && !r.data.opened);
   const shown = rows[state.selected] ?? received ?? rows.at(-1);

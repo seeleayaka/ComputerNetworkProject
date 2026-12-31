@@ -166,6 +166,8 @@ class Studio {
   mobile = matchMedia('(max-width: 760px)');
   playing = false;
   speed = 1;
+  eventSpeed = 1;
+  playbackMode = 'time';
   filter = { node: '', trace: '', kind: '' };
   logScroll = 0;
   old = false;
@@ -635,13 +637,25 @@ class Studio {
     }
     if (this.run.atEnd) this.seek(0);
     this.playing = true;
-    let last = performance.now(), time = this.run.state.tMs;
+    let last = performance.now(), time = this.run.state.tMs, elapsed = 0;
     const frame = now => {
       if (!this.playing) return;
       if (now - last >= 32) {
-        time += Math.min(120, now - last) * this.speed;
+        const delta = Math.min(120, now - last) *
+          (this.playbackMode === 'event' ? this.eventSpeed : this.speed);
         last = now;
-        this.seek(time, true, true);
+        if (this.playbackMode === 'event') {
+          elapsed += delta;
+          if (elapsed >= 500) {
+            elapsed %= 500;
+            const next = this.run.state.seq + 1;
+            if (next > this.run.events.length) this.seek(this.run.result.endMs, true, true);
+            else this.seek(next, false, true);
+          }
+        } else {
+          time += delta;
+          this.seek(time, true, true);
+        }
       }
       if (this.run.atEnd) { this.pause(); this.draw(); }
       else this.frame = requestAnimationFrame(frame);

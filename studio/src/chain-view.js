@@ -338,7 +338,7 @@ function outcome(ui, d, step) {
             ${row.differences !== null ? html`<h4>${row.differences.length ?
               '差异 · ' + row.differences.join('、') : '预期字段全部一致'}</h4>
               ${fieldComparison(expected, row.result, '预期')}` : nothing}`}`}
-    ` : html`<p class="muted">运行后在此查看解析后的输入、原始输出和预期差异。上游没有可用值时会显示阻塞来源。</p>`}
+    ` : nothing}
   </section>`;
 }
 

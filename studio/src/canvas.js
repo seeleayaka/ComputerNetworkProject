@@ -97,7 +97,7 @@ export function attach(ui, end) {
     ui.pointer = null;
     ui.link = id;
     ui.selected = [];
-    ui.tool = 'pick';
+    ui.port = '';
   });
 }
 
@@ -286,13 +286,16 @@ export function zoomTools(ui) {
 }
 
 function editTools(ui) {
+  const exitCable = () => {
+    if (ui.tool === 'cable') ui.choose('pick');
+  };
   return html`<div class="tools">
     ${button('MousePointer2', '选择 (V)', () => ui.choose('pick'), ui.tool === 'pick' ? 'active' : '')}
     ${button('Hand', '平移 (空格拖动)', () => ui.choose('pan'), ui.tool === 'pan' ? 'active' : '')}
     ${button('Cable', '连接设备 (C)', () => ui.choose('cable'), ui.tool === 'cable' ? 'active' : '', ui.old)}
-    ${button('Trash2', '删除选中项 (Del)', () => ui.deleteSelection(), '', ui.old || !ui.link && !ui.selected.length)}
+    ${button('Trash2', '删除选中项 (Del)', () => { exitCable(); ui.deleteSelection(); }, '', ui.old || !ui.link && !ui.selected.length)}
     <i class="divider"></i>
-    ${button('Layers3', '标签', () => { ui.showLabels = !ui.showLabels; ui.draw(); }, ui.showLabels ? 'active' : '')}
+    ${button('Layers3', '标签', () => { exitCable(); ui.showLabels = !ui.showLabels; ui.draw(); }, ui.showLabels ? 'active' : '')}
   </div>`;
 }
 

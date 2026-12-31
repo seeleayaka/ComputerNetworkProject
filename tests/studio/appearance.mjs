@@ -37,6 +37,18 @@ export async function checkAppearance(ctx) {
   assert.equal(await page.locator('.wire.carrying[data-link="R3-R4"]').count(), 0);
   assert.match(await page.locator('.readout').innerText(), /64 → 62/);
   await shotAt('campus-fragments');
+  const firstDelivery = expected.events.find(e => e.kind === 'DELIVER');
+  const marker = page.locator('.fault-pin.delivery');
+  assert.equal(await marker.count(), 1);
+  await marker.hover();
+  assert.match(await page.locator('.fault-list:visible').innerText(), /首次收到/);
+  assert.equal(await events(), cursor);
+  await marker.click();
+  assert.equal(await events(), String(firstDelivery.seq));
+  await label('回放时间').evaluate(el => {
+    el.value = 6524;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   const time = label('跳转到秒');
   const seq = label('事件序号');
   await click('播放');
@@ -64,10 +76,12 @@ export async function checkAppearance(ctx) {
   await seq.press('Enter');
   assert.equal(await t(), '6514');
   assert.match(await address.innerText(), /10\.0\.12\.2/);
+  await click('跳转阶段');
   await click('主路断开');
   assert.equal(await cut.count(), 1);
   await click('上一步 (←)');
   assert.equal(await cut.count(), 0);
+  await click('跳转阶段');
   await click('IPv4 分片');
   assert.equal(await t(), '6524');
   assert.equal(await flight.count(), 3);

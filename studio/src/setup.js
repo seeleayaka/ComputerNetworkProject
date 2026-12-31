@@ -1,3 +1,4 @@
+import { topologySelect } from './topology-select.js';
 import { html, icon, button, deviceIcon, field, select, toggle, showDialog, nothing, toast } from './ui.js';
 import { addNodes, byId, types, nextFlowId, setFlow, endpoint } from './project.js';
 import { ipTools } from './datagram-view.js';
@@ -162,7 +163,7 @@ function flows(ui) {
       const host = (k, text) => {
         const invalid = !hosts.some(([id]) => id === flow[k]);
         const options = invalid ? [[flow[k], '失效 · ' + flow[k]], ...hosts] : hosts;
-        return html`<label class="field ${invalid ? 'bad' : ''}">${text}${select(text, flow[k], options, set(k))}</label>`;
+        return html`<label class="field ${invalid ? 'bad' : ''}">${text}${topologySelect(text, flow[k], options, set(k), { source: k === 'target' ? flow.source : null })}</label>`;
       };
       const { network, id } = flowScope(p, flow.traffic);
       const udp = !network && (!flow.traffic || flow.traffic.kind === 'udp');
@@ -212,20 +213,19 @@ function clock(ui) {
       q.settings.captureInputs = value;
       if (!value) q.settings.captureBuiltins = false;
     }))}
-    ${toggle('完整记录（含内置处理）', !!s.captureBuiltins, value => ui.edit(q => {
+    <div title="回放上限 16 MiB，超限可减少输入次数或关闭完整记录。">${toggle('完整记录（含内置处理）', !!s.captureBuiltins, value => ui.edit(q => {
       if (value) q.settings.captureInputs = q.settings.captureBuiltins = true;
       else q.settings.captureBuiltins = false;
-    }))}
-    <small>新工程默认完整记录。回放时可在“分层仪表”查看输入、输出和图表。回放上限 16 MiB，超限可减少输入次数或关闭完整记录。</small>
+    }))}</div>
     ${inScope(p, 'arp') && !s.coldArp ? html`<small>ARP 预热至少需要 1650 ms</small>` : nothing}
   </div></section>
   <section><div class="section-title"><h3>${p.lab ? '通断与触发' : '定时动作'}</h3>${p.lab ? nothing : button('Plus', '添加定时动作', add, 'soft')}</div>
     ${p.actions.map((a, i) => {
       const update = key => value => ui.edit(q => { q.actions[i][key] = value; });
-      const options = p.links.map(l => [l.id, l.id]);
+      const options = p.links.map(l => [l.id, `${l.a.nodeId} — ${l.b.nodeId}`]);
       if (!byId(p.links, a.linkId)) options.unshift([a.linkId, '失效 · ' + a.linkId]);
       return html`<div class="config">
-        <div class="row">${select('定时链路', a.linkId, options, update('linkId'), 'grow')}
+        <div class="row">${topologySelect('定时链路', a.linkId, options, update('linkId'), { links: p.links })}
           ${button('Trash2', '删除动作 ' + (i + 1), () => ui.edit(q => q.actions.splice(i, 1)))}</div>
         ${condition(ui, a, fn => ui.edit(q => fn(q.actions[i])))}
         <div class="fields">${field(a.when ? '延时 (ms)' : '时刻 (ms)', a.tMs, update('tMs'), { min: a.when ? 0 : -10000, max: 90000, required: true })}
@@ -234,11 +234,10 @@ function clock(ui) {
     })}
     <button class="full" @click=${add}>${icon('Plus')}新增动作</button>
   </section>
-  ${inScope(p, 'ipv4') ? html`<section><h3>单次丢片</h3>
-    ${drop ? html`<p>${drop.flowId} · 原报 #${drop.ordinal}</p>
+  ${inScope(p, 'ipv4') && drop ? html`<section><h3>单次丢片</h3>
+    <p>${drop.flowId} · 原报 #${drop.ordinal}</p>
       <p>${endpoint(drop)} · 第 ${drop.fragmentIndex} 片</p>
-      <button @click=${() => ui.edit(q => { delete q.settings.dropOnce; })}>${icon('Trash2')}清除条件</button>` :
-      html`<p class="explain">在协议详情中选中分片事件，指定下一轮要丢弃的片。</p>`}
+      <button @click=${() => ui.edit(q => { delete q.settings.dropOnce; })}>${icon('Trash2')}清除条件</button>
   </section>` : nothing}`;
 }
 

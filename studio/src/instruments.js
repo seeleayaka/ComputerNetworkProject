@@ -95,7 +95,7 @@ export function decisionReadout(ui) {
   <section class="returned">
     <div class="readout-title"><strong>返回值</strong>
       ${e ? html`<small>${e.kind} · #${e.seq}</small>` : nothing}</div>
-    ${e ? html`${returned(e)}${captureTools(ui, e)}` : html`<p class="muted">可单步回放或跳到下一条决策。</p>`}
+    ${e ? html`${returned(e)}${captureTools(ui, e)}` : nothing}
   </section>
   ${observed(ui, run, e)}`;
 }
