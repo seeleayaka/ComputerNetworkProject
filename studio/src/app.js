@@ -33,6 +33,8 @@ import { current, testRequest, locateExtension } from './extension-view.js';
 import { byKey, trafficFor } from './extension-model.js';
 import { eligibilityError } from './release.js';
 import { experiments } from './experiments-view.js';
+import { FileDirectory, rememberFilename } from './file-directory.js';
+import { quickSelect } from './file-picker.js';
 import * as actions from './actions.js';
 
 const root = document.querySelector('#app'), modal = document.querySelector('#modal');
@@ -43,7 +45,7 @@ function fileTools(ui) {
   const busy = !!ui.session.active;
   return html`<div class="file-tools">
     ${button('FilePlus2', '新建工程', () => actions.load(ui, new Draft().data, '未命名工程'), '', busy)}
-    ${button('FolderOpen', '导入工程或回放', () => picker.click(), '', busy)}
+    ${button('FolderOpen', '导入网络拓扑、网络快照或实验记录', () => ui.chooseFiles(), '', busy || !!ui.directory.batch)}
     ${actions.saveMenu(ui)}
   </div>`;
 }
@@ -98,15 +100,15 @@ function notice(ui) {
     ${ui.retryFailed ? html`<span>本机服务离线</span><button @click=${() => ui.connect()}>重试</button>` : nothing}
     ${busy ? html`<span class="row">${icon('Activity')}${progress[busy.phase]} · ${busy.runId.slice(0, 8)}</span>` : nothing}
     ${failure ? html`<span>${failure.code || '提示'} · ${failure.message} ${failure.path}
-      ${failure.line ? ' · 第 ' + failure.line + ' 行' : nothing}${run ? ' · 保留上次成功回放' : nothing}</span>
+      ${failure.line ? ' · 第 ' + failure.line + ' 行' : nothing}${run ? ' · 保留上次运行结果' : nothing}</span>
       ${failure.path ? html`<button class="text" @click=${() => actions.locate(ui, failure)}>定位</button>` : nothing}
       ${button('X', '关闭提示', () => { ui.failure = null; ui.draw(); })}` : nothing}
     ${ui.stale ? html`<b>${run.unverified ? '自动地址尚未核验 · 仅可回看，连接本机服务后请重新导入' :
-      ui.recordPreview ? ui.runName + ' · 实验记录（只读）' : ui.beforePreview ? '正在查看参数对比的回放 · 冻结工程' : ui.old ? '正在查看旧回放 · 冻结工程' : '配置已变，需重算'}</b>
-      <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '查看旧回放'}</button>` : nothing}
+      ui.recordPreview ? ui.runName + ' · 实验记录（只读）' : ui.beforePreview ? '正在回放参数对比结果 · 只读' : ui.old ? '正在回放上次结果 · 只读' : '配置已变，需重算'}</b>
+      <button class="text" data-cursor=${ui.run.state.seq} @click=${() => ui.old ? ui.showDraft() : ui.showPrevious()}>${ui.old ? '返回草稿' : run.unverified ? '只读回看' : '回放上次结果'}</button>` : nothing}
     ${ui.recordPreview && !run.unverified ? html`<button class="text"
       @click=${() => actions.recordCopy(ui, run)}>用快照新建</button>` : nothing}
-    ${synthetic ? html`<span class="tag">D1 合成样例 · 非实测</span>` : nothing}
+    ${synthetic ? html`<span class="tag">合成记录 · 非实测</span>` : nothing}
     ${!synthetic && warnings.length ? html`<button class="text" @click=${() => detail('本轮提示', html`${warnings.map(w => html`<p>${w}</p>`)}`)}>
       ${icon('TriangleAlert')}${warnings[0]} ${warnings.length > 1 ? '等 ' + warnings.length + ' 项' : ''}</button>` : nothing}
   </div>`;
@@ -143,6 +145,7 @@ class Studio {
   playbackMode = 'time';
   filter = { node: '', trace: '', kind: '' };
   logScroll = 0;
+  directory = new FileDirectory();
   records = [];
   marked = [];
   editing = false;
@@ -316,7 +319,7 @@ class Studio {
         actions.locate(this, data.error, data.active.case);
       }
     } else if (type === 'cancelled') {
-      toast('本轮已取消，保留上次成功回放');
+      toast('本轮已取消，保留上次运行结果');
     } else if (type === 'completed') {
       if (this.practice) this.practiceRun = data.replay;
       return this.openReplay(data.replay, '计算完成');
@@ -374,7 +377,7 @@ class Studio {
     this.draw();
     this.fit();
     follow(this);
-    toast(`${run.result.build === 'd1-synthetic' ? '教学回放' : action} · ${run.events.length} 条事件`);
+    toast(`${run.result.build === 'd1-synthetic' ? '合成记录' : action} · ${run.events.length} 条事件`);
   }
 
   previewRecord(entry) {
@@ -404,8 +407,12 @@ class Studio {
     this.restoreSelection();
   }
 
-  importRecord(name, run) {
-    const entry = rememberRecord(this, name, run);
+  importRecord(name, run, source) {
+    if (source?.local) this.directory.record = this.directory.record.filter(item => item !== source);
+    const entry = rememberRecord(this, name, run, true);
+    rememberFilename(entry, source?.local?.name || source?.filename);
+    this.directory.reveal('record');
+    if (!this.practice) this.left = 'files';
     entry.run.seek(0, 0);
     this.previewRecord(entry);
     toast('已打开只读记录，原草稿保留');
@@ -795,13 +802,18 @@ class Studio {
   experiments() { return experiments(this); }
   openLibrary(protocol, role) { openLibrary(this, protocol, role); }
   testRole(node, result) { openDeviceTrial(this, node, result); }
-  switchTopology() { return actions.switchTopology(this); }
+  switchTestNetwork() { return actions.switchTestNetwork(this); }
   openRecording(key) { return actions.openRecording(this, key); }
   fit() { this.cameraManual = false; fit(this); }
   check() { return actions.check(this); }
   openLesson(id) { return actions.openLesson(this, id); }
   exportRun() { return saveRecord(this); }
-  examples() { return actions.examples(this); }
+  quickSelect() { return quickSelect(this); }
+  chooseFiles() {
+    picker.multiple = !this.practice && this.view === 'topology';
+    picker.click();
+  }
+  openFile(item) { return actions.openFile(this, item); }
   sample() { return actions.sample(this); }
   packets() { return packets(this); }
   help() { return actions.help(this); }
@@ -843,10 +855,12 @@ function switchMode(id) {
 ui.changed();
 if (location.hash === '#steps') openSteps(ui);
 if (location.origin === SERVICE) ui.connect();
+picker.oncancel = () => { picker.multiple = false; };
 picker.onchange = () => {
-  const file = picker.files[0];
+  const files = Array.from(picker.files);
   picker.value = '';
-  actions.importFile(ui, file);
+  picker.multiple = false;
+  actions.addFiles(ui, files);
 };
 
 ui.mobile.addEventListener('change', () => ui.setPanel(''));

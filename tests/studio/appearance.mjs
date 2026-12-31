@@ -5,7 +5,7 @@ import { Replay } from '../../studio/src/replay.js';
 import { lessonMoment } from '../../studio/src/trace.js';
 
 export async function checkAppearance(ctx) {
-  const { page, click, label, events, resize, shot, nodes, links, wait } = ctx;
+  const { page, btn, click, label, events, resize, shot, nodes, links, wait } = ctx;
   const t = () => label('回放时间').inputValue();
   const shotAt = async name => {
     await page.mouse.move(0, 0);
@@ -24,8 +24,8 @@ export async function checkAppearance(ctx) {
   const split = chain.find(e => e.kind === 'SPLIT').seq;
   const delivered = chain.find(e => e.kind === 'DELIVER').seq;
   assert.ok(chain.length >= 50 && chain.length <= 150);
-  await click('示例和回放');
-  await click('校园网故障切换');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '校园网故障切换', exact: true }).click();
   await wait('.pieces');
   assert.equal(await nodes(), 8);
   assert.equal(await links(), 8);
@@ -142,11 +142,11 @@ export async function checkAppearance(ctx) {
   await click('仪表查看');
   await ctx.save('保存实验记录');
   await click('网络工作台');
-  await click('示例和回放');
-  await click('丢失第二片');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '丢失第二片', exact: true }).click();
   await page.locator('.topbar h1').filter({ hasText: '丢失第二片' }).waitFor();
-  await click('示例和回放');
-  await wait('button.lesson[aria-pressed="true"]:has-text("丢失第二片")');
+  await click('实验目录');
+  await wait('#files-record button[aria-current="true"]:has-text("丢失第二片")');
   await click('仪表查看');
   await ctx.save('保存实验记录');
   await click('实验记录');

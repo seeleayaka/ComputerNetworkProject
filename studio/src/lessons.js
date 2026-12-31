@@ -1,6 +1,7 @@
 import manifest from '../examples/lessons.json' with { type: 'json' };
 
 export const lessons = manifest.entries;
+export const syntheticTitle = '三主机 · 合成记录';
 export const primaryLink = manifest.primary;
 
 // The display layout belongs to the optional gallery only.

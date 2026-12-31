@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { samples, cases, titles, roleNames, selectedId, standard, direct } from '../../studio/src/library.js';
 
 const arp = samples.arp.project.protocols;
@@ -12,7 +12,16 @@ const counters = ctx => ctx.page.locator('[data-counter]').allTextContents();
 export async function librarySuite(ctx, live) {
   const { page, messages, click, btn, label, wait, fill, save, upload, shot, events, nodes, resize } = ctx;
   const { until, trust, run, open, seek, atEnd, cleanShot, evidence } = live;
-  const backup = async () => JSON.parse(await save());
+  // These fixtures exercise v1 protocol libraries. Compare the active input
+  // after reopening its v2 snapshot, including the legacy address policy.
+  const backup = async () => {
+    const file = JSON.parse(await save());
+    if (file.format === 'python-lab') return file;
+    assert.equal(file.format, 'netlab-snapshot');
+    const { runtime, ...project } = file.project.nodes.length && file.plans.length ? await preparedProject(page, file) : file.project;
+    assert.deepEqual(runtime, { addressing: 'legacy' });
+    return project;
+  };
   const library = async () => JSON.parse(await save('导出协议库'));
   const role = async value => {
     const before = await backup();
@@ -78,7 +87,7 @@ export async function librarySuite(ctx, live) {
   console.log('M01 真实回调 · 空画布 request / 自身 skip 通过');
 
   const changeTopology = async name => {
-    await click('换用拓扑');
+    await click('换用测试网络');
     await click(name);
     assert.deepEqual((await backup()).protocols, arp);
     await review();

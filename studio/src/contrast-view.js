@@ -1,28 +1,5 @@
 import { html, icon, nothing, select, showDialog, toast } from './ui.js';
-import { lessons } from './lessons.js';
 import { contrasts } from './contrast.js';
-
-export function gallery(ui, empty) {
-  const expanded = ui.gallery ?? empty;
-  return html`<section class="experiments gallery">
-    <div class="section-title">
-      <button class="text gallery-toggle" aria-expanded=${expanded} aria-controls="examples"
-        @click=${() => { ui.gallery = !expanded; ui.draw(); }}>
-        ${icon(expanded ? 'ChevronDown' : 'ChevronRight', 14)}打开示例回放</button>
-      ${empty ? scenarios(ui) : nothing}
-    </div>
-    <div id="examples" ?hidden=${!expanded}>
-      ${lessons.map(([id, glyph, title]) => html`<button class="row-link lesson"
-        aria-pressed=${ui.lesson === id && !ui.stale} ?disabled=${!!ui.session.active}
-        title="打开整份示例回放 · ${title}" @click=${() => ui.openLesson(id)}>
-        ${icon(glyph, 16)}${title}</button>`)}
-    </div>
-  </section>`;
-}
-
-const scenarios = ui => html`<button class="text" title="全部场景" aria-label="全部场景"
-  @click=${() => ui.examples()} ?disabled=${!!ui.session.active}>
-  全部场景${icon('ChevronRight', 13)}</button>`;
 
 function preparation(missing) {
   if (missing.length === 1 && missing[0] === 'ARP 示例库') {

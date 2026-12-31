@@ -84,6 +84,12 @@ export function splitWorkspace(p, original = null) {
   }
   const active = pos >= 0 || plan.actions.length || plan.controls.length || plan.flows.length ||
     plan.inputs.length || base.lab || p.lab;
+  // Preserve absent optional lists when only a note or a layout changed.
+  if (pos >= 0) {
+    for (const key of ['inputs', 'controls']) {
+      if (!plan[key].length && others[pos][key] === undefined) delete plan[key];
+    }
+  }
   if (pos >= 0) others.splice(pos, 1, plan);
   else if (active) others.unshift(plan);
   for (const [index, scene] of (original?.project?.scenes ? [] : base.scenes || []).entries())
@@ -91,6 +97,23 @@ export function splitWorkspace(p, original = null) {
   delete base.scenes;
   return { snapshot: { format: 'netlab-snapshot', version: 2, project: base, plans: others },
     ...(active ? { planId: chosen } : {}) };
+}
+
+// A broken cable reference must remain visible for repair. Only restore
+// ordinary input lists here. Complex overrides still require service preflight.
+export function editableSchedule(snapshot, id) {
+  const plan = snapshot.plans?.find(p => p.id === id);
+  const fields = ['id', 'name', 'inputs', 'actions', 'flows', 'controls'];
+  if (!plan || Object.keys(plan).some(key => !fields.includes(key)) ||
+      plan.inputs?.length && !snapshot.project.lab ||
+      plan.controls?.some(c => ['link', 'fragment', 'tcp'].includes(c.kind))) return null;
+  const data = structuredClone(snapshot.project);
+  data.flows = structuredClone(plan.flows || []);
+  data.actions = structuredClone(plan.actions || []);
+  if (data.lab) data.lab.inputs = structuredClone(plan.inputs || []);
+  data.runtime ??= { addressing: 'explicit' };
+  if (plan.controls?.length) data.runtime.controls = structuredClone(plan.controls);
+  return checkDraft(data);
 }
 
 export function verifyPrepared(p, ready) {

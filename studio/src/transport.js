@@ -69,17 +69,21 @@ export async function challengeRequest(id, project, signal) {
   return parseJSON(await response.text(), limits.maxInputBytes + 65536);
 }
 
+function previewOptions(signal) {
+  return signal ? { signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) } : {};
+}
+
 export async function scenarioList() {
   const data = await (await request('/api/v1/scenarios')).json();
-  if (data.v !== 1 || !Array.isArray(data.scenarios)) throw new Issue('场景列表版本不兼容');
+  if (data.v !== 1 || !Array.isArray(data.scenarios)) throw new Issue('网络快照列表版本不兼容');
   return data.scenarios.filter(item => typeof item?.file === 'string' && typeof item.url === 'string');
 }
 
-export async function readScenario(url) {
-  if (!SERVICE) throw new Issue('请从本机服务页面打开场景');
+export async function readScenario(url, signal) {
+  if (!SERVICE) throw new Issue('请从本机服务页面打开网络快照');
   const path = new URL(url, SERVICE);
-  if (path.origin !== SERVICE || !path.pathname.startsWith('/api/v1/scenarios/')) throw new Issue('场景地址无效');
-  const response = await request(path.pathname);
+  if (path.origin !== SERVICE || !path.pathname.startsWith('/api/v1/scenarios/')) throw new Issue('网络快照地址无效');
+  const response = await request(path.pathname, previewOptions(signal));
   return checkDraft(parseJSON(await response.text()));
 }
 
@@ -121,6 +125,7 @@ export class Session {
     const generation = ++this.generation;
     const present = () => this.generation === generation;
     this.status = 'connecting';
+    this.catalogRequest = null;
     this.workspace = this.directory = this.standard = this.protocolIssue = null;
     this.notify('connecting');
     const get = async name => (await request('/api/v1/' + name, {}, this.fetch)).json();
@@ -158,7 +163,19 @@ export class Session {
     }
   }
 
-  async capabilities() {
+  capabilities() {
+    // Share an in-flight lookup. A transient failure should not lock this
+    // connection into legacy mode for every subsequent open or save.
+    if (!this.catalogRequest) {
+      const pending = this.fetchCapabilities().finally(() => {
+        if (this.catalogRequest === pending && !this.workspace) this.catalogRequest = null;
+      });
+      this.catalogRequest = pending;
+    }
+    return this.catalogRequest;
+  }
+
+  async fetchCapabilities() {
     const generation = this.generation;
     try {
       const catalog = await workspaceAPI('catalog');

@@ -79,7 +79,7 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
     const hidden = allowed.some(key => optional(key).some(id => !compatible(id) || key === layer && !enabled.includes(id)));
     return html`<div class="lab-editor stack">
       ${p.objective ? objectiveSummary(p) : nothing}
-      <div class="fields">
+      <div class="fields goal-fields">
         ${options('最高层', layer, Object.entries(layerNames), next =>
           set(next === 'link' ? 'bridge' : next === 'network' ? 'ipv4' : available(next)[0], refresh))}
         ${options('测试目标', goal, available(layer).map(id => [id, purposes[id].includes(names[id]) ? purposes[id] : names[id] + ' · ' + purposes[id]]), id => set(id, refresh))}
@@ -126,7 +126,7 @@ export async function chooseGoal(ui, { inputs = false, start = false, suggested 
   let workspace;
   if (p.runtime && retain) {
     try {
-      workspace = keepWorkspacePlan(p, ui.draft.workspace, layerNames[p.lab?.layer] || '原编排');
+      workspace = keepWorkspacePlan(p, ui.draft.workspace, layerNames[p.lab?.layer] || '原整网实验');
       if ((workspace?.request.snapshot.plans.length || 0) > (ui.session.workspace?.limits.maxPlans ?? 25))
         return toast('编排数量已达上限，请先移除一份', true);
     } catch (e) { return toast(e.message, true); }
@@ -182,7 +182,7 @@ async function importPlan(ui, file) {
 }
 
 export async function scenes(ui) {
-  if (ui.draft.data.runtime) return workspacePlans(ui, reveal);
+  if (ui.draft.data.runtime || (ui.online && ui.session.workspace)) return workspacePlans(ui, reveal);
   ui.pause();
   const p = ui.draft.data;
   let name = '', error = '';

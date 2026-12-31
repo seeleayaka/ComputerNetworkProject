@@ -159,7 +159,7 @@ export function libraryPanel(ui, brand, commands) {
         ${link('BookOpen', '载入标准库', () => install(standardFor(ui)))}
         ${link('FileJson2', 'ARP 示例库', () => install(samples.arp.project.protocols))}
       </section>
-      <section class="experiments"><div class="section-title"><h3>两主机回放</h3></div>
+      <section class="experiments"><div class="section-title"><h3>两主机实验记录</h3></div>
         ${link('ArrowLeftRight', '正常应答', () => ui.openRecording('arp'))}
         ${link('Ban', '静默应答', () => ui.openRecording('quiet'))}
       </section>
@@ -187,7 +187,7 @@ function libraryHeader(ui) {
       ${tool('Upload', '导入协议库', () => document.querySelector('#file').click(), blocked(ui))}
       ${tool('Download', '导出协议库', () => exportLibrary(ui))}
       <i class="divider"></i>
-      ${tool('Network', '换用拓扑', () => ui.switchTopology(), blocked(ui))}`}
+      ${tool('Network', '换用测试网络', () => ui.switchTestNetwork(), blocked(ui))}`}
     </div>
   </header>`;
 }

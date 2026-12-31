@@ -9,6 +9,17 @@ const require = createRequire(join(root, 'studio/package.json'));
 const { chromium } = require('playwright-core');
 export const example = async name => JSON.parse(await readFile(join(root, 'contracts/v1/examples', name + '.json'), 'utf8'));
 
+// Ask the real service to expand an exported plan when testing its effective
+// settings. Raw file tests still compare the complete, unmodified documents.
+export async function preparedProject(page, file, id) {
+  if (file.format === 'python-lab') return file;
+  const request = file.request ?? { snapshot: file, planId: id || file.plans[0]?.id };
+  assert.equal(request.snapshot.format, 'netlab-snapshot');
+  const response = await page.request.post(new URL('/api/v2/prepare', page.url()).href, { data: request });
+  assert.ok(response.ok(), (await response.text()).slice(0, 320));
+  return (await response.json()).project;
+}
+
 export async function withBrowser(url, test, isolatedPort = null) {
   const channel = process.env.STUDIO_BROWSER || 'msedge';
   // Only this test browser connects to the isolated socket. Keep the real page origin.
@@ -62,7 +73,7 @@ export async function withBrowser(url, test, isolatedPort = null) {
     await label(name).press('Tab');
   };
   const save = async (button = '保存网络快照') => {
-    if (['保存工程', '保存网络快照'].includes(button) && !await btn(button).isVisible()) await click('保存');
+    if (['保存网络拓扑', '保存网络快照'].includes(button) && !await btn(button).isVisible()) await click('保存');
     const download = page.waitForEvent('download');
     await click(button);
     return readFile(await (await download).path(), 'utf8');
@@ -172,10 +183,11 @@ export async function buildNetwork(ctx) {
   await click('添加 UDP 任务');
   assert.equal(await label('目标主机').inputValue(), 'H4');
   const input = JSON.parse(await ctx.save());
-  assert.equal(input.nodes.length, 6);
-  assert.equal(input.links.length, 5);
-  assert.equal(input.links.at(-1).b.portId, 'p4');
-  assert.deepEqual(input.nodes.slice(0, 4).map(n => n.ports[0].ip), [1, 2, 3, 4].map(i => '192.168.30.' + i));
+  const project = input.format === 'netlab-snapshot' ? input.project : input;
+  assert.equal(project.nodes.length, 6);
+  assert.equal(project.links.length, 5);
+  assert.equal(project.links.at(-1).b.portId, 'p4');
+  assert.deepEqual(project.nodes.slice(0, 4).map(n => n.ports[0].ip), [1, 2, 3, 4].map(i => '192.168.30.' + i));
   await click('新建工程');
   assert.equal(await nodes(), 0);
   await ctx.upload(input);
@@ -224,7 +236,8 @@ export async function buildLan(ctx) {
     await field.fill(value);
     await field.press('Tab');
   }
-  const project = JSON.parse(await save());
-  assert.deepEqual(project.flows.map(f => [f.source, f.target, f.startMs]), [['B', 'A', 250], ['A', 'B', 1250]]);
+  const file = JSON.parse(await save());
+  const plan = file.format === 'netlab-snapshot' ? file.plans[0] : file;
+  assert.deepEqual(plan.flows.map(f => [f.source, f.target, f.startMs]), [['B', 'A', 250], ['A', 'B', 1250]]);
   console.log('从空白手搭三主机，改名、配址和双向发包通过');
 }

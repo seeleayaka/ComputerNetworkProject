@@ -7,7 +7,7 @@ async function build(ctx, course) {
   const { page, click, fill, save, label } = ctx;
   const { devices, edges } = requirements(course);
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   await page.locator('.topic').filter({ hasText: course.name }).click();
   for (const button of await page.locator('.lesson-item button').all()) await button.click();
   await click('开始搭建');
@@ -51,7 +51,7 @@ async function build(ctx, course) {
   assert.equal(await label('测试目标').inputValue(), course.goal);
   if (course.duration) await fill('截止时间 (ms)', course.duration);
   await click('应用目标');
-  const network = JSON.parse(await save());
+  const network = JSON.parse(await save()).project;
   assert.deepEqual(network.flows, []);
   const links = {};
   for (const edge of edges) {

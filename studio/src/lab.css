@@ -1,5 +1,6 @@
 .lab-editor { min-width: 0; gap: 12px; }
 .lab-editor .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lab-editor .goal-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .lab-editor .field, .lab-editor select, .native-inputs .field { min-width: 0; }
 .lab-options { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; gap: 8px; }
 .lab-options > span { color: var(--muted); }

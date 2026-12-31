@@ -40,7 +40,8 @@ export async function workspacePlans(ui, reveal) {
   const project = ui.draft.data;
   const current = () => project === ui.draft.data && !ui.old && !ui.session.active;
   try {
-    const request = splitWorkspace(project, ui.draft.workspace);
+    const source = project.runtime ? project : { ...project, runtime: { addressing: 'legacy' } };
+    const request = splitWorkspace(source, ui.draft.workspace);
     const plans = request.snapshot.plans ??= [];
     const active = plans.find(p => p.id === request.planId);
     let name = '', error = '';
@@ -70,7 +71,8 @@ export async function workspacePlans(ui, reveal) {
     if (!result || !current()) return;
     const cap = ui.session.workspace?.limits.maxPlans ?? 25;
     if ((result.add || result.file) && plans.length >= cap) throw new Issue('编排数量已达上限，请先移除一份');
-    let next = project;
+    let next = source;
+    if (!project.runtime) delete next.scenes;
     if (result.load) {
       await requireWorkspace(ui);
       request.planId = result.load;

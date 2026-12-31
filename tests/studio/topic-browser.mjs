@@ -147,9 +147,9 @@ export async function topicBrowser(ctx, run) {
   assert.ok(app.events.some(e => e.data.note === '收到响应'));
   assert.ok(!app.events.some(e => e.kind === 'TX' || e.data.protocol === 'tcp'));
   const saved = JSON.parse(await save());
-  assert.equal(saved.nodes.length, 2);
-  assert.equal(saved.links.length, 1);
-  assert.ok(saved.scenes.length >= 3);
+  assert.equal(saved.project.nodes.length, 2);
+  assert.equal(saved.project.links.length, 1);
+  assert.ok(saved.plans.length >= 4);
   assert.equal(await btn('运行').count(), 1);
   console.log('HTTP 顶层透明承载、切换目标、保留三份场景并重用拓扑通过');
 
@@ -208,8 +208,10 @@ export async function topicBrowser(ctx, run) {
   await click('实验输入');
   await click('管理编排');
   const webPlan = modal.locator('button[aria-label^="载入 HTTP"]').last();
+  const id = await webPlan.locator('..').getAttribute('data-plan');
   await webPlan.click();
-  const restored = JSON.parse(await save());
+  await modal.waitFor({ state: 'hidden' });
+  const restored = JSON.parse(await save()).plans.find(p => p.id === id);
   assert.equal(restored.flows.length, 3);
   assert.equal(restored.flows[2].when.flowId, restored.flows[1].id);
   const replay = await run();

@@ -39,13 +39,14 @@ await withBrowser(url, async ctx => {
   await page.locator('.time-setup summary').click();
   assert.ok(await inputs.isChecked() && !await full.isChecked());
   await click('新建工程');
-  await click('选择场景');
-  await page.locator('.scenes button').filter({ hasText: '双网段直连' }).click();
+  await click('快速选择');
+  await click('网络快照');
+  await page.locator('#modal').getByRole('button', { name: '双网段直连' }).click();
   assert.ok(JSON.parse(await save()).settings.captureBuiltins);
 
   await click('新建工程');
   await click('仪表查看');
-  await click('打开五层联动示例');
+  await click('回放五层联动记录');
   await wait('[data-overview=app]');
   assert.deepEqual(await scopes(), [82,81,80,77,75]);
   assert.equal(await meter.locator('.overview-row figure svg').count(), 5);
@@ -111,8 +112,8 @@ await withBrowser(url, async ctx => {
   await checkLayout(1440,900);
   await click('网络拓扑');
   await click('新建工程');
-  await click('示例和回放');
-  await click('校园网故障切换');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '校园网故障切换', exact: true }).click();
   await btn('数据报').waitFor();
   await click('仪表查看');
   await wait('.meter-detail .signal');

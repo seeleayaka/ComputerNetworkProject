@@ -20,6 +20,7 @@ export function miniGraph(p) {
   return svg`<svg aria-hidden="true" viewBox=${[x - 65, y - 70, w + 130, h + 140].join(' ')}>
     ${p.links.map(l => {
       const [a, b] = ends(l).map(e => byId(p.nodes, e.nodeId));
+      if (!a || !b) return nothing;
       return svg`<line x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y} stroke="#787878" stroke-width="7"/>`;
     })}
     ${p.nodes.map(n => svg`<g class=${n.type} transform="translate(${n.x} ${n.y}) scale(1.9)">${deviceShape(n.type)}</g>`)}
@@ -342,7 +343,7 @@ export function canvas(ui) {
       <p>拖入设备，连接端口。点主机就能发送数据。</p>
       <div class="row">
         <button class="primary" @click=${() => ui.batch()}>${icon('Plus')}批量添加</button>
-        <button @click=${() => ui.examples()}>${icon('FolderOpen')}选择场景</button>
+        <button @click=${() => ui.quickSelect()}>${icon('FolderOpen')}快速选择</button>
       </div>
       ${!ui.data.lab?.goal && ui.left !== 'roles' ? html`<button class="text start-goal" @click=${() => ui.chooseGoal()}>选择实验目标</button>` : nothing}
     </section>` : nothing}

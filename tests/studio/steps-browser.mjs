@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { courses } from '../../studio/src/course-catalog.js';
 import { root, withBrowser } from './helpers.mjs';
 
-await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, label, resize, shot, fill}) => {
-  await click('示例和回放');
-  await click('校园网故障切换');
+await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, async ({page, click, btn, label, resize, shot, fill}) => {
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '校园网故障切换', exact: true }).click();
   const time = label('回放时间');
   await time.evaluate(el => {
     el.value = 6524;
@@ -36,7 +36,7 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   assert.equal(await router.getAttribute('aria-pressed'), 'true', '退出动画不应清空工作台的选择');
   assert.equal(await time.inputValue(), original);
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   const topics = page.locator('.school .topic');
   assert.equal(await topics.count(), courses.length);
   for (const course of courses) {
@@ -86,13 +86,13 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   assert.equal(await time.inputValue(), '5000');
   await click('新建工程');
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   await click('当前实验');
   assert.equal(await page.locator('.scene-map').count(), 0);
   assert.equal(await page.locator('.lesson-item').count(), 0);
   await click('返回工作台');
-  await click('选择场景');
-  await click('D1 教学回放 · 合成');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '三主机 · 合成记录', exact: true }).click();
   await resize(1280, 720);
   await click('分步动画');
   assert.equal(await page.locator('.scene-map use').count(), await page.locator('#surface [data-node]').count());
@@ -103,13 +103,13 @@ await withBrowser(pathToFileURL(join(root, 'studio/dist/index.html')).href, asyn
   await click('编辑设备属性');
   await fill('出口 MTU', '900');
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   await click('当前实验');
   assert.equal(await page.locator('.scene-map use').count(), 4);
   assert.equal(await page.locator('.lesson-item').count(), 0);
   assert.match(await page.locator('.lesson-note').innerText(), /重新运行/);
   await click('返回工作台');
-  await click('查看旧回放');
+  await click('回放上次结果');
   await click('分步动画');
   assert.ok(await page.locator('.lesson-item').count() > 0);
   assert.match(await page.locator('.lesson-title h2').innerText(), /上一轮/);

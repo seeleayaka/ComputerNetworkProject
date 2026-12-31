@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { Draft, addNodes, connect, byId, templates } from '../../studio/src/project.js';
 
 const records = resolve(process.env.STUDIO_RECORDINGS || join(root, '..'));
@@ -22,7 +22,7 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
     const count = starts();
     if (await btn('返回草稿').count()) await click('返回草稿');
     await upload(p);
-    if (p.format === 'python-lab-replay') await btn('返回草稿').waitFor();
+    if (['python-lab-replay', 'netlab-record'].includes(p.format)) await btn('返回草稿').waitFor();
     else await click(trusted ? '信任并导入' : '仅导入草稿');
     assert.equal(starts(), count);
   };
@@ -45,18 +45,21 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
     count: 1, ipBytes: 128, ttl: 64, df: false });
   p.settings.coldArp = true;
   await open(p, true);
+  const start = await draft();
+  assert.equal(start.format, 'netlab-snapshot');
+  assert.deepEqual(start.plans[0].actions, p.actions);
   await btn('链路 L1').press('Enter');
   await page.keyboard.press('Delete');
   await click('确认删除');
   await click('撤销 (Ctrl+Z)');
-  assert.deepEqual(await draft(), p);
+  assert.deepEqual(await draft(), start);
   await click('重做 (Ctrl+Y)');
   await click('连接设备 (C)');
   await click('主机 H1');
   await click('主机 H3');
   const replaced = await draft();
-  assert.equal(replaced.links[0].id, 'L2');
-  assert.deepEqual(replaced.actions, p.actions);
+  assert.equal(replaced.project.links[0].id, 'L2');
+  assert.deepEqual(replaced.plans[0].actions, p.actions);
   await open(replaced, true);
   assert.ok(await btn('运行').isDisabled());
   await click('实验编排');
@@ -81,6 +84,8 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   const source = automatic.flows[0].source;
   byId(automatic.nodes, source).ports[0].bits = null;
   await open(automatic, true);
+  const original = await draft();
+  assert.equal(byId(original.project.nodes, source).ports[0].bits, null);
   await rejected(mask, /bits.*装配不符/);
   await rejected(bundle(automatic, mask), /bits.*装配不符/);
   await upload(success);
@@ -88,9 +93,21 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   await atEnd();
   assert.equal(await events(), '44');
   const saved = JSON.parse(await save('保存实验记录'));
+  assert.equal(saved.format, 'python-lab-replay');
   await open(saved);
-  assert.deepEqual(await draft(), automatic);
+  assert.deepEqual(await draft(), original);
   await click('返回草稿');
+  // Clear the in-memory directory. The manual pairing must stay exportable
+  // without claiming the v2 input was verified when re-opened in a new tab.
+  await page.reload();
+  await btn('本机已连接').waitFor();
+  await open(saved);
+  await click('仪表查看');
+  await click('实验记录');
+  const download = page.waitForEvent('download');
+  await page.locator('.record-row').getByRole('button', { name: /下载记录/ }).click();
+  assert.deepEqual(JSON.parse(await readFile(await (await download).path(), 'utf8')), saved);
+  await click('网络工作台');
   await open(automatic, true);
   const recomputed = await run();
   assert.equal(recomputed.metrics.delivered, 1);
@@ -128,7 +145,7 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await btn('确认配对').count(), 0);
   assert.equal(await page.locator('#modal[open], .notice-bar.error').count(), 0);
-  assert.deepEqual((await draft()).nodes, []);
+  assert.deepEqual((await draft()).project.nodes, []);
   console.log('X-03 · 预检期间切换草稿，迟到的响应被丢弃');
 
   let count = 0, packets = 0;
@@ -152,6 +169,23 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
     }
   }
   assert.equal(count, 25);
+  await click('仪表查看');
+  await click('实验记录');
+  assert.equal(await page.locator('.record-row').count(), 10);
+  await label('选择记录 1').check();
+  await click('实验记录下一页');
+  assert.equal(await page.locator('.record-row input:checked').count(), 0);
+  await label('选择记录 11').check();
+  assert.equal(await page.locator('.record-picks button').count(), 2);
+  await click('对比');
+  await wait('.comparison');
+  await click('实验记录');
+  await page.locator('.record-picks button').first().click();
+  await page.locator('.record-picks button').first().click();
+  await label('搜索实验记录').fill('无此记录');
+  assert.equal(await page.locator('.record-row').count(), 0);
+  await label('搜索实验记录').fill('');
+  await click('网络工作台');
   const valid = bundle(await read('source-results/programmable.project'), await read('source-results/programmable'));
   await open(valid.project);
   await open(valid);
@@ -170,7 +204,10 @@ export async function guardSuite(ctx, { starts, run, atEnd }) {
     const downloaded = page.waitForEvent('download');
     await row.getByRole('button', { name: /下载记录/ }).click();
     const file = JSON.parse(await readFile(await (await downloaded).path(), 'utf8'));
-    assert.deepEqual(file, archive);
+    assert.deepEqual(file.message, archive.message);
+    if (file.format === 'netlab-record') {
+      assert.deepEqual(await preparedProject(page, file), { ...archive.project, runtime: { addressing: 'legacy' } });
+    } else assert.deepEqual(file, archive);
     await click('网络工作台');
     return file.message.payload.metrics.packets.map(p => p.path.join(' -> ')).join('\n');
   };

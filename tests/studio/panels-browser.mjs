@@ -8,6 +8,18 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   const box = selector => page.locator(selector).boundingBox();
   const width = async selector => (await box(selector)).width;
   const name = btn('重命名工程'), field = label('工程名称');
+  for (const width of [1920, 1464, 1366, 1280]) {
+    await resize(width, 840);
+    const tabs = await box('.page-links'), tools = await box('.navigation .workspace-heading');
+    assert.ok(tabs.x + tabs.width <= tools.x, '导航不能遮挡缩放和撤销工具');
+    if (width === 1464) assert.ok(tools.x - (tabs.x + tabs.width) <= 26);
+  }
+  await resize(1440, 900);
+  await click('选择实验目标');
+  await label('最高层').selectOption('physical');
+  assert.match(await label('测试目标').locator('option:checked').innerText(), /数字线路/);
+  assert.ok((await label('测试目标').boundingBox()).height <= (await label('最高层').boundingBox()).height + 1);
+  await click('取消');
   const titleBox = await name.boundingBox();
   await page.getByText('未命名工程', { exact: true }).click();
   const inputBox = await field.boundingBox();
@@ -39,7 +51,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await field.fill('校园交换学习');
   await click('保存');
   const saved = page.waitForEvent('download');
-  const data = JSON.parse(await save('保存工程'));
+  const data = JSON.parse(await save('保存网络拓扑'));
   const filename = (await saved).suggestedFilename();
   assert.equal(filename, '校园交换学习.project.json');
   assert.equal('name' in data, false);
@@ -57,7 +69,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   assert.equal((await snapshot).suggestedFilename(), '窄屏下的网络实验.snapshot.json');
   await resize(1440, 900);
   await click('协议库');
-  await click('换用拓扑');
+  await click('换用测试网络');
   await click('两主机直连');
   assert.equal(await name.textContent(), '窄屏下的网络实验', '切换拓扑应保留自定义工程名');
   await click('撤销 (Ctrl+Z)');
@@ -88,7 +100,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
     }
   };
   await checkMode('自由实验');
-  await click('教学场景');
+  await click('教学实验');
   await page.locator('.topic').filter({ hasText: '交换机学习' }).click();
   assert.equal(await btn('开始搭建').isDisabled(), true);
   await page.locator('.lesson-item button').last().click();
@@ -108,12 +120,12 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   await click('重看原理');
   assert.match(await page.locator('.lesson-caption').innerText(), /H2 向 H1 发帧/);
   await click('继续练习');
-  await checkMode('教学场景');
+  await checkMode('教学实验');
   await shot('teaching-menu');
   await click('自由实验');
 
-  await click('示例和回放');
-  await click('校园网故障切换');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '校园网故障切换', exact: true }).click();
   await wait('.pieces');
   await page.locator('[data-node="R1"]').press('Enter');
   await click('数据报');
@@ -143,7 +155,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   assert.equal(await events(), seq, '分栏键盘调整不可触发回放步进');
   const rail = await box('.tools-rail'), status = await box('.rail-status');
   const fold = await btn('收起左栏').boundingBox();
-  const folder = await btn('示例和回放').boundingBox();
+  const folder = await btn('实验目录').boundingBox();
   assert.ok(fold.y > folder.y + folder.height && Math.abs(center(fold) - center(folder)) < 1);
   assert.ok(Math.abs(center(fold) - center(await box('.brand-home img'))) < 1);
   await click('收起左栏');
@@ -151,7 +163,7 @@ await withBrowser(url, async ({ page, click, btn, events, resize, shot, wait, la
   assert.ok(Math.abs(fold.y - unfold.y) < 1 && Math.abs(fold.x - unfold.x) < 1);
   assert.deepEqual(await box('.tools-rail'), rail);
   assert.deepEqual(await box('.rail-status'), status);
-  for (const id of ['设备库', '对象列表', '协议配置', '示例和回放']) {
+  for (const id of ['设备库', '对象列表', '协议配置', '实验目录']) {
     assert.equal(await btn(id).isVisible(), true);
     assert.equal(await btn(id).getAttribute('aria-expanded'), 'false');
   }

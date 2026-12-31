@@ -233,9 +233,9 @@ export function protocol(ui) {
   const r = ui.run, e = r?.current;
   if (!e) return html`<div class="empty-center">${icon('Layers3', 34)}
     <h2>${r ? '游标停在初始状态' : '还没有可检查的事件'}</h2>
-    <p>${r ? '选择一条事件，查看报文、字段与决策。' : '运行工程，或打开标注过的教学回放。'}</p>
+    <p>${r ? '选择一条事件，查看报文、字段与决策。' : '运行实验，或回放一份合成记录。'}</p>
     ${r ? html`<button @click=${() => ui.seek(1)} ?disabled=${!r.events.length}>查看首条事件</button>` :
-      html`<button @click=${() => ui.sample()}>打开教学回放</button>`}
+      html`<button @click=${() => ui.sample()}>回放合成记录</button>`}
   </div>`;
   return html`<div class="scroll details" id="protocol">
     <section><div class="section-title">

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { example } from './helpers.mjs';
+import { example, preparedProject } from './helpers.mjs';
 
 // Start with the same blank canvas and H1—S1—H2 topology as the desktop UI.
 export async function inputTargetBrowser(ctx, run) {
@@ -25,7 +25,7 @@ export async function inputTargetBrowser(ctx, run) {
   await click('选择实验目标');
   await label('测试目标').waitFor();
   await page.keyboard.press('Escape');
-  assert.ok(!(await draft()).lab);
+  assert.ok(!(await draft()).project.lab);
   await click('网络工作台');
   await click('批量添加');
   await fill('主机数量', 2);
@@ -48,9 +48,9 @@ export async function inputTargetBrowser(ctx, run) {
   await btn('添加以太网帧').waitFor();
   await noHostFields();
   const empty = await draft();
-  assert.equal(empty.lab.goal, 'bridge');
-  assert.deepEqual(empty.flows, []);
-  assert.deepEqual(empty.lab.inputs, []);
+  assert.equal(empty.project.lab.goal, 'bridge');
+  assert.deepEqual(empty.plans[0].flows, []);
+  assert.deepEqual(empty.plans[0].inputs, []);
   await click('实验编排');
   await click('时序与故障');
   await click('新增动作');
@@ -78,8 +78,8 @@ export async function inputTargetBrowser(ctx, run) {
   const heading = page.locator('.project-heading [data-objective]');
   assert.match(await heading.innerText(), /标注研究重点/);
   const before = await draft();
-  assert.ok(!before.lab);
-  assert.equal(before.flows[0].count, 30);
+  assert.ok(!before.project.lab);
+  assert.equal(before.plans[0].flows[0].count, 30);
   const starts = () => messages.filter(m => m.type === 'run.start').length;
   const n = starts();
   await click('运行');
@@ -101,7 +101,7 @@ export async function inputTargetBrowser(ctx, run) {
   await click('应用标注');
   assert.equal(starts(), n);
   const annotated = await draft();
-  assert.deepEqual(annotated, { ...before, objective });
+  assert.deepEqual(annotated, { ...before, project: { ...before.project, objective } });
   await upload(annotated);
   assert.match(await review.innerText(), /网络层 · 主链路断开后/);
   await click('信任并导入');
@@ -117,11 +117,14 @@ export async function inputTargetBrowser(ctx, run) {
   await noHostFields();
   assert.equal(await btn('添加 ARP 查询').count(), 0);
   assert.match(await page.locator('.native-inputs').innerText(), /自动通告/);
-  const timer = await draft();
-  assert.deepEqual(timer.scenes[0].objective, objective);
+  const snapshot = await draft();
+  const timer = await preparedProject(page, snapshot);
+  const originalId = snapshot.plans.find(p => p.name === '原整网实验').id;
+  const original = await preparedProject(page, snapshot, originalId);
+  assert.deepEqual(original.objective, objective);
   assert.ok(!timer.objective);
-  assert.deepEqual(timer.scenes[0].flows, before.flows);
-  assert.deepEqual(timer.scenes[0].actions, before.actions);
+  assert.deepEqual(original.flows, before.plans[0].flows);
+  assert.deepEqual(original.actions, before.plans[0].actions);
   assert.deepEqual(timer.flows, []);
   assert.deepEqual(timer.lab.inputs, []);
   await shot('goal-rip');
@@ -134,7 +137,7 @@ export async function inputTargetBrowser(ctx, run) {
   await click('应用标注');
   await click('跳到终点');
   const file = JSON.parse(await save('保存实验记录'));
-  assert.equal(file.project.objective.question, '只观察 RIP 周期通告');
+  assert.equal((await preparedProject(page, file)).objective.question, '只观察 RIP 周期通告');
   assert.deepEqual(file.message.payload, exchange);
   await draft();
   await upload(file, 'annotated.replay.json');
@@ -149,24 +152,27 @@ export async function inputTargetBrowser(ctx, run) {
   await click('选择实验目标');
   assert.equal(await label('测试目标').inputValue(), 'udp');
   await click('应用目标');
-  const restored = await draft();
+  const restoredFile = await draft();
+  const restored = await preparedProject(page, restoredFile, originalId);
   assert.deepEqual(restored.objective, objective);
   assert.equal(restored.lab.layer, 'transport');
-  assert.deepEqual(restored.flows, before.flows);
-  assert.deepEqual(restored.actions, before.actions);
+  assert.deepEqual(restored.flows, original.flows);
+  assert.deepEqual(restored.actions, original.actions);
   assert.equal(await label('TTL').count(), 1);
-  await upload(restored);
+  await upload(restoredFile);
+  await label('选择编排').selectOption(originalId);
+  await click('打开编排');
   await click('信任并导入');
   await click('实验编排');
   await label('TTL').waitFor();
   assert.equal(await label('最高层').count(), 0);
-  assert.deepEqual(await draft(), restored);
+  assert.deepEqual(await draft(), restoredFile);
   assert.match(await heading.innerText(), /网络层 · 主链路/);
   await click('标注研究重点');
   await click('清除标注');
   assert.match(await heading.innerText(), /实验配置 · 传输层/);
   await click('撤销 (Ctrl+Z)');
-  assert.deepEqual(await draft(), restored);
+  assert.deepEqual(await draft(), restoredFile);
   console.log('旧包单独标注网络层，保留 UDP 驱动，工程、场景和整轮回放共享研究重点通过');
   console.log('旧工程先确认，取消无改动，RIP 自动通告，恢复原场景及保存后重开通过');
 }

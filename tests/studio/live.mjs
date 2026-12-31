@@ -82,9 +82,10 @@ async function suite(ctx) {
   const open = async key => {
     const before = starts();
     await click('网络工作台');
-    if (await btn('示例和回放').getAttribute('aria-expanded') !== 'true') await click('示例和回放');
-    await click('全部场景');
-    await page.locator('.scenario-list button').filter({ hasText: key + '.project.json' }).click();
+    if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+    if (await btn('网络快照').getAttribute('aria-expanded') !== 'true') await click('网络快照');
+    await label('搜索实验目录').fill(key + '.project.json');
+    await page.locator('#files-snapshot [title="' + key + '.project.json"]').click();
     await btn('替换草稿').or(btn('信任并导入')).waitFor();
     if (await page.getByRole('dialog', { name: '替换未保存的草稿？' }).count()) await click('替换草稿');
     await click('信任并导入');
@@ -109,6 +110,14 @@ async function suite(ctx) {
     evidence[name] = { runId: msg.runId, seq, tMs: step?.tMs, kind: step?.kind };
   };
 
+  if (process.argv.includes('--catalog')) {
+    const { catalogSuite } = await import('./directory-live.mjs');
+    return catalogSuite(ctx, { starts, run, open, trust });
+  }
+  if (process.argv.includes('--files')) {
+    const { directorySuite } = await import('./directory-live.mjs');
+    return directorySuite(ctx, { starts, run });
+  }
   if (process.argv.includes('--extensions')) {
     const { extensionSuite } = await import('./extensions-live.mjs');
     return extensionSuite(ctx, { run, seek, until, atEnd, starts, trust });
@@ -220,7 +229,7 @@ async function suite(ctx) {
     const timeout = await run('run.error');
     assert.equal(timeout.code, 'TIMEOUT');
     assert.equal(await events(), '6');
-    await click('查看旧回放');
+    await click('回放上次结果');
     await binding();
     assert.equal(await label('绑定版本').inputValue(), 'bridge-v1');
     assert.ok(await label('绑定版本').isDisabled());
@@ -463,7 +472,7 @@ async function suite(ctx) {
   await cleanShot('rip-edit');
   await click('保存新版本');
   const staged = JSON.parse(await save());
-  assert.ok(staged.nodes.filter(n => n.type === 'router').every(n => n.bindings.rip === 'rip-v1'));
+  assert.ok(staged.project.nodes.filter(n => n.type === 'router').every(n => n.bindings.rip === 'rip-v1'));
   await click('测试新版本');
   const testIndex = messages.length;
   await click('试运行');

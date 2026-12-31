@@ -1,11 +1,21 @@
 import { devicesView } from './devices-view.js';
-import { html, icon, button, nothing } from './ui.js';
+import { html, icon, button, nothing, live } from './ui.js';
+import { filePage } from './file-directory.js';
+import { pager, searchFiles } from './file-picker.js';
 import { compare } from './compare.js';
 import { objectiveText } from './objective.js';
 import { layerView } from './layer-view.js';
 import { reportMenu, saveRecord } from './record-actions.js';
 
 function recordList(ui) {
+  const filter = ui.directory.recordFilter;
+  const result = filePage([['本页', ui.records]], filter.query, filter.page, 10);
+  const rows = result.visible[0]?.[1] ?? [];
+  const change = page => {
+    filter.page = page;
+    ui.draw();
+    document.querySelector('.record-list')?.scrollTo(0, 0);
+  };
   const toggle = (item, yes) => {
     ui.marked = yes ? [...ui.marked, item].slice(0, 2) : ui.marked.filter(r => r !== item);
     ui.comparison = null;
@@ -22,11 +32,21 @@ function recordList(ui) {
       </div>
     </div>
     <p>已保存和打开的记录保留在此标签页。可从下载的文件重新打开。</p>
+    ${ui.records.length > 10 ? html`<div class="record-filters">
+      ${searchFiles('搜索实验记录', filter.query, value => { filter.query = value; change(0); }, '搜索名称或运行编号')}
+      <small>共 ${result.count} 份</small>
+      ${pager(result, change, '实验记录')}
+    </div>
+    ${ui.marked.length ? html`<div class="record-picks"><small>已选</small>
+      ${ui.marked.map(item => html`<button title=${'取消选择 ' + item.name + ' · ' + item.run.runId}
+        @click=${() => toggle(item, false)}><span>${item.name} · ${item.run.runId.slice(0, 8)}</span>${icon('X', 14)}</button>`)}
+    </div>` : nothing}` : nothing}
     ${!ui.records.length ? html`<div class="empty-center">${icon('History', 28)}<h3>还没有保存记录</h3>
-      <p>回放结束后可保存本轮结果。选两份记录即可对比。</p></div>` : ui.records.map(({ name, run }, i) => {
-      const entry = ui.records[i], checked = ui.marked.includes(entry), here = entry === ui.recordPreview;
+      <p>回放结束后可保存本轮结果。选两份记录即可对比。</p></div>` : !rows.length ? html`<p role="status">没有匹配的实验记录</p>` : rows.map((entry, index) => {
+      const { name, run } = entry;
+      const i = result.page * 10 + index, checked = ui.marked.includes(entry), here = entry === ui.recordPreview;
       return html`<div class="record-row">
-        <input type="checkbox" aria-label=${'选择记录 ' + (i + 1)} ?checked=${checked}
+        <input type="checkbox" aria-label=${'选择记录 ' + (i + 1)} .checked=${live(checked)}
           ?disabled=${run.unverified || !checked && ui.marked.length === 2}
           @change=${e => toggle(entry, e.target.checked)}>
         <button class="row-link" aria-current=${here ? 'true' : nothing} title=${run.runId}

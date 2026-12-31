@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
+import { preparedProject } from './helpers.mjs';
 import { presets } from '../../studio/src/project.js';
 
 async function wireLan({ click, fill, page }, hosts) {
@@ -72,7 +73,8 @@ export async function workbenchBrowser(ctx) {
   assert.ok(first.events.some(e => e.kind === 'DROP' && e.nodeId === 'H3'));
   const seq = await events();
   const record = JSON.parse(await ctx.save('保存实验记录'));
-  assert.equal(record.project.lab.inputs.length, 1);
+  assert.equal(record.format, 'netlab-record');
+  assert.equal((await preparedProject(page, record)).lab.inputs.length, 1);
   await checkPdf(ctx, 1);
   const runs = () => messages.filter(m => m.type === 'run.start').length;
   await click('追踪此帧');
@@ -113,7 +115,7 @@ export async function workbenchBrowser(ctx) {
   await click('缩小');
   const zoom = await page.locator('.zoom .percent').innerText();
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   await wait('.school');
   await page.keyboard.press('Escape');
   await click('协议库');
@@ -213,17 +215,21 @@ async function roundTrip({ click, label, fill, page, save, upload, messages, wai
   await fill('编排名称', '三帧学习');
   await click('保存当前编排');
   await click('保存');
-  const topology = JSON.parse(await save('保存工程'));
-  assert.deepEqual(topology.programs, []);
+  const topology = JSON.parse(await save('保存网络拓扑'));
+  assert.equal(topology.format, 'netlab-topology');
+  assert.equal(topology.programs, undefined);
   assert.equal(topology.lab, undefined);
   assert.equal(topology.scenes, undefined);
   assert.equal(await page.locator('[aria-label=尚未保存]').count(), 1);
   await click('保存');
   const snapshot = JSON.parse(await save('保存网络快照'));
-  assert.equal(snapshot.scenes[0].name, '三帧学习');
-  assert.equal(snapshot.lab.inputs.length, 3);
+  assert.equal(snapshot.format, 'netlab-snapshot');
+  const stored = snapshot.plans.find(p => p.name === '三帧学习');
+  assert.equal(stored.inputs.length, 3);
+  assert.equal(snapshot.plans[0].inputs.length, 3);
   await click('新建工程');
   await upload(snapshot, '三帧.snapshot.json');
+  await click('打开编排');
   await click('仅导入草稿');
   await click('保存');
   assert.deepEqual(JSON.parse(await save('保存网络快照')), snapshot);
@@ -232,7 +238,7 @@ async function roundTrip({ click, label, fill, page, save, upload, messages, wai
   const choose = async () => {
     await label('选择其他快照').setInputFiles({ name: '其他.snapshot.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(snapshot)) });
-    await label('选择编排').selectOption('0');
+    await label('选择编排').selectOption(stored.id);
   };
   await choose();
   await click('取消');
@@ -240,13 +246,14 @@ async function roundTrip({ click, label, fill, page, save, upload, messages, wai
   await click('管理编排');
   await choose();
   await click('核对并导入');
-  assert.match(await page.locator('#modal [role=alert]').innerText(), /重名/);
+  assert.match(await page.locator('#modal [role=alert]').innerText(), /已使用/);
   await fill('另存为', '三帧副本');
   await click('核对并导入');
   await click('保存');
   const copy = JSON.parse(await save('保存网络快照'));
-  assert.equal(copy.scenes.length, 2);
-  assert.deepEqual(copy.scenes[1], { ...copy.scenes[0], name: '三帧副本' });
+  assert.equal(copy.plans.length, 3);
+  assert.notEqual(copy.plans[2].id, stored.id);
+  assert.deepEqual(copy.plans[2], { ...stored, id: copy.plans[2].id, name: '三帧副本' });
   await upload(record, '已保存.replay.json');
   await wait('.notice-bar');
   await click('返回草稿');
@@ -284,7 +291,7 @@ async function linkAndHost(ctx) {
   assert.match(await actions.first().innerText(), /断开 · 125 ms/);
   assert.match(await actions.last().innerText(), /接通 · 225 ms/);
   await page.keyboard.press('Escape');
-  assert.deepEqual(JSON.parse(await save()).actions, []);
+  assert.deepEqual(JSON.parse(await save()).plans[0].actions, []);
   await click('加入编排');
   assert.equal(await page.locator('.step-line').count(), 2);
   const scheduled = await runAndRead(ctx, '运行');
@@ -368,18 +375,19 @@ export async function routingAndBatch(ctx) {
   await click('本机协议');
   await page.locator('[data-group=rip]').click();
   await page.locator('.protocol-settings summary').click();
-  await fill('RIP 更新周期', 1500);
-  await click('恢复本项默认值');
-  assert.equal(await label('RIP 更新周期').inputValue(), '2000');
-  await fill('RIP 更新周期', 1500);
-  await click('应用本机与全网设置');
+  await fill('通告周期', 1500);
+  await click('恢复默认 通告周期');
+  assert.equal(await label('通告周期').inputValue(), '2000');
+  await fill('通告周期', 1500);
+  await click('应用到本机');
   await click('实验编排');
   await click('选择实验目标');
   await label('最高层').selectOption('network');
   await label('测试目标').selectOption('rip');
   await click('应用目标');
-  const before = JSON.parse(await save());
-  assert.equal(before.settings.periodMs, 1500);
+  const before = await preparedProject(page, JSON.parse(await save()));
+  assert.equal(before.runtime.devices.R1.rip.periodMs, 1500);
+  assert.equal(before.settings.periodMs, 2000);
   assert.equal(before.flows.length, 0);
   assert.equal(before.lab.goal, 'rip');
   const rip = await runAndRead(ctx, '运行');
@@ -467,7 +475,7 @@ export async function routingAndBatch(ctx) {
   const file = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   assert.equal(file.message.runId, rows[1].runId);
   await page.locator('#modal footer').getByText('关闭', { exact: true }).click();
-  assert.deepEqual(JSON.parse(await save()), presets.direct);
+  assert.deepEqual(await preparedProject(page, JSON.parse(await save())), { ...presets.direct, runtime: { addressing: 'legacy' } });
   await click('仪表查看');
   await click('实验记录');
   assert.equal(await page.locator('.record-row').count(), initialRows + 1, '批量实验只保留指定轮次');
@@ -491,7 +499,7 @@ export async function teachingMode(ctx) {
   const index = messages.length;
   const exercise = async id => {
     await click('NetLab 切换模式');
-    await click('教学场景');
+    await click('教学实验');
     await page.locator('.topic').filter({ hasText: id === 'lan' ? '交换机学习' : 'RIP 路由学习' }).click();
     if (await ctx.btn('继续练习').count()) return click('继续练习');
     for (const button of await page.locator('.lesson-item button').all()) await button.click();
@@ -540,7 +548,7 @@ export async function teachingMode(ctx) {
   await click('仅导入草稿');
   assert.equal(await step(), 'first', '重开快照保留接线与配置，但旧帧不能充当本轮结果');
   await exercise('rip');
-  const route = JSON.parse(await save());
+  const route = JSON.parse(await save()).project;
   assert.equal(route.flows.length, 0);
   assert.equal(route.nodes.length, 0);
   assert.equal(route.lab, undefined);
@@ -561,7 +569,7 @@ export async function vlanAdmission(ctx, run) {
   await click('搭建 VLAN 实验');
   await click('应用目标');
   await click('网络工作台');
-  const net = async () => JSON.parse(await save());
+  const net = async () => preparedProject(page, JSON.parse(await save()));
   const original = await net();
   const ports = p => p.nodes.find(n => n.id === 'S2').vlan.ports;
   assert.deepEqual(ports(original).p1, { mode: 'trunk', vlans: [10] });

@@ -130,6 +130,11 @@ async function suite(ctx, mode = 'lab') {
   await click('实验输入');
   await click('管理编排');
   await click('载入 三帧学习');
+  // In a v2 snapshot changes stay on the active plan. Keep a named copy
+  // before changing the line settings and deploying a local implementation.
+  await click('管理编排');
+  await fill('编排名称', '原始交换转发');
+  await click('保存当前编排');
   await click('设置实验目标');
   await label('数字线路').check();
   await click('应用目标');
@@ -179,11 +184,12 @@ async function suite(ctx, mode = 'lab') {
   await resize(1280, 720);
   await resize(1440, 900);
   const saved = JSON.parse(await save());
-  assert.equal(saved.instruments.link.kind, 'sequence');
-  assert.equal(saved.instruments.physical.kind, 'wave');
-  assert.ok(saved.scenes.length >= 2);
-  assert.equal(saved.lab.inputs.length, 3);
-  assert.equal(saved.flows.length, 0);
+  assert.equal(saved.project.instruments.link.kind, 'sequence');
+  assert.equal(saved.project.instruments.physical.kind, 'wave');
+  assert.ok(saved.plans.some(plan => plan.actions.length === 1), '切换编排应保留包含故障的编排');
+  const active = saved.plans.find(p => p.name === '三帧学习');
+  assert.equal(active.inputs.length, 3);
+  assert.equal(active.flows.length, 0);
   console.log('载入编排、选配线路、保存工程已核对');
 
   // Write a replacement in the library, then apply it only to S1.
@@ -224,7 +230,7 @@ async function suite(ctx, mode = 'lab') {
   await click('实验编排');
   await click('实验输入');
   await click('管理编排');
-  await click('载入 三帧学习');
+  await click('载入 原始交换转发');
   const restored = await run();
   assert.deepEqual(restored.events, baseline.events);
   console.log('从单层测试编写交换转发版本，仅 S1 使用后由学习改为泛洪，恢复原场景逐事件一致');

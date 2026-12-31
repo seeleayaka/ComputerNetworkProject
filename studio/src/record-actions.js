@@ -1,19 +1,27 @@
 import { openObservations } from './observation-view.js';
 import { workspaceAPI } from './transport.js';
+import { migrateProject, supportsWorkspace } from './workspace-api.js';
 import { faultRows } from './faults.js';
 import { html, icon, nothing, download, toast, showDialog } from './ui.js';
 import { Replay } from './replay.js';
 import { frozenRecord } from './snapshot.js';
 import { equalJSON } from './report.js';
+import { rememberFilename } from './file-directory.js';
 import { exportReport } from './pdf-report.js';
 
 // The file is durable. Saved or explicitly opened recordings remain available
 // for comparison in this tab without putting Python source into localStorage.
-export function rememberRecord(ui, name, run) {
+export function rememberRecord(ui, name, run, opening = false) {
   const existing = ui.records.find(r => r.run.runId === run.runId &&
     equalJSON(r.run.message, run.message) && equalJSON(r.run.project, run.project));
-  if (existing && !existing.run.unverified) return existing;
-  if (existing) { existing.run = run; return existing; }
+  if (existing) {
+    if (existing.run.unverified) existing.run = run;
+    if (opening) {
+      ui.records.splice(ui.records.indexOf(existing), 1);
+      ui.records.unshift(existing);
+    }
+    return existing;
+  }
   // Two compatible projects can be paired with the same raw event file.
   // Disambiguate them in this tab without changing the downloaded evidence.
   const shortId = run.runId.slice(0, 8);
@@ -25,25 +33,65 @@ export function rememberRecord(ui, name, run) {
   return entry;
 }
 
+async function recordFile(ui, run, name) {
+  const draft = run === ui.live && !ui.old ? ui.draft.data : null;
+  const refocus = draft && !equalJSON(draft.objective ?? null, run.project.objective ?? null);
+  if (run.record && !refocus) return { file: run.record, project: run.project };
+  let request = run.request, project = run.project;
+  if (request && refocus) {
+    // A research note can change after playback without changing the run.
+    // Store it only on this plan and leave the original evidence untouched.
+    request = structuredClone(request);
+    const plan = request.snapshot.plans?.find(item => item.id === request.planId);
+    if (plan) plan.objective = draft.objective || null;
+    else if (draft.objective) request.snapshot.project.objective = draft.objective;
+    else delete request.snapshot.project.objective;
+    project = frozenRecord(run, draft).project;
+  }
+  if (!request) {
+    const original = frozenRecord(run, draft);
+    if (run.manuallyPaired || !run.result.inputDigest || !await supportsWorkspace(ui))
+      return { file: original, project: original.project };
+    // Only the service can check a v1 digest against the complete frozen input.
+    let verified;
+    try {
+      verified = await workspaceAPI('files/open', { file: original });
+    } catch (error) {
+      // An old manual pairing has no provenance flag. Preserve the original
+      // archive without asserting that its frozen input was verified.
+      if (!run.legacyImport || error.path !== '/message/payload/inputDigest') throw error;
+      return { file: original, project: original.project, unverifiedInput: true };
+    }
+    if (!verified.verifiedInput) return { file: original, project: original.project };
+    request = await migrateProject(original.project);
+    project = (await workspaceAPI('prepare', request)).project;
+  }
+  const file = await workspaceAPI('files/record', {
+    request, message: run.message, name: name.trim().slice(0, 64) || '实验记录',
+  });
+  return { file, project };
+}
+
 export async function saveRecord(ui, run = ui.run, name = ui.runName || ui.name) {
   if (!run || run.unverified) return;
   ui.pause();
   try {
     const history = ui.records, seq = run.state.seq, tMs = run.state.tMs;
-    const body = run.record || (run.request ? await workspaceAPI('files/record', {
-      request: run.request, message: run.message, name: name.trim().slice(0, 64) || '实验记录',
-    }) : frozenRecord(run, run === ui.live && !ui.old ? ui.draft.data : null));
+    const { file: body, project, unverifiedInput } = await recordFile(ui, run, name);
     if (history !== ui.records) return;
-    const archive = new Replay(run.request ? run.project : body.project, body.message);
-    if (run.request) {
-      archive.request = run.request;
-      run.record = archive.record = body;
+    const archive = new Replay(project, body.message);
+    archive.record = body;
+    if (body.request) {
+      archive.request = body.request;
+      if (run.request && project === run.project) run.record = body;
     }
     archive.seek(seq, tMs);
-    rememberRecord(ui, name, archive);
-    download(name + '-' + run.runId + '.replay.json', body);
+    if (ui.view !== 'records') ui.directory.reveal('record');
+    const filename = name + '-' + run.runId + (body.request ? '.record.json' : '.replay.json');
+    rememberFilename(rememberRecord(ui, name, archive), filename);
+    download(filename, body);
     ui.draw();
-    toast('已下载实验记录，可在仪表查看中对比');
+    toast(run.manuallyPaired || unverifiedInput ? '已保留原始记录，未验证运行起点' : '已下载实验记录，可在仪表查看中对比');
   } catch (err) { ui.error(err); }
 }
 

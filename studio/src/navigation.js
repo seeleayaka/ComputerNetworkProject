@@ -17,7 +17,7 @@ function switchMode(ui) {
     trigger: html`<img src="./mark.svg" width="24" height="24" alt=""><b>NetLab</b>${icon('ChevronDown', 14)}`,
     choices: [
       { key: 'free', name: '自由实验', graphic: icon('Network'), hint: '自己搭网、设计实验' },
-      { key: 'teach', name: '教学场景', graphic: icon('BookOpen'), hint: '学原理，跟着步骤搭网' },
+      { key: 'teach', name: '教学实验', graphic: icon('BookOpen'), hint: '学原理，跟着步骤搭网' },
     ],
     selected: ui.practice ? 'teach' : 'free',
     disabled: !!ui.session.active,
@@ -118,7 +118,7 @@ export function navigation(ui, files, commands) {
 }
 
 const panels = [['devices', 'Boxes', '设备库'], ['objects', 'List', '对象列表'],
-  ['roles', 'Settings2', '协议配置'], ['examples', 'FolderOpen', '示例和回放']];
+  ['roles', 'Settings2', '协议配置'], ['files', 'FolderOpen', '实验目录']];
 
 export function toolsRail(ui, status) {
   const select = id => {

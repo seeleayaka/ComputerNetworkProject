@@ -9,7 +9,7 @@ import { ipTools } from './datagram-view.js';
 import { labInputs, openInputs, chooseGoal, condition, taskEditor } from './lab-view.js';
 import { flowScope, activeFlows, deviceScope } from './scope.js';
 import { inScope, lowerOnly, names, trafficId } from './lab-model.js';
-import { gallery } from './contrast-view.js';
+import { directoryPanel } from './directory-panel.js';
 import { configureRoles, configureGroup } from './role-view.js';
 import { tcpFaultNames } from './faults.js';
 import { extensionTraffic } from './extension-setup.js';
@@ -292,11 +292,10 @@ export function setupPanel(ui, close) {
   return html`<aside class="left ${ui.sidebarVisible ? 'visible' : ''}" aria-label="工程与设备">
     ${close}
     <div class="scroll">
-      ${ui.old ? html`<section><p class="explain">正在查看只读快照。</p>
+      ${ui.left === 'files' ? directoryPanel(ui) : ui.old ? html`<section><p class="explain">正在回放实验记录。</p>
         <button class="full" @click=${() => ui.showDraft()}>继续编辑当前工程</button></section>` :
         ui.guide && ui.left === 'guide' ? practiceGuide(ui, devices(ui)) :
-        ui.left === 'objects' ? objects(ui) : ui.left === 'roles' ? roles(ui) :
-          ui.left === 'examples' ? gallery(ui, true) : devices(ui)}
+        ui.left === 'objects' ? objects(ui) : ui.left === 'roles' ? roles(ui) : devices(ui)}
     </div>
   </aside>`;
 }

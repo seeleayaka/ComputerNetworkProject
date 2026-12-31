@@ -55,8 +55,9 @@ await withBrowser(url, async ctx => {
   assert.notEqual(s1.bindings.bridge, s2.bindings.bridge);
   assert.match(edited.programs.at(-1).source, /^# Independent/);
   await click('新建工程');
-  await click('选择场景');
-  await click('D1 教学回放 · 合成');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await label('搜索实验目录').fill('合成记录');
+  await page.locator('#files-record').getByRole('button', { name: '三主机 · 合成记录', exact: true }).click();
   await click('逐包记录');
   assert.match(await page.locator('#modal').innerText(), /尚未发出原报/);
   assert.equal(await page.locator('#modal tbody tr').count(), 0);
@@ -81,7 +82,7 @@ await withBrowser(url, async ctx => {
   await click('主机 A');
   await fill('出口 MTU', '900');
   await text('配置已变，需重算').waitFor();
-  await click('查看旧回放');
+  await click('回放上次结果');
   assert.match(await page.locator('#inspector').innerText(), /1500 B/);
   await click('返回草稿');
   await click('主机 A');

@@ -122,7 +122,15 @@ await withBrowser(url, async ctx => {
   await click('跳到终点');
   assert.deepEqual(await page.locator('[data-counter]').allTextContents(), ['3', '3', '1']);
   await click('协议库');
-  await click('换用拓扑');
+  await click('换用测试网络');
+  const picker = page.locator('dialog.test-picker');
+  const networks = () => picker.locator('[data-file]').evaluateAll(rows => rows.map(el => el.dataset.file));
+  const initialNetworks = await networks();
+  assert.equal(initialNetworks.length, 4);
+  await picker.getByRole('button', { name: '列表', exact: true }).click();
+  assert.deepEqual(await networks(), initialNetworks);
+  await picker.getByRole('button', { name: '缩略图', exact: true }).click();
+  assert.deepEqual(await networks(), initialNetworks);
   await click('双网段直连');
   assert.equal(await nodes(), 5);
   const switched = JSON.parse(await save());

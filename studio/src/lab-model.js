@@ -89,9 +89,9 @@ export function snapshot(p, name) {
 
 export function saveScene(p, name) {
   const label = name?.trim();
-  if (!label || label.length > 64) throw new Issue('场景名称需为 1 至 64 个字');
-  if ((p.scenes || []).some(s => s.name === label)) throw new Issue('请使用不同的场景名称');
-  if ((p.scenes?.length || 0) >= 24) throw new Issue('最多保留 24 个场景，请先导出工程或删除不用的场景');
+  if (!label || label.length > 64) throw new Issue('编排名称需为 1 至 64 个字');
+  if ((p.scenes || []).some(s => s.name === label)) throw new Issue('请使用不同的编排名称');
+  if ((p.scenes?.length || 0) >= 24) throw new Issue('最多保留 24 份编排。可先保存网络快照，再删除不用的编排');
   (p.scenes ??= []).push(snapshot(p, label));
 }
 

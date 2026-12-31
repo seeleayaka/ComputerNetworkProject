@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { root } from './helpers.mjs';
+import { preparedProject, root } from './helpers.mjs';
 import { extendedCampus, routedPair } from './contrast-fixture.mjs';
 import { programmable, samples } from '../../studio/src/library.js';
 import { templates } from '../../studio/src/project.js';
@@ -32,7 +32,11 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
   const manifest = await read('manifest');
   assert.ok(manifest.recordingsStatus === 'verified' || manifest.status === 'verified', '请先完成三方回放核对');
   const { page, click, label, btn, messages, upload, save } = ctx;
-  const draft = async () => JSON.parse(await save());
+  const draft = async () => {
+    const { runtime, ...project } = await preparedProject(page, JSON.parse(await save()));
+    assert.deepEqual(runtime, { addressing: 'legacy' });
+    return project;
+  };
   const control = key => page.locator(`button[data-contrast="${key}"]:visible:enabled`);
   const rounds = [], pairs = [];
   const open = async (project, name) => {
@@ -80,7 +84,7 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     }
     await click('应用对照');
     await click('网络工作台');
-    assert.ok(await btn('查看旧回放').isVisible());
+    assert.ok(await btn('回放上次结果').isVisible());
     assert.deepEqual(await draft(), next);
     const code = ['arp-quiet', 'arp-off', 'bridge-flood', 'rip-reject'].includes(key);
     assert.equal(await btn('待审阅').isVisible(), code);
@@ -94,8 +98,10 @@ export async function contrastSuite(ctx, { starts, trust, run, atEnd, cleanShot,
     await save('保存实验记录');
     await click('仪表查看');
     await click('实验记录');
+    while (await page.locator('.record-picks button').count()) await page.locator('.record-picks button').first().click();
     for (const check of (await page.locator('.record-row input:checked').all()).reverse()) await check.uncheck();
     for (const record of [baseline, current]) {
+      if (await label('搜索实验记录').count()) await label('搜索实验记录').fill(record.runId);
       const row = page.locator('.record-row').filter({ has: page.locator('[title="' + record.runId + '"]') });
       await row.getByRole('checkbox').check();
     }

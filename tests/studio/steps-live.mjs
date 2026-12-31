@@ -9,11 +9,12 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
     chart: row.querySelector('svg[aria-label]')?.getAttribute('aria-label'),
   })));
   await click('仪表查看');
-  await click('打开五层联动示例');
+  await click('回放五层联动记录');
   await wait('[data-overview=line]');
   await click('网络拓扑');
   const project = JSON.parse(await save());
-  assert.ok(project.settings.captureInputs && project.settings.captureBuiltins);
+  const { settings } = project.project;
+  assert.ok(settings.captureInputs && settings.captureBuiltins);
   await trust();
   const result = await run();
   assert.ok(result.captureBuiltins && result.events.length >= 192);
@@ -30,7 +31,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   const time = await label('回放时间').inputValue();
   await shot('unified-live');
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   await page.locator('.school .topic').filter({ hasText: '七路由器双故障' }).click();
   await wait('svg[aria-label="七路由器双故障"]');
   await label('RIP 选路').uncheck();
@@ -51,7 +52,7 @@ export async function stepsSuite(ctx, { run, seek, starts, trust }) {
   await click('播放');
   await btn('暂停').waitFor();
   await click('NetLab 切换模式');
-  await click('教学场景');
+  await click('教学实验');
   const cursor = page.locator('.seq input');
   const frozen = await cursor.inputValue();
   const paused = await readings();

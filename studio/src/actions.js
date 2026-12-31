@@ -1,50 +1,32 @@
-import { importedWorkspace, importWorkspace, workspaceFile } from './workspace-api.js';
+import { importedWorkspace, importWorkspace, supportsWorkspace, workspaceFile } from './workspace-api.js';
 import { isWorkspaceFile } from './workspace-model.js';
 import { networkInputIssue } from './network-inputs.js';
 import { html, icon, detail, showDialog, download, table, confirmAction, toast, nothing } from './ui.js';
 import { presets, byId, bound, workspaceProject } from './project.js';
-import { Issue, checkDraft, parseJSON, limits } from './contract.js';
+import { Issue, checkDraft } from './contract.js';
+import { documentName, indexFiles, readDocument } from './file-import.js';
 import { review, editCode } from './editor.js';
 import { configureRoles } from './role-view.js';
-import { direct as twoHosts, programmable } from './library.js';
+import { categories, fileKind } from './file-directory.js';
 import { labState, locateLibrary, replaceLibrary } from './library-view.js';
-import { miniGraph } from './canvas.js';
-import { previewPlan, scenarioList, readScenario } from './transport.js';
-import { wiring } from './snapshot.js';
+import { chooseTestNetwork } from './file-picker.js';
+import { previewPlan, readScenario } from './transport.js';
 import { Replay, verifyAssembly } from './replay.js';
 import { verifySources } from './capture.js';
 import { installChain } from './chain-view.js';
 import { lessonMoment } from './trace.js';
-import { lessonLayout, lessons, unpack } from './lessons.js';
+import { lessonLayout, lessons, syntheticTitle, unpack } from './lessons.js';
 import recordings from '../examples/recordings.json' with { type: 'json' };
 import synthetic from '../../contracts/v1/examples/run.completed.json' with { type: 'json' };
-import materials from '../build/materials.json' with { type: 'json' };
 
-const names = {
-  services: 'UDP 与回显', traffic: '混合业务校园网',
-  'roles-builtin': '两主机 · 内置处理采集', 'roles-lan': '三主机 · 两种 UDP 接收版本',
-  'roles-rip': '零业务 · RIP 路由交换', 'roles-dns': 'DNS · 查询与回程分片',
-  twoHosts: '两主机直连', programmable: '全协议校园网',
-  lan3: '三主机交换', direct: '双网段直连', campus: '校园网故障切换',
-  'campus-reject': '拒绝备用路由', 'lan3-flood': '三主机 · 始终泛洪',
-};
-
-const topologies = { twoHosts, ...presets };
-const localScenarios = { ...presets, twoHosts, programmable, services: materials.services };
-
-export async function switchTopology(ui) {
+export async function switchTestNetwork(ui) {
   ui.pause();
-  const key = await showDialog('换用拓扑', done => html`
-    <p class="muted">保留当前协议库，替换设备、连线、单机绑定和实验输入。可用 Ctrl Z 撤销。</p>
-    <div class="scenes">${Object.entries(topologies).map(([key, p]) =>
-      html`<button aria-label=${names[key]} @click=${() => done(key)}>${miniGraph(p)}
-        <strong>${names[key]}</strong><small>${p.nodes.length} 台设备 · ${p.links.length} 条链路</small></button>`)}
-    </div>`, (done, back) => html`<button @click=${back}>取消</button>`, 'wide');
-  if (!key || ui.session.active) return;
+  const item = await chooseTestNetwork();
+  if (!item || ui.session.active) return;
   ui.edit(p => {
     const { protocols, settings, extensions } = p;
     for (const name of Object.keys(p)) delete p[name];
-    Object.assign(p, structuredClone(workspaceProject(topologies[key])));
+    Object.assign(p, structuredClone(workspaceProject(item.project)));
     if (settings.captureInputs === false || settings.captureBuiltins === false) {
       p.settings.captureInputs = !!settings.captureInputs;
       p.settings.captureBuiltins = false;
@@ -53,9 +35,9 @@ export async function switchTopology(ui) {
     if (extensions) p.extensions = extensions;
   }, () => {
     ui.view = 'topology';
-    if (!ui.draft.customName) ui.draft.name = names[key];
+    if (!ui.draft.customName) ui.draft.name = item.name;
     ui.challenge = null;
-    ui.gallery = null;
+    ui.directory.current = null;
     ui.panel = '';
     ui.selected = [];
     ui.link = ui.lesson = null;
@@ -93,38 +75,36 @@ export async function openLesson(ui, id) {
     const loaded = await load(ui, input, title, false, message, id);
     if (loaded && id === 'five-layers') ui.openMeter('', 'line', true);
   } catch (error) {
-    toast('回放载入失败 · ' + error.message, true);
+    toast('实验记录载入失败 · ' + error.message, true);
   } finally {
     ui.loading = false;
   }
 }
 
-export async function examples(ui) {
+async function openProject(ui, project, kind, name, current, importing) {
+  checkDraft(project);
+  if (await supportsWorkspace(ui)) {
+    const file = kind === 'topology' ? await workspaceFile(ui, 'wiring', project) : project;
+    if (current()) return importWorkspace(ui, file, name, current, load, importedReplay, importing);
+  } else if (current() && await load(ui, project, name, importing, null, null, current)) return project;
+}
+
+export async function openFile(ui, item) {
+  if (ui.session.active) return;
+  if (item.file || item.local) return importFile(ui, item.local, item);
   ui.pause();
-  let files = [], message = '';
-  if (ui.online && ui.session.build !== 'd1-synthetic') {
-    files = await scenarioList().catch(() => { message = '暂时无法读取场景目录，仍可使用本地预设。'; return []; });
-  }
-  const select = await showDialog('选择实验场景', done => html`<p class="muted">场景可以修改。审阅源码并点击运行后才会执行 Python。</p>
-    ${files.length ? html`<h3>本机服务 · ${files.length} 个工程</h3>
-      <div class="scenario-list">${files.map(file => html`<button @click=${() => done({ file })}>
-        ${icon('FileJson2', 20)}<span>${names[file.file.replace('.project.json', '')] || file.file.replace(/\.project\.json$/, '')}
-        <small>${file.file}</small></span>${icon('ChevronRight')}</button>`)}</div>` : nothing}
-    <h3>离线预设</h3>
-    <div class="scenes">${Object.entries(localScenarios).map(([id, p]) => html`<button @click=${() => done({ id })}>
-      ${miniGraph(p)}<strong>${names[id]}</strong><small>${id} · ${p.nodes.length} 台设备</small></button>`)}
-    </div>
-    ${message ? html`<p class="muted">${message}</p>` : nothing}`,
-  (done, back) => html`<button class="push" @click=${() => done({ sample: true })}>${icon('History')}D1 教学回放 · 合成</button>
-    <button @click=${back}>取消</button>`, 'wide');
-  if (!select) return;
-  if (select.sample) return ui.sample();
+  const token = ui.pendingImport = Symbol();
+  const current = ui.draft.data, doc = ui.documentId;
+  const valid = () => token === ui.pendingImport && current === ui.draft.data && doc === ui.documentId && !ui.session.active;
   try {
-    const project = select.file ? await readScenario(select.file.url) : localScenarios[select.id];
-    const id = select.file ? select.file.file.replace(/\.project\.json$/, '') : select.id;
-    await load(ui, workspaceProject(checkDraft(project)), names[id] || id, !!select.file);
+    const project = item.project ?? await readScenario(item.remote.url);
+    if (!valid()) return;
+    if (await openProject(ui, workspaceProject(checkDraft(project)), item.kind, item.name, valid, !!item.remote)) {
+      ui.directory.current = item.source ?? item;
+      ui.draw();
+    }
   } catch (err) {
-    toast('未载入场景，已保留草稿 · ' + err.message, true);
+    if (valid()) toast('未载入' + categories[item.kind][0] + '，已保留草稿 · ' + err.message, true);
   }
 }
 
@@ -144,7 +124,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   }
   const replay = !message ? null : importing ? await importedReplay(ui, p, message) : new Replay(p, message);
   if (!current()) return false;
-  if (ui.draft.dirty && !await confirmAction('替换未保存的草稿？', '未保存的修改将丢失。可先取消并保存工程。', '替换草稿', true)) return false;
+  if (ui.draft.dirty && !await confirmAction('替换未保存的草稿？', '未保存的修改将丢失。可先取消并保存网络快照。', '替换草稿', true)) return false;
   if (!current()) return false;
   const choice = importing ? await review(p, ui.draft.data, true) : 'draft';
   if (!choice || !current()) return false;
@@ -161,7 +141,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.study = null;
   ui.challenge = null;
   ui.contrastEdit = ui.comparison = null;
-  ui.gallery = null;
+  ui.directory.current = null;
   ui.draft.trusted = choice === 'trust';
   ui.lesson = lesson;
   document.querySelector('.left .scroll')?.scrollTo(0, 0);
@@ -199,7 +179,7 @@ export async function load(ui, p, name, importing, message = null, lesson = null
   ui.changed();
   if (replay?.unverified) ui.showPrevious();
   else ui.fit();
-  if (replay && !lesson) toast(replay.result.build === 'd1-synthetic' ? 'D1 合成回放，仅用于教学' : '已打开回放，未执行 Python');
+  if (replay && !lesson) toast(replay.result.build === 'd1-synthetic' ? '已打开合成记录，非实测' : '已打开实验记录，未执行 Python');
   return true;
 }
 
@@ -216,8 +196,27 @@ export async function recordCopy(ui, run) {
   } catch (error) { toast(error.message, true); }
 }
 
-export async function importFile(ui, file) {
-  if (!file) return;
+export async function addFiles(ui, files) {
+  if (files.length < 2) return importFile(ui, files[0]);
+  const dir = ui.directory;
+  if (dir.batch || ui.session.active) return;
+  ui.pause();
+  ui.left = 'files';
+  ui.setPanel('left');
+  const progress = dir.batch = { done: 0, total: files.length };
+  dir.summary = null;
+  ui.draw();
+  try {
+    dir.summary = await indexFiles(dir, files, progress, () => ui.draw());
+  } catch (error) { ui.error(error); }
+  finally {
+    dir.batch = null;
+    ui.draw();
+  }
+}
+
+export async function importFile(ui, file, stored) {
+  if (!file && !stored) return;
   if (ui.session.active) return toast('请等待本轮结束或先取消', true);
   ui.pause();
   const token = ui.pendingImport = Symbol();
@@ -225,13 +224,18 @@ export async function importFile(ui, file) {
   const current = () => token === ui.pendingImport && data === ui.draft.data && documentId === ui.documentId &&
     run === ui.run && !ui.session.active;
   try {
-    const max = limits.maxResultBytes + 2 * limits.maxInputBytes + 8192;
-    if (file.size > max) throw new Issue('文件过大');
-    const input = parseJSON(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()), max);
+    const input = stored?.file ?? await readDocument(file);
     if (!current()) return;
-    const name = file.name.replace(/(\.project|\.snapshot|\.replay)?\.json$/i, '');
+    const name = stored?.name ?? documentName(file);
+    const source = stored ?? { filename: file.name };
+    const remember = document => {
+      if (!document) return;
+      ui.directory.current = stored ?? ui.directory.remember(fileKind(document, file.name), name, document, file.name);
+      if (!ui.practice) ui.left = 'files';
+      ui.draw();
+    };
     if (isWorkspaceFile(input)) {
-      await importWorkspace(ui, input, name, current, load, importedReplay);
+      remember(await importWorkspace(ui, input, name, current, load, importedReplay, true, source));
     } else if (input?.format === 'python-lab-experiment') {
       await installChain(ui, input, name.replace(/\.experiment$/i, ''), current);
     } else if (input?.format === 'python-lab-library' && input.version === 1 && Array.isArray(input.extensions)) {
@@ -239,11 +243,12 @@ export async function importFile(ui, file) {
     } else if (input?.format === 'python-lab-protocols') {
       await replaceLibrary(ui, input);
     } else if (input?.format === 'python-lab-replay') {
-      if (input.version !== 1 || !input.message) throw new Issue('回放文件版本不符或缺少完整消息');
+      if (input.version !== 1 || !input.message) throw new Issue('实验记录版本不符或缺少完整消息');
       const replay = await importedReplay(ui, input.project, input.message);
-      if (current()) ui.importRecord(name, replay);
+      replay.legacyImport = true;
+      if (current()) ui.importRecord(name, replay, source);
     } else if (input?.type === 'run.completed') {
-      if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含工程，请先打开对应的 .project.json 文件');
+      if (!ui.draft.data.nodes.length) throw new Issue('原始事件不含网络配置，请先打开对应的网络快照');
       const replay = await importedReplay(ui, data, input);
       if (!current()) return;
       const ok = replay.unverified ? await confirmAction('仅回看原始事件？',
@@ -251,28 +256,35 @@ export async function importFile(ui, file) {
         await confirmAction('将原始事件与当前工程配对？', html`
           <p>已核对设备、报文计划和事件引用。原始事件不含 Python 源码，无法确认是否来自同一份程序。</p>
           <p>请确认工程「${ui.name}」对应运行 <code>${replay.runId}</code>。配对保留草稿和审阅状态，不会执行程序。</p>`, '确认配对');
-      if (ok && current()) ui.openReplay(replay, replay.unverified ? '只读回看' : '已配对原始事件');
+      if (ok && current()) {
+        replay.manuallyPaired = true;
+        ui.openReplay(replay, replay.unverified ? '只读回看' : '已配对原始事件');
+      }
     } else {
-      await load(ui, input, name, true, null, null, current);
+      checkDraft(input);
+      const kind = stored?.kind ?? fileKind(input, file.name);
+      remember(await openProject(ui, input, kind, name, current, true));
     }
   } catch (e) {
     if (current()) ui.error(e);
   }
 }
 
-export const sample = ui => load(ui, presets.lan3, '三主机 · 教学回放', false, synthetic);
+export const sample = ui => load(ui, presets.lan3, syntheticTitle, false, synthetic);
 export async function save(ui, type = 'snapshot') {
   try {
     const draft = ui.draft, current = draft.data, name = ui.name;
     const wiringOnly = type === 'wiring';
-    const file = current.runtime ? await workspaceFile(ui, type, current) :
-      wiringOnly ? wiring(current) : checkDraft(current);
+    const file = await workspaceFile(ui, type, current);
     if (draft !== ui.draft || current !== draft.data || name !== ui.name)
       return toast('保存期间草稿已改变，请重新保存');
-    download(name + (wiringOnly ? '.project.json' : '.snapshot.json'), file);
+    const suffix = file.format === 'netlab-topology' ? '.topology.json' : '.project.json';
+    const filename = name + (wiringOnly ? suffix : '.snapshot.json');
+    download(filename, file);
+    ui.directory.current = ui.directory.remember(wiringOnly ? 'topology' : 'snapshot', name, file, filename);
     draft.markSaved(type);
     ui.draw();
-    toast(wiringOnly ? '已保存接线，配置与编排仍在当前草稿中' : '网络快照已保存，包括配置、程序版本和编排');
+    toast(wiringOnly ? '已保存网络拓扑，配置和编排仅保留在当前草稿' : '网络快照已保存，包括配置、程序版本和编排');
   } catch (err) { ui.error(err); }
 }
 
@@ -281,13 +293,13 @@ export function saveMenu(ui) {
     document.querySelector('#save-menu').hidePopover();
     save(ui, type);
   };
-  return html`<button class="icon-button" title="保存 · Ctrl+S 保存网络快照" aria-label="保存" popovertarget="save-menu">
+  return html`<button class="icon-button" title="保存网络拓扑或网络快照 · Ctrl+S 保存快照" aria-label="保存" popovertarget="save-menu">
     ${icon('Save', 17)}</button>
     <div id="save-menu" class="file-menu" popover>
       <button class="row-link" aria-label="保存网络快照" @click=${() => choose('snapshot')}>
-        ${icon('Boxes')}<span>保存网络快照<small>接线、配置、版本和编排 · Ctrl+S</small></span></button>
-      <button class="row-link" aria-label="保存工程" @click=${() => choose('wiring')}>
-        ${icon('Network')}<span>保存工程<small>只保存设备、端口、接线和布局</small></span></button>
+        ${icon('Boxes')}<span>保存网络快照<small>拓扑、配置、协议和编排 · Ctrl+S</small></span></button>
+      <button class="row-link" aria-label="保存网络拓扑" @click=${() => choose('wiring')}>
+        ${icon('Network')}<span>保存网络拓扑<small>仅设备、端口、接线和布局</small></span></button>
     </div>`;
 }
 
@@ -364,12 +376,14 @@ export function help(ui) {
     <p>拖动时间轴或逐步移动，点“仪表查看”跟踪任务。选“协议详情”可核对分片、偏移和校验和。在分片事件上可指定下一轮丢片。</p>
     <p>点“保存实验记录”下载可回放的文件。在“仪表查看”选“实验记录”，勾选两份再对比。只需阅读时，在“更多”导出 PDF。</p>
     <h3>保存与教学</h3>
-    <p>保存工程只保留设备和接线。网络快照还包括配置、协议版本和编排。旧工程可直接导入。</p>
-    <p>点左上角 NetLab 切换到教学场景。返回后继续原实验。</p>
+    <p>点顶栏的保存按钮。选“保存网络拓扑”只保留设备、端口、接线和布局。选“保存网络快照”还会保留配置、协议版本和编排。</p>
+    <p>点顶栏的文件夹导入网络拓扑、网络快照或实验记录。旧工程也能导入。</p>
+    <p>在左侧“实验目录”中打开本页保存、导入的文件和内置示例。空画布的“快速选择”可按列表或缩略图选择拓扑、快照。</p>
+    <p>点左上角 NetLab 切换到教学实验。返回后继续原实验。</p>
     <h3>快捷键</h3>
     ${table(['按键', '操作'], [['V / C / F', '选择 / 接线 / 适应画布'], ['Delete / Esc', '删除所选 / 取消操作'],
       ['Ctrl Z / Ctrl Y', '撤销 / 重做'], ['Ctrl S', '保存网络快照'], ['空格 / ← / →', '播放暂停 / 前后单步']])}
-    <h3>本机连接</h3><p>${ui.online ? ui.session.build : '当前离线，可编辑、保存和查看教学回放。'}</p>
+    <h3>本机连接</h3><p>${ui.online ? ui.session.build : '当前离线，可编辑、保存和回放示例记录。'}</p>
     <p class="muted">完整计算需要本机仿真服务。按启动提示打开 127.0.0.1 上的页面，默认端口 8792，备用端口可用 serve --port 指定。</p>
     <pre>python -m netsim serve --trusted-local --stack protocols</pre>
   </div>`, 'wide');

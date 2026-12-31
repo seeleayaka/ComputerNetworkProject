@@ -19,7 +19,7 @@ await withBrowser(url, async ctx => {
   };
   const switchTo = async name => {
     await click('协议库');
-    await click('换用拓扑');
+    await click('换用测试网络');
     await click(name);
   };
 
@@ -29,7 +29,7 @@ await withBrowser(url, async ctx => {
   const original = await nameAndDraft('ARP 正常应答.snapshot.json');
   await switchTo('双网段直连');
   const pair = await nameAndDraft('双网段直连.snapshot.json');
-  await click('查看旧回放');
+  await click('回放上次结果');
   const full = (await unpack(recordings.arp)).message;
   assert.equal(await events(), String(full.payload.events.length));
   assert.equal(await btn('返回草稿').count(), 1);
@@ -51,7 +51,7 @@ await withBrowser(url, async ctx => {
   assert.deepEqual(await nameAndDraft('双网段直连.snapshot.json'), pair);
   await click('撤销 (Ctrl+Z)');
   await draft();
-  console.log('X-02 · 换用拓扑、移动、连续撤销、重做、冻结回放和建议文件名一致');
+  console.log('X-02 · 换用测试网络、移动、连续撤销、重做、冻结回放和建议文件名一致');
 
   await click('协议库');
   await click('应答端');
@@ -65,7 +65,7 @@ await withBrowser(url, async ctx => {
     assert.ok(await btn('已信任').isVisible());
     assert.equal(await label('角色版本').inputValue(), '@off');
     await click('网络拓扑');
-    await click('查看旧回放');
+    await click('回放上次结果');
     assert.equal(await events(), String(full.payload.events.length));
     await click('返回草稿');
     await click('协议库');

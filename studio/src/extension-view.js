@@ -337,7 +337,7 @@ function binding(ui, x) {
   const deps = ui.data.extensions.filter(item => item.lower === x.id);
   const remove = async () => {
     if (ui.data.lab?.enabled.includes(x.id) || ui.data.scenes?.some(s => s.versions?.[x.id])) {
-      return toast('实验选配或已保存场景仍在引用此协议', true);
+      return toast('实验选配或已保存的编排仍在引用此协议', true);
     }
     if (deps.length || ui.data.flows.some(f => f.traffic?.protocol === x.id) ||
       ui.data.nodes.some(n => n.extensionRoles?.[x.id] || n.vlan?.protocol === x.id)) {

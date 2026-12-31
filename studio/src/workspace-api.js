@@ -1,13 +1,21 @@
 import { Issue, checkDraft, checkMessage } from './contract.js';
 import { equalJSON } from './report.js';
-import { splitWorkspace, verifyPrepared } from './workspace-model.js';
+import { editableSchedule, splitWorkspace, verifyPrepared } from './workspace-model.js';
+import { wiring } from './snapshot.js';
 import { workspaceAPI } from './transport.js';
 import { html, select, showDialog, toast } from './ui.js';
 
+// Wait for the current connection's catalog even on an immediate Ctrl+S.
+// On an older service the legacy editor and its offline files still work.
+export async function supportsWorkspace(ui) {
+  if (!ui.online || ui.session.build === 'd1-synthetic') return false;
+  if (!ui.session.workspace) await ui.session.capabilities();
+  return !!ui.session.workspace && ui.online;
+}
+
 export async function requireWorkspace(ui) {
   if (!ui.online) throw new Issue('请连接支持 v2 的本机服务，原草稿仍可编辑');
-  if (!ui.session.workspace) await ui.session.capabilities();
-  if (!ui.session.workspace) throw new Issue('当前本机服务没有提供新版接口。请从联调版打开此文件。');
+  if (!await supportsWorkspace(ui)) throw new Issue('当前本机服务没有提供新版接口。请从联调版打开此文件。');
 }
 
 export async function runWorkspace(ui, project, current = () => true) {
@@ -46,7 +54,7 @@ async function selectPlan(opened) {
 
 // Read-only ingestion never authorizes or submits an execution. For offline
 // records expose raw, schema-checked events without inventing a materialization.
-export async function importWorkspace(ui, file, name, current, load, openRecord) {
+export async function importWorkspace(ui, file, name, current, load, openRecord, importing = true, source) {
   if (file.format === 'netlab-record' && !ui.online) {
     checkMessage(file.message);
     if (file.version !== 2 || file.message.type !== 'run.completed') throw new Issue('实验记录无效');
@@ -71,26 +79,28 @@ export async function importWorkspace(ui, file, name, current, load, openRecord)
     if (!current()) return;
     replay.request = opened.request;
     replay.record = file;
-    ui.importRecord(opened.name || name, replay);
+    ui.importRecord(opened.name || name, replay, source);
     return;
   }
   if (opened.readOnly) throw new Issue(opened.warnings[0] || '这份快照的协议版本需要先核对，未替换当前草稿');
-  const snapshot = opened.snapshot, id = direct ? file.planId : await selectPlan(opened);
+  const snapshot = opened.snapshot, id = direct ? file.planId : opened.planId ?? await selectPlan(opened);
   if (!current() || id === null) return;
   const request = direct ? file : { snapshot, ...(id ? { planId: id } : {}) };
   const check = opened.planChecks?.find(v => v.planId === id);
   const incomplete = !direct && check && !check.ready;
   const plain = !id && !direct || incomplete;
-  const project = checkDraft(plain ? structuredClone(snapshot.project) : (await workspaceAPI('prepare', request)).project);
+  const repair = incomplete ? editableSchedule(snapshot, id) : null;
+  const project = repair || checkDraft(plain ? structuredClone(snapshot.project) : (await workspaceAPI('prepare', request)).project);
   project.runtime ??= { addressing: 'explicit' };
   if (!current()) return;
-  const workspace = importedWorkspace(project, incomplete ? { snapshot } : request);
-  if (await load(ui, project, name, true, null, null, current)) {
+  const workspace = importedWorkspace(project, incomplete && !repair ? { snapshot } : request);
+  if (await load(ui, project, name, importing, null, null, current)) {
     ui.draft.workspace = workspace;
     ui.draft.markSaved();
     ui.draw();
-    if (incomplete) toast('已打开网络，原编排保留。' + check.message, true);
-    else if (opened.warnings.length) toast(opened.warnings[0]);
+    if (incomplete) toast((repair ? '请修正编排。' : '已打开网络，原编排保留。') + check.message, true);
+    else if (importing && opened.warnings.length) toast(opened.warnings[0]);
+    return file.format === 'python-lab' ? snapshot : file;
   }
 }
 
@@ -106,12 +116,23 @@ export function importedWorkspace(project, request) {
   return { request: saved, project: structuredClone(project) };
 }
 
+// Let the service migrate v1 inputs, saved plans and legacy addressing. A
+// filename alone cannot tell us whether the file carries a configuration.
+export async function migrateProject(project) {
+  const opened = await workspaceAPI('files/open', { file: checkDraft(project) });
+  if (opened.readOnly || !opened.snapshot) throw new Issue(opened.warnings[0] || '无法转换网络快照');
+  return { snapshot: opened.snapshot, planId: opened.planId };
+}
+
 export async function workspaceFile(ui, type, project) {
-  const request = splitWorkspace(project, ui.draft.workspace);
+  if (!project.runtime && !await supportsWorkspace(ui))
+    return type === 'wiring' ? wiring(project) : checkDraft(project);
   if (type === 'wiring') {
     await requireWorkspace(ui);
     return workspaceAPI('files/topology', { project });
   }
+  if (!project.runtime) return (await migrateProject(project)).snapshot;
+  const request = splitWorkspace(project, ui.draft.workspace);
   if (ui.online) {
     await requireWorkspace(ui);
     const result = await workspaceAPI('files/open', { file: request.snapshot });

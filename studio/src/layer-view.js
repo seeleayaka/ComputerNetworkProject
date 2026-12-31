@@ -147,7 +147,7 @@ export function layerView(ui) {
       <p>上方可独立测试本层。${ui.data.settings.captureBuiltins ? '完整记录已开启，运行后点播放即可观察所选层。' :
         '本工程未开启完整记录，可在“实验编排”的“时序与故障”中开启后运行。'}</p>
       <div class="row wrap">
-        <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>打开五层联动示例</button>
+        <button class="primary" ?disabled=${!!ui.session.active} @click=${() => ui.openLesson('five-layers')}>回放五层联动记录</button>
         <button @click=${() => { ui.openPlan('clock'); }}>配置采集</button>
       </div>
     </div>` : html`<div class="meter-filters">

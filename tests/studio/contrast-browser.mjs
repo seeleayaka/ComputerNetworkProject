@@ -15,9 +15,9 @@ await withBrowser(pageURL, async ctx => {
   const only = async p => { await upload(p); await click('仅导入草稿'); };
   const preset = async name => {
     await click('网络工作台');
-    await click('示例和回放');
-    await click('全部场景');
-    await page.locator('#modal .scenes button').filter({ hasText: name }).click();
+    if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+    if (await btn('网络快照').getAttribute('aria-expanded') !== 'true') await click('网络快照');
+    await page.locator('#files-snapshot').getByRole('button', { name, exact: true }).click();
   };
   const suggestions = async () => {
     await click('实验编排');
@@ -44,7 +44,7 @@ await withBrowser(pageURL, async ctx => {
   await preset('双网段直连');
   await click('协议库');
   await click('ARP 示例库');
-  await click('换用拓扑');
+  await click('换用测试网络');
   await click('两主机直连');
   await suggestions();
   assert.ok(await option('arp-quiet').isEnabled());
@@ -74,8 +74,8 @@ await withBrowser(pageURL, async ctx => {
   await label('对照目标').selectOption('1');
   await click('应用对照');
   await click('网络工作台');
-  await click('示例和回放');
-  await click('丢失第二片');
+  if (await btn('实验目录').getAttribute('aria-expanded') !== 'true') await click('实验目录');
+  await page.locator('#files-record').getByRole('button', { name: '丢失第二片', exact: true }).click();
   await btn('替换草稿').waitFor();
   await click('取消');
   assert.equal(await nodes(), 3);
@@ -89,7 +89,7 @@ await withBrowser(pageURL, async ctx => {
   assert.deepEqual(await draft(), expected);
   await click('重做 (Ctrl+Y)');
   assert.deepEqual(await draft(), before);
-  console.log('M16 · 直连与交换缺失程序提示、换用拓扑、撤销重做、取消和未保存保护通过');
+  console.log('M16 · 直连与交换缺失程序提示、换用测试网络、撤销重做、取消和未保存保护通过');
 
   const campus = await unpack(recordings.campus);
   await only(campus.project);
@@ -123,7 +123,7 @@ await withBrowser(pageURL, async ctx => {
   await cleanShot('contrast-mobile');
   await click('应用对照');
   await resize(320, 640);
-  assert.ok(await btn('查看旧回放').isVisible());
+  assert.ok(await btn('回放上次结果').isVisible());
   await page.keyboard.press('Control+z');
   await resize(320, 640);
   await page.keyboard.press('Control+y');
@@ -138,7 +138,7 @@ await withBrowser(pageURL, async ctx => {
   await option('mtu-1500').click();
   await click('应用对照');
   assert.equal(await option('drop-second').count(), 0);
-  await click('查看旧回放');
+  await click('回放上次结果');
   assert.equal(await option('drop-second').count(), 0);
   await click('返回草稿');
   await click('撤销 (Ctrl+Z)');

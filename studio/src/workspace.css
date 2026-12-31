@@ -58,9 +58,19 @@
 .left :is(.devices, .experiments) h3 { padding-left: 11px; color: var(--muted); font-weight: 500; font-size: .8125rem; }
 .left :is(.devices, .experiments) .section-title button { color: var(--muted); font-weight: 400; }
 .left .experiments .section-title .text { gap: 1px; }
-.left .experiments .gallery-toggle { padding-left: 3px; font-size: .8125rem; }
-.left .experiments + .gallery { margin-top: 9px; border-top: 1px solid var(--line); padding-top: 6px; }
-.left .experiments + .gallery .gallery-toggle { width: 100%; justify-content: flex-start; }
+.directory-tools { position: sticky; top: -14px; z-index: 1; padding: 7px 0; margin-top: -7px; background: var(--sidebar); }
+.directory-tools .section-title { margin: 0 2px 7px 9px; }
+.directory-tools h3 { font-size: .875rem; }
+.batch-result { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px 9px; }
+.batch-errors { padding: 5px 9px 10px; font-size: .8125rem; }
+.batch-errors small { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+.directory .directory-folder + .directory-folder { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+.directory .directory-heading { gap: 6px; padding-left: 5px; font-weight: 600; }
+.directory-heading small { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; }
+.directory-group > small, .directory-folder > div > small { display: block; margin: 7px 10px 3px; }
+.directory .directory-entry { text-align: left; min-height: 33px; gap: 8px; }
+.directory-entry span { overflow: hidden; text-overflow: ellipsis; }
+.directory-entry[aria-current] { font-weight: 600; background: var(--selected); }
 .left .contrast .icon:last-child { margin-left: auto; color: var(--subtle); }
 .rail-note, .contrast-active { margin: 4px 11px; line-height: 1.65; font-size: .75rem; color: var(--muted); }
 .contrast-active strong, .contrast-active small { display: block; overflow-wrap: anywhere; }

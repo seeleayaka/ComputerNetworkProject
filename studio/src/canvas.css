@@ -4,7 +4,7 @@
 #surface.tool-pick { cursor: default; }
 #surface.tool-pan, .tool-pick .device { cursor: grab; }
 #surface.dragging, #surface.dragging .device { cursor: grabbing; }
-.device, .device-icon, .scenes svg, .welcome > svg { color: #353535; }
+.device, .device-icon, .file-preview svg, .welcome > svg { color: #353535; }
 .device { cursor: pointer; outline: none; }
 .device .plate { fill: transparent; stroke: transparent; stroke-width: 1.45; }
 .device.selected .plate, .device:focus-visible .plate { fill: #eeeeee; stroke: #242424; }
