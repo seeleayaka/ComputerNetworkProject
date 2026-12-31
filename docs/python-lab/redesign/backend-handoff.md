@@ -38,6 +38,7 @@
 | POST `/api/v2/observe` | `{project?,message,seq?,nodeId?,traceId?,offset?,limit?}` | `{cursor,state,counts,readings,actions,...}`。seq 从 0 开始，0 为初态，缺省到终点。读数带事件号、时间、单位、来源 |
 | POST `/api/v2/calls` | `{project,message,seq?,entry?,offset?,limit?}` | 省略 seq 取得调用目录，指定 seq 取得原版输入、输出、来源及可用的独测请求。不携带执行授权 |
 | POST `/api/v2/compare` | `{left,right}`，两份实验记录 | `{differences,singleVariable,commonPrefix,left,right,...}`。指标按整轮，两侧单独用 observe 定位。只在输入和起点可核对且只有一个可变参数改变时标单变量 |
+| POST `/api/v2/report` | `{project?,message,seq?,linkId?,route?}` | 完整轮次或指定游标的报告材料，含统计范围、来源、单位、逐包、分片接收、链路窗口与路由变化，无程序源码 |
 
 ### 最小发帧请求
 
@@ -287,3 +288,10 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 highest 为每对有向端口按范围分别保留的最高实测层，同一层使用最近一次证据。每条含 source、target（各有 nodeId、portId）、scope、layer、protocol、traceId、seq、tMs。scope 为 traffic（帧或业务实际交付）、handoff（含透明服务或邻接交接）、routing（收到 RIP 通告）或 resolution（学到 ARP 应答）。控制面的证据不能代替业务交付。只看到一个方向时不能推定反向已通。没有证据返回空数组。
 
 VLAN 双向检查用两个不同 ID 的 ethernet 输入，分别填源端口与对端 MAC，第二个按实际安排的时刻发出。通过各输入的 receiptSeqs 回看 LAB_OUTPUT 的 nodeId 和 portId，与用户指定目标核对。需要定位漏放行时用 dropSeqs 和调用中的实际 VLAN meta。nodeId 筛选保留该节点参与的整次输入及其关联序号，最高层仍只列与该节点直接有关的端点。
+
+### PDF 数据和范围
+
+- 把已完成轮次的 project 与原始 message 发给 `report`。不要求保存记录，不发起运行。省略 seq 时 scope 为 round，tMs 为仿真截止时间，lastEventMs 为末事件时间，无事件时为 0。传入 seq（包括 0）时 scope 为 prefix，只统计该序号以前及该条事件。中断前段只走 observe。
+- 例 `{project,message,linkId:"L14",route:{nodeId:"R1",prefix:"192.168.20.0/24"}}`。linkId 可省，windows 按真实状态改变分段，同状态重复操作不另开窗口，按原报发出时刻归组。route 可省，routes 按前缀列出实际表项变化。firstRouteSeq 与 routeDelayMs 仅表示对应窗口内该路由首次变更为有效路径，不代表全网收敛。
+- conditions 含选配、采集、设置、绑定、配置及可取得的版本摘要。units 约定时间 ms、长度 B、路由度量为跳。metrics.packets 含原报序号和实际路径。未到终态为 pending，截止未交付为 unfinished，不并入真实丢失。echoes 和 dns 的 rttMs 只有收到返回后才有值。splits、reassembled、fragmentRx、losses、evidence、communication 可回查事件。没有原工程时 verifiedInput 为 false，不推断缺失条件。
+- 对比 PDF 用 compare 的 differences 和单变量判断，左右分别取 report，曲线用同一 runId 和 seq 的 observe 分页读数。由 A 排版、分页和导出 PDF，输出范围与证据序号应同时标明。
