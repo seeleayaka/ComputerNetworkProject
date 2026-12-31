@@ -54,7 +54,8 @@ def _side(file, key):
     project, result = opened.get("project"), msg["payload"]
     cursor = dict(runId=msg["runId"], build=result["build"], seq=len(result["events"]), tMs=result["endMs"])
     summary = dict(cursor=cursor, name=opened.get("name", ""), inputDigest=result.get("inputDigest"),
-                   verifiedInput=bool(project and result.get("inputDigest")), warnings=opened["warnings"],
+                   verifiedInput=bool(project and result.get("inputDigest") and opened.get("verifiedInput", True)),
+                   warnings=opened["warnings"],
                    capture=dict(inputs=result.get("sourceDigests") is not None, builtins=bool(result.get("captureBuiltins"))),
                    **evidence(result["events"]))
     return summary, project, result

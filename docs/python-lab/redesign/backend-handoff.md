@@ -273,3 +273,9 @@ test.calls.push({ ...peer, hex: '', take: { step: 0, command: 0 } })
 `GET /api/v2/catalog` 的 limits 包含 maxEndMs=90000、maxControls=512、maxPackets=60、maxEvents=50000、maxTasks=100000、maxInputBytes=1048576、maxResultBytes=16777216、timeoutMs=15000。maxPackets 是 flows 和 inputs 合计主动次数，含尚未命中的条件项。控制动作、协议收发、重传与派生帧按实际事件计入窗口和结果上限。每组 controls、actions 列表最多各 512 项。不能保证所有上限同时用满。
 
 `prepare.budget` 给出 activeInputs（次数）、endMs（实验截止毫秒，旧版自动窗口为 null）、requestBytes（以 128 个 ASCII 字符的 runId 预留的紧凑 UTF-8 请求字节数）、captureInputs 和 captureBuiltins。建议使用短 ASCII runId，服务仍按实际信封校验。每套编排的采集策略由用户确认。容量不足时显示 LIMIT 原因及调整建议，勿自动关采集或删事件。复测命令见验收记录。
+
+### 打开历史文件与未完成编排
+
+- `files/open` 对快照和旧工程返回 planChecks，逐套给出 `{planId,ready:true,warnings}` 或 `{planId,ready:false,code,path,nodeId,message}`。ready 仅表示输入通过静态预检，没有检查 Python 运行是否成功。path 是合成该编排后的工程路径。个别编排缺端口或版本时保留原文，其余编排可继续使用。空快照返回空数组。
+- 基础绑定引用已缺失的程序时，仅供审阅和修复，返回 readOnly 和 warnings。历史回放无法配对源程序时，只在消息自身通过校验后提供独立 message 与 unpairedProject。不要把 unpairedProject 用作 observe 的 project，不能自动用当前版本替代旧版。
+- 已识别旧版含研究标注的摘要与无摘要旧回放，保留原消息并标注 verifiedInput=false、canRecompute=false。若需对照请另开原始工程重算。其他不匹配摘要及新版实验记录的任何不一致仍拒绝配对。

@@ -4,12 +4,13 @@ from copy import deepcopy
 from netsim.hardware.observe import verify_project
 from netsim.wire import (WireError, validate_experiment, validate_library, validate_message,
                          validate_project, validate_study)
-from netsim.wire.calls import source_digests
+from netsim.wire.calls import annotated_digest, source_digests
 from netsim.wire.common import check_size
+from netsim.wire.project import Project
 from netsim.wire.release import check_eligibility
-from netsim.wire.workspace import MAX_RECORD, RecordFile, TopologyFile, fields, parse
+from netsim.wire.workspace import MAX_RECORD, RecordFile, Snapshot, TopologyFile, fields, parse
 
-from .planning import DEFAULTS, check_snapshot, materialize, prepare
+from .planning import DEFAULTS, check_snapshot, materialize, prepare, review_plans
 
 
 def topology(body):
@@ -45,6 +46,10 @@ def _separate_inputs(item):
 def migrate(project):
     """Lift a v1 active schedule and all saved scenes without editing the original."""
     validate_project(project, for_run=False)
+    return _snapshot(project)
+
+
+def _snapshot(project):
     base = deepcopy(project)
     scenes = base.pop("scenes", [])
     if base.get("runtime") is None:
@@ -75,7 +80,15 @@ def verify_pair(project, message, *, required=True):
     if message.get("type") != "run.completed":
         raise WireError("/message", "需要完整的 run.completed 消息")
     result = message["payload"]
-    verify_project(project, result, require_digest=required)
+    try:
+        verify_project(project, result, require_digest=required)
+    except WireError as exc:
+        if (required or project.get("runtime") is not None or exc.path != "/message/payload/inputDigest"
+                or result.get("inputDigest") != annotated_digest(project)):
+            raise
+        # Preserve the original message. Never promote an annotated v1 digest
+        # to a current input identity or permit it to back a new record.
+        return dict(result, inputDigest=None)
     return result
 
 
@@ -120,6 +133,29 @@ def _legacy_library(file):
                 protocols=library, extensions=extensions, flows=[], actions=[])
 
 
+def _old_binding_error(exc):
+    return exc.code == "INVALID_PROJECT" and any(
+        key in (exc.path or "").split("/") for key in ("bindings", "roles", "protocolRoles", "extensionRoles"))
+
+
+def _open_snapshot(snapshot, reply):
+    warnings = reply["warnings"]
+    try:
+        check_snapshot(snapshot)
+    except WireError as exc:
+        if not _old_binding_error(exc):
+            raise
+        parse(Snapshot, snapshot)
+        warnings.append(f"{exc.path} · {exc.message}")
+        reply.update(snapshot=snapshot, readOnly=True, planChecks=[])
+        return
+    checks = review_plans(snapshot)
+    for item in checks:
+        if not item["ready"]:
+            warnings.append(f"编排 {item['planId']} · {item['path'] or '/'} · {item['message']}")
+    reply.update(snapshot=snapshot, planChecks=checks, readOnly=not _review(snapshot["project"], warnings))
+
+
 def open_file(body):
     fields(body, ["file"])
     file = body["file"]
@@ -130,9 +166,8 @@ def open_file(body):
     reply = dict(readOnly=False, warnings=warnings)
     if kind in ("netlab-topology", "netlab-snapshot"):
         snapshot = _from_topology(file) if kind == "netlab-topology" else deepcopy(file)
-        check_snapshot(snapshot)
-        reply.update(kind=kind[7:], snapshot=snapshot,
-                     readOnly=not _review(snapshot["project"], warnings))
+        reply.update(kind=kind[7:])
+        _open_snapshot(snapshot, reply)
     elif kind == "netlab-record":
         project = _record_project(file)
         reply.update(kind="record", readOnly=True, project=project, message=file["message"],
@@ -145,19 +180,38 @@ def open_file(body):
     elif type(version) is not int or version != 1:
         raise WireError("/file/version", "文件版本不兼容", "VERSION")
     elif kind == "python-lab":
-        snapshot = migrate(file)
-        check_snapshot(snapshot)
+        try:
+            snapshot = migrate(file)
+        except WireError as exc:
+            if not _old_binding_error(exc):
+                raise
+            parse(Project, file)
+            snapshot = _snapshot(file)
         if snapshot["project"]["runtime"].get("addressing") == "legacy":
             warnings.append("旧工程按原版规则自动装配地址、网段与网关，保留原采集设置")
-        reply.update(kind="snapshot", snapshot=snapshot, planId="current",
-                     readOnly=not _review(file, warnings))
+        reply.update(kind="snapshot", planId="current")
+        _open_snapshot(snapshot, reply)
     elif kind == "python-lab-replay":
         fields(file, ["format", "version", "project", "message"])
         project, message = file["project"], file["message"]
-        result = verify_pair(project, message, required=False)
-        if not result.get("inputDigest"):
+        try:
+            result = verify_pair(project, message, required=False)
+        except WireError as exc:
+            if not _old_binding_error(exc):
+                raise
+            parse(Project, project)
+            validate_message(message)
+            if message["type"] != "run.completed":
+                raise WireError("/message", "历史回放需要完整的结果消息") from None
+            warnings.append(f"{exc.path} · {exc.message}，只展示独立回放")
+            return dict(reply, kind="replay", readOnly=True, message=message, unpairedProject=project,
+                        verifiedInput=False, canRecompute=False)
+        if not message["payload"].get("inputDigest"):
             warnings.append("历史回放无输入摘要，只能查看，无法确认全部起点")
+        elif not result.get("inputDigest"):
+            warnings.append("此版历史摘要包含研究标注，仅供查看，请使用原工程重新运行后再作对照")
         reply.update(kind="replay", readOnly=True, project=project, message=message,
+                     verifiedInput=bool(result.get("inputDigest")),
                      canRecompute=bool(result.get("inputDigest")) and _review(project, warnings))
     elif kind in ("python-lab-library", "python-lab-protocols"):
         project = _legacy_library(file)

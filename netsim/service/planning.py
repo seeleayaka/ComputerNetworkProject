@@ -155,14 +155,17 @@ def materialize(body):
     parse(Prepare, body)
     snapshot = body["snapshot"]
     check_snapshot(snapshot, validated=True)
-    project = deepcopy(snapshot["project"])
     selected = {}
     if body.get("planId") is not None:
         selected = next((item for item in snapshot.get("plans", []) if item["id"] == body["planId"]), None)
         if selected is None:
             raise WireError("/planId", "编排不存在")
-        _overlay(project, selected)
-    temporary = body.get("temporary", {})
+    return _compose(snapshot["project"], selected, body.get("temporary", {}))
+
+
+def _compose(base, selected, temporary):
+    project = deepcopy(base)
+    _overlay(project, selected)
     operations = (selected, temporary)
     inputs = [deepcopy(t) for op in operations for t in op.get("inputs", [])]
     for key in ("flows", "actions"):
@@ -183,6 +186,21 @@ def materialize(body):
     return project
 
 
+def review_plans(snapshot):
+    """Keep incomplete drafts intact and point each failure at its own plan."""
+    checks = []
+    for item in snapshot.get("plans", []):
+        try:
+            project = _compose(snapshot["project"], item, {})
+            preview, _ = _preflight(project)
+        except WireError as exc:
+            checks.append(dict(planId=item["id"], ready=False, code=exc.code, path=exc.path,
+                               nodeId=exc.nodeId, message=exc.message))
+        else:
+            checks.append(dict(planId=item["id"], ready=True, warnings=preview["warnings"]))
+    return checks
+
+
 def _derive(project, variable, value, index=None):
     option = next((v for v in variables(project) if v.id == variable), None)
     if not option:
@@ -194,11 +212,15 @@ def _derive(project, variable, value, index=None):
         raise WireError(path, exc.message, exc.code, exc.nodeId) from None
 
 
-def _inspect(project):
+def _preflight(project):
     size = check_size(dict(v=1, type="run.start", runId="x" * 128,
                            payload=dict(project=project, trusted=True)), LIMITS["maxInputBytes"])
     check_eligibility(validate_project(project))
-    preview = plan(project)
+    return plan(project), size
+
+
+def _inspect(project):
+    preview, size = _preflight(project)
     lab = project.get("lab") or {}
     tasks = [*project["flows"], *lab.get("inputs", [])]
     budget = dict(activeInputs=sum(t["count"] for t in tasks), endMs=lab.get("endMs"),

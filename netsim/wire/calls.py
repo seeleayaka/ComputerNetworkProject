@@ -57,9 +57,22 @@ def computation_inputs(project):
     return data
 
 
-def input_digest(project):
-    encoded = json.dumps(computation_inputs(project), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+def _digest(data):
+    encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def input_digest(project):
+    return _digest(computation_inputs(project))
+
+
+def annotated_digest(project):
+    """Recognize the intermediate v1 release that included study annotations."""
+    from .project import Project
+
+    data = computation_inputs(project)
+    data["objective"] = Project.model_validate(project).model_dump()["objective"]
+    return _digest(data)
 
 
 def source_digests(project):
