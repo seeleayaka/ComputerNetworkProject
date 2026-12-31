@@ -1,6 +1,6 @@
 # NetLab 工作台重构进度
 
-分支 `feature/frontend-workbench` 从 [main 的 f94e3a6](https://github.com/seeleayaka/ComputerNetworkProject/commit/f94e3a6f6bf7465514a8f1b9332822737674f0e3) 建立。A 只修改前端、前端测试和本说明。继续使用原来的 v1 服务。验收编号对应[重构共识第 8 节](frontend.md#checks)。
+**这是前端独立分支的阶段记录。** 合入 proB 和分步动画后的入口、v2 支持范围、复测结果见[统一版工作台](workbench-integration.md)。下文保留 [f94e3a6](https://github.com/seeleayaka/ComputerNetworkProject/commit/f94e3a6f6bf7465514a8f1b9332822737674f0e3) 到 `feature/frontend-workbench` 的原始交接情况。验收编号对应[重构共识第 8 节](frontend.md#checks)。
 
 ## 先走一遍最短路径
 
@@ -50,7 +50,7 @@ node tests/studio/live.mjs --native-port
 - 旧版 `--study` 和 `--challenges` 脚本仍依赖已退出主流程的评分、挑战和多格式导出按钮，不计入新版通过项。新版的多轮运行和结果保存由 `test:workbench` 覆盖。
 - 手工预览先执行 `npm.cmd --prefix studio run build`，再在项目 Python 环境中运行 `python -m netsim serve --stack protocols --trusted-local --port 18820`。仅限本机可信环境，导入他人程序需先审阅。测试服务与预览端口相互独立。
 
-## 给 proB 的接口交接
+## 联调前给 proB 的接口交接（历史）
 
 以下事项按前端现有边界提出，先核对后端已有支持，避免增加重复字段。若需改契约，请提供一份正常输入、一份失败输入和对应事件，保留 v1 旧包复现路径。
 
@@ -61,6 +61,6 @@ node tests/studio/live.mjs --native-port
 | 重新计算与故障 | 每次从初态执行，不恢复 Python 进程。已有链路通断、指定分片和 TCP 故障沿用现有输入结构。 | 明确不同层动作的排序、同刻触发、条件未满足及未命中报告。若可复用先前事件前缀，请给出可验证的依据。 |
 | 采集和容量 | 新工程默认完整记录。界面只展示游标可见的观测。 | 确认上限、缺采集原因、可恢复方式和帧副本关联。超限显式失败，不能用估算读数或静默抽样。 |
 
-## 前端后续
+## 联调前的待核对项（历史）
 
 继续复用同一份草稿和运行结果。保留高级配置和旧文件路径。当前快捷发送覆盖比特、以太网帧、ARP 和 UDP，其他任务可从实验编排或协议库进入。原生输入可选现有发送端口。当前主机只有一张网卡，UDP 的流仍按主机寻址。任意层首部手工覆盖、错误校验值、跨层混合时序与多个出口的指定策略还需核实服务端契约。后续要验证窄屏多格比较和首次使用，不能把浏览器回归等同于新人上手。自动判题与挑战按共识退出新版主流程，原有后端及历史材料保留。
