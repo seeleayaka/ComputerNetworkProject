@@ -1,3 +1,5 @@
+> **最新结论（2027-01-01 21:09 人工复核后）**：[完整复测与问题汇总](final-20270101/README.md) · [55项检查矩阵](final-20270101/checklist.json)。50项通过、3项不通过、2项阻塞。下方为历史阶段记录，保留原证据。
+
 # NetLab R2 · E2 自动复测记录
 
 2027-01-01 · Windows 11 · Ego Lite / Chromium 160 · 本机 protocols-v1
